@@ -1,6 +1,52 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-11-28 · RESTAURATION-1 — every book of commerce can be brought back to an earlier moment, behind a key that lives for one run · lane P · on the branch, NOT merged, NOT deployed
+
+**Founder.** The batch 9 plan he approved: « Every ledger gets a way to restore it to an earlier moment, using Cloudflare's own 30-day restore, behind your key. We practise it once on a copy. » « once you done with this batch, release all of them and automatically start working on the next batch » (2026-11-28 10:25 UTC).
+
+**Lane.** Lane P, slice P15, one local commit `d9f8beb` on `728fda9`, integrated unchanged (same tree) as `739809d` on main's merge commit. The coordinator's own commit `5a1f974` states the four closed books as the batch's rule in the runbook.
+
+**Spec.**
+- Execution Contract §7.4: « point-in-time recovery · … · Durable Object recovery · … A backup never restored in a drill does not count. » §8 item 6: « Restore has been tested in a drill. » §5: « Each runbook: trigger · owner · step-by-step recovery · version. »
+- Ten Laws #2: provider webhooks are the only payment truth; a rewind writes no money record.
+
+**What changed.**
+- *The books.* All 13 stored books answer three restore requests themselves (look, rewind, restart), first in their fetch, only on their own side. The Worker answers 404 to every request whose path holds that side's prefix, as sent or with each segment decoded once, before every ceiling, key and route.
+- *The door.* `POST /ops/restauration`, behind `RESTAURATION_CLE` alone (made for one run and deleted after it; no second key). It reaches the nine books of commerce only. Four are never reachable: the buyer ladder and the wish lists (their objects are named by a phone number or a list's secret link), and the two account books (a rewind would bring back erased accounts and ended sessions). Every field is checked by name before any book is touched; the log line never names the object.
+- *The workflow.* `restauration.yml`: main only, the release guard first, the founder's approval, the name masked from the event file, a Re-run of a rewind refused, a fresh key piped on and always deleted after, every wait bounded, a refused restore said apart from one that may be set.
+- *The runbook.* `docs/runbooks/RESTAURATION.md`: a rewind is for a disaster that damaged a whole book, never one record; an order or quote rewound before a payment can read « not paid » until the provider's record is reconciled.
+
+**Evidence.**
+- Lane: every new test red first for the right reason, then green; on the real Worker in Miniflare (the object's own look count pinned exactly) and on the workflow (its key and name steps also run under bash); mutations of the object check, the 404 guard, the key's length guard, the 30-day bound and a pass-through placed before the guard each turn the suite red, each restored byte-identical.
+- Coordinator: diffs read line by line; slice tests re-run 43 of 43; the three workflow gates re-run green. Full board on the lane's first accepted head in a fresh clone: every gate green except the two known fallback-font browser checks that fail only where the machine's sans-serif is Inter (green on GitHub); storefront 1155 passed (1 conditional skip), buyer 1576, reseller 938, commerce-core 230, attribution 45.
+
+**Verifier.** One fresh-context pass, handled once, never re-verified: 0 blocker, 3 should-fix, 7 nits, 3 notes. Fixed here: a refused restore was read as « may be set » and its cancel called harmless; « not reached » checks that could not fail now pin the look count; the rollback order after a run. Ported from the sibling repositories' reviews in the same round: a Re-run of a rewind is refused, a key that cannot be put or deleted stops with a named error, each bad escape is decoded per segment so it cannot hide the prefix.
+
+**Journalled, not changed.** The 90 s wait's first call has no guard of its own: a transport error there ends the step without a named line, before anything changed.
+
+**Not checked.** Cloudflare was not called from here.
+
+**Still open.** Other open items are held in the private batch record until their fixes deploy.
+
+---
+
+## 2026-11-28 · REMBOURSEMENT-APRES-ECHEC-1 + CANON 3.29.0 + CLE-OUTIL-TEST-1 + CLE-SUIVANTE-1 — storefront DEPLOYED; MERGED; buyer site and reseller app PUBLISHED
+
+**Founder.** « once you done with this batch, release all of them and automatically start working on the next batch » (2026-11-28 10:25 UTC); he approved the deploy in the `production` environment and wrote « release done » (19:23 UTC).
+
+**Service.** storefront-deploy 135 (id 46141324039, dispatch on `claude/project-thread-jqj97g` at `728fda9`, the open PR's head) green 19:17–19:18 UTC, after his approval. The release guard passed; the live Worker speaks the canon this job bundled (3.29.0); « CUSTODY ARMED — all four wires present on the live Worker. »; the smokes answered « SMOKE OK — CheckoutDO is live and refuses by name. », « SMOKE OK — the tile road is live and refuses by name. » and « SMOKE OK — the live runtime derives PBKDF2 at 100000 iterations. »
+
+**Merge.** PR #14 merged as `6303e93` (merge commit, the branch shas kept). service-canon-drift 498 on main green.
+
+**On main.** ci 761 (id 46180953844) green on its first attempt · pwa-preview 534 (id 46182689180) green · expo-preview 567 (id 46182689083) green, both from main's newest commit.
+
+**Not checked.** The live service was not called from here.
+
+**Still open.** The test « money received » tool answers only to its own key now; it confirms nothing until the founder creates `SANDBOX_CONFIRM_SECRET` and the run that writes it is started on his word. Other items as named in the slice entries below.
+
+---
+
 ## 2026-11-28 · REMBOURSEMENT-APRES-ECHEC-1 — money the provider confirms for an order whose payment already failed is refunded in full, single and grouped; her phone keeps the order so she can follow it · lane P14 · on the branch, NOT merged, NOT deployed
 
 **Founder.** « you can start the next batch » (2026-11-28 06:17 UTC), batch 8 of the plan he approved: « Money taken for a « failed » order gets its way back, using the option you choose. » His card at 06:28 UTC, « Refund it automatically »: « When the provider says it took money for an order we already closed as failed, Shop+ refunds every franc, like a refused delivery. Your console shows it until the refund is confirmed. »
