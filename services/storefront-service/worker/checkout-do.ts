@@ -1,3 +1,4 @@
+import { estRestauration, restauration } from './restauration.js';
 import {
   RESERVATION_TTL_MS,
   decideReservation,
@@ -171,6 +172,7 @@ export class CheckoutDO {
   ) {}
 
   async fetch(request: Request): Promise<Response> {
+    if (estRestauration(request)) return restauration(request, this.state);
     const { pathname } = new URL(request.url);
 
     // ── quote-instance ops (idFromName(quoteId)) ─────────────────────────────

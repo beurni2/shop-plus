@@ -1,3 +1,4 @@
+import { estRestauration, restauration } from './restauration.js';
 import { cleAcheteur } from '@shop-plus/commerce-core';
 import {
   champ,
@@ -198,6 +199,7 @@ export class BuyerAccountsDO {
   }
 
   async fetch(request: Request): Promise<Response> {
+    if (estRestauration(request)) return restauration(request, this.state);
     const { pathname } = new URL(request.url);
     if (request.method !== 'POST') return refus('not_found', 404);
 

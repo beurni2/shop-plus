@@ -1,3 +1,4 @@
+import { estRestauration, restauration } from './restauration.js';
 import { DeadLetterQueue, type ParkedEntry } from '@shop-plus/commerce-core';
 import type { PlatformEvent } from '@platform/contracts';
 
@@ -84,6 +85,7 @@ export class DeadLetterDO {
   constructor(private readonly state: DurableObjectState) {}
 
   async fetch(request: Request): Promise<Response> {
+    if (estRestauration(request)) return restauration(request, this.state);
     const { pathname } = new URL(request.url);
 
     if (request.method === 'POST' && pathname === '/entry/park') {

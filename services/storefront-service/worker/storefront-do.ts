@@ -1,3 +1,4 @@
+import { estRestauration, restauration } from './restauration.js';
 import {
   decideAddItem,
   decideRemoveItem,
@@ -72,6 +73,7 @@ export class StorefrontDO {
   constructor(private readonly state: DurableObjectState) {}
 
   async fetch(request: Request): Promise<Response> {
+    if (estRestauration(request)) return restauration(request, this.state);
     const { pathname } = new URL(request.url);
 
     // ── storefront-instance ops (idFromName(id)) ─────────────────────────────

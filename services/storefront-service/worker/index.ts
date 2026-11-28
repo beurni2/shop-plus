@@ -44,6 +44,7 @@ import {
   paymentWebhookAuthorized,
   unauthorized,
   progressWriter,
+  restaurationAutorisee,
   type WriteAuthEnv,
 } from './auth.js';
 
@@ -260,6 +261,107 @@ async function bornerCorps(request: Request, max: number): Promise<Request | Res
 }
 
 /**
+ * RESTAURATION-1 — THE BOOKS THE REWIND DOOR REACHES: the nine books of
+ * commerce, by binding name, fixed here and never read from env. The other
+ * four SQLite books of this Worker are left out by the founder's ruling
+ * (batch 9), and a test holds this list plus those four equal to
+ * wrangler.toml's bindings, so a new book cannot be forgotten:
+ *   - LADDER: named by the buyer's phone, and a phone is never typed into a run;
+ *   - WISHLIST: named by the list's bearer secret, and a list holds a phone and an address;
+ *   - COMPTES and COMPTES_CLIENTES: a rewind would bring back erased accounts
+ *     and ended sessions, so accounts are never rewound.
+ * All thirteen still carry the object side (worker/restauration.ts).
+ */
+const CLASSES_RESTAURATION = ['STOREFRONT', 'LISTING', 'CHECKOUT', 'ORDER', 'DISPATCH', 'RESELLER', 'ATTRIBUTION_LOCK', 'DLQ', 'PAYMENT_GROUP'] as const;
+type ClasseRestauration = (typeof CLASSES_RESTAURATION)[number];
+const estClasseRestauration = (v: unknown): v is ClasseRestauration =>
+  typeof v === 'string' && (CLASSES_RESTAURATION as readonly string[]).includes(v);
+
+const CHAMPS_RESTAURATION: ReadonlySet<string> = new Set(['classe', 'nom', 'action', 'instant', 'marque']);
+const MARQUE_RESTAURATION = /^[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{32}$/;
+const INSTANT_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+/** Cloudflare keeps 30 days of a book's history; a little clock drift is allowed ahead. */
+const RESTAURATION_AVANCE_MS = 60_000;
+const RESTAURATION_RECUL_MS = 30 * 86_400_000;
+
+/** What the door's log line may add: the book and the act, once a book was asked. Never its name. */
+const VUE_RESTAURATION = new WeakMap<Response, { classe: ClasseRestauration; action: string }>();
+
+/** The objects answer this prefix before their own routes; only the door below builds it. */
+function cheminRestauration(pathname: string): boolean {
+  if (pathname.includes('/__restauration/')) return true;
+  // Each segment on its own, as the routes decode them: one escape that will
+  // not decode must not hide the prefix another segment decodes to.
+  return pathname
+    .split('/')
+    .map((segment) => decodeSur(segment) ?? segment)
+    .join('/')
+    .includes('/__restauration/');
+}
+
+function instantAdmis(instant: unknown): boolean {
+  if (typeof instant !== 'string' || !INSTANT_UTC.test(instant)) return false;
+  const ms = Date.parse(instant);
+  // A date the calendar does not have (« 02-30 ») would roll into another day.
+  if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 19) !== instant.slice(0, 19)) return false;
+  const maintenant = Date.now();
+  return ms <= maintenant + RESTAURATION_AVANCE_MS && ms >= maintenant - RESTAURATION_RECUL_MS;
+}
+
+const refusChampRestauration = (raison: 'champ_invalide' | 'champ_inconnu', champ: string): Response =>
+  Response.json({ ok: false, raison, champ }, { status: 400 });
+
+/**
+ * RESTAURATION-1 — THE REWIND DOOR, `POST /ops/restauration`, the founder's
+ * workflow run alone (docs/runbooks/RESTAURATION.md). Every field is checked
+ * by name before any object is touched; the object's answer passes through as
+ * it gave it, except a restart, whose call never answers by design.
+ */
+async function porteRestauration(request: Request, env: Env): Promise<Response> {
+  if (request.method !== 'POST' || !(await restaurationAutorisee(request, env))) return unauthorized();
+  let corps: unknown;
+  try {
+    corps = JSON.parse(await request.text());
+  } catch {
+    corps = null;
+  }
+  if (corps === null || typeof corps !== 'object' || Array.isArray(corps)) {
+    return Response.json({ ok: false, raison: 'corps_invalide' }, { status: 400 });
+  }
+  const champs = corps as Record<string, unknown>;
+  const inconnu = Object.keys(champs).find((k) => !CHAMPS_RESTAURATION.has(k));
+  if (inconnu !== undefined) return refusChampRestauration('champ_inconnu', inconnu);
+  const { classe, nom, action, instant, marque } = champs;
+  if (!estClasseRestauration(classe)) return refusChampRestauration('champ_invalide', 'classe');
+  if (typeof nom !== 'string' || nom.length === 0 || nom.length > 200) return refusChampRestauration('champ_invalide', 'nom');
+  if (action !== 'regarder' && action !== 'restaurer' && action !== 'redemarrer') return refusChampRestauration('champ_invalide', 'action');
+  if (instant !== undefined && (action !== 'regarder' || !instantAdmis(instant))) return refusChampRestauration('champ_invalide', 'instant');
+  if (action === 'restaurer' ? typeof marque !== 'string' || !MARQUE_RESTAURATION.test(marque) : marque !== undefined) {
+    return refusChampRestauration('champ_invalide', 'marque');
+  }
+  const ns = env[classe];
+  if (ns === undefined) return Response.json({ ok: false, raison: 'classe_indisponible' }, { status: 503 });
+  const corpsObjet = action === 'restaurer' ? { marque } : instant !== undefined ? { instant } : {};
+  const appel = ns.get(ns.idFromName(nom)).fetch(`https://do/__restauration/${action}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(corpsObjet),
+  });
+  let res: Response;
+  if (action === 'redemarrer') {
+    try {
+      res = await appel;
+    } catch {
+      res = Response.json({ ok: true, redemarre: true }, { status: 202 });
+    }
+  } else {
+    res = await appel;
+  }
+  VUE_RESTAURATION.set(res, { classe, action });
+  return res;
+}
+
+/**
  * THE SERVICE'S LOG — every path this Worker answers, as a template. A line
  * names the template, never the path: a path can carry a reseller's shop
  * name, a buyer's map tile or a list's key. A literal template comes before
@@ -343,6 +445,7 @@ const ROUTES: readonly string[] = [
   '/buyer/articles',
   '/buyer/delete',
   '/buyer/accounts/recovery-code',
+  '/ops/restauration',
 ];
 
 type IdsRoute = { orderId?: string; quoteId?: string; groupId?: string };
@@ -386,8 +489,11 @@ export default {
     const { route, ids } = routeDe(new URL(request.url).pathname);
     const method = METHODES.has(request.method) ? request.method : 'OTHER';
     let res: Response;
+    let restauration: { classe: string; action: string } | undefined;
     try {
-      res = origineAccordee(request, await repondre(request, env));
+      const brut = await repondre(request, env);
+      restauration = VUE_RESTAURATION.get(brut);
+      res = origineAccordee(request, brut);
     } catch (e) {
       // Said once, then thrown on unchanged: the caller gets the runtime's own answer.
       createLogger({ service: SERVICE_NAME, correlationId: correlationIdFrom(request) }).error('request', {
@@ -409,6 +515,7 @@ export default {
       status: res.status,
       durationMs: Date.now() - debut,
       ...ids,
+      ...restauration,
     });
     return res;
   },
@@ -419,6 +526,14 @@ export default {
 async function repondre(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const { pathname } = url;
+
+    // ═══ RESTAURATION-1 — NO ROAD FROM OUTSIDE TO THE OBJECTS' REWIND ═══
+    // Every object answers `/__restauration/*` before its own routes, and only
+    // the door below builds those paths. So a path that holds the prefix
+    // anywhere, as sent or with each segment decoded once, is 404 here, before
+    // every ceiling, key and route: no pass-through, today's or a later one,
+    // can carry it in.
+    if (cheminRestauration(pathname)) return Response.json({ ok: false, raison: 'introuvable' }, { status: 404 });
 
     // ═══ LIMITE-ANONYME-1 — THE ANONYMOUS CREATE DOORS SHARE ONE CEILING ═══
     // A new quote, a new order and a new liste are the buyer's anonymous
@@ -493,6 +608,9 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       if (borne instanceof Response) return borne;
       request = borne;
     }
+
+    // RESTAURATION-1 — the rewind door: its own one-run key, never a session.
+    if (pathname === '/ops/restauration') return porteRestauration(request, env);
 
     // ═══ TUILES-PROXY (AUDIT-SHOP-2 F-24) — THE BUYER'S MAP TILES, PUBLIC AND READ-ONLY ═══
     // Above every gate on purpose: a buyer holds no key. The route matches its

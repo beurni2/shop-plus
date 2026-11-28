@@ -102,6 +102,15 @@ export interface WriteAuthEnv {
   readonly SERA_PROGRESS_SECRET?: string;
   /** Opens nothing while `SERA_PROGRESS_SECRET` is unset: the key alone arms the split. */
   readonly SERA_PROGRESS_SECRET_NEXT?: string;
+  /**
+   * RESTAURATION-1 — the rewind door's key, and THE ONE KEY HERE WITH NO
+   * `_NEXT` TWIN. The rewind workflow makes a fresh value for one run, puts it
+   * on the Worker at the start and deletes it at the end, so it is never
+   * rotated and there is no change window to bridge; a twin would only be a
+   * second door someone could leave standing. `RESTAURATION_CLE_NEXT` opens
+   * nothing. UNSET ⇒ the door is 401 for everyone.
+   */
+  readonly RESTAURATION_CLE?: string;
 }
 
 /** A write is any request whose method is not a safe read method. */
@@ -193,6 +202,21 @@ export async function rejectUnauthorizedOpsRead(request: Request, env: WriteAuth
   const provided = auth.startsWith('Bearer ') ? auth.slice('Bearer '.length) : '';
   const match = await cleOuSuivante(provided, env.CHECKOUT_OPS_SECRET, env.CHECKOUT_OPS_SECRET_NEXT);
   return match ? null : unauthorized();
+}
+
+/**
+ * RESTAURATION-1 — the rewind door's gate: `Authorization: Bearer` against
+ * RESTAURATION_CLE alone. The same three properties as every gate here: FAIL
+ * CLOSED (the length guard keeps an unset key from matching an empty one),
+ * constant-time (the compare always runs), and the one identical 401 at the
+ * root before any object is touched.
+ */
+export async function restaurationAutorisee(request: Request, env: WriteAuthEnv): Promise<boolean> {
+  const auth = request.headers.get('Authorization') ?? '';
+  const provided = auth.startsWith('Bearer ') ? auth.slice('Bearer '.length) : '';
+  const cle = env.RESTAURATION_CLE ?? '';
+  const egale = await timingSafeEqual(provided, cle);
+  return cle.length > 0 && egale;
 }
 
 

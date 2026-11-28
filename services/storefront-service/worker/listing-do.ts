@@ -1,3 +1,4 @@
+import { estRestauration, restauration } from './restauration.js';
 import {
   decideAutoHide,
   decidePublish,
@@ -28,6 +29,7 @@ export class ListingDO {
   constructor(private readonly state: DurableObjectState) {}
 
   async fetch(request: Request): Promise<Response> {
+    if (estRestauration(request)) return restauration(request, this.state);
     const { pathname } = new URL(request.url);
 
     if (request.method === 'POST' && pathname === '/entry/publish') {

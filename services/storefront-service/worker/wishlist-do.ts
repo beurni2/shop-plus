@@ -26,6 +26,7 @@
  * that retried them forever would be a wire that never drains.
  */
 
+import { estRestauration, restauration } from './restauration.js';
 import {
   applyListeUpdate,
   applyOffert,
@@ -72,6 +73,7 @@ export class WishlistDO {
   constructor(private readonly state: DurableObjectState) {}
 
   async fetch(request: Request): Promise<Response> {
+    if (estRestauration(request)) return restauration(request, this.state);
     const { pathname } = new URL(request.url);
 
     if (request.method === 'POST' && pathname === '/entry/create') {
