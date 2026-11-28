@@ -1,6 +1,24 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-11-28 · RESTAURATION-1 — storefront DEPLOYED; MERGED; buyer site and reseller app PUBLISHED
+
+**Founder.** On the batch 9 report he answered the card « Keep rewinds as a disaster tool started by your tap alone? » with « Yes, my tap alone » (22:25 UTC), then wrote « and go you can all merge them » (22:27 UTC); he approved the deploy in the `production` environment and wrote « all done » (23:05 UTC).
+
+**His ruling beside the canon.** The master reference §9.1 says « Ops never edits the ledger. No human ever "just fixes" money. » A rewind brings a whole book back to an earlier moment by hand. By his ruling it stays as built: a disaster tool only, started by his own approval alone, with the workflow run and the service log as its record. No second approver is added.
+
+**Service.** storefront-deploy 136 (id 46196848076, dispatch on `claude/project-thread-jqj97g` at `69b2157`, the open PR's head) green after his approval. The release guard passed; « PROVENANCE OK — live Worker is 69b215763ac5fb5fd4ab1b71f74afa51df6d9670 speaking canon 3.29.0. »; « CUSTODY ARMED — all four wires present on the live Worker. »; the smokes answered « SMOKE OK — CheckoutDO is live and refuses by name. », « SMOKE OK — the tile road is live and refuses by name. » and « SMOKE OK — the live runtime derives PBKDF2 at 100000 iterations. »
+
+**Merge.** PR #15 merged as `8edf4c6` (merge commit, the branch shas kept). service-canon-drift 499 on main green.
+
+**On main.** ci 763 (id 46199923863) green on its first attempt · pwa-preview 535 (id 46201554842) green · expo-preview 568 (id 46201554866) green, both from main's newest commit.
+
+**Not checked.** The live service was not called from here. No rewind has been run; each is started only on the founder's own word naming it.
+
+**Still open.** As named in the slice entry below.
+
+---
+
 ## 2026-11-28 · RESTAURATION-1 — every book of commerce can be brought back to an earlier moment, behind a key that lives for one run · lane P · on the branch, NOT merged, NOT deployed
 
 **Founder.** The batch 9 plan he approved: « Every ledger gets a way to restore it to an earlier moment, using Cloudflare's own 30-day restore, behind your key. We practise it once on a copy. » « once you done with this batch, release all of them and automatically start working on the next batch » (2026-11-28 10:25 UTC).
