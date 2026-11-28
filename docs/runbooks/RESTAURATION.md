@@ -38,7 +38,7 @@ The run asks for a **classe** (the book's binding name) and a **nom** (one objec
 | `DLQ` | the payment messages put aside | `dlq` (one for everybody) |
 | `PAYMENT_GROUP` | each grouped payment | `grp-` and 40 letters and digits |
 
-**Four books are never rewound, by your ruling (batch 9).** The run cannot even name them:
+**Four books are never rewound (batch 9).** The run cannot even name them:
 
 - `LADDER`: each object is named by a buyer's phone number, and a phone number is never typed into a run.
 - `WISHLIST`: each object is named by the list's secret link, and a list holds a phone number and an address.
