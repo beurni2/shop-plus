@@ -1,3 +1,4 @@
+import { estRestauration, restauration } from './restauration.js';
 import {
   OrderPackageSchema,
   PlatformEventSchema,
@@ -948,6 +949,7 @@ export class OrderDO {
   ) {}
 
   async fetch(request: Request): Promise<Response> {
+    if (estRestauration(request)) return restauration(request, this.state);
     const { pathname } = new URL(request.url);
 
     /**

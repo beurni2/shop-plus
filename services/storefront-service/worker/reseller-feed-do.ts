@@ -56,6 +56,8 @@
  * first, gross-first prohibited, commission unrepresentable).
  */
 
+import { estRestauration, restauration } from './restauration.js';
+
 export const RESELLER_FEED_NAME = 'reseller-feed';
 const ROW_PREFIX = 'row:';
 /** VITRINE-VRAIE-1 — one mark per delivered order (`livree:{reseller}:{order}`), and her count (`livrees:{reseller}`). */
@@ -205,6 +207,7 @@ export class ResellerFeedDO {
   }
 
   async fetch(request: Request): Promise<Response> {
+    if (estRestauration(request)) return restauration(request, this.state);
     const { pathname } = new URL(request.url);
 
     /** REGISTER a confirmed sale into ITS reseller's index. Written by the

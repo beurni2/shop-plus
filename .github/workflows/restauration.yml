@@ -1,0 +1,295 @@
+name: restauration
+
+# RESTAURATION — bring ONE storefront book back to an earlier moment.
+#
+# Cloudflare keeps 30 days of each Durable Object's history. This run asks
+# one object for its bookmarks, or rewinds it to one, through the Worker's
+# own door (POST /ops/restauration), behind a key made for this run alone:
+# a fresh value is put on the Worker at the start and deleted at the end,
+# whatever happens in between.
+#
+#   · regarder   → reads the book's bookmark now (and at « instant », if
+#                  given). Changes nothing: always the first run.
+#   · restaurer  → rewinds the book to « marque », prints the bookmark to
+#                  undo with, restarts the object, reads its new bookmark.
+#   · redemarrer → restarts the object alone.
+#
+# A rewind forgets everything that ONE object wrote after the moment, money
+# the provider confirmed included. It is for a disaster that damaged a whole
+# book, never to change or undo one record. The page
+# docs/runbooks/RESTAURATION.md says all of it in plain words.
+#
+# Only from main, only a commit green in ci, and only once the founder
+# approves the run (`production`). The object's name is read from the run's
+# own event file and masked before anything else touches it; it is never
+# written as an expression, so it never appears in a step header.
+
+on:
+  workflow_dispatch:
+    inputs:
+      classe:
+        description: "Which book (its binding name)"
+        required: true
+        type: choice
+        options:
+          - STOREFRONT
+          - LISTING
+          - CHECKOUT
+          - ORDER
+          - DISPATCH
+          - RESELLER
+          - ATTRIBUTION_LOCK
+          - DLQ
+          - PAYMENT_GROUP
+      nom:
+        description: "The object's name in that book (masked in the log)"
+        required: true
+        type: string
+      action:
+        description: "regarder changes nothing; restaurer rewinds; redemarrer restarts"
+        required: true
+        type: choice
+        options:
+          - regarder
+          - restaurer
+          - redemarrer
+      instant:
+        description: "With regarder only: a UTC moment like 2026-11-27T08:00:00Z, at most 30 days back"
+        required: false
+        type: string
+      marque:
+        description: "With restaurer only: the bookmark to go back to (aInstant, or the retour of an earlier run)"
+        required: false
+        type: string
+
+# `actions: read` and `pull-requests: read` are for the guard alone: it asks
+# GitHub whether ci passed on this commit and whether it is main's head.
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+# Its own group, never the deploy's: a waiting deploy must never be replaced
+# by a rewind, nor a rewind by a deploy. One rewind at a time, never cancelled.
+concurrency:
+  group: restauration
+  cancel-in-progress: false
+
+jobs:
+  restauration:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # A run that hangs is stopped; the last step still removes the key.
+    timeout-minutes: 20
+    # Nothing changes live until the founder approves this run.
+    environment: production
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Only a commit ci has passed, whose newest finished ci run is green and
+      # which is main's head, can act on the live Worker.
+      - name: Only a commit green in ci can act on the live Worker
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release-guard.sh
+      # Read from the event file and masked at once, so every later line of
+      # this run shows *** in its place. A line break would end the mask early,
+      # so it is refused, and so is a name the door would refuse anyway.
+      # GitHub's « Re-run » replays the same inputs, so a re-run restaurer
+      # would rewind the book again: refused here, before any key exists.
+      - name: Mask the object's name before anything else reads it
+        run: |
+          set -euo pipefail
+          node -e '
+            const { nom: valeur, action } = require(process.env.GITHUB_EVENT_PATH).inputs ?? {};
+            if (typeof valeur !== "string" || valeur.length === 0 || valeur.length > 200 || /[\r\n]/.test(valeur)) {
+              console.log("The object name must be one line of 1 to 200 characters.");
+              process.exit(1);
+            }
+            console.log("::add-mask::" + valeur.replace(/%/g, "%25"));
+            if (action === "restaurer" && process.env.GITHUB_RUN_ATTEMPT !== "1") {
+              console.log("::error title=This is a Re-run of restaurer::Nothing was touched. To rewind again, start a new run; Re-run would rewind again.");
+              process.exit(1);
+            }
+          '
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0 (what the moving v4 resolves to)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      # wrangler comes from the lock file; the platform-contracts grant is the
+      # scoped one ci.yml explains (a temp gitconfig only this step reads,
+      # deleted after; nothing written when the secret is unset).
+      - name: Install (frozen lockfile) with a scoped platform-contracts grant, discarded after
+        env:
+          GIT_CONFIG_GLOBAL: ${{ runner.temp }}/platform-contracts.gitconfig
+          PLATFORM_CONTRACTS_READ_TOKEN: ${{ secrets.PLATFORM_CONTRACTS_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "${PLATFORM_CONTRACTS_READ_TOKEN}" ]; then
+            B="https://x-access-token:${PLATFORM_CONTRACTS_READ_TOKEN}@github.com/beurni2/platform-contracts"
+            git config --global url."$B".insteadOf "https://github.com/beurni2/platform-contracts"
+            git config --global --add url."$B".insteadOf "git@github.com:beurni2/platform-contracts"
+            git config --global --add url."$B".insteadOf "ssh://git@github.com/beurni2/platform-contracts"
+          fi
+          trap 'rm -f "$GIT_CONFIG_GLOBAL"' EXIT
+          pnpm install --frozen-lockfile --filter @shop-plus/storefront-service
+      # The key lives in this one shell: made here, masked here, piped onto the
+      # Worker (never an argument, which `ps` would show), used here, and never
+      # handed to a later step. The address is rollback.yml's for this Worker.
+      - name: One key for this run, then the act
+        working-directory: services/storefront-service
+        # Well inside the job's 20 min: a hang here fails this step only, and
+        # the last step then runs as after any failed step.
+        timeout-minutes: 10
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BASE: https://storefront-service.ilboudobernard2.workers.dev
+          CLASSE: ${{ inputs.classe }}
+          ACTION: ${{ inputs.action }}
+          INSTANT: ${{ inputs.instant }}
+          MARQUE: ${{ inputs.marque }}
+        run: |
+          set -euo pipefail
+          CLE=$(openssl rand -hex 32)
+          echo "::add-mask::$CLE"
+          # Refused while the newest version is not the live one (after a rollback).
+          printf '%s' "$CLE" | pnpm exec wrangler secret put RESTAURATION_CLE || { echo "::error title=The key could not be put::Nothing was changed. If a rolled-back version is live, release the fix from main first, then run again (docs/runbooks/RESTAURATION.md)."; exit 1; }
+
+          CORPS="$RUNNER_TEMP/restauration-corps.json"
+          REPONSE="$RUNNER_TEMP/restauration-reponse.json"
+          trap 'rm -f "$CORPS" "$REPONSE"' EXIT
+          # The body is built from the event file, so the object's name never
+          # passes through this script's text or its environment.
+          CONSTRUIRE='
+            const [action, instant, marque] = process.argv.slice(1);
+            const { nom } = require(process.env.GITHUB_EVENT_PATH).inputs;
+            const corps = { classe: process.env.CLASSE, nom, action };
+            if (instant) corps.instant = instant;
+            if (marque) corps.marque = marque;
+            process.stdout.write(JSON.stringify(corps));
+          '
+          # appeler ACTION INSTANT MARQUE: one call to the door; prints the HTTP code.
+          appeler() {
+            node -e "$CONSTRUIRE" "$1" "$2" "$3" > "$CORPS"
+            printf 'Authorization: Bearer %s' "$CLE" | curl -sS -m 30 -o "$REPONSE" -w '%{http_code}' -X POST -H @- -H 'Content-Type: application/json' --data-binary @"$CORPS" "$BASE/ops/restauration"
+          }
+          lire() { node -e 'process.stdout.write(String(require(process.argv[1])[process.argv[2]] ?? ""))' "$REPONSE" "$1"; }
+
+          # A new key reaches the Worker within seconds: ask with regarder,
+          # which changes nothing, until the door stops answering 401.
+          FIN=$((SECONDS + 90))
+          while :; do
+            CODE=$(appeler regarder "" "")
+            [ "$CODE" != "401" ] && break
+            if [ "$SECONDS" -ge "$FIN" ]; then
+              echo "The door still answers 401 after 90 s: the key did not take, or the live Worker is a release from before the door, so release it from main first. Nothing was changed."
+              exit 1
+            fi
+            sleep 5
+          done
+
+          case "$ACTION" in
+            regarder)
+              CODE=$(appeler regarder "$INSTANT" "")
+              echo "regarder answered $CODE: $(cat "$REPONSE")"
+              [ "$CODE" = "200" ] || exit 1
+              echo "maintenant (this book now): $(lire maintenant)"
+              if [ -n "$INSTANT" ]; then echo "aInstant (this book at $INSTANT): $(lire aInstant)"; fi
+              ;;
+            restaurer)
+              # The bookmark from just before, read first: if the restore's
+              # answer is lost, it is the one way back. No bookmark, no restore.
+              CODE=$(appeler regarder "" "") || CODE="no answer"
+              AVANT=""
+              [ "$CODE" = "200" ] && { AVANT=$(lire maintenant) || AVANT=""; }
+              if ! [[ "$AVANT" =~ ^[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{32}$ ]]; then
+                echo "::error title=Nothing was set::regarder answered $CODE just before the rewind, with no bookmark to come back to. Run this again."
+                exit 1
+              fi
+              echo "maintenant (this book just before the rewind): $AVANT"
+              rm -f "$REPONSE"
+              CODE=$(appeler restaurer "" "$MARQUE") || CODE="no answer"
+              echo "restaurer answered $CODE: $(cat "$REPONSE" 2>/dev/null)"
+              case "$CODE" in
+                200) ;;
+                4??) echo "::error title=Nothing was set::restaurer answered $CODE: the door refused it before the book was touched."; exit 1 ;;
+                *)
+                  # Only these two come before a rewind is set: the storage
+                  # refused it, or this Worker has no such book.
+                  RAISON=$(lire raison 2>/dev/null) || RAISON=""
+                  if { [ "$CODE" = "501" ] && [ "$RAISON" = "restauration_indisponible" ]; } || { [ "$CODE" = "503" ] && [ "$RAISON" = "classe_indisponible" ]; }; then
+                    echo "::error title=Nothing was set::restaurer answered $CODE $RAISON: the rewind was refused before it was set."
+                    exit 1
+                  fi
+                  echo "::error title=The rewind may be set::Its answer was lost ($CODE), and the object may have set the rewind before that. To cancel it, run again with action restaurer and marque $AVANT."
+                  exit 1
+                  ;;
+              esac
+              RETOUR=$(lire retour) || RETOUR=""
+              if ! [[ "$RETOUR" =~ ^[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{32}$ ]]; then
+                echo "::error title=The rewind is set but no undo bookmark came back::It was not restarted. To cancel it, run again with action restaurer and marque $AVANT."
+                exit 1
+              fi
+              echo "::notice title=Retour::to undo, run this again with action restaurer and marque $RETOUR"
+              # From here the rewind is SET: it fires at the object's next
+              # restart, so a restart that fails must be said, never only red.
+              CODE=$(appeler redemarrer "" "") || CODE="no answer"
+              echo "redemarrer answered $CODE"
+              if [ "$CODE" != "202" ]; then
+                echo "::error title=The rewind is set but the object did not restart::It happens at the object's next restart, whenever that is. To make it happen now, run again with action redemarrer. To cancel it, run again with action restaurer and marque $RETOUR"
+                exit 1
+              fi
+              # A restart can take a moment: read again every 3 s, for up to 30 s.
+              FIN=$((SECONDS + 30))
+              while :; do
+                CODE=$(appeler regarder "" "") || CODE="no answer"
+                [ "$CODE" = "200" ] && break
+                if [ "$SECONDS" -ge "$FIN" ]; then
+                  echo "::error title=The object restarted but could not be read::regarder answered $CODE for 30 s. Run again with action regarder to read it. To undo the rewind, run again with action restaurer and marque $RETOUR"
+                  exit 1
+                fi
+                sleep 3
+              done
+              echo "regarder answered $CODE: $(cat "$REPONSE")"
+              echo "maintenant (this book now, after the rewind): $(lire maintenant)"
+              ;;
+            redemarrer)
+              CODE=$(appeler redemarrer "" "")
+              echo "redemarrer answered $CODE: $(cat "$REPONSE")"
+              [ "$CODE" = "202" ] || exit 1
+              ;;
+          esac
+      # ALWAYS, whatever happened above. No tool installed means the key step
+      # never ran, so no key was written. Otherwise the Worker's key list is
+      # read into a file (a list that cannot be read is red, never « absent »),
+      # the key is deleted if the list holds it, the list is read again, and
+      # the run is red if it cannot be read or still holds the key.
+      - name: Remove the run's key from the Worker, whatever happened
+        if: always()
+        working-directory: services/storefront-service
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ ! -x node_modules/.bin/wrangler ]; then
+            echo "The tools were never installed, so this run wrote no key: nothing to remove."
+            exit 0
+          fi
+          LISTE="$RUNNER_TEMP/restauration-liste.json"
+          trap 'rm -f "$LISTE"' EXIT
+          if ! pnpm exec wrangler secret list > "$LISTE"; then
+            echo "::error title=Liste des clés illisible::The Worker's key list could not be read, so the key may still be on the Worker. Check it now (docs/runbooks/RESTAURATION.md, « If the key stayed »)."
+            exit 1
+          fi
+          if grep -q '"name": *"RESTAURATION_CLE"' "$LISTE"; then
+            printf 'y\n' | pnpm exec wrangler secret delete RESTAURATION_CLE || { echo "::error title=Clé encore posée::The delete of RESTAURATION_CLE failed, so the key is still on the Worker. Remove it by hand now: Cloudflare dashboard, Workers & Pages, storefront-service, Settings, Variables and Secrets, RESTAURATION_CLE, delete."; exit 1; }
+          fi
+          if ! pnpm exec wrangler secret list > "$LISTE"; then
+            echo "::error title=Liste des clés illisible::The Worker's key list could not be read after the delete, so the key may still be on the Worker. Check it now (docs/runbooks/RESTAURATION.md, « If the key stayed »)."
+            exit 1
+          fi
+          if grep -q '"name": *"RESTAURATION_CLE"' "$LISTE"; then
+            echo "::error title=Clé encore posée::RESTAURATION_CLE is still on the Worker. Remove it by hand now: Cloudflare dashboard, Workers & Pages, storefront-service, Settings, Variables and Secrets, RESTAURATION_CLE, delete."
+            exit 1
+          fi
+          echo "RESTAURATION_CLE is not on the Worker (the list read after the delete says so)"

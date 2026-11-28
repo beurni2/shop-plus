@@ -1,3 +1,34 @@
+// ../storefront-service/worker/restauration.ts
+var PREFIXE = "/__restauration/";
+function estRestauration(request) {
+  return new URL(request.url).pathname.startsWith(PREFIXE);
+}
+var introuvable = () => Response.json({ ok: false, raison: "introuvable" }, { status: 404 });
+var indisponible = () => Response.json({ ok: false, raison: "restauration_indisponible" }, { status: 501 });
+async function restauration(request, state) {
+  const action = new URL(request.url).pathname.slice(PREFIXE.length);
+  if (request.method !== "POST" || action !== "regarder" && action !== "restaurer" && action !== "redemarrer") {
+    return introuvable();
+  }
+  if (action === "redemarrer") {
+    state.abort("restauration");
+    return indisponible();
+  }
+  const corps = await request.json().catch(() => null);
+  try {
+    if (action === "regarder") {
+      const maintenant = await state.storage.getCurrentBookmark();
+      if (typeof corps?.instant !== "string") return Response.json({ ok: true, maintenant });
+      const aInstant = await state.storage.getBookmarkForTime(new Date(corps.instant));
+      return Response.json({ ok: true, maintenant, aInstant });
+    }
+    const retour = await state.storage.onNextSessionRestoreBookmark(typeof corps?.marque === "string" ? corps.marque : "");
+    return Response.json({ ok: true, retour });
+  } catch {
+    return indisponible();
+  }
+}
+
 // src/lock-core.ts
 function decideLock(current, claim) {
   if (current === null) {
@@ -33,6 +64,7 @@ var AttributionLockDO = class {
     this.state = state;
   }
   async fetch(request) {
+    if (estRestauration(request)) return restauration(request, this.state);
     if (request.method === "GET") {
       const lock = await this.state.storage.get(LOCK_KEY) ?? null;
       return Response.json({ ok: true, lock });

@@ -1,3 +1,4 @@
+import { estRestauration, restauration } from './restauration.js';
 import {
   appliquerRefus,
   cleAcheteur,
@@ -104,6 +105,7 @@ export class BuyerLadderDO {
   constructor(private readonly state: DurableObjectState) {}
 
   async fetch(request: Request): Promise<Response> {
+    if (estRestauration(request)) return restauration(request, this.state);
     const { pathname } = new URL(request.url);
 
     /**

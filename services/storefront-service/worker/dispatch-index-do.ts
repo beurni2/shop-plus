@@ -23,6 +23,8 @@
  * order is stable under at-least-once registration.
  */
 
+import { estRestauration, restauration } from './restauration.js';
+
 export const DISPATCH_INDEX_NAME = 'dispatch-orders';
 const ROW_PREFIX = 'dispatch:';
 
@@ -72,6 +74,7 @@ export class DispatchIndexDO {
   constructor(private readonly state: DurableObjectState) {}
 
   async fetch(request: Request): Promise<Response> {
+    if (estRestauration(request)) return restauration(request, this.state);
     const { pathname } = new URL(request.url);
 
     if (request.method === 'POST' && pathname === '/register') {

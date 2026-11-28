@@ -1,3 +1,4 @@
+import { estRestauration, restauration } from './restauration.js';
 import {
   ResellerAccessChangeSchema,
   type ResellerAccessActor,
@@ -387,6 +388,7 @@ export class ResellerAccountsDO {
   }
 
   async fetch(request: Request): Promise<Response> {
+    if (estRestauration(request)) return restauration(request, this.state);
     const { pathname } = new URL(request.url);
 
     /* ── PUBLIC (routed through index.ts without a key, like checkout) ────── */

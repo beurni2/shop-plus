@@ -1,3 +1,4 @@
+import { estRestauration, restauration } from '../../storefront-service/worker/restauration.js';
 import { decideLock, type AttributionLock } from '../src/lock-core.js';
 
 /**
@@ -41,6 +42,7 @@ export class AttributionLockDO {
   constructor(private readonly state: DurableObjectState) {}
 
   async fetch(request: Request): Promise<Response> {
+    if (estRestauration(request)) return restauration(request, this.state);
     // GET — read the persisted lock (or null). This is the projection probe the
     // replay/restart tests read back; it never mutates.
     if (request.method === 'GET') {
