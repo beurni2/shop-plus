@@ -1,6 +1,24 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-11-29 · LIGNES-VRAIES-1 + MESSAGES-PARTAGES-1 + REVEIL-1 + LIGNES-VRAIES-2 + TRAVERSÉES-1 — storefront DEPLOYED; MERGED; buyer site and reseller app PUBLISHED
+
+**Founder.** On the batch 10 report he chose « Release all four » (04:55 UTC), wrote « release all of them » (05:25 UTC), and approved the deploy in the `production` environment (« done », 05:32 UTC).
+
+**Before the deploy.** Séra's logistics and custody services were already live at `33f3e58` and merged; Boutik+ was merged at `6dde481`. The crossings and the whole storefront suite had passed with Séra at `0f3be14` and Boutik+ at `ac0b300` beside them; Séra's final head differs from that one only in tests and its journal, and Boutik+'s only in tests, its journal and one gate allow line. So the pair that went live is the pair the crossings proved.
+
+**Service.** storefront-deploy 137 (id 46229130426, dispatch on `claude/project-thread-jqj97g` at `b0bce8d`, the open PR's head) green after his approval. The release guard passed; « PROVENANCE OK — live Worker is b0bce8d4a54bca65fc6e87649b92f4ff0a6dd436 speaking canon 3.30.0. »; « CUSTODY ARMED — all four wires present on the live Worker. »; the smokes answered « SMOKE OK — CheckoutDO is live and refuses by name. », « SMOKE OK — the tile road is live and refuses by name. » and « SMOKE OK — the live runtime derives PBKDF2 at 100000 iterations. »
+
+**Merge.** PR #16 merged as `c72f206` (merge commit, the branch shas kept). service-canon-drift 500 on main green.
+
+**On main.** ci 765 (id 46229580820) green on its first attempt; it started after Séra's and Boutik+'s merges, so the neighbours it cloned and built were their batch 10 mains · pwa-preview 536 (id 46231311054) green · expo-preview 569 (id 46231311058) green, both from main's newest commit.
+
+**Not checked.** The live service was not called from here.
+
+**Still open.** As named in the slice entry below.
+
+---
+
 ## 2026-11-29 · LIGNES-VRAIES-1 + MESSAGES-PARTAGES-1 + REVEIL-1 + LIGNES-VRAIES-2 + TRAVERSÉES-1 — the board lines drive the buyer service that runs, every shared message is checked at both ends, an order's alarm keeps a nearer wake, and the four money and custody crossings are proven on the other apps' real services · lane P · on the branch, NOT merged, NOT deployed
 
 **Founder.** The batch 10 plan he approved (2026-11-28 23:18 UTC, « you can start the next batch »): « The messages between apps get one shared shape in the canon, checked at both ends. » « Tests cross from one repository to another on the real messages. Stand-ins that imitate a message nobody sends are replaced. » « Board lines check the running code, not a copy of the rule. » On the shapes (23:57 UTC): « Yes, as a bare number » (the supplier's reference number rides `delivery.validated.v1` and the readiness fact only) and « Shape them as they are ». On the cards of 2026-11-29 (03:31 UTC): « Fix it in this batch » (the order alarm, with its Boutik+ twin) and « Yes, add the one line » (the no-drop-code-exposure allow line below).
