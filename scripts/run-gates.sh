@@ -497,12 +497,12 @@ capture e2-failure-path pass node scripts/e2-failure-path.mjs
 # asked after every act. `pnpm test` above already runs this file; naming it
 # here keeps the E2 rule a line on the board, not a test lost in a count.
 log "gate: RESERVATION-REGLE-1 — release on payment failure, the reconciliation net, the stuck-saga watch and the DLQ, on the REAL Worker (must pass)"
-capture reservation-regle-seam pass pnpm --filter @shop-plus/storefront-service exec vitest run test/reservation-regle.e2e.test.ts
+capture reservation-regle-seam pass pnpm --filter @shop-plus/storefront-service --fail-if-no-match exec vitest run test/reservation-regle.e2e.test.ts
 # RESERVATION-REGLE-2 — the net's LIVE arm behind CheckoutDO's certified release
 # fault, the supplier-notification watch (E2 « paid-order-no-supplier-decision »,
 # F-96) and the dead-letter acknowledgement, on the same real Worker.
 log "gate: RESERVATION-REGLE-2 — the net on the live hold, the supplier-notification watch and the DLQ acknowledgement, on the REAL Worker (must pass)"
-capture reservation-regle-2-seam pass pnpm --filter @shop-plus/storefront-service exec vitest run test/reservation-regle-2.e2e.test.ts
+capture reservation-regle-2-seam pass pnpm --filter @shop-plus/storefront-service --fail-if-no-match exec vitest run test/reservation-regle-2.e2e.test.ts
 
 # LIGNES-VRAIES-1 — these two lines replay a timeline through the attribution
 # LIBRARY's in-memory lock book, which is not deployed; it shares only its
@@ -526,7 +526,7 @@ capture attribution-lock-negative fail node scripts/gates/attribution-lock-first
 # code and last-touch arrival are not live and not claimed (JOURNAL 2026-08-21).
 # `pnpm test` above already runs this file; naming it keeps the rule on the board.
 log "gate: ATTRIBUTION-REGLE — who an order pays, on the REAL Worker: the shop's owner, never a field the buyer sends, never the platform, locked once (must pass)"
-capture attribution-regle-seam pass pnpm --filter @shop-plus/storefront-service exec vitest run test/attribution-regle.e2e.test.ts
+capture attribution-regle-seam pass pnpm --filter @shop-plus/storefront-service --fail-if-no-match exec vitest run test/attribution-regle.e2e.test.ts
 
 log "gate: problem-path-never-releases — real source scan (must pass)"
 capture problem-path-positive pass node scripts/gates/problem-path-never-releases.mjs
@@ -567,7 +567,7 @@ log "gate: PWA payload budget — fresh build, initial payload < 320 KB compress
 capture pwa-payload-budget pass node scripts/gates/pwa-payload-budget.mjs
 
 log "buyer PWA — Playwright harness (shell boots on the shop-plus theme; §6.2 journey end-to-end incl. offline)"
-capture playwright-e2e pass pnpm --filter @shop-plus/buyer-pwa test:e2e
+capture playwright-e2e pass pnpm --filter @shop-plus/buyer-pwa --fail-if-no-match test:e2e
 
 # RESELLER-SEAM-HONESTY-1 — measures the REAL exported Metro/Hermes bundle, the way
 # the storefront-service e2e measures the real bundled Worker. Its negative is not a
