@@ -1,8 +1,9 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { Miniflare } from 'miniflare';
 import {
   DeliveryRefusedEventSchema,
@@ -22,7 +23,7 @@ import {
 import { MockPaymentProvider, MockSeraEligibilityEmitter } from '@shop-plus/commerce-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { composeSandboxConfirmation } from '../../../scripts/sandbox-payment-confirm.mjs';
-import { offerDouble, porteRegle, regleWorker, type PorteBoutik } from './regle-helpers';
+import { WEBHOOK_SECRET as REGLE_WEBHOOK_SECRET, offerDouble, porteRegle, regleWorker, type PorteBoutik } from './regle-helpers';
 import { OPS_SECRET, seance, boutiqueDe } from './seance';
 
 /**
@@ -244,8 +245,11 @@ async function auDo(orderId: string, path: string, body?: unknown) {
   return { status: res.status, text, json: safeJson(text) };
 }
 
-interface Rang { status?: string; attempts?: number; deliveredAt?: string }
-interface Boite { seraOutbox?: Rang; seraAnnulation?: Rang; livraisonOutbox?: Rang; refusOutbox?: Rang }
+interface Rang { status?: string; attempts?: number; deliveredAt?: string; fact?: Record<string, unknown> }
+interface Boite {
+  seraOutbox?: Rang; seraAnnulation?: Rang; livraisonOutbox?: Rang; refusOutbox?: Rang;
+  custodyArm?: Rang; doorReferences?: Record<string, Rang>; doorSignal?: Rang;
+}
 const boite = async (orderId: string) => (await auDo(orderId, '/entry/outbox')).json as Boite;
 const audit = async (orderId: string) =>
   (await auDo(orderId, '/entry/audit')).json as { remboursement?: { decision: string; refus: { nature: string } | null } | null };
@@ -692,4 +696,363 @@ describe('MESSAGES-PARTAGES — the stock hold and its release to Boutik+ parse 
     const release = (porte.holdCalls ?? []).find((h) => h.road === 'release' && h.body['reservationId'] === c.firstReservationId);
     tientSaForme(StockReleaseMessageV1Schema, release?.body, 'stock release');
   }, 60_000);
+});
+
+/* ──────────────── a STORED row outside its shape: each sender's own check, proven called ──────────────── */
+
+/**
+ * A composer that changes one field goes red with or without the sender's
+ * check, so the tests above cannot prove that check runs. These plant the row
+ * itself. The Worker is stopped; ONE key of the persisted row is renamed at
+ * the same length through SQLite (never raw bytes), in the one row stored
+ * under its key that names the order; the Worker is booted again on the same
+ * storage with every wire live; a real request wakes the order's alarm. Then:
+ * nothing left for that wire, the row still waits one attempt further on, and
+ * the service's log says `shape_refused` once, at error.
+ *
+ * WHY A FORGE and not the order's own entry: none of these rows has an entry
+ * that stores its message as received — each is composed here from the
+ * order's own records (the door signal carries the provider's event, but any
+ * event the order applies is an object, which is all its shape asks).
+ *
+ * The first boot keeps each row waiting by the plain road of a deploy: Séra's
+ * intake and custody not wired yet, every refund timing out (so the cancelled
+ * order still has something to ask, and its alarm can be woken); in the stock
+ * world, Boutik+'s release door answering 503. No app code is replaced.
+ */
+
+const RANG = {
+  funded: 'sera-funding-outbox',
+  cancelled: 'sera-funding-cancel-outbox',
+  arm: 'custody-arm-outbox',
+  reference: 'custody-door-reference-outbox',
+  signal: 'custody-door-signal-outbox',
+  release: 'stock-hold-release-outbox',
+} as const;
+
+const dossiers: string[] = [];
+const vivants = new Set<Miniflare>();
+async function arreter(m: Miniflare): Promise<void> {
+  vivants.delete(m);
+  await m.dispose();
+}
+afterAll(async () => {
+  await Promise.all([...vivants].map((m) => arreter(m)));
+  for (const d of dossiers) rmSync(d, { recursive: true, force: true });
+});
+
+/** This file's own setup roads, run against another world. Its tests run one after another, so no test of the first world ever sees the swap. */
+async function dans<T>(m: Miniflare, f: () => Promise<T>): Promise<T> {
+  const ici = mf;
+  mf = m;
+  try {
+    return await f();
+  } finally {
+    mf = ici;
+  }
+}
+
+function fichiers(dir: string): string[] {
+  return readdirSync(dir).flatMap((nom) => {
+    const p = join(dir, nom);
+    return statSync(p).isDirectory() ? fichiers(p) : [p];
+  });
+}
+
+interface Forge { rangs: number; trouve: number; reste: number; pose: number }
+/** The anchor matched once, in one row, and reading the row back finds the forged key in its place. */
+const UNE_FOIS: Forge = { rangs: 1, trouve: 1, reste: 0, pose: 1 };
+
+/**
+ * Rename `de` to `vers` (same length, so the stored value stays valid) in
+ * every row stored under `cle` whose bytes name `nomme`; count the rows, the
+ * anchors found, and — read back from the store — what is left of each.
+ */
+function forger(dir: string, cle: string, nomme: string, de: string, vers: string): Forge {
+  if (de.length !== vers.length) throw new Error('a forgery must not change length');
+  const compte = (texte: string, s: string): number => texte.split(s).length - 1;
+  const f: Forge = { rangs: 0, trouve: 0, reste: -1, pose: -1 };
+  for (const fichier of fichiers(dir).filter((x) => x.endsWith('.sqlite') && !x.includes('metadata'))) {
+    const db = new DatabaseSync(fichier);
+    try {
+      if (db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='_cf_KV'").all().length === 0) continue;
+      const rangs = db.prepare('SELECT key, value FROM _cf_KV').all() as unknown as { key: Uint8Array; value: Uint8Array }[];
+      for (const rang of rangs) {
+        const texte = Buffer.from(rang.value).toString('latin1');
+        if (Buffer.from(rang.key).toString('latin1') !== cle || !texte.includes(nomme)) continue;
+        f.rangs += 1;
+        f.trouve += compte(texte, de);
+        db.prepare('UPDATE _cf_KV SET value = ? WHERE key = ?').run(Buffer.from(texte.split(de).join(vers), 'latin1'), rang.key);
+        const relu = db.prepare('SELECT value FROM _cf_KV WHERE key = ?').get(rang.key) as unknown as { value: Uint8Array };
+        const texteRelu = Buffer.from(relu.value).toString('latin1');
+        f.reste = compte(texteRelu, de);
+        f.pose = compte(texteRelu, vers);
+      }
+    } finally {
+      db.close();
+    }
+  }
+  return f;
+}
+
+type Ligne = Record<string, unknown>;
+/** Every try of one wire, for one order, that this world's log says did not deliver. */
+const nonLivres = (recus: string[], outbox: string, orderId: string): Ligne[] =>
+  recus
+    .flatMap((m): Ligne[] => {
+      try {
+        const v = JSON.parse(m) as unknown;
+        return v !== null && typeof v === 'object' && !Array.isArray(v) ? [v as Ligne] : [];
+      } catch {
+        return [];
+      }
+    })
+    .filter((l) => l['msg'] === 'outbox_undelivered' && l['outbox'] === outbox && l['orderId'] === orderId);
+const refusePourSaForme = (outbox: string, orderId: string, attempts: number): Ligne => ({
+  ts: expect.any(String),
+  level: 'error',
+  correlation_id: `corr-${orderId}`,
+  service: 'storefront-service',
+  msg: 'outbox_undelivered',
+  outbox,
+  orderId,
+  attempts,
+  reason: 'shape_refused',
+});
+
+/** The first world's Worker on `dir`, bound as the one above — or with Séra's intake and custody not wired yet. Every refund times out here. */
+function bootPlante(dir: string, relie: boolean, lignes?: string[]): Miniflare {
+  const m = new Miniflare({
+    modules: true,
+    scriptPath: SCRIPT,
+    durableObjects: {
+      STOREFRONT: 'StorefrontDO', LISTING: 'ListingDO', CHECKOUT: 'CheckoutDO', ORDER: 'OrderDO',
+      ATTRIBUTION_LOCK: 'AttributionLockDO', LADDER: 'BuyerLadderDO', DISPATCH: 'DispatchIndexDO',
+      RESELLER: 'ResellerFeedDO', COMPTES: 'ResellerAccountsDO', PAYMENT_GROUP: 'PaymentGroupDO',
+    },
+    durableObjectsPersist: dir,
+    bindings: {
+      PAYMENT_WEBHOOK_SECRET: WEBHOOK_SECRET,
+      CHECKOUT_OPS_SECRET: OPS_SECRET,
+      PROGRESS_WRITE_SECRET: BOUTIK_SECRET,
+      SERA_PROGRESS_SECRET: SERA_SECRET,
+      FULFILLMENT_WRITE_SECRET: FULFILL_SECRET,
+      SHOP_ARM_SECRET: ARM_SECRET,
+      SUPPLY_READ_SECRET: SUPPLY_SECRET,
+      PAYMENT_SANDBOX_BEHAVIOR: JSON.stringify({ timeoutFirstNRefunds: 1_000 }),
+      ...(relie ? { SERA_INTAKE_BASE: intakeBase, SERA_INTAKE_SECRET: INTAKE_SECRET } : {}),
+    },
+    serviceBindings: { OFFER: offer, ...(relie ? { CUSTODY: custody } : {}) },
+    ...(lignes !== undefined
+      ? { structuredWorkerdLogs: true, handleStructuredLogs: ({ message }: { message: string }) => { lignes.push(message); } }
+      : {}),
+  });
+  vivants.add(m);
+  return m;
+}
+
+/** Boutik+'s refusal of a paid order, as its console sends it — and redelivers it. */
+const rejete = (orderId: string) => ({
+  name: 'fulfillment.rejected.v1',
+  envelope: { command_id: `fulfillment-rejected-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 2, actor: 'offer-service:fulfillment', serverTime: '2026-11-28T09:00:00.000Z', version: '1' },
+  payload: { orderId, at: '2026-11-28T09:00:00.000Z' },
+});
+const PARTI = '2026-11-28T11:00:00.000Z';
+const depart = (orderId: string) => sera('/fulfillment/transit', transit(orderId, 'en_route', PARTI));
+
+describe('MESSAGES-PARTAGES — a row stored outside its canon shape is never sent: each sender\'s own check runs', () => {
+  /** Boot, three orders whose rows wait, stop, forge five rows, boot again with every wire live. */
+  const plantes = uneFois(async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'messages-partages-plantes-'));
+    dossiers.push(dir);
+    const premier = bootPlante(dir, false);
+    const ids = await dans(premier, async () => {
+      const seul = (await commandePayee('P1')).orderId;
+      const annule = (await commandePayee('P2')).orderId;
+      const rejet = await boutik('/fulfillment/progress', rejete(annule));
+      if (rejet.status !== 200) throw new Error(`setup: rejection ${reponse(rejet)}`);
+      const { oa, ob, collectId } = await colisPayeALaPorte('P3');
+      const attend = async (orderId: string, ok: (b: Boite) => boolean, quoi: string): Promise<void> => {
+        if (!ok(await jusqua(() => boite(orderId), ok, 20_000))) throw new Error(`setup: ${quoi} (${orderId})`);
+      };
+      await attend(seul, (b) => (b.seraOutbox?.attempts ?? 0) >= 1 && (b.custodyArm?.attempts ?? 0) >= 1, 'the funded fact and the arm wait');
+      await attend(annule, (b) => b.seraAnnulation?.status === 'pending' && (b.seraAnnulation.attempts ?? 0) >= 1, 'the cancel fact waits');
+      for (const id of [oa, ob]) {
+        await attend(id, (b) => (b.doorReferences?.[collectId]?.attempts ?? 0) >= 1 && b.doorSignal?.status === 'pending', 'the door rows wait');
+      }
+      const refund = (await auDo(annule, '/entry/audit')).json['remboursement'] as { lignes?: { etat?: string }[] } | null;
+      if (refund?.lignes?.some((l) => l.etat === 'a_demander') !== true) throw new Error('setup: her refund should still wait to be asked');
+      return { seul, annule, oa, ob, collectId };
+    });
+    await arreter(premier);
+    const forges = {
+      funded: forger(dir, RANG.funded, ids.seul, 'paymentMode', 'paymentModx'),
+      arm: forger(dir, RANG.arm, ids.seul, 'kind', 'kinx'),
+      cancelled: forger(dir, RANG.cancelled, ids.annule, 'paymentMode', 'paymentModx'),
+      reference: forger(dir, RANG.reference, ids.oa, 'orderId', 'orderIx'),
+      signal: forger(dir, RANG.signal, ids.ob, 'event', 'evenx'),
+    };
+    const lignes: string[] = [];
+    return { ...ids, forges, lignes, mf: bootPlante(dir, true, lignes) };
+  });
+
+  it('the funded fact and the custody arm, each stored outside its shape: nothing reaches Séra or custody, each row waits one attempt further on, and the log says shape_refused once for each', async () => {
+    const p = await plantes();
+    expect(p.forges.funded, 'the stored funded row: the anchor matched once, and the forge took').toEqual(UNE_FOIS);
+    expect(p.forges.arm, 'the stored arm row: the anchor matched once, and the forge took').toEqual(UNE_FOIS);
+    const avant = await dans(p.mf, () => boite(p.seul));
+    // Read back through the Worker: the funding row is served whole, the forged key on it.
+    expect(avant.seraOutbox?.fact).toMatchObject({ orderId: p.seul, status: 'funded', paymentModx: 'FULL_PREPAY' });
+    expect(avant.seraOutbox?.fact).not.toHaveProperty('paymentMode');
+    expect(avant.seraOutbox?.status).toBe('pending');
+    // The arm row is served as its fate only (its fact holds her secret): it still reads, waiting.
+    expect(avant.custodyArm?.status).toBe('pending');
+
+    // Séra's rider leaves: a custody row waits, so the order's alarm runs now.
+    expect(reponse(await dans(p.mf, () => depart(p.seul)))).toBe(`200 {"ok":true,"status":"recorded","at":"${PARTI}"}`);
+    await jusqua(() => [...nonLivres(p.lignes, RANG.funded, p.seul), ...nonLivres(p.lignes, RANG.arm, p.seul)], (l) => l.length >= 2, 20_000);
+
+    expect(recuParSera(p.seul, 'funded'), 'the funded fact outside its shape never reached Séra').toEqual([]);
+    // Counted, never shown: an arm body carries her secret.
+    expect(recuParCustody(p.seul, ARM).length, 'the arm outside its shape never reached custody').toBe(0);
+    const apres = await dans(p.mf, () => boite(p.seul));
+    const [fonde, arme] = [avant.seraOutbox!.attempts! + 1, avant.custodyArm!.attempts! + 1];
+    expect(apres.seraOutbox).toMatchObject({ status: 'pending', attempts: fonde });
+    expect(apres.custodyArm).toMatchObject({ status: 'pending', attempts: arme });
+    expect(nonLivres(p.lignes, RANG.funded, p.seul)).toEqual([refusePourSaForme(RANG.funded, p.seul, fonde)]);
+    expect(nonLivres(p.lignes, RANG.arm, p.seul)).toEqual([refusePourSaForme(RANG.arm, p.seul, arme)]);
+  }, 120_000);
+
+  it('the cancel fact, stored outside its shape: Séra hears the canon funded fact beside it and never the cancel, the row waits one attempt further on, and the log says shape_refused once', async () => {
+    const p = await plantes();
+    expect(p.forges.cancelled, 'the stored cancel row: the anchor matched once, and the forge took').toEqual(UNE_FOIS);
+    const avant = await dans(p.mf, () => boite(p.annule));
+    expect(avant.seraAnnulation?.fact).toMatchObject({ orderId: p.annule, status: 'cancelled', paymentModx: 'FULL_PREPAY' });
+    expect(avant.seraAnnulation?.fact).not.toHaveProperty('paymentMode');
+    expect(avant.seraAnnulation?.status).toBe('pending');
+
+    // Boutik+ redelivers the supplier's refusal: her refund still waits to be asked, so the order's alarm runs now.
+    expect(reponse(await dans(p.mf, () => boutik('/fulfillment/progress', rejete(p.annule))))).toBe('200 {"ok":true,"status":"duplicate"}');
+    await jusqua(() => nonLivres(p.lignes, RANG.cancelled, p.annule), (l) => l.length >= 1, 20_000);
+
+    expect(recuParSera(p.annule, 'cancelled'), 'the cancel fact outside its shape never reached Séra').toEqual([]);
+    tientSaForme(FundingMessageV1Schema, recuParSera(p.annule, 'funded')[0], 'the funded fact beside it, on the same alarm');
+    const n = avant.seraAnnulation!.attempts! + 1;
+    expect((await dans(p.mf, () => boite(p.annule))).seraAnnulation).toMatchObject({ status: 'pending', attempts: n });
+    expect(nonLivres(p.lignes, RANG.cancelled, p.annule)).toEqual([refusePourSaForme(RANG.cancelled, p.annule, n)]);
+  }, 120_000);
+
+  it('a door reference and a door signal, each stored outside its shape: custody hears only the other article\'s canon reference, each row waits one attempt further on, and the log says shape_refused once for each', async () => {
+    const p = await plantes();
+    expect(p.forges.reference, 'the stored door reference row: the anchor matched once, and the forge took').toEqual(UNE_FOIS);
+    expect(p.forges.signal, 'the stored door signal row: the anchor matched once, and the forge took').toEqual(UNE_FOIS);
+    const [a, b] = [await dans(p.mf, () => boite(p.oa)), await dans(p.mf, () => boite(p.ob))];
+    // Both rows are served as their fate only: they still read, waiting.
+    expect(a.doorReferences?.[p.collectId]?.status).toBe('pending');
+    expect(b.doorSignal?.status).toBe('pending');
+
+    // Séra's rider leaves with each article: a custody row waits, so each order's alarm runs now.
+    for (const id of [p.oa, p.ob]) expect(reponse(await dans(p.mf, () => depart(id))), id).toBe(`200 {"ok":true,"status":"recorded","at":"${PARTI}"}`);
+    await jusqua(() => [...nonLivres(p.lignes, RANG.reference, p.oa), ...nonLivres(p.lignes, RANG.signal, p.ob)], (l) => l.length >= 2, 20_000);
+
+    // The forged reference names no order, so this collection's references are counted: only the other article's.
+    const refs = custodyBodies.filter((c) => c.path === REF && c.body['reference'] === p.collectId).map((c) => c.body);
+    expect(refs.map((r) => r['orderId']), 'only the other article\'s reference reached custody').toEqual([p.ob]);
+    tientSaForme(DoorReferenceMessageV1Schema, refs[0], 'the other article\'s canon reference, on the same alarm as its signal');
+    expect(recuParCustody(p.ob, SIGNAL), 'the signal outside its shape never reached custody').toEqual([]);
+    const [nr, ns] = [a.doorReferences![p.collectId]!.attempts! + 1, b.doorSignal!.attempts! + 1];
+    expect((await dans(p.mf, () => boite(p.oa))).doorReferences?.[p.collectId]).toMatchObject({ status: 'pending', attempts: nr });
+    expect((await dans(p.mf, () => boite(p.ob))).doorSignal).toMatchObject({ status: 'pending', attempts: ns });
+    expect(nonLivres(p.lignes, RANG.reference, p.oa)).toEqual([refusePourSaForme(RANG.reference, p.oa, nr)]);
+    expect(nonLivres(p.lignes, RANG.signal, p.ob)).toEqual([refusePourSaForme(RANG.signal, p.ob, ns)]);
+  }, 120_000);
+});
+
+describe('MESSAGES-PARTAGES — a stock release stored outside its canon shape is never sent: its sender\'s check runs', () => {
+  const HOLD_SECRET = 'test-intake-secret-mp002';
+  /** The certified sandbox's time-out knob: the first charge times out here, the provider took the money. */
+  const COLLECTE = { timeoutFirstNInitiates: 1, timeoutCollects: true };
+  const porte: PorteBoutik = {
+    supplier: false,
+    refusals: 0,
+    stock: new Map([['pv-rr-1', 5]]),
+    holds: new Map(),
+    holdCalls: [],
+    intakeSecret: HOLD_SECRET,
+  };
+  const double = offerDouble(porte);
+  /** Boutik+'s release door down (503), every other door the certified double: what keeps the row waiting on the first boot. */
+  const releaseEnPanne = async (request: Request): Promise<Response> =>
+    new URL(request.url).pathname === '/fulfillment/stock-hold/release'
+      ? Response.json({ ok: false, reason: 'unavailable' }, { status: 503 })
+      : double(request);
+
+  /** The stock world's Worker on `dir`, bound as regle-helpers binds it. */
+  function bootStock(dir: string, boutikPlus: (request: Request) => Promise<Response>, lignes?: string[]): Miniflare {
+    const m = new Miniflare({
+      modules: true,
+      scriptPath: SCRIPT,
+      durableObjects: {
+        STOREFRONT: 'StorefrontDO', LISTING: 'ListingDO', CHECKOUT: 'CheckoutDO',
+        ORDER: 'OrderDO', ATTRIBUTION_LOCK: 'AttributionLockDO', LADDER: 'BuyerLadderDO',
+        DISPATCH: 'DispatchIndexDO', RESELLER: 'ResellerFeedDO', COMPTES: 'ResellerAccountsDO',
+        DLQ: 'DeadLetterDO',
+      },
+      durableObjectsPersist: dir,
+      bindings: {
+        PAYMENT_WEBHOOK_SECRET: REGLE_WEBHOOK_SECRET,
+        CHECKOUT_OPS_SECRET: OPS_SECRET,
+        PAYMENT_SANDBOX_BEHAVIOR: JSON.stringify(COLLECTE),
+        FULFILLMENT_WRITE_SECRET: HOLD_SECRET,
+      },
+      serviceBindings: { OFFER: boutikPlus },
+      ...(lignes !== undefined
+        ? { structuredWorkerdLogs: true, handleStructuredLogs: ({ message }: { message: string }) => { lignes.push(message); } }
+        : {}),
+    });
+    vivants.add(m);
+    return m;
+  }
+
+  /** Boot, a failed payment whose release waits, stop, forge the row, boot again with the release door up. */
+  const plantee = uneFois(async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'messages-partages-stock-plante-'));
+    dossiers.push(dir);
+    const premier = bootStock(dir, releaseEnPanne);
+    const c = await porteRegle(premier).creerCommande('P01');
+    if (c.state !== 'payment_failed') throw new Error(`setup: the first charge should time out, got ${c.state}`);
+    const a = await porteRegle(premier).jusqua(c.orderId, (x) => (x.holdRelease?.attempts ?? 0) >= 1);
+    if (a.holdRelease?.status !== 'pending') throw new Error('setup: the release should wait');
+    const legKey = a.legKeys?.['checkout'];
+    if (legKey === undefined) throw new Error('setup: no checkout leg key');
+    await arreter(premier);
+    const forge = forger(dir, RANG.release, c.firstReservationId, 'reason', 'reasox');
+    const lignes: string[] = [];
+    return { c, legKey, forge, lignes, mf: bootStock(dir, double, lignes) };
+  });
+
+  it('a stock release stored outside its shape: Boutik+ hears no release, the row waits one attempt further on, and the log says shape_refused once', async () => {
+    const s = await plantee();
+    expect(s.forge, 'the stored release row: the anchor matched once, and the forge took').toEqual(UNE_FOIS);
+    const P = porteRegle(s.mf);
+    const avant = (await P.audit(s.c.orderId)).holdRelease as (Record<string, unknown> & { attempts: number }) | null | undefined;
+    // Read back through the Worker: the row is served whole, the forged key on it.
+    expect(avant).toMatchObject({ status: 'pending', reservationId: s.c.firstReservationId, reasox: 'payment_failed' });
+    expect(avant).not.toHaveProperty('reason');
+
+    // The provider confirms the charge that timed out here: her refund opens, and the order's alarm runs now.
+    const provider = new MockPaymentProvider(COLLECTE);
+    const charge = provider.initiateCharge({
+      orderId: s.c.orderId, paymentAttemptId: s.legKey, amount: s.c.amount!, correlationId: `corr-${s.c.orderId}`, requestedAtIso: T0, legType: 'checkout',
+    });
+    expect(charge.outcome, 'the certified mock collected under the key that timed out').toBe('timeout');
+    const tard = await P.postWebhook(JSON.stringify(provider.webhookDeliveryPlan()[0]!.event));
+    expect(`${tard.status} ${String(safeJson(await tard.text())['status'])}`).toBe('200 applied');
+    await jusqua(() => nonLivres(s.lignes, RANG.release, s.c.orderId), (l) => l.length >= 1, 20_000);
+
+    expect(porte.holdCalls!.filter((h) => h.road === 'release'), 'the release outside its shape never reached Boutik+').toEqual([]);
+    const n = avant!.attempts + 1;
+    expect((await P.audit(s.c.orderId)).holdRelease).toMatchObject({ status: 'pending', attempts: n });
+    expect(nonLivres(s.lignes, RANG.release, s.c.orderId)).toEqual([refusePourSaForme(RANG.release, s.c.orderId, n)]);
+  }, 120_000);
 });
