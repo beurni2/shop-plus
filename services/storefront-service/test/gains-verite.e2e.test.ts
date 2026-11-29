@@ -216,6 +216,27 @@ const refus = (orderId: string, payload: Record<string, unknown>) =>
     payload: { order_id: orderId, task_id: `task-${orderId}`, ...payload },
   }, { 'Content-Type': 'application/json', Authorization: `Bearer ${PROGRESS_SECRET}` });
 
+/**
+ * The same refused-course fact, put on the order object's own road: Séra's
+ * door refuses a refusal outside the canon shape, so the unreadable one goes
+ * where the door used to carry it.
+ */
+const refusAuDo = async (orderId: string, payload: Record<string, unknown>) => {
+  const ns = await mf.getDurableObjectNamespace('ORDER');
+  const res = await ns.get(ns.idFromName(orderId)).fetch('https://do/entry/course-refusee', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: 'delivery.refused.v1',
+      envelope: {
+        command_id: `refus-${orderId}`, correlation_id: `corr-${orderId}`,
+        aggregateVersion: 9, actor: 'custody-service:e1', serverTime: T0, version: '1',
+      },
+      payload: { order_id: orderId, task_id: `task-${orderId}`, ...payload },
+    }),
+  });
+  return { status: res.status, text: await res.text() };
+};
+
 /** Séra's validated delivery, on the progress door. */
 const valide = (orderId: string) =>
   poste('/fulfillment/progress', {
@@ -358,7 +379,7 @@ describe('« Mes gains » shows each sale at the rung the server records — on 
       const orderId = await commandePayee(S, n, 'FULL_PREPAY');
       const v = await valide(orderId);
       expect(`${v.status} ${v.text}`).toBe('200 {"ok":true,"status":"recorded","obligations":2}');
-      const r = await refus(orderId, payload);
+      const r = cas === 'unreadable' ? await refusAuDo(orderId, payload) : await refus(orderId, payload);
       expect(r.status, r.text).toBe(200);
 
       // THE LEDGER: the refund record names this road, and her line is untouched.

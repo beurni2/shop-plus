@@ -236,6 +236,18 @@ const refusIllisible = (orderId: string) => ({
   ...refusLisible(orderId, `door-garbled-${orderId}`),
   payload: { order_id: orderId, task_id: `task-${orderId}`, quoi: 'inconnu' },
 });
+/**
+ * Séra's door refuses a refusal outside the canon shape, so the unreadable one
+ * is put on the order object's own road — the same body the door carried there.
+ */
+async function refusIllisibleAuDo(orderId: string) {
+  const ns = await mf.getDurableObjectNamespace('ORDER');
+  const res = await ns.get(ns.idFromName(orderId)).fetch('https://do/entry/course-refusee', {
+    method: 'POST',
+    body: JSON.stringify(refusIllisible(orderId)),
+  });
+  return { status: res.status, text: await res.text() };
+}
 const rejete = (orderId: string) => ({
   name: 'fulfillment.rejected.v1',
   envelope: { command_id: `fulfillment-rejected-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 2, actor: 'offer-service:fulfillment', serverTime: '2026-11-26T11:00:00.000Z', version: '1' },
@@ -289,7 +301,7 @@ describe('a refund record that decided nothing is re-decided by the next refusal
   it('R1 — a garbled Séra refusal, then a readable one: she is refunded every franc she paid, once, and both views say done', async () => {
     const orderId = await commandePayee('0001');
     const paye = payes.get(orderId)!;
-    expect((await sera(refusIllisible(orderId))).status).toBe(200);
+    expect((await refusIllisibleAuDo(orderId)).status).toBe(200);
     const bloque = await auditDe(orderId);
     expect(bloque.remboursement).toMatchObject({ decision: 'refus_illisible', lignes: [] });
     expect((await alertesDe(orderId, 'refusal_fact_unreadable'))).toHaveLength(1);
@@ -313,7 +325,7 @@ describe('a refund record that decided nothing is re-decided by the next refusal
   it('R2 — a garbled Séra refusal, then the supplier refuses (Boutik+\'s key): she is refunded in full, as a supplier refusal', async () => {
     const orderId = await commandePayee('0002');
     const paye = payes.get(orderId)!;
-    expect((await sera(refusIllisible(orderId))).status).toBe(200);
+    expect((await refusIllisibleAuDo(orderId)).status).toBe(200);
     expect((await boutik(rejete(orderId))).status).toBe(200);
     const a = await demande(orderId);
     expect(a.remboursement).toMatchObject({ decision: 'ouvert', refus: { nature: 'refus_fournisseur' } });
@@ -386,7 +398,7 @@ describe('no payout line for an order being refunded or whose door leg is not pa
     const orderId = await commandePayee('0007');
     const v = await sera(valide(orderId));
     expect(`${v.status} ${v.text}`).toBe('200 {"ok":true,"status":"recorded","obligations":2}');
-    expect((await sera(refusIllisible(orderId))).status).toBe(200);
+    expect((await refusIllisibleAuDo(orderId)).status).toBe(200);
     expect((await auditDe(orderId)).remboursement).toMatchObject({ decision: 'refus_illisible', lignes: [] });
     const avant = (await auditDe(orderId)).inputCount;
 

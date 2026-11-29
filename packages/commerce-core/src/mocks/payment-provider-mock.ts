@@ -259,7 +259,7 @@ export class MockPaymentProvider {
         fee: 0,
         status: 'refunded',
         order_id: refund.request.orderId,
-        redelivery: copy,
+        redelivery: copy > 0,
       },
     });
   }
@@ -290,7 +290,7 @@ export class MockPaymentProvider {
         fee: 0,
         status: 'held',
         order_id: attempt.request.orderId,
-        redelivery: copy,
+        redelivery: copy > 0,
       },
     });
   }

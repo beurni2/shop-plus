@@ -1,10 +1,10 @@
-import { PlatformEventSchema, type PlatformEvent } from '@platform/contracts';
+import { DeliveryValidatedEventSchema, type PlatformEvent } from '@platform/contracts';
 
 /**
  * SÉRA SETTLEMENT-ELIGIBILITY MOCK — Contract §3 (a mock must misbehave) ×
  * §2.3 step 13 (one validated settlement-eligibility event). Séra emits
  * `delivery.validated.v1` after its validation pipeline; this mock emits the
- * same canonical event THROUGH the pinned PlatformEventSchema and, per
+ * same canonical event THROUGH the pinned DeliveryValidatedEventSchema and, per
  * config: duplicates it, delivers it out of order (the test drives early
  * delivery against the consumer's state), delays it, serves STALE validation
  * projections (reads that deny a validation that already happened), times
@@ -34,7 +34,11 @@ export type ValidationRequest = {
   orderId: string;
   correlationId: string;
   deliveredAtIso: string;
+  /** The supplier's bare reference Séra's spine carries on the event; a fixed sandbox one when unsaid. */
+  supplierRef?: string;
 };
+
+const SANDBOX_SUPPLIER_REF = 'supplier-sandbox';
 
 export type ValidationResponse =
   | { outcome: 'accepted' }
@@ -106,8 +110,9 @@ export class MockSeraEligibilityEmitter {
   }
 
   private buildEvent(request: ValidationRequest): PlatformEvent {
-    // Redeliveries carry the SAME command_id — consumers dedupe on it.
-    return PlatformEventSchema.parse({
+    // Redeliveries carry the SAME command_id — consumers dedupe on it. Drawn
+    // through the canon event shape, as Séra's custody spine sends it.
+    return DeliveryValidatedEventSchema.parse({
       name: 'delivery.validated.v1',
       envelope: {
         command_id: `elig-${request.orderId}`,
@@ -119,7 +124,11 @@ export class MockSeraEligibilityEmitter {
       },
       payload: {
         order_id: request.orderId,
+        task_id: `task-${request.orderId}`,
+        validation_id: `val-${request.orderId}`,
         result: 'validated',
+        settlement_eligibility: true,
+        supplier_ref: request.supplierRef ?? SANDBOX_SUPPLIER_REF,
       },
     });
   }

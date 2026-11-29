@@ -318,8 +318,13 @@ describe('§3 misbehavior — Séra eligibility mock vs the spine', () => {
     spine.onProviderPaymentEvent(payPlan[0]!.event);
     spine.confirmOrder({ command_id: 'c-confirm', actor: 'a', serverTime: T });
 
-    const { plan } = validatedPlan({}); // the mock's payload carries no supplier_ref
-    expect(spine.onEligibilityEvent(plan[0]!.event)).toEqual({ applied: false, reason: 'supplier_ref_missing' });
+    const { plan } = validatedPlan({});
+    // The mock draws the canon shape, supplier_ref included; this case is the
+    // signal that arrives WITHOUT one, so it is taken off here.
+    const payloadSansRef = { ...(plan[0]!.event.payload as Record<string, unknown>) };
+    delete payloadSansRef['supplier_ref'];
+    const sansRef = { ...plan[0]!.event, payload: payloadSansRef };
+    expect(spine.onEligibilityEvent(sansRef as never)).toEqual({ applied: false, reason: 'supplier_ref_missing' });
     expect(spine.ledger.obligationsFor('ord-1'), 'no payout obligation to an empty payee').toHaveLength(0);
 
     // A REDELIVERY WITH the supplier_ref converges — the refusal is not terminal.
@@ -470,7 +475,7 @@ describe('ledger copy discipline (WO-1.1 d)', () => {
     spine.confirmOrder({ command_id: 'cc', actor: 'a', serverTime: T });
     const sera = new MockSeraEligibilityEmitter({});
     sera.recordDelivered('ord-nd');
-    sera.requestValidation({ orderId: 'ord-nd', correlationId: 'corr-nd', deliveredAtIso: T });
+    sera.requestValidation({ orderId: 'ord-nd', correlationId: 'corr-nd', deliveredAtIso: T, supplierRef: 'supplier-1' });
     spine.onEligibilityEvent(sera.eligibilityDeliveryPlan()[0]!.event);
 
     const obligations = spine.ledger.obligationsFor('ord-nd');
