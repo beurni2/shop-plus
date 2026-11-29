@@ -19,7 +19,7 @@
     "@shop-plus/store-projection": "workspace:*"
   },
   "devDependencies": {
-    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#bfad55c1da1a400fba7d822e9d38ec2567969a18&path:packages/contracts",
+    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#c91116412648e51f51d5a21af934bd0748e49828&path:packages/contracts",
     "@playwright/test": "^1.57.0",
     "typescript": "^5.9.2",
     "vite": "^6.3.5",
