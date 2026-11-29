@@ -1296,13 +1296,12 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       }
       /**
        * SE-LIVE-5b — the THIRD event this door accepts: Séra's
-       * `delivery.validated.v1`. Canon names the event but publishes no typed
-       * payload artifact for it yet, so the binding of name to payload happens
-       * HERE, strictly, on the fields the custody spine actually emits — a
-       * body carrying anything less is refused 400 like every other
-       * non-canonical caller. The RAW event goes to the vault untouched: the
-       * spine re-parses the envelope, checks the order's own correlation and
-       * absorbs redeliveries by command_id.
+       * `delivery.validated.v1`. The door first checks, strictly, the fields
+       * the custody spine actually emits — a body carrying anything less is
+       * refused 400 like every other non-canonical caller — then parses the
+       * whole event with its canon shape (below). The RAW event goes to the
+       * vault untouched: the spine re-parses the envelope, checks the order's
+       * own correlation and absorbs redeliveries by command_id.
        */
       /**
        * STOCK-VENDU-1b — the FOURTH event this door accepts: Séra's
