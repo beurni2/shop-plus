@@ -257,9 +257,11 @@ beforeAll(async () => {
   // A paid order whose refund is blocked: Séra's refusal could not be read.
   const bloquee = await enAttente('0105');
   expect((await postWebhook(webhook(bloquee.orderId, await leg(bloquee.orderId), bloquee.amount, `whk-ok-${bloquee.orderId}`))).status).toBe(200);
-  const refus = await mf.dispatchFetch('http://c/fulfillment/progress', {
+  // Séra's door now refuses a refusal outside the canon shape, so the
+  // unreadable one is put on the order object's own road, as before it.
+  const orders = await mf.getDurableObjectNamespace('ORDER');
+  const refus = await orders.get(orders.idFromName(bloquee.orderId)).fetch('https://do/entry/course-refusee', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SERA_SECRET}` },
     body: JSON.stringify(garbledRefusal(bloquee.orderId)),
   });
   expect(refus.status, await refus.text()).toBe(200);

@@ -6,11 +6,14 @@ import orderRouter, { FORME_ID, OrderDO, idJournal, journalService, nomErreur, t
 import { PaymentGroupDO, groupRouter } from './payment-group-do.js';
 import { isGroupId } from '../src/payment-group-core.js';
 import {
+  DeliveryRefusedEventSchema,
+  DeliveryValidatedEventSchema,
   FulfillmentAcceptedEventSchema,
   FulfillmentProgressPayloadSchema,
   FulfillmentReadyEventSchema,
   PackageLostEventSchema,
   PlatformEventSchema,
+  TransitMessageV1Schema,
 } from '@platform/contracts';
 import { DispatchIndexDO, DISPATCH_INDEX_NAME } from './dispatch-index-do.js';
 import { ResellerFeedDO, RESELLER_FEED_NAME } from './reseller-feed-do.js';
@@ -1293,13 +1296,12 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       }
       /**
        * SE-LIVE-5b — the THIRD event this door accepts: Séra's
-       * `delivery.validated.v1`. Canon names the event but publishes no typed
-       * payload artifact for it yet, so the binding of name to payload happens
-       * HERE, strictly, on the fields the custody spine actually emits — a
-       * body carrying anything less is refused 400 like every other
-       * non-canonical caller. The RAW event goes to the vault untouched: the
-       * spine re-parses the envelope, checks the order's own correlation and
-       * absorbs redeliveries by command_id.
+       * `delivery.validated.v1`. The door first checks, strictly, the fields
+       * the custody spine actually emits — a body carrying anything less is
+       * refused 400 like every other non-canonical caller — then parses the
+       * whole event with its canon shape (below). The RAW event goes to the
+       * vault untouched: the spine re-parses the envelope, checks the order's
+       * own correlation and absorbs redeliveries by command_id.
        */
       /**
        * STOCK-VENDU-1b — the FOURTH event this door accepts: Séra's
@@ -1337,6 +1339,13 @@ async function repondre(request: Request, env: Env): Promise<Response> {
         const p = refusee.data.payload as Record<string, unknown>;
         if (typeof p['order_id'] !== 'string' || p['order_id'] === '' || p['order_id'].length > 256) {
           return Response.json({ ok: false, reason: 'event_not_canonical' }, { status: 400 });
+        }
+        // MESSAGES-PARTAGES (canon 3.30.0) — after the door's own refusals, the
+        // event is parsed with its canon shape: one of its four forms, nothing
+        // more, or 400 naming the field. A check only: what travels on is unchanged.
+        const canon = DeliveryRefusedEventSchema.safeParse(raw);
+        if (!canon.success) {
+          return Response.json({ ok: false, reason: 'event_not_canonical', field: champRefuse(canon.error.issues) }, { status: 400 });
         }
         return env.ORDER.get(env.ORDER.idFromName(p['order_id'])).fetch(
           new Request('https://do/entry/course-refusee', {
@@ -1385,6 +1394,13 @@ async function repondre(request: Request, env: Env): Promise<Response> {
           p['supplier_ref'] === ''
         ) {
           return Response.json({ ok: false, reason: 'event_not_canonical' }, { status: 400 });
+        }
+        // MESSAGES-PARTAGES (canon 3.30.0) — canon now types this payload too:
+        // after the field checks above, the whole event is parsed with its
+        // shape, or 400 naming the field. A check only: what travels on is unchanged.
+        const canon = DeliveryValidatedEventSchema.safeParse(raw);
+        if (!canon.success) {
+          return Response.json({ ok: false, reason: 'event_not_canonical', field: champRefuse(canon.error.issues) }, { status: 400 });
         }
         return env.ORDER.get(env.ORDER.idFromName(p['order_id'])).fetch(
           new Request('https://do/entry/eligibility', {
@@ -1441,6 +1457,12 @@ async function repondre(request: Request, env: Env): Promise<Response> {
         typeof asOf !== 'string' || Number.isNaN(Date.parse(asOf))
       ) {
         return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      // MESSAGES-PARTAGES (canon 3.30.0) — after the door's own bounds, the
+      // canon shape: what it still refuses (an untrimmed id) is named.
+      const canon = TransitMessageV1Schema.safeParse(body);
+      if (!canon.success) {
+        return Response.json({ ok: false, reason: 'malformed', field: champRefuse(canon.error.issues) }, { status: 400 });
       }
       return env.ORDER.get(env.ORDER.idFromName(orderId)).fetch(
         new Request('https://do/entry/transit', {
@@ -2542,6 +2564,32 @@ async function repondre(request: Request, env: Env): Promise<Response> {
     };
     return handleRequest(request, serviceEnv);
 }
+
+/**
+ * MESSAGES-PARTAGES — the field a canon parse refused, named so the sender's
+ * own log says what to fix: a field the shape does not know, by its key, else
+ * the first field it found wrong. A union is read through its closest form,
+ * the one with the fewest faults.
+ */
+interface Ecart {
+  readonly code: string;
+  readonly path: readonly PropertyKey[];
+  readonly keys?: readonly string[];
+  readonly errors?: readonly (readonly Ecart[])[];
+}
+function cheminRefuse(ecarts: readonly Ecart[], base: readonly PropertyKey[]): readonly PropertyKey[] {
+  const inconnu = ecarts.find((e) => e.code === 'unrecognized_keys' && e.keys !== undefined && e.keys.length > 0);
+  if (inconnu !== undefined) return [...base, ...inconnu.path, inconnu.keys![0]!];
+  const premier = ecarts[0];
+  if (premier === undefined) return base;
+  const formes = premier.errors ?? [];
+  if (formes.length > 0) {
+    const proche = formes.reduce((a, b) => (b.length < a.length ? b : a));
+    return cheminRefuse(proche, [...base, ...premier.path]);
+  }
+  return [...base, ...premier.path];
+}
+const champRefuse = (ecarts: readonly Ecart[]): string => cheminRefuse(ecarts, []).map(String).join('.');
 
 /**
  * RESELLER-AUTH-1 — the caller's ACTIVE session, or nobody. Only an `SPS-`

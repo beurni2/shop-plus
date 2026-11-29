@@ -32,7 +32,10 @@
  * byte for byte and say so.
  */
 
+import { StockHoldMessageV1Schema } from '@platform/contracts';
+import { createLogger } from '@shop-plus/observability';
 import { SUPPLY_READ_TIMEOUT_MS } from './delais.js';
+import { SERVICE_NAME } from './index.js';
 
 export const HOLD_ROUTE = '/fulfillment/stock-hold';
 export const HOLD_RELEASE_ROUTE = '/fulfillment/stock-hold/release';
@@ -67,6 +70,19 @@ export class BoundProducerHold implements ProducerHoldPort {
   }
 
   async hold(productVersionId: string, reservationId: string, orderId: string): Promise<HoldOutcome> {
+    const message = { productVersionId, reservationId, orderId };
+    // MESSAGES-PARTAGES — checked against its canon shape where it leaves.
+    // Outside it, it is not sent: the reserve meets the silence it already
+    // meets, and the service's log says why, once, at error. No id is
+    // written: a message refused for its shape may carry a malformed one.
+    if (!StockHoldMessageV1Schema.safeParse(message).success) {
+      createLogger({ service: SERVICE_NAME, correlationId: crypto.randomUUID() }).error('outbox_undelivered', {
+        outbox: 'stock-hold',
+        attempts: 1,
+        reason: 'shape_refused',
+      });
+      return { kind: 'unknown' };
+    }
     let res: Response;
     try {
       res = await this.fetcher.fetch(
@@ -76,7 +92,7 @@ export class BoundProducerHold implements ProducerHoldPort {
             'Content-Type': 'application/json',
             ...(this.secret !== undefined ? { Authorization: `Bearer ${this.secret}` } : {}),
           },
-          body: JSON.stringify({ productVersionId, reservationId, orderId }),
+          body: JSON.stringify(message),
           // One bounded attempt on the buyer's own request; silence is `unknown`.
           signal: AbortSignal.timeout(SUPPLY_READ_TIMEOUT_MS),
         }),

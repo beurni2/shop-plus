@@ -1,7 +1,14 @@
 import { estRestauration, restauration } from './restauration.js';
 import {
+  DeliveryRefusedEventSchema,
+  DeliveryValidatedEventSchema,
+  DoorReferenceMessageV1Schema,
+  DoorSignalMessageV1Schema,
+  DropCodeArmMessageV1Schema,
+  FundingMessageV1Schema,
   OrderPackageSchema,
   PlatformEventSchema,
+  StockReleaseMessageV1Schema,
   assertQuoteReconciles,
   type OrderPackage,
   type PlatformEvent,
@@ -3302,16 +3309,20 @@ export class OrderDO {
     // REMBOURSEMENT-2 — the stuck-refund watch, after this tick's asks.
     const refundDueAt = await this.watchStuckRefund();
     const stillPending = Math.max(boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending);
-    // ONE alarm, three wants: the outbox backoff and the two watches' due
-    // times. The nearest wins; the others are re-derived when the alarm fires
-    // (setAlarm overwrites, it never merges).
+    // ONE alarm, four wants: the outbox backoff and the three watches' due
+    // times (stuck payment, supplier notification, stuck refund). The nearest
+    // wins; the others are re-derived when the alarm fires (setAlarm
+    // overwrites, it never merges). REVEIL-1 — a wake a request booked while
+    // this run was going is kept when it is nearer than ours.
     const wants: number[] = [];
     if (stillPending > 0) wants.push(Date.now() + outboxBackoffMs(stillPending));
     if (stuckDueAt !== undefined) wants.push(stuckDueAt);
     if (supplierDueAt !== undefined) wants.push(supplierDueAt);
     if (refundDueAt !== undefined) wants.push(refundDueAt);
     if (wants.length > 0) {
-      await this.state.storage.setAlarm(Math.min(...wants));
+      const due = Math.min(...wants);
+      const existing = await this.state.storage.getAlarm().catch(() => null);
+      if (existing === null || existing > due) await this.state.storage.setAlarm(due);
     }
   }
 
@@ -3398,7 +3409,11 @@ export class OrderDO {
     const secret = this.env.SERA_INTAKE_SECRET ?? '';
     let delivered = false;
     let panne: Panne = { reason: 'not_configured' };
-    if (base !== '' && secret !== '') {
+    // MESSAGES-PARTAGES — checked against its canon shape where it leaves, a
+    // row stored before this check included: outside it, it is not sent.
+    if (!FundingMessageV1Schema.safeParse(outbox.fact).success) {
+      panne = { reason: 'shape_refused' };
+    } else if (base !== '' && secret !== '') {
       const res = await fetch(`${base}/intake/funding`, {
         method: 'POST',
         // P6 — one bounded attempt like every other wire: a Séra intake that
@@ -3445,7 +3460,10 @@ export class OrderDO {
 
     let delivered = false;
     let panne: Panne = { reason: 'not_configured' };
-    if (this.env.OFFER !== undefined) {
+    // MESSAGES-PARTAGES — relayed word for word only inside its canon shape.
+    if (!DeliveryValidatedEventSchema.safeParse(outbox.event).success) {
+      panne = { reason: 'shape_refused' };
+    } else if (this.env.OFFER !== undefined) {
       const res = await this.env.OFFER.fetch(
         new Request('https://offer/fulfillment/delivered', {
           method: 'POST',
@@ -3498,7 +3516,10 @@ export class OrderDO {
 
     let delivered = false;
     let panne: Panne = { reason: 'not_configured' };
-    if (this.env.OFFER !== undefined) {
+    // MESSAGES-PARTAGES — relayed word for word only inside its canon shape.
+    if (!DeliveryRefusedEventSchema.safeParse(outbox.event).success) {
+      panne = { reason: 'shape_refused' };
+    } else if (this.env.OFFER !== undefined) {
       const res = await this.env.OFFER.fetch(
         new Request('https://offer/fulfillment/delivery-refused', {
           method: 'POST',
@@ -3595,7 +3616,10 @@ export class OrderDO {
     const secret = this.env.SHOP_ARM_SECRET ?? '';
     let delivered = false;
     let panne: Panne = { reason: 'not_configured' };
-    if (this.env.CUSTODY !== undefined && secret !== '') {
+    // MESSAGES-PARTAGES — checked against its canon shape where it leaves.
+    if (!DropCodeArmMessageV1Schema.safeParse(outbox.fact).success) {
+      panne = { reason: 'shape_refused' };
+    } else if (this.env.CUSTODY !== undefined && secret !== '') {
       const res = await this.env.CUSTODY.fetch(
         new Request('https://custody/produce-shop/secrets/arm', {
           method: 'POST',
@@ -3664,13 +3688,17 @@ export class OrderDO {
       if (row.status !== 'pending') continue;
       let done: { outcome: 'accepted' | 'refused'; reason?: string } | undefined;
       let panne: Panne = { reason: 'not_configured' };
-      if (this.env.CUSTODY !== undefined && secret !== '') {
+      const message = { orderId: row.orderId, command_id: `door-reference-${row.orderId}-${reference}`, reference };
+      // MESSAGES-PARTAGES — checked against its canon shape where it leaves.
+      if (!DoorReferenceMessageV1Schema.safeParse(message).success) {
+        panne = { reason: 'shape_refused' };
+      } else if (this.env.CUSTODY !== undefined && secret !== '') {
         const res = await this.env.CUSTODY.fetch(
           new Request('https://custody/produce-shop/door-reference', {
             method: 'POST',
             signal: AbortSignal.timeout(FLUSHER_TIMEOUT_MS),
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${secret}` },
-            body: JSON.stringify({ orderId: row.orderId, command_id: `door-reference-${row.orderId}-${reference}`, reference }),
+            body: JSON.stringify(message),
           }),
         ).catch(() => undefined);
         panne = panneDe(res);
@@ -3736,7 +3764,14 @@ export class OrderDO {
     const secret = this.env.SHOP_ARM_SECRET ?? '';
     let done: { outcome: 'accepted' | 'refused'; reason?: string } | undefined;
     let panne: Panne = { reason: 'not_configured' };
-    if (this.env.CUSTODY !== undefined && secret !== '') {
+    const message = {
+      ...outbox.fact,
+      command_id: `${outbox.fact.command_id}-a${outbox.attempts}`,
+    };
+    // MESSAGES-PARTAGES — checked against its canon shape where it leaves.
+    if (!DoorSignalMessageV1Schema.safeParse(message).success) {
+      panne = { reason: 'shape_refused' };
+    } else if (this.env.CUSTODY !== undefined && secret !== '') {
       /**
        * ⚠ THE OUTER COMMAND ID IS PER-ATTEMPT (verifier BLOCKER, 2026-08-14,
        * proven on the real custody bundle): custody COMMITS every outcome —
@@ -3756,10 +3791,7 @@ export class OrderDO {
           // VITRINE-LECTURE-1 (F-29) — one bounded attempt; the alarm's backoff owns the retry.
           signal: AbortSignal.timeout(FLUSHER_TIMEOUT_MS),
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${secret}` },
-          body: JSON.stringify({
-            ...outbox.fact,
-            command_id: `${outbox.fact.command_id}-a${outbox.attempts}`,
-          }),
+          body: JSON.stringify(message),
         }),
       ).catch(() => undefined);
       panne = panneDe(res);
@@ -3925,28 +3957,34 @@ export class OrderDO {
     }
     let answer: { status: string | null; httpStatus: number } | null = null;
     let panne: Panne = { reason: 'no_answer' };
-    try {
-      const res = await this.env.OFFER.fetch(
-        new Request('https://offer/fulfillment/stock-hold/release', {
-          method: 'POST',
-          signal: AbortSignal.timeout(FLUSHER_TIMEOUT_MS),
-          headers: {
-            'Content-Type': 'application/json',
-            ...(this.env.FULFILLMENT_WRITE_SECRET !== undefined && this.env.FULFILLMENT_WRITE_SECRET !== ''
-              ? { Authorization: `Bearer ${this.env.FULFILLMENT_WRITE_SECRET}` }
-              : {}),
-          },
-          body: JSON.stringify({ productVersionId: row.productVersionId, reservationId: row.reservationId, reason: row.reason }),
-        }),
-      );
-      if (res.ok || res.status === 404) {
-        const body = (await res.json().catch(() => null)) as { status?: unknown } | null;
-        answer = { status: typeof body?.status === 'string' ? body.status : null, httpStatus: res.status };
-      } else {
-        panne = panneDe(res);
+    const message = { productVersionId: row.productVersionId, reservationId: row.reservationId, reason: row.reason };
+    // MESSAGES-PARTAGES — checked against its canon shape where it leaves.
+    if (!StockReleaseMessageV1Schema.safeParse(message).success) {
+      panne = { reason: 'shape_refused' };
+    } else {
+      try {
+        const res = await this.env.OFFER.fetch(
+          new Request('https://offer/fulfillment/stock-hold/release', {
+            method: 'POST',
+            signal: AbortSignal.timeout(FLUSHER_TIMEOUT_MS),
+            headers: {
+              'Content-Type': 'application/json',
+              ...(this.env.FULFILLMENT_WRITE_SECRET !== undefined && this.env.FULFILLMENT_WRITE_SECRET !== ''
+                ? { Authorization: `Bearer ${this.env.FULFILLMENT_WRITE_SECRET}` }
+                : {}),
+            },
+            body: JSON.stringify(message),
+          }),
+        );
+        if (res.ok || res.status === 404) {
+          const body = (await res.json().catch(() => null)) as { status?: unknown } | null;
+          answer = { status: typeof body?.status === 'string' ? body.status : null, httpStatus: res.status };
+        } else {
+          panne = panneDe(res);
+        }
+      } catch {
+        answer = null;
       }
-    } catch {
-      answer = null;
     }
     if (answer === null) {
       const attempts = row.attempts + 1;
@@ -5537,19 +5575,22 @@ export function nomErreur(e: unknown): string {
   return e instanceof Error ? e.name : 'non_error';
 }
 
-/** Why a wire's try did not deliver: the far side's status (never its body), or a plain reason. */
+/**
+ * Why a wire's try did not deliver: the far side's status (never its body), or a plain reason.
+ * `shape_refused` — THIS side refused to send it: the message is outside its canon shape.
+ */
 export type Panne =
   | { readonly status: number }
-  | { readonly reason: 'no_answer' | 'not_configured' | 'timeout' | 'refused' };
+  | { readonly reason: 'no_answer' | 'not_configured' | 'timeout' | 'refused' | 'shape_refused' };
 
 export function panneDe(res: Response | undefined): Panne {
   return res === undefined ? { reason: 'no_answer' } : { status: res.status };
 }
 
-/** A refused key, a wire never configured and a refused refund wait on a person: error. Every other miss retries: warn. */
+/** A refused key, a wire never configured, a refused refund and a message outside its shape wait on a person: error. Every other miss retries: warn. */
 export function niveauPanne(p: Panne): 'warn' | 'error' {
   if ('status' in p) return p.status === 401 || p.status === 403 ? 'error' : 'warn';
-  return p.reason === 'not_configured' || p.reason === 'refused' ? 'error' : 'warn';
+  return p.reason === 'not_configured' || p.reason === 'refused' || p.reason === 'shape_refused' ? 'error' : 'warn';
 }
 
 /** COLIS-FOURNISSEUR-1 — a package door collection's id: `<groupId>-porte-<n>`. */

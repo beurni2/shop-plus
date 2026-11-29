@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DOMAIN_PAYLOAD_SCHEMAS,
   MockTimeoutError,
+  PaymentRefundEventPayloadSchema,
   certifyAdapter,
   type EmissionControls,
   type EmissionResult,
@@ -54,13 +55,19 @@ async function deliverUnderControls(
   return { delivered: sequence.map((event) => ({ event, deliveredAt: Date.now() })) };
 }
 
-/** Charge BOTH §5.5 legs through the real mock and return its webhook plan. */
+/**
+ * Charge BOTH §5.5 legs through the real mock, refund the checkout leg through
+ * its own initiateRefund, and return its webhook plan — so the certified
+ * sequence carries the refund confirmation the mock really emits too.
+ */
 function chargeBothLegs(provider: MockPaymentProvider, seed: string): PlatformEvent[] {
   const base = { orderId: `order_${seed}`, correlationId: `corr_${seed}`, requestedAtIso: new Date().toISOString() };
   const checkout = provider.initiateCharge({ ...base, paymentAttemptId: `payatt_${seed}`, amount: CHECKOUT_D, legType: 'checkout' });
   if (checkout.outcome !== 'accepted') throw new Error(`checkout charge refused: ${checkout.outcome}`);
   const door = provider.initiateCharge({ ...base, paymentAttemptId: `dooratt_${seed}`, amount: DOOR_PRODUCT, legType: 'door' });
   if (door.outcome !== 'accepted') throw new Error(`door charge refused: ${door.outcome}`);
+  const refund = provider.initiateRefund({ ...base, refundKey: `refund_${seed}`, collectRef: checkout.collectRef, amount: CHECKOUT_D, legType: 'checkout' });
+  if (refund.outcome !== 'accepted') throw new Error(`checkout refund refused: ${refund.outcome}`);
   return provider.webhookDeliveryPlan().map((d) => d.event);
 }
 
@@ -93,7 +100,7 @@ export function makeGrownPaymentProviderAdapter(): MockAdapter {
         fee: 0,
         status,
         order_id: `order_${seed}`,
-        redelivery: 0,
+        redelivery: false,
       });
       const envelope = (n: number) => ({
         command_id: `${seed}-payout-${n}`,
@@ -154,6 +161,9 @@ describe('§3 re-certification — grown payment-provider mock (WO-2.5, door flo
     expect(names).toContain('payment.door_leg_confirmed.v1');
     const door = result.delivered.find((d) => d.event.name === 'payment.door_leg_confirmed.v1')!;
     expect(door.event.payload['amount']).toBe(DOOR_PRODUCT);
+    const refund = result.delivered.find((d) => d.event.name === 'payment.refund_confirmed.v1');
+    expect(refund, 'the certified sequence carries the refund confirmation').toBeDefined();
+    expect(PaymentRefundEventPayloadSchema.safeParse(refund!.event.payload).success).toBe(true);
   });
 });
 

@@ -58,5 +58,11 @@ runScanGate({
       ruling:
         'the e2e that pins the Boutik+ readiness/seller evidence code-free — its `codeRemise` is a local VARIABLE holding the English name, built so the English patterns never see it, and the file asserts that name ABSENT; no French spelling is asserted or emitted there (Tier 4 verifier)',
     },
+    {
+      file: 'services/storefront-service/test/traversees.e2e.test.ts',
+      pattern: 'dropCode',
+      ruling:
+        'TRAVERSÉES — the crossing hands custody the code the buyer read at her own remise door, in the field the rider\'s drop door reads, exactly as the rider\'s phone sends it; never on a seller or reseller surface (founder ruling, 2026-11-29)',
+    },
   ],
 });

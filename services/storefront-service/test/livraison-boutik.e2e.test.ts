@@ -867,7 +867,9 @@ describe('REMBOURSEMENT-2 — a refund that cannot finish by itself is told to t
     it('a refusal fact Séra sent that cannot be read decides nothing — and says so at once', async () => {
       const orderId = await realOrder('0202');
       const illisible = { ...refusedEvent(orderId), payload: { order_id: orderId, task_id: `task-${orderId}`, quoi: 'inconnu' } };
-      expect((await progress(illisible)).status).toBe(200);
+      // Séra's progress door now refuses this body by its shape (pinned in messages-partages.e2e), so the order object's own unreadable-refusal path is driven directly.
+      const orders = await mf.getDurableObjectNamespace('ORDER');
+      expect((await orders.get(orders.idFromName(orderId)).fetch('https://do/entry/course-refusee', { method: 'POST', body: JSON.stringify(illisible) })).status).toBe(200);
       const a = await jusqua(() => auditDe(orderId), (x) => x.remboursement !== null);
       expect(a.remboursement).toMatchObject({ decision: 'refus_illisible', lignes: [] });
       expect(a.reconAlerts.map((x) => x.payload['alert'])).toContain('refusal_fact_unreadable');
