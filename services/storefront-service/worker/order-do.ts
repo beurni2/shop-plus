@@ -3311,14 +3311,17 @@ export class OrderDO {
     const stillPending = Math.max(boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending);
     // ONE alarm, three wants: the outbox backoff and the two watches' due
     // times. The nearest wins; the others are re-derived when the alarm fires
-    // (setAlarm overwrites, it never merges).
+    // (setAlarm overwrites, it never merges). REVEIL-1 — a wake a request
+    // booked while this run was going is kept when it is nearer than ours.
     const wants: number[] = [];
     if (stillPending > 0) wants.push(Date.now() + outboxBackoffMs(stillPending));
     if (stuckDueAt !== undefined) wants.push(stuckDueAt);
     if (supplierDueAt !== undefined) wants.push(supplierDueAt);
     if (refundDueAt !== undefined) wants.push(refundDueAt);
     if (wants.length > 0) {
-      await this.state.storage.setAlarm(Math.min(...wants));
+      const due = Math.min(...wants);
+      const existing = await this.state.storage.getAlarm().catch(() => null);
+      if (existing === null || existing > due) await this.state.storage.setAlarm(due);
     }
   }
 
