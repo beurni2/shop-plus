@@ -139,10 +139,15 @@ capture no-cross-reseller-discovery-positive pass node scripts/gates/no-cross-re
 log "gate: no-cross-reseller-discovery — NEGATIVE FIXTURE (a store directory with a search across resellers, must fail)"
 capture no-cross-reseller-discovery-negative fail node scripts/gates/no-cross-reseller-discovery.mjs gates/fixtures/negative/no-cross-reseller-discovery/annuaire-boutiques.ts
 
-log "gate: attribution-tamper-fails-closed — valid signed token (must pass)"
+# LIGNES-VRAIES-1 — these two lines check the attribution LIBRARY's signed-token
+# scheme over a fixture (the gate re-computes the HMAC itself). The buyer service
+# verifies no signed token today, so nothing the Worker does can turn them red:
+# letting a body field choose the reseller left them green (measured). Who an
+# order pays is proven on the REAL Worker by the ATTRIBUTION-REGLE line below.
+log "gate: attribution library (not deployed) — its signed-token check over a fixture: a valid token verifies (must pass)"
 capture attribution-tamper-positive pass node scripts/gates/attribution-tamper.mjs gates/fixtures/attribution/valid-token.json
 
-log "gate: attribution-tamper-fails-closed — NEGATIVE FIXTURE (tampered payload, must REJECT CLOSED)"
+log "gate: attribution library (not deployed) — its signed-token check over a fixture: a tampered token is rejected (must fail)"
 capture attribution-tamper-negative fail node scripts/gates/attribution-tamper.mjs gates/fixtures/negative/attribution/tampered-token.json
 
 log "gate: no-supplier-contact — real customer-surface projection (must pass)"
@@ -499,11 +504,29 @@ capture reservation-regle-seam pass pnpm --filter @shop-plus/storefront-service 
 log "gate: RESERVATION-REGLE-2 — the net on the live hold, the supplier-notification watch and the DLQ acknowledgement, on the REAL Worker (must pass)"
 capture reservation-regle-2-seam pass pnpm --filter @shop-plus/storefront-service exec vitest run test/reservation-regle-2.e2e.test.ts
 
-log "gate: attribution-lock-first-wins — collision refused, lock never moves (must pass)"
+# LIGNES-VRAIES-1 — these two lines replay a timeline through the attribution
+# LIBRARY's in-memory lock book, which is not deployed; it shares only its
+# decision rule (`decideLock`) with the deployed lock. Mutating the DEPLOYED
+# lock object so a second claim overwrites the lock left both lines at their
+# passing exits (0 and 1) while the real Worker's lock moved to the other
+# seller (measured) — so the rule is proven by the ATTRIBUTION-REGLE line below.
+log "gate: attribution library (not deployed) — its in-memory lock book: a second token is refused, the lock never moves (must pass)"
 capture attribution-lock-positive pass node scripts/gates/attribution-lock-first-wins.mjs gates/fixtures/attribution-first-lock.json
 
-log "gate: attribution-lock-first-wins — NEGATIVE (re-attribution claim, must fail)"
+log "gate: attribution library (not deployed) — its in-memory lock book: a fixture claiming the lock moved is contradicted (must fail)"
 capture attribution-lock-negative fail node scripts/gates/attribution-lock-first-wins.mjs gates/fixtures/negative/attribution-re-lock.json
+
+# LIGNES-VRAIES-1 — who an order pays is proven where it is decided: the REAL
+# combined Worker on miniflare, the books asked after every act (the lock, the
+# quote's own payee, the order's answer, each seller's sales book). The payee is
+# the shop's owner; a seller named in any field a buyer sends is refused or
+# never read; an unknown, closed, paused or tampered reference attributes nobody
+# and never the platform; a later claim never moves the lock; the grouped
+# payment locks each order from its own quote. Signed product links, a typed
+# code and last-touch arrival are not live and not claimed (JOURNAL 2026-08-21).
+# `pnpm test` above already runs this file; naming it keeps the rule on the board.
+log "gate: ATTRIBUTION-REGLE — who an order pays, on the REAL Worker: the shop's owner, never a field the buyer sends, never the platform, locked once (must pass)"
+capture attribution-regle-seam pass pnpm --filter @shop-plus/storefront-service exec vitest run test/attribution-regle.e2e.test.ts
 
 log "gate: problem-path-never-releases — real source scan (must pass)"
 capture problem-path-positive pass node scripts/gates/problem-path-never-releases.mjs
