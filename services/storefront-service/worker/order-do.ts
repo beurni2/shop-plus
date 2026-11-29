@@ -3309,10 +3309,11 @@ export class OrderDO {
     // REMBOURSEMENT-2 — the stuck-refund watch, after this tick's asks.
     const refundDueAt = await this.watchStuckRefund();
     const stillPending = Math.max(boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending);
-    // ONE alarm, three wants: the outbox backoff and the two watches' due
-    // times. The nearest wins; the others are re-derived when the alarm fires
-    // (setAlarm overwrites, it never merges). REVEIL-1 — a wake a request
-    // booked while this run was going is kept when it is nearer than ours.
+    // ONE alarm, four wants: the outbox backoff and the three watches' due
+    // times (stuck payment, supplier notification, stuck refund). The nearest
+    // wins; the others are re-derived when the alarm fires (setAlarm
+    // overwrites, it never merges). REVEIL-1 — a wake a request booked while
+    // this run was going is kept when it is nearer than ours.
     const wants: number[] = [];
     if (stillPending > 0) wants.push(Date.now() + outboxBackoffMs(stillPending));
     if (stuckDueAt !== undefined) wants.push(stuckDueAt);

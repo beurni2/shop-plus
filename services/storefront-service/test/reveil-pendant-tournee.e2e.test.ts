@@ -8,6 +8,7 @@ import { FundingMessageV1Schema } from '@platform/contracts';
 import { MockPaymentProvider } from '@shop-plus/commerce-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OPS_SECRET, seance, boutiqueDe } from './seance';
+import { offerDouble, porteRegle, regleWorker, type PorteBoutik } from './regle-helpers';
 
 /**
  * ═══ REVEIL-1 — a wake asked for while the order's alarm is running is kept
@@ -24,6 +25,12 @@ import { OPS_SECRET, seance, boutiqueDe } from './seance';
  * Séra's intake (what arrived) and of the order's own book (the row delivered,
  * on its first attempt) — never of the door's answer alone.
  *
+ * The other half: a request that books a LATER wake during the run (her
+ * payment retry books the fifteen-minute stuck watch) never pushes back the
+ * run's own nearer want. Here that want is the outbox backoff, two minutes
+ * after a wire's first failed try, and no setting shortens it — so that case
+ * waits about two minutes, on its own Worker.
+ *
  * ⚠ THE STAND-INS — their bounds, stated once (as messages-partages states them):
  *   · custody (`CUSTODY` binding): the Bearer first (401), then a bounded
  *     `orderId` (400 `malformed`), as the real produce-shop router; each door
@@ -37,6 +44,11 @@ import { OPS_SECRET, seance, boutiqueDe } from './seance';
  *   · Boutik+ (`OFFER` binding): the confirmed-order wire answers
  *     `registered`; the supply projection serves the one article; the hold
  *     doors answer `held`.
+ *   · the second case's Boutik+ (`OFFER` on its own Worker, built by
+ *     `regleWorker`): regle-helpers' `offerDouble`, certified there to the
+ *     real door's bounds. In front of it, the producer's release is recorded
+ *     and its answer waits until the test lets go — again well inside the
+ *     Worker's ten-second bound on that call.
  * None of them judges a shape or a timing: that is the Worker's job here.
  */
 
@@ -67,13 +79,13 @@ const custodyBodies: { path: string; body: Record<string, unknown> }[] = [];
 const recuParCustody = (orderId: string, path: string) =>
   custodyBodies.filter((c) => c.path === path && c.body['orderId'] === orderId).map((c) => c.body);
 
-interface Retenue { lacher: () => void; lachee: Promise<void>; repondue: boolean }
+interface Retenue { lacher: () => void; lachee: Promise<void> }
 /** The orders whose arm custody holds unanswered until the test lets go. */
 const retenues = new Map<string, Retenue>();
 function retenir(orderId: string): Retenue {
   let lacher!: () => void;
   const lachee = new Promise<void>((resolve) => { lacher = resolve; });
-  const r: Retenue = { lacher, lachee, repondue: false };
+  const r: Retenue = { lacher, lachee };
   retenues.set(orderId, r);
   return r;
 }
@@ -91,10 +103,7 @@ async function custody(request: Request): Promise<Response> {
   }
   if (path === ARM) {
     const r = retenues.get(body['orderId'] as string);
-    if (r !== undefined) {
-      await r.lachee;
-      r.repondue = true;
-    }
+    if (r !== undefined) await r.lachee;
     return Response.json({ ok: true, status: 'armed', kind: body['kind'] });
   }
   return Response.json({ ok: true, duplicate: false });
@@ -137,6 +146,27 @@ async function offer(request: Request): Promise<Response> {
     return Response.json({ status: 'held', expiresAt: new Date(Date.now() + 120_000).toISOString() });
   }
   return Response.json({ status: 'not_found' }, { status: 404 });
+}
+
+/* ─────────────────────────── the second case: the producer's release, held on demand ─────────────────────────── */
+
+const RELEASE_PRODUCTEUR = '/fulfillment/stock-hold/release';
+const porteStock: PorteBoutik = { supplier: false, refusals: 0 };
+const doubleStock = offerDouble(porteStock);
+const liberationsRecues: Record<string, unknown>[] = [];
+let liberationTenue: Retenue | undefined;
+function tenirLiberation(): Retenue {
+  let lacher!: () => void;
+  const lachee = new Promise<void>((resolve) => { lacher = resolve; });
+  liberationTenue = { lacher, lachee };
+  return liberationTenue;
+}
+async function boutikRetenant(request: Request): Promise<Response> {
+  if (request.method === 'POST' && new URL(request.url).pathname === RELEASE_PRODUCTEUR && liberationTenue !== undefined) {
+    liberationsRecues.push((await request.clone().json().catch(() => ({}))) as Record<string, unknown>);
+    await liberationTenue.lachee;
+  }
+  return doubleStock(request);
 }
 
 let mf: Miniflare;
@@ -205,7 +235,7 @@ async function auDo(orderId: string, path: string) {
   return { status: res.status, text, json: safeJson(text) };
 }
 
-interface Rang { status?: string; attempts?: number }
+interface Rang { status?: string; attempts?: number; reason?: string }
 interface Boite { seraOutbox?: Rang; seraAnnulation?: Rang; custodyArm?: Rang }
 const boite = async (orderId: string) => (await auDo(orderId, '/entry/outbox')).json as Boite;
 
@@ -293,7 +323,12 @@ describe('REVEIL-1 — the end of an alarm run keeps a nearer wake booked during
       const rejet = await refusFournisseur(orderId);
       expect(rejet.status, rejet.text).toBe(200);
       expect(rejet.json['status'], rejet.text).toBe('recorded');
-      expect(retenue!.repondue, 'custody has not answered yet: the refusal landed inside the run').toBe(false);
+      // The refusal stops the arm row at the count it held. The arm call writes
+      // its attempt back only when it ends (custody's answer, or the Worker's
+      // own ten-second bound), so a refusal after the run finds 1, never 0.
+      expect((await boite(orderId)).custodyArm, 'the refusal landed while the run\'s arm call was still open').toMatchObject({
+        status: 'abandoned', attempts: 0, reason: 'fournisseur_refuse',
+      });
     } finally {
       retenue!.lacher();
     }
@@ -303,10 +338,58 @@ describe('REVEIL-1 — the end of an alarm run keeps a nearer wake booked during
   it('control: a supplier refusal recorded after the run has ended reaches Séra within seconds', async () => {
     const { orderId } = await commandePayee('T2', false);
     const b = await jusqua(() => boite(orderId), (x) => x.custodyArm?.status === 'delivered');
-    expect(b.custodyArm?.status, 'the run that carried the arm has ended').toBe('delivered');
+    expect(b.custodyArm?.status, 'the arm was delivered: the run is past the arm\'s flush').toBe('delivered');
     const rejet = await refusFournisseur(orderId);
     expect(rejet.status, rejet.text).toBe(200);
     expect(rejet.json['status'], rejet.text).toBe('recorded');
     await annulationArrivee(orderId);
   }, 60_000);
+});
+
+describe('REVEIL-1 — the end of an alarm run books its own nearer want over a later wake booked during that run', () => {
+  // Her first charge times out and her retry's is accepted; the checkout
+  // object refuses the first release once (its certified fault); the stuck
+  // watch keeps its fifteen-minute default.
+  const w = regleWorker({
+    persistPrefix: 'reveil-pendant-tournee-reprise-',
+    bindings: {
+      PAYMENT_SANDBOX_BEHAVIOR: JSON.stringify({ timeoutFirstNInitiates: 1 }),
+      CHECKOUT_SANDBOX_BEHAVIOR: JSON.stringify({ refuseFirstNReleases: 1 }),
+    },
+    offer: boutikRetenant,
+  });
+  const P = porteRegle(w.mf);
+  afterAll(async () => {
+    liberationTenue?.lacher();
+    await w.mf.dispose();
+    rmSync(w.persist, { recursive: true, force: true });
+  });
+
+  // This case takes about two minutes: the release is tried again two minutes
+  // after its first try, and the wait for it stops at 150 s, far below the
+  // fifteen-minute watch. Its own timeout is 210 s.
+  it('her payment retry during the run books the fifteen-minute watch, and the release is still tried again two minutes after its first try', async () => {
+    const tenue = tenirLiberation();
+    const c = await P.creerCommande('0031');
+    try {
+      expect(c.state, 'her first charge timed out').toBe('payment_failed');
+      const recues = await jusqua(() => liberationsRecues, (l) => l.length >= 1);
+      expect(recues.map((b) => b['reservationId']), 'the run reached Boutik+ with the producer\'s release, and Boutik+ holds it').toEqual([c.firstReservationId]);
+      const reprise = await P.retenter(c.quoteId, c.holderRef, 'cmd-order-0031-reprise');
+      expect(reprise.status, JSON.stringify(reprise.body)).toBe(200);
+      expect(reprise.state, 'her retry is accepted: the order waits on its payment again').toBe('payment_pending');
+      // A call writes its attempt back only when it ends, so 0 on the
+      // producer's row means the run is still inside that call.
+      const pendant = await P.audit(c.orderId);
+      expect(pendant.holdRelease, 'the run is still inside the producer\'s release').toMatchObject({ status: 'pending', attempts: 0 });
+      expect(pendant.release, 'the checkout object refused the first release').toMatchObject({ status: 'pending', attempts: 1 });
+    } finally {
+      tenue.lacher();
+    }
+    const apres = await P.jusqua(c.orderId, (a) => a.release?.status === 'delivered', 150_000);
+    expect(apres.release, 'the release was tried again on the run\'s own two-minute backoff, not at the fifteen-minute watch her retry booked').toMatchObject({ status: 'delivered', attempts: 2 });
+    expect(apres.release?.decision?.state).toBe('released');
+    expect(apres.holdRelease, 'the producer\'s release was answered once let go').toMatchObject({ status: 'delivered', attempts: 1 });
+    expect(apres.stuck, 'the fifteen-minute watch has not come').toBeNull();
+  }, 210_000);
 });
