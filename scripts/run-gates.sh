@@ -144,10 +144,10 @@ capture no-cross-reseller-discovery-negative fail node scripts/gates/no-cross-re
 # verifies no signed token today, so nothing the Worker does can turn them red:
 # letting a body field choose the reseller left them green (measured). Who an
 # order pays is proven on the REAL Worker by the ATTRIBUTION-REGLE line below.
-log "gate: attribution library (not deployed) — its signed-token check over a fixture: a valid token verifies (must pass)"
+log "gate: attribution library (not deployed) — this gate's own copy of its signed-token scheme, over a fixture: a valid token verifies (must pass)"
 capture attribution-tamper-positive pass node scripts/gates/attribution-tamper.mjs gates/fixtures/attribution/valid-token.json
 
-log "gate: attribution library (not deployed) — its signed-token check over a fixture: a tampered token is rejected (must fail)"
+log "gate: attribution library (not deployed) — this gate's own copy of its signed-token scheme, over a fixture: a tampered token is rejected (must fail)"
 capture attribution-tamper-negative fail node scripts/gates/attribution-tamper.mjs gates/fixtures/negative/attribution/tampered-token.json
 
 log "gate: no-supplier-contact — real customer-surface projection (must pass)"

@@ -24,7 +24,9 @@ import { OPS_SECRET, cleC, seance, boutiqueDe, type Seance } from './seance';
  *     (proven in (b): a publish naming anyone else is refused);
  *     a request naming anyone else is REFUSED by name (`attribution_mismatch`),
  *     never re-pointed (checkout-core.ts, decideIssueQuote);
- *   · every buyer body is an allowlist, so no other field can name a seller;
+ *   · the buyer bodies this file drives (quote, reserve, order, the group
+ *     payment) are allowlists, and the query and headers are ignored on
+ *     quote, reserve and order, so no other field sent there can name a seller;
  *   · the order claims the durable lock at create, from its immutable quote,
  *     and a later claim never moves it (SP-I09b.3, first-lock-wins);
  *   · an unknown, closed, paused or tampered reference attributes nobody and
