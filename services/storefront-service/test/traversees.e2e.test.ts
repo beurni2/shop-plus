@@ -67,7 +67,9 @@ import { OPS_SECRET, boutiqueDe, cleC, seance, type Boutique, type Seance } from
  * logistics and custody; the buyer reads her code at her own door.
  *
  * STATED STAND-INS, none of them on a crossing: Shop+'s MEDIA binding, R2
- * bucket and rate limiters are unbound (the limiters fail open); Boutik+'s
+ * bucket and rate limiters are unbound (the limiters fail open), and its two
+ * media base addresses (MEDIA_PUBLIC_BASE, PRODUCT_MEDIA_BASE, used only for
+ * media links) are unset; Boutik+'s
  * and Séra logistics' MEDIA_AUDIO are unbound; the readiness photo is a
  * well-formed media ref with no upload (the offer door checks its shape only);
  * no protection-fund binding exists in any of these four Workers.
@@ -112,7 +114,7 @@ const ARM_SIGNAL_MS = 20_000;
 type Json = Record<string, unknown>;
 type Reponse = { status: number; json: Json };
 
-const persist = mkdtempSync(join(tmpdir(), 'traversees-'));
+let persist = '';
 const horsReseau: string[] = [];
 let mf!: Miniflare;
 let S!: Seance;
@@ -453,6 +455,7 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
     OFFRE.exigerAJour();
     LOGISTIQUE.exigerAJour();
     GARDE.exigerAJour();
+    persist = mkdtempSync(join(tmpdir(), 'traversees-'));
     mf = monde();
     await mf.ready;
 
@@ -499,7 +502,7 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
 
   afterAll(async () => {
     await mf?.dispose();
-    rmSync(persist, { recursive: true, force: true });
+    if (persist !== '') rmSync(persist, { recursive: true, force: true });
   }, 30_000);
 
   describe('1 · paid → Boutik+', () => {
@@ -586,6 +589,7 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
         { party: `reseller:${S.accountId}`, amount: devis['resellerNet'], state: 'Eligible', holds: [] },
       ]);
       expect(typeof devis['sellerNet'], 'the stored quote names no seller net').toBe('number');
+      expect(typeof devis['resellerNet'], 'the stored quote names no reseller net').toBe('number');
 
       const ligne = await jusqua(() => ligneBoutik(c.orderId), (l) => typeof (l?.['fulfillment'] as Json | undefined)?.['deliveredAt'] === 'string', BOOK_MS);
       expect((ligne?.['fulfillment'] as Json | undefined)?.['deliveredAt'], `Boutik+'s book does not hold the delivery after ${BOOK_MS} ms`).toBe(depot?.['at']);
