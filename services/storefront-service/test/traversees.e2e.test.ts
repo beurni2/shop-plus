@@ -440,8 +440,8 @@ async function aSaPorte(c: Commande, k: Course, p: string): Promise<string> {
  * The exposure gate flags this file, on the field below. It is
  * named here because this crossing hands custody the code the buyer read at
  * her own remise door, in the field the rider's drop door reads, and never on
- * a seller or reseller surface. A named carve-out for this file in that gate
- * is the founder's call.
+ * a seller or reseller surface. The gate names this file and this field in
+ * its allow list, on the founder's word (2026-11-29).
  */
 const deposer = (c: Commande, k: Course, commandId: string, code: string) =>
   garde('/rider/delivery/drop', k.codeRider, { orderId: c.orderId, command_id: commandId, dropCode: code });
@@ -574,6 +574,8 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       const remis = await deposer(c, k, 'c4-d1', sien);
       exiger(remis.status === 200, `drop ${remis.status} ${JSON.stringify(remis.json)}`);
       const depot = (await actes(c.orderId, 'confirm_drop')).find((a) => a['command_id'] === 'c4-d1');
+      // Without custody's own instant the Boutik+ comparison below would compare nothing to nothing.
+      exiger(typeof depot?.['at'] === 'string', `custody holds no instant for the drop c4-d1: ${JSON.stringify(depot)}`);
 
       const vue = await jusqua(() => vueAcheteuse(c), (v) => v['livree'] === true, BOOK_MS);
       expect(vue['livree'], `Shop+ does not hold the order delivered after ${BOOK_MS} ms`).toBe(true);
