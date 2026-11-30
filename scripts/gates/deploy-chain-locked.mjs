@@ -101,7 +101,8 @@ const CONFIG = {
     ],
     "publication": [
       "EXPO_TOKEN",
-      "CLOUDFLARE_PAGES_TOKEN"
+      "CLOUDFLARE_PAGES_TOKEN",
+      "CLOUDFLARE_ACCOUNT_ID"
     ],
     "github-pages": [],
     "production": [
