@@ -126,6 +126,8 @@ async function service(page: Page): Promise<Wire> {
     }
     if (/\/checkout\/group\/[^/]+$/.test(url) && req.method() === 'GET') {
       const ids = (w.groupes.at(-1)?.['quoteIds'] as string[] | undefined) ?? [];
+      // The service's rule (PANIER-PRIVE-1): only one of the payment's own buyer tokens opens it.
+      if (!ids.some((_, i) => req.headers()['authorization'] === `Bearer ref-secret-${i}`)) return json(404, { ok: false });
       return json(200, vue('confirmed', ids));
     }
     if (/\/door-charge$/.test(url)) {

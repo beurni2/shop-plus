@@ -387,8 +387,10 @@ describe('PAYER-TOUT-1 — one payment for the panier, one order per article, on
       expect(o.seraOutbox?.fact).toMatchObject({ orderId: id, status: 'funded' });
     }
 
-    // The public reads: the group, and each order on its own.
-    const view = await call(mf, `/checkout/group/${groupId}`);
+    // Her reads: the group answers one of its own orders' tokens and no one
+    // else (PANIER-PRIVE-1), and each order on its own.
+    expect((await call(mf, `/checkout/group/${groupId}`)).json).toEqual({ ok: false });
+    const view = await call(mf, `/checkout/group/${groupId}`, { headers: { Authorization: `Bearer ${commandes[0]!.buyerRef}` } });
     expect(view.status).toBe(200);
     expect(view.json['state']).toBe('confirmed');
     for (const id of orderIds) {

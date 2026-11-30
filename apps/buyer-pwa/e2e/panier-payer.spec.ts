@@ -98,6 +98,8 @@ interface Wire {
   prix: Record<string, unknown>[];
   groupes: Record<string, unknown>[];
   groupReads: string[];
+  /** PANIER-PRIVE-1 — the Authorization every payment read carried (`null` = none). */
+  groupAuths: (string | null)[];
   orderReads: string[];
   doorCharges: { url: string; body: Record<string, unknown> }[];
 }
@@ -119,7 +121,7 @@ async function service(
   page: Page,
   o: { refuseReserveOf?: string; groupStates?: string[]; door?: boolean; groupCreateState?: string; tardif?: { arrive: boolean } } = {},
 ): Promise<Wire> {
-  const w: Wire = { quotes: [], reserves: [], prix: [], groupes: [], groupReads: [], orderReads: [], doorCharges: [] };
+  const w: Wire = { quotes: [], reserves: [], prix: [], groupes: [], groupReads: [], groupAuths: [], orderReads: [], doorCharges: [] };
   const reponses = new Map<string, unknown>();
   const expiry = (): string => new Date(Date.now() + 15 * 60_000).toISOString();
   await page.route('**/checkout/**', async (route: Route) => {
@@ -181,6 +183,12 @@ async function service(
       return json(200, reponse);
     }
     if (/\/checkout\/group\/[^/]+$/.test(url) && req.method() === 'GET') {
+      // The service's rule (PANIER-PRIVE-1): the payment answers one of its own
+      // orders' buyer tokens, and anything else gets the one nameless 404.
+      const auth = req.headers()['authorization'] ?? null;
+      w.groupAuths.push(auth);
+      const jetons = ((w.groupes.at(-1)?.['quoteIds'] as string[] | undefined) ?? []).map((_, i) => `Bearer ref-secret-${i}`);
+      if (auth === null || !jetons.includes(auth)) return json(404, { ok: false });
       w.groupReads.push(url);
       const script = o.groupStates ?? ['payment_pending', 'confirmed'];
       const state = script[Math.min(w.groupReads.length - 1, script.length - 1)]!;
@@ -263,6 +271,9 @@ test('REAL · one payment: every article held under ONE holder, ONE group asked,
   }
   // Her read tokens stay in memory, never in the page.
   expect(await page.content()).not.toContain('ref-secret');
+  // The status she read came through her own token, on every payment read.
+  expect(w.groupReads.length).toBeGreaterThan(0);
+  expect(w.groupAuths).toEqual(w.groupAuths.map(() => 'Bearer ref-secret-0'));
 
   // ONE article's own tracking reads ITS order.
   await page.locator('[data-action="suivre-article"][data-order="ord-q-p2-A"]').click();

@@ -280,18 +280,27 @@ describe('PAYER-TOUT-1 — the panier\'s price, spoken as one quote', () => {
     togglePanier('aicha-4821', 'p5');
     let etat = 'payment_pending';
     const svc2 = service();
-    svc2.port.etat = async () => ({
-      status: 'groupe',
-      groupe: { groupId: 'grp-abc', state: etat, amountPaidAtCheckout: 39_000, amountDueAtDelivery: 0, articles: [] },
-    });
+    const lus: { groupId: string; buyerRef: string }[] = [];
+    svc2.port.etat = async (groupId, buyerRef) => {
+      lus.push({ groupId, buyerRef });
+      return {
+        status: 'groupe',
+        groupe: { groupId: 'grp-abc', state: etat, amountPaidAtCheckout: 39_000, amountDueAtDelivery: 0, articles: [] },
+      };
+    };
     const r = await source(svc2.port).s.quoteSource('Gounghin');
     if (r.status !== 'ready') throw new Error('not ready');
     await r.commander('A', 0);
-    await r.etatCommande('grp-abc', 'ref-1');
+    // The flow hands a basket no token of its own: the source reads the payment with her first article's.
+    await r.etatCommande('grp-abc', '');
     expect(panierOf('aicha-4821')).toEqual(['p1', 'p2', 'p5']);
     etat = 'confirmed';
-    await r.etatCommande('grp-abc', 'ref-1');
+    await r.etatCommande('grp-abc', '');
     expect(panierOf('aicha-4821')).toEqual(['p5']);
+    expect(lus).toEqual([
+      { groupId: 'grp-abc', buyerRef: 'ref-1' },
+      { groupId: 'grp-abc', buyerRef: 'ref-1' },
+    ]);
   });
 
   it('a group refusal naming a quote names its article', async () => {
@@ -414,6 +423,32 @@ describe('PAYER-TOUT-1 — the port: what crosses the wire, and what the phone k
     }
   });
 
+  it('the HTTP port reads the payment with her own token, and nothing else on the wire', async () => {
+    const vus: { url: string; init: RequestInit | undefined }[] = [];
+    const avant = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      vus.push({ url, init });
+      return new Response(
+        JSON.stringify({
+          groupId: 'grp-x', state: 'confirmed', paymentMode: 'FULL_PREPAY', amountPaidAtCheckout: 3, amountDueAtDelivery: 0, deliveryTotal: 1,
+          articles: [{ orderId: 'ord-1', state: 'confirmed', amountPaidAtCheckout: 1, amountDueAtDelivery: 0 }],
+        }),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+    try {
+      const lu = await httpPanierPort('https://svc.example/').etat('grp-x', 'r1');
+      expect(lu.status).toBe('groupe');
+      expect(vus).toHaveLength(1);
+      expect(vus[0]!.url).toBe('https://svc.example/checkout/group/grp-x');
+      expect(vus[0]!.init?.method).toBe('GET');
+      expect(new Headers(vus[0]!.init?.headers).get('Authorization')).toBe('Bearer r1');
+      expect(vus[0]!.init?.body).toBeUndefined();
+    } finally {
+      globalThis.fetch = avant;
+    }
+  });
+
   it('the demo port states the composed totals, and confirms after its reads — the certified shape', async () => {
     const port = demoPanierPort(new Map([['p1', 11_500], ['p2', 20_000]]), 1);
     const a = await port.request({ slug: 's', pid: 'p1', zoneTo: 'z', attributionResellerId: 'r', paymentMode: 'FULL_PREPAY' }, 'k1');
@@ -424,8 +459,12 @@ describe('PAYER-TOUT-1 — the port: what crosses the wire, and what the phone k
     const paid = await port.payer([a.quote.quoteId, b.quote.quoteId], 'c', 'h');
     if (paid.status !== 'groupe') throw new Error('not paid');
     expect(paid.groupe.state).toBe('payment_pending');
-    expect((await port.etat(paid.groupe.groupId)).status === 'groupe').toBe(true);
-    const deux = await port.etat(paid.groupe.groupId);
+    // The service's rule, certified: a read without one of the payment's own tokens is refused.
+    const jeton = paid.groupe.commandes![1]!.buyerRef;
+    expect(await port.etat(paid.groupe.groupId, '')).toEqual({ status: 'unreadable' });
+    expect(await port.etat(paid.groupe.groupId, 'ref-demo-pas-le-sien')).toEqual({ status: 'unreadable' });
+    expect((await port.etat(paid.groupe.groupId, jeton)).status === 'groupe').toBe(true);
+    const deux = await port.etat(paid.groupe.groupId, jeton);
     expect(deux.status === 'groupe' && deux.groupe.state).toBe('confirmed');
   });
 

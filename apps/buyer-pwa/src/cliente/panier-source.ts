@@ -467,7 +467,8 @@ export function creerSourcePanier(args: {
         modeCourant = mode;
         return commeCommande(await port.payer(cibles.map((q) => q.quoteId), cmd, titulaire, contact), titulaire);
       },
-      etatCommande: async (groupId: string): Promise<OrderFetch> => commeCommande(await port.etat(groupId), titulaire),
+      // The payment answers her alone: any one of its articles' own tokens opens it.
+      etatCommande: async (groupId: string): Promise<OrderFetch> => commeCommande(await port.etat(groupId, payes[0]?.buyerRef ?? ''), titulaire),
       // A panier's doors are each article's own, paid from its own tracking.
       payerALaPorte: async (): Promise<OrderFetch> => ({ status: 'refused', reason: 'mode_indisponible' }),
       remise: async () => ({ status: 'refused' }),
