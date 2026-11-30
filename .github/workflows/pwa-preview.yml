@@ -8,10 +8,12 @@ name: pwa-preview
 # with that build is the old GitHub Pages address replaced by a small page
 # that sends visitors on to the new one.
 #
-# NEEDS FROM THE FOUNDER: the repository's CLOUDFLARE_API_TOKEN must be
-# allowed to create and publish Pages projects (Account → Cloudflare Pages →
-# Edit). If it is not, the publish step stops with Cloudflare's refusal and
-# the old address keeps serving the previous build.
+# NEEDS FROM THE FOUNDER: the « publication » environment's
+# CLOUDFLARE_PAGES_TOKEN, allowed to create and publish Pages projects
+# (Account → Cloudflare Pages → Edit, and User → Memberships → Read so wrangler
+# finds the account). If it is absent or not allowed, the publish step stops
+# with Cloudflare's refusal and the old address keeps serving the previous
+# build.
 # The deployed preview is a SANDBOX: the payment provider is the certified
 # mock and nothing is ever debited. The on-screen ribbon that used to say so
 # was removed on the founder's order (2026-08-14, BANDEAUX-RETIRÉS), so the
@@ -29,12 +31,11 @@ on:
   workflow_dispatch:
 
 # `actions: read` lets the decision job read ci's results with the job's own
-# token; `pages` and `id-token` are for the old address's forwarding page.
+# token. `pages` and `id-token` are granted to the deploy job alone (the old
+# address's forwarding page), never to the jobs that build.
 permissions:
   contents: read
   actions: read
-  pages: write
-  id-token: write
 
 # ═══ INCIDENT 2026-08-13 — A PUBLISH IS NEVER KILLED MID-FLIGHT ═══
 #
@@ -87,6 +88,9 @@ jobs:
       group: pwa-preview-build
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    # The Pages key is a secret of the « publication » environment (main
+    # only), never a repository secret a branch job could read.
+    environment: publication
     steps:
       # The commit the decision chose, which may be newer than the one whose
       # ci run started this.
@@ -171,7 +175,9 @@ jobs:
       - name: Publish the site to its pinned address on Cloudflare Pages
         working-directory: services/storefront-service
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          # wrangler reads this variable name; the key it carries is the
+          # Pages-only one, not the Workers deploy key.
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_TOKEN }}
           PAGES_PROJECT: shop-plus
           SITE_ADDRESS: https://shop-plus.pages.dev
           PUBLISHED_SHA: ${{ needs.decide.outputs.sha }}
@@ -241,6 +247,11 @@ jobs:
       group: pwa-preview-deploy
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
