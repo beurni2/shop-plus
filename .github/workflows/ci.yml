@@ -62,13 +62,19 @@ jobs:
       # The crossings hand real messages to Séra's and Boutik+'s real Workers, and
       # the console reading proof bundles Boutik+'s own dispatch port. Both read
       # their neighbours beside this checkout, never through an env var (turbo's
-      # strict env drops it from the test tasks). CI clones each neighbour's main.
+      # strict env drops it from the test tasks). A run for a batch's branch is
+      # proved against each neighbour's branch of the same name, when it holds
+      # the neighbour's main; every other run against the neighbour's main.
       - name: Clone sera beside the checkout
         working-directory: ${{ github.workspace }}/..
-        run: git clone --depth 1 https://github.com/beurni2/sera sera
+        env:
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
+        run: bash "$GITHUB_WORKSPACE/scripts/neighbour-clone.sh" sera
       - name: Clone boutik-plus beside the checkout
         working-directory: ${{ github.workspace }}/..
-        run: git clone --depth 1 https://github.com/beurni2/boutik-plus boutik-plus
+        env:
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
+        run: bash "$GITHUB_WORKSPACE/scripts/neighbour-clone.sh" boutik-plus
       # Séra's Workers import Séra's own workspace packages, which resolve to their built output.
       - name: Build sera's logistics and custody bundles
         working-directory: ${{ github.workspace }}/../sera

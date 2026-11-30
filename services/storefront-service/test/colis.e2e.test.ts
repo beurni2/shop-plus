@@ -352,7 +352,7 @@ describe('COLIS-FOURNISSEUR-1 — one package and one delivery fee per supplier,
     expect(code(oc)).toMatch(/^\d{6}$/);
     // The payment keeps the code only to hand it to its articles: no read of
     // the payment returns it, and nothing Boutik+ hears carries it.
-    const vue = await call(`/checkout/group/${encodeURIComponent(groupId)}`);
+    const vue = await call(`/checkout/group/${encodeURIComponent(groupId)}`, { headers: { Authorization: `Bearer ${(paid.json['commandes'] as { buyerRef: string }[])[0]!.buyerRef}` } });
     expect(vue.status, vue.text).toBe(200);
     expect(vue.text).not.toContain(String(code(oa)));
     for (const p of fulfillmentPosts) expect(JSON.stringify(p)).not.toContain(String(code(oa)));

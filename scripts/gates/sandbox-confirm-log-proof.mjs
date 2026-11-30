@@ -16,7 +16,7 @@ import { resolve } from 'node:path';
  *
  * Bounds of the stand-in, stated so nothing more is claimed: it answers the
  * routes the tool calls with fixed bodies shaped like the Worker's; it holds
- * no vault and checks no money. Whether the real Worker accepts what the tool
+ * no vault, checks no money and checks no key. Whether the real Worker accepts what the tool
  * sends is the seam test's job (services/storefront-service/test/
  * sandbox-payment-confirm.e2e.test.ts), not this proof's.
  * Exit 0 when every road is clean, 1 otherwise.
@@ -46,7 +46,7 @@ const server = createServer((req, res) => {
       if (!state.has(id)) return json(res, 404, { error: 'unknown_order', orderId: id });
       return json(res, 200, { legKey: LEG, orderId: id, amount: 13579 });
     }
-    if (url.pathname.startsWith('/checkout/webhook/order/') || url.pathname.startsWith('/checkout/group/')) {
+    if (url.pathname.startsWith('/checkout/webhook/order/') || url.pathname.startsWith('/checkout/webhook/group/')) {
       if (!state.has(id)) return json(res, 404, { error: 'unknown_order', orderId: id });
       return json(res, 200, view(id));
     }

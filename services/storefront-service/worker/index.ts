@@ -416,6 +416,7 @@ const ROUTES: readonly string[] = [
   '/checkout/webhook/leg-key/:id',
   '/checkout/webhook/refund-key/:id',
   '/checkout/webhook/order/:orderId',
+  '/checkout/webhook/group/:groupId',
   '/checkout/dlq',
   '/checkout/dlq/acknowledge',
   '/checkout/gains',
@@ -884,6 +885,9 @@ async function repondre(request: Request, env: Env): Promise<Response> {
      *   · NO ECONOMICS CAN LEAVE — the price answer is four totals of figures
      *     each article's quote view already shows her; the pay and read
      *     answers are each order's own projection, built inside the order.
+     *   · THE READ IS HERS ALONE (PANIER-PRIVE-1) — it answers only one of
+     *     the payment's own orders' buyer tokens, on her order view's terms,
+     *     and a 200 leaves stamped `private, no-store` (payment-group-do.ts).
      *   · IT CANNOT DECLARE MONEY RECEIVED — it asks the provider for one
      *     collection; only the secret-gated webhook confirms, and every order
      *     judges that confirmation in the vault against its own records.
@@ -2171,8 +2175,14 @@ async function repondre(request: Request, env: Env): Promise<Response> {
     // facts it checks before and after it confirms (state and the two sums),
     // now that the buyer's own view answers her token alone. Same gate, GET
     // only; it retires with the tool at the Real-Money Gate.
-    if (request.method === 'GET' && /^\/checkout\/webhook\/(leg-key|refund-key|order)\//.test(pathname)) {
+    // PANIER-PRIVE-1 — `group/{id}`: its read of a grouped payment (state and
+    // the one amount), for the same reason and behind the same line.
+    if (request.method === 'GET' && /^\/checkout\/webhook\/(leg-key|refund-key|order|group)\//.test(pathname)) {
       if (!(await paymentWebhookAuthorized(request, env))) return unauthorized();
+      if (pathname.startsWith('/checkout/webhook/group/')) {
+        if (env.PAYMENT_GROUP === undefined) return Response.json({ ok: false }, { status: 404 });
+        return groupRouter.fetch(request, { CHECKOUT: env.CHECKOUT, PAYMENT_GROUP: env.PAYMENT_GROUP, LADDER: env.LADDER });
+      }
       return orderRouter.fetch(request, {
         ORDER: env.ORDER,
         CHECKOUT: env.CHECKOUT,
