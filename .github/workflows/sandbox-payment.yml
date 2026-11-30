@@ -84,7 +84,9 @@ jobs:
           SANDBOX_CONFIRM_SECRET: ${{ secrets.SANDBOX_CONFIRM_SECRET }}
         run: |
           ORDER_ID="$(node -e 'const e = require(process.env.GITHUB_EVENT_PATH); process.stdout.write(String(e.inputs?.order_id ?? "").trim())')"
-          if ! printf '%s' "$ORDER_ID" | grep -Eq '^(ord|grp)-[A-Za-z0-9_-]{1,187}$'; then
+          # The whole value must match, not one of its lines: a line break would
+          # let a second line out of the mask.
+          if ! [[ "$ORDER_ID" =~ ^(ord|grp)-[A-Za-z0-9_-]{1,187}$ ]]; then
             echo "::error::the id given is not an order id (ord-…) or a grouped payment id (grp-…)."
             exit 1
           fi
