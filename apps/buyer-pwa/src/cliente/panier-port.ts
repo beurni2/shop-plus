@@ -438,9 +438,9 @@ export function demoPanierPort(prixParPid: ReadonlyMap<string, number>, attentes
     },
     async etat(groupId, buyerRef): Promise<GroupeOutcome> {
       const ids = groupes.get(groupId);
-      if (ids === undefined) return { status: 'refused', reason: 'unknown_order' };
       // The service's rule: the payment answers one of its own articles' tokens alone,
-      // and its nameless refusal reads as `unreadable` on the real port.
+      // and its one nameless refusal (an unknown payment too) reads as `unreadable` on the real port.
+      if (ids === undefined) return { status: 'unreadable' };
       if (!vue(groupId, ids, 'payment_pending').articles.some((a) => buyerRef === `ref-demo-${a.orderId}`)) return { status: 'unreadable' };
       const n = (lus.get(groupId) ?? 0) + 1;
       lus.set(groupId, n);

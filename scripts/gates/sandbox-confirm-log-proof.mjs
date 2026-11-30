@@ -16,7 +16,7 @@ import { resolve } from 'node:path';
  *
  * Bounds of the stand-in, stated so nothing more is claimed: it answers the
  * routes the tool calls with fixed bodies shaped like the Worker's; it holds
- * no vault and checks no money. Whether the real Worker accepts what the tool
+ * no vault, checks no money and checks no key. Whether the real Worker accepts what the tool
  * sends is the seam test's job (services/storefront-service/test/
  * sandbox-payment-confirm.e2e.test.ts), not this proof's.
  * Exit 0 when every road is clean, 1 otherwise.
