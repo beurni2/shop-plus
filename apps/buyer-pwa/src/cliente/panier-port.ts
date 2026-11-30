@@ -94,7 +94,8 @@ export interface PanierPort {
   reserve(quoteId: string, commandId: string, holderRef: string): Promise<ReserveOutcome>;
   prix(quoteIds: readonly string[]): Promise<PrixOutcome>;
   payer(quoteIds: readonly string[], commandId: string, holderRef: string, contact?: ContactLivraison): Promise<GroupeOutcome>;
-  etat(groupId: string): Promise<GroupeOutcome>;
+  /** The payment as it stands — read with one of its articles' own buyer tokens (it answers her alone). */
+  etat(groupId: string, buyerRef: string): Promise<GroupeOutcome>;
   /**
    * COLIS-FOURNISSEUR-1 — ONE payment at the door for the articles she keeps
    * from one package: ids only, no amount; the service answers each kept
@@ -303,7 +304,7 @@ export function httpPanierPort(baseUrl: string): PanierPort {
       return { status: 'porte', articles, montant: b['montant'] };
     },
 
-    async etat(groupId): Promise<GroupeOutcome> {
+    async etat(groupId, buyerRef): Promise<GroupeOutcome> {
       let url: string;
       try {
         url = `${base}/checkout/group/${encodeURIComponent(groupId)}`;
@@ -312,7 +313,7 @@ export function httpPanierPort(baseUrl: string): PanierPort {
       }
       let res: Response;
       try {
-        res = await fetch(url, { method: 'GET' });
+        res = await fetch(url, { method: 'GET', headers: { Authorization: `Bearer ${buyerRef}` } });
       } catch {
         return { status: 'unreachable' };
       }
@@ -435,9 +436,12 @@ export function demoPanierPort(prixParPid: ReadonlyMap<string, number>, attentes
         groupe: { ...v, commandes: v.articles.map((a) => ({ orderId: a.orderId, buyerRef: `ref-demo-${a.orderId}` })) },
       };
     },
-    async etat(groupId): Promise<GroupeOutcome> {
+    async etat(groupId, buyerRef): Promise<GroupeOutcome> {
       const ids = groupes.get(groupId);
       if (ids === undefined) return { status: 'refused', reason: 'unknown_order' };
+      // The service's rule: the payment answers one of its own articles' tokens alone,
+      // and its nameless refusal reads as `unreadable` on the real port.
+      if (!vue(groupId, ids, 'payment_pending').articles.some((a) => buyerRef === `ref-demo-${a.orderId}`)) return { status: 'unreadable' };
       const n = (lus.get(groupId) ?? 0) + 1;
       lus.set(groupId, n);
       return { status: 'groupe', groupe: vue(groupId, ids, n > attentes ? 'confirmed' : 'payment_pending') };

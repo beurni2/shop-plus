@@ -1,4 +1,5 @@
 import { estRestauration, restauration } from './restauration.js';
+import { timingSafeEqual } from './auth.js';
 import { PlatformEventSchema, QuoteSchema } from '@platform/contracts';
 import { decideBuyerRung } from '@shop-plus/commerce-core';
 import { orderIdForQuote, type BuyerOrderView } from '../src/order-core.js';
@@ -256,6 +257,20 @@ export class PaymentGroupDO {
     if (request.method === 'GET' && pathname === '/entry') {
       const view = await this.view();
       if (view === undefined) return Response.json({ ok: false, reason: 'unknown_order' }, { status: 404 });
+      return Response.json({ ok: true, view });
+    }
+    /**
+     * PANIER-PRIVE-1 — THE PAYMENT'S VIEW, FOR HER ALONE: it answers only a
+     * bearer that is one of its own orders' buyer tokens, on her order view's
+     * terms. Every refusal — no token, a wrong one, an unknown payment — is
+     * the same nameless `{ok:false}` 404. `GET /entry` stays the internal read.
+     */
+    if (request.method === 'POST' && pathname === '/entry/vue-acheteuse') {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const jeton = typeof body?.['jeton'] === 'string' ? (body['jeton'] as string) : '';
+      const sienne = jeton !== '' && (await this.estSienne(jeton));
+      const view = sienne ? await this.view() : undefined;
+      if (view === undefined) return Response.json({ ok: false }, { status: 404 });
       return Response.json({ ok: true, view });
     }
     if (request.method === 'GET' && pathname === '/entry/parts') {
@@ -1147,6 +1162,23 @@ export class PaymentGroupDO {
     if (articles.length === 0) return undefined;
     return this.vueDe(group, articles);
   }
+
+  /**
+   * PANIER-PRIVE-1 — is this one of the payment's own buyer tokens? Each
+   * order compares it against its own token in constant time (a decoy when it
+   * holds none), and EVERY order is asked, whichever one it is: neither the
+   * answer nor the time it takes says which article matched. An unknown
+   * payment still runs one compare.
+   */
+  private async estSienne(jeton: string): Promise<boolean> {
+    const group = await this.state.storage.get<StoredGroup>(GROUP_KEY);
+    if (group === undefined) {
+      await timingSafeEqual(jeton, 'jeton-absent-decoy');
+      return false;
+    }
+    const reponses = await Promise.all(group.parts.map((p) => this.post(p.orderId, '/entry/vue-acheteuse', { jeton })));
+    return reponses.some((r) => r.status === 200 && r.json?.['ok'] === true);
+  }
 }
 
 function memesParts(a: readonly GroupPart[], b: readonly GroupPart[]): boolean {
@@ -1236,9 +1268,11 @@ async function lireQuote(env: RouterEnv, quoteId: string): Promise<QuoteBody | n
  *   POST /checkout/group/price   the panier's one total, stated by the server
  *   POST /checkout/group         pay the panier in one collection
  *   GET  /checkout/group/:id     the payment and each of its orders, as they stand
- * PUBLIC on the order doors' exact terms: no key for her to hold, no amount can
- * arrive (allowlists with no money field), none can leave beyond what each
- * article's own quote view already shows her.
+ * No amount can arrive (allowlists with no money field). The read answers her
+ * alone: only a bearer that is one of the payment's own orders' buyer tokens
+ * (PANIER-PRIVE-1, her order view's rule). And, reached only behind the
+ * webhook secret at the composition root:
+ *   GET  /checkout/webhook/group/:id   the founder's sandbox tool's read
  */
 export const groupRouter = {
   async fetch(request: Request, env: RouterEnv): Promise<Response> {
@@ -1428,14 +1462,49 @@ export const groupRouter = {
       return Response.json({ articles: decided.view, montant: decided.montant }, { status: 200 });
     }
 
+    /**
+     * PANIER-PRIVE-1 — HER PAYMENT'S VIEW. PUBLIC PATH, PRIVATE ANSWER, her
+     * order view's exact rule: the answer exists only for the bearer of one
+     * of this payment's own orders' buyer tokens, and every refusal is the
+     * same `{ok:false}` 404, decided inside the object. Stamped never-cache:
+     * what she paid must not survive in any intermediary.
+     */
     const byId = /^\/checkout\/group\/([^/]+)$/.exec(pathname);
     if (byId && request.method === 'GET') {
       const groupId = decodeId(byId[1]!);
+      // A segment that is not an id says nothing about any payment: the named 400 it always was.
+      if (groupId === undefined || !ID_ALPHABET.test(groupId) || !isGroupId(groupId)) return badRequest('bad_field', 'groupId');
+      const auth = request.headers.get('Authorization') ?? '';
+      const jeton = auth.startsWith('Bearer ') ? auth.slice('Bearer '.length) : '';
+      if (jeton === '') return Response.json({ ok: false }, { status: 404 });
+      const res = await env.PAYMENT_GROUP.get(env.PAYMENT_GROUP.idFromName(groupId)).fetch(
+        new Request('https://do/entry/vue-acheteuse', { method: 'POST', body: JSON.stringify({ jeton }) }),
+      );
+      const body = (await res.json().catch(() => null)) as { ok?: boolean; view?: unknown } | null;
+      if (body?.ok !== true || body.view === undefined) return Response.json({ ok: false }, { status: 404 });
+      const answer = Response.json(body.view, { status: 200 });
+      answer.headers.set('Cache-Control', 'private, no-store');
+      return answer;
+    }
+
+    /**
+     * PANIER-PRIVE-1 — the founder's sandbox tool's read of the payment it
+     * confirms, behind the webhook secret (checked at the composition root,
+     * like its order read). An ALLOWLIST of the two facts the tool checks: a
+     * field added to the payment's view later stays out of it.
+     */
+    const outil = /^\/checkout\/webhook\/group\/([^/]+)$/.exec(pathname);
+    if (outil && request.method === 'GET') {
+      const groupId = decodeId(outil[1]!);
       if (groupId === undefined || !ID_ALPHABET.test(groupId) || !isGroupId(groupId)) return badRequest('bad_field', 'groupId');
       const res = await env.PAYMENT_GROUP.get(env.PAYMENT_GROUP.idFromName(groupId)).fetch(new Request('https://do/entry'));
-      const body = (await res.json().catch(() => null)) as { ok?: boolean; reason?: string; view?: unknown } | null;
-      if (body === null || body.ok !== true || body.view === undefined) return refuse(body?.reason ?? 'unknown_order');
-      return Response.json(body.view, { status: 200 });
+      const body = (await res.json().catch(() => null)) as { ok?: boolean; view?: Record<string, unknown> } | null;
+      if (body?.ok !== true || body.view === undefined) return Response.json({ ok: false }, { status: 404 });
+      const faits: Record<string, unknown> = {};
+      for (const cle of ['state', 'amountPaidAtCheckout'] as const) {
+        if (body.view[cle] !== undefined) faits[cle] = body.view[cle];
+      }
+      return Response.json(faits, { status: 200 });
     }
 
     return Response.json({ error: 'not_found' }, { status: 404 });

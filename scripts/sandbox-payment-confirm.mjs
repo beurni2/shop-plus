@@ -31,7 +31,8 @@
  * the order actually charged with. A real aggregator knows that key because
  * we charged it with one; this stand-in reads it from the secret-gated
  * `GET /checkout/webhook/leg-key/{orderId}` before composing. The amount is
- * read off the order's own public view — the same figure the buyer saw.
+ * read behind the same key (`GET /checkout/webhook/order/{orderId}`) — the
+ * same figure the buyer saw.
  *
  * IDEMPOTENT BY CONSTRUCTION: the envelope `command_id` is derived from the
  * order id alone, so a double dispatch is the provider redelivering the same
@@ -42,9 +43,9 @@
  * at once, ONE collection was charged for all its orders, under the GROUP's
  * id (`grp-…`), key and correlation. The founder may paste the group id or
  * ANY of its order ids: the key read names the group, and this tool then
- * confirms the group — the one amount the provider was asked for, read off
- * the group's own public view — never one order's share, which the vault
- * would refuse.
+ * confirms the group — the one amount the provider was asked for, read
+ * behind the same key (`GET /checkout/webhook/group/{groupId}`) — never one
+ * order's share, which the vault would refuse.
  */
 
 import { createHash } from 'node:crypto';
@@ -173,11 +174,10 @@ async function main() {
   const groupe = orderId.startsWith('grp-');
 
   const view = async () => {
-    // An order's own view answers only its buyer, so the founder reads its
-    // state behind the tool's key; a group's view is read as before.
-    const res = groupe
-      ? await fetch(`${base}/checkout/group/${encodeURIComponent(orderId)}`)
-      : await fetch(`${base}/checkout/webhook/order/${encodeURIComponent(orderId)}`, { headers: { [WEBHOOK_KEY_HEADER]: secret } });
+    // An order's and a payment's own views answer only their buyer, so the
+    // founder reads the state and the amount behind the tool's key.
+    const lecture = groupe ? 'group' : 'order';
+    const res = await fetch(`${base}/checkout/webhook/${lecture}/${encodeURIComponent(orderId)}`, { headers: { [WEBHOOK_KEY_HEADER]: secret } });
     const body = await res.json().catch(() => ({}));
     return { status: res.status, body };
   };

@@ -46,7 +46,7 @@ const server = createServer((req, res) => {
       if (!state.has(id)) return json(res, 404, { error: 'unknown_order', orderId: id });
       return json(res, 200, { legKey: LEG, orderId: id, amount: 13579 });
     }
-    if (url.pathname.startsWith('/checkout/webhook/order/') || url.pathname.startsWith('/checkout/group/')) {
+    if (url.pathname.startsWith('/checkout/webhook/order/') || url.pathname.startsWith('/checkout/webhook/group/')) {
       if (!state.has(id)) return json(res, 404, { error: 'unknown_order', orderId: id });
       return json(res, 200, view(id));
     }
