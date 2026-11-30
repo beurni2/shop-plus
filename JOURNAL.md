@@ -1,6 +1,23 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-11-30 · PAGES-COMPTE-1 — the buyer site's publish names its Cloudflare account, and a refusal is told in plain words · coordinator · on the branch, NOT merged
+
+**Why.** After batch 11 merged, the buyer site's publish (pwa-preview 539, id 46496170474) stopped at « could not list the Pages projects » with the new Pages-only key, and again on a re-run after the founder checked the key's permissions. The step threw away wrangler's own message, so the cause could not be read. The same step had worked with the previous key (run 536).
+
+**Founder.** He added CLOUDFLARE_ACCOUNT_ID to the « publication » environment (« done », 19:49 UTC). Merging this fix waits for his word.
+
+**What changed.**
+- `.github/workflows/pwa-preview.yml`: the publish step hands wrangler CLOUDFLARE_ACCOUNT_ID from « publication », so wrangler no longer looks the account up with the key; unset, it looks it up as before. Whatever wrangler says on the listing, the first-publish creation and the upload goes to a file; on a refusal the log gets one ::error with a plain reason (the key refused, more than one account, the account not found, or other) and Cloudflare's error numbers, never Cloudflare's own words, because they can name the account and this log is public. node's own parse error stays quiet for the same reason. A successful upload prints « UPLOADED ». The pinned-address check and the first-publish path are unchanged.
+- `scripts/gates/deploy-chain-locked.mjs` (Shop+ CONFIG only): CLOUDFLARE_ACCOUNT_ID may be read in « publication ».
+- `services/storefront-service/test/pages-publication-workflow.test.ts` (new, 12 tests): runs the step's own script from the workflow under bash with only `pnpm` stood in; the stand-in also writes wrangler's account table to its normal output on a refusal, as the real one does.
+
+**Evidence.** 12/12 green. Mutations, each anchor checked to match: Cloudflare's text back in the log → 4 red (listing) or 5 red (node's error loud); the account line removed → 1 red; creation or upload output back in the log → 1 red each; the key check removed → 4 red; the upload's refusal swallowed → 1 red; the gate without the new allowance refuses pwa-preview. Full board at this head: every gate green but the two known font walks (cliente.spec :474 and :909, fallback font on this machine); storefront-service 1228/1228.
+
+**The one verifier pass** (fresh context, given the diff, the rules and the definition of done): 0 blocker, 0 major, 2 minor, 5 notes, handled once. Minor 1 (node's parse error could repeat a line of wrangler's normal output): fixed, and the stand-in now writes that output. Minor 2 (the header said more than the step did; creation and upload still printed wrangler's words): fixed by sending those two through the same plain reason, so the header is now true. Note 1 (a refused key whose own lookup then fails read as « account not found »): the key check now comes first, with a test. Note 2 (a malformed id): the sentence says « set or correct ». Note 3: the comments no longer say the lookup needs one permission. Note 4 (the account line is proven by reading the file): accepted, a runner is needed to prove more. Note 5 (stack-trace noise): gone with minor 1.
+
+---
+
 ## 2026-11-30 · PANIER-PRIVE-1 + BOITE-CLES-1 + SANDBOX-JOURNAL-1 + CLE-SERA-SONDE-1 + VOISINS-LOT-1 — the basket payment's read answers only its buyer, every key a workflow reads lives in its environment, and a release checks its Séra key · lane P21 + coordinator · on the branch, NOT merged, NOT deployed
 
 **Founder.** Batch 11 « go » (2026-11-30 16:13 UTC), on the plan shown to him. His cards the same minute: « Yes, add it » (the Expo tool locked to one version as a devDependency) and « Only after your go » (this work stays on this machine until he answers the report; after that it is pushed, proposed and released at once).
