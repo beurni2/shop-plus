@@ -74,13 +74,22 @@ jobs:
       # dispatch answers in seconds. The composition this script sends is held
       # to the REAL Worker's acceptance by the seam test
       # services/storefront-service/test/sandbox-payment-confirm.e2e.test.ts.
+      # The order id is read from the run's event file and masked before
+      # anything prints: a step's env is written into its log, and this
+      # repository's logs are public.
       - name: Play the provider's confirmation for this order
         env:
           STOREFRONT_BASE: https://storefront-service.ilboudobernard2.workers.dev
-          ORDER_ID: ${{ inputs.order_id }}
           REMBOURSEMENT: ${{ inputs.remboursement }}
           SANDBOX_CONFIRM_SECRET: ${{ secrets.SANDBOX_CONFIRM_SECRET }}
         run: |
+          ORDER_ID="$(node -e 'const e = require(process.env.GITHUB_EVENT_PATH); process.stdout.write(String(e.inputs?.order_id ?? "").trim())')"
+          if ! printf '%s' "$ORDER_ID" | grep -Eq '^(ord|grp)-[A-Za-z0-9_-]{1,187}$'; then
+            echo "::error::the id given is not an order id (ord-…) or a grouped payment id (grp-…)."
+            exit 1
+          fi
+          echo "::add-mask::$ORDER_ID"
+          export ORDER_ID
           if [ -z "$SANDBOX_CONFIRM_SECRET" ]; then
             echo "::error::the repo secret SANDBOX_CONFIRM_SECRET is unset — set it, run the payment-webhook-secret workflow to arm the Worker, then re-dispatch this."
             exit 1
