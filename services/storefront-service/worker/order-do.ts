@@ -131,7 +131,8 @@ const OUTBOX_KEY = 'order-confirmed-outbox';
 const SERA_OUTBOX_KEY = 'sera-funding-outbox';
 /**
  * COLIS-FOURNISSEUR-1 — the SECOND funding fact Séra can hear about an order:
- * `cancelled`, when its supplier refused it (REMBOURSEMENT-2). Its own row, so
+ * `cancelled`, when its supplier refused it (REMBOURSEMENT-2) or the rider
+ * refused it at pickup (ANNULE-ENLEVEMENT-1). Its own row, so
  * the confirmed `funded` fact and this one keep their own fates; Séra applies
  * the later one (its `asOf` is the refusal's instant). Inside a package it is
  * what lets the other articles travel without this one.
@@ -1833,11 +1834,19 @@ export class OrderDO {
         }
         return Response.json({ ok: true, status: 'duplicate' });
       }
+      // ANNULE-ENLEVEMENT-1 — refused AT PICKUP, the order fails before its
+      // road (Séra §6.1), so Séra hears it `cancelled` in the same write, as
+      // it does from the supplier's refusal. A refusal at the door is not one:
+      // the parcel is on its way home and the course is alive. Read as the
+      // refund opener reads it.
+      const lu = PlatformEventSchema.safeParse(event);
+      const refus = lu.success ? lireRefusCourse(lu.data.payload) : undefined;
       // P6 — a refused course is final for delivery (custody-spine: every
       // refusal is sticky and the drop refuses `return_in_progress`), so the
       // custody rows still waiting stop in the same write as the fact.
       await this.state.storage.put({
         [BOUTIK_REFUSED_KEY]: { status: 'pending', event, attempts: 0 },
+        ...(refus?.nature === 'refus_enlevement' ? await this.annulationPourSera(origin) : {}),
         ...(await this.custodyRowsAbandoned('course_refusee')),
       });
       // REMBOURSEMENT-1 — the same fact opens her refund.
@@ -1866,23 +1875,7 @@ export class OrderDO {
        * it is simply true. Only for an order Séra was told was funded — its
        * mode off the frozen quote, its package off its origin.
        */
-      const quote = parseStoredQuote(origin.quoteBytes);
-      const annule =
-        deja === undefined && quote !== undefined && (await this.state.storage.get(SERA_OUTBOX_KEY)) !== undefined
-          ? {
-              [SERA_ANNULATION_KEY]: {
-                status: 'pending' as const,
-                fact: {
-                  orderId: origin.orderId,
-                  status: 'cancelled' as const,
-                  paymentMode: quote.paymentMode,
-                  asOf: new Date().toISOString(),
-                  ...(origin.colis !== undefined ? { package: origin.colis } : {}),
-                },
-                attempts: 0,
-              },
-            }
-          : {};
+      const annule = deja === undefined ? await this.annulationPourSera(origin) : {};
       // P6 — the supplier's refusal is final for delivery (Boutik+'s ready and
       // refuse exclude each other; Séra never admits the course), so the
       // custody rows still waiting stop in the same write as the refusal.
@@ -5274,6 +5267,37 @@ export class OrderDO {
         };
       })()),
     });
+  }
+
+  /**
+   * COLIS-FOURNISSEUR-1 / ANNULE-ENLEVEMENT-1 — the `cancelled` fact for Séra,
+   * for the two refusals that end an order before its road: the supplier's and
+   * the rider's at pickup. ONE per order, whichever comes first: a row already
+   * written is kept. Only for an order Séra was told was funded — its mode off
+   * the frozen quote, its package off its origin. Empty when none is due.
+   */
+  private async annulationPourSera(origin: StoredOrigin): Promise<Record<string, unknown>> {
+    const quote = parseStoredQuote(origin.quoteBytes);
+    if (
+      quote === undefined ||
+      (await this.state.storage.get(SERA_OUTBOX_KEY)) === undefined ||
+      (await this.state.storage.get(SERA_ANNULATION_KEY)) !== undefined
+    ) {
+      return {};
+    }
+    return {
+      [SERA_ANNULATION_KEY]: {
+        status: 'pending' as const,
+        fact: {
+          orderId: origin.orderId,
+          status: 'cancelled' as const,
+          paymentMode: quote.paymentMode,
+          asOf: new Date().toISOString(),
+          ...(origin.colis !== undefined ? { package: origin.colis } : {}),
+        },
+        attempts: 0,
+      },
+    };
   }
 
   /**
