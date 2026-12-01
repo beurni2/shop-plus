@@ -1,6 +1,22 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-11-30 · PANIER-PRIVE-1 + BOITE-CLES-1 + SANDBOX-JOURNAL-1 + CLE-SERA-SONDE-1 + VOISINS-LOT-1 + PAGES-COMPTE-1 — DEPLOYED and MERGED; buyer site and reseller app PUBLISHED
+
+**Founder.** On the batch 11 report he wrote « Go » (2026-11-30 18:26 UTC); every deploy waited for his approval in the `production` environment. For the publish fix he chose « Yes, merge when green » (20:16 UTC), and for the release it owed, « Yes, release it » (2026-12-01 00:45 UTC).
+
+**Deployed from the branch at `a09cf93`.** storefront-deploy 139 (id 46490925764) green: the guard passed (« … is the head of an open pull request into main, and ci passed on it »), « PROVENANCE OK — live Worker is a09cf93216076ec064f3f1c9d3dea2171df688ca speaking canon 3.30.0. », the three smokes OK, and the new last step « KEY OK — Séra accepts this key on Shop+'s door, and only there. »
+
+**Merge.** PR #17 merged as `2cf218b` (merge commit). On main: ci 769 green · expo-preview 572 green inside « publication », the reseller app published · pwa-preview 539 RED: Cloudflare refused the listing with the new Pages key and the step hid why; a re-run after the founder checked the key failed the same way. Fixed by PAGES-COMPTE-1 (entry below), PR #18 merged as `56aa524`: ci 771 green · pwa-preview 540 green, « UPLOADED — Cloudflare accepted this build for shop-plus » and « NEW ADDRESS OK — https://shop-plus.pages.dev serves this build » · expo-preview 573 green. Between 19:05 UTC and 21:04 UTC the live service asked for the buyer's own key on a basket payment's read while the published site did not send it yet (the sandbox site; nothing is debited there).
+
+**The release it owed.** The fix added a test inside the storefront's folder, so service-canon-drift 504 on `56aa524` was red: « main has changed what this service is built from since the live release ». storefront-deploy 140 (id 46547915188) from main, green: « PROVENANCE OK — live Worker is 56aa524a01bb1b007017e9d08ba0e22c12451382 speaking canon 3.30.0. », smokes OK, « KEY OK ». The drift check re-run then: « live=56aa524 main=56aa524 — OK ». Lesson kept: any file under a watched service folder, tests included, owes that service a release.
+
+**Not checked.** The live service was not called from here beyond what the release steps do.
+
+**Still open.** As named in the slice entries below.
+
+---
+
 ## 2026-11-30 · PAGES-COMPTE-1 — the buyer site's publish names its Cloudflare account, and a refusal is told in plain words · coordinator · on the branch, NOT merged
 
 **Why.** After batch 11 merged, the buyer site's publish (pwa-preview 539, id 46496170474) stopped at « could not list the Pages projects » with the new Pages-only key, and again on a re-run after the founder checked the key's permissions. The step threw away wrangler's own message, so the cause could not be read. The same step had worked with the previous key (run 536).
