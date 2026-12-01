@@ -212,13 +212,15 @@ export function PendingHero({ label, amount }: { label: string; amount: number }
   React.useEffect(() => {
     if (reduced) { setShown(amount); return; }
     const t0 = Date.now();
+    // Each frame asks for the next: the cleanup must cancel the last one asked, not the first.
+    let raf = 0;
     const tick = (): void => {
       const p = Math.min(1, (Date.now() - t0) / 800);
       const eased = 1 - Math.pow(1 - p, 3);
       setShown(Math.round(amount * eased));
-      if (p < 1) requestAnimationFrame(tick);
+      if (p < 1) raf = requestAnimationFrame(tick);
     };
-    const raf = requestAnimationFrame(tick);
+    raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [amount, reduced]);
   return (

@@ -269,19 +269,25 @@ const CUSTODY_ARM_KEY = 'custody-arm-outbox';
  * envelope id, so no fresh outer id can double-advance or double-alert.
  *
  * DELIVERY SEMANTICS DIFFER FROM THE ARM WIRE'S BY CONTRACT: custody's 200
- * (`{ok:true, duplicate}`) ends the row, and so does every 409 EXCEPT
- * `door_signal_not_awaited` (producer_actor_mismatch · door_signal_invalid ·
- * door_signal_course_settled — the E2 terminal for a course custody refused
- * home after the buyer paid). Those 409s are RECORDED refusals — custody
- * heard the truth and said no, and it raises its own reconciliation alert
- * on that side; retrying one would re-post a refusal forever.
- * `door_signal_not_awaited` alone keeps carrying: it is custody's TRANSIENT
- * state (paid before the accord was noted), not a verdict. Transport
- * failures and every other status stay `pending` on the shared backoff.
- * A still-pending row is written `abandoned` with its reason when the order's
- * ending is final for delivery (see CUSTODY_ARM_KEY).
+ * (`{ok:true, duplicate}`) ends the row, and so does a 409 naming one of the
+ * three verdicts in DOOR_SIGNAL_VERDICTS (producer_actor_mismatch ·
+ * door_signal_invalid · door_signal_course_settled — the E2 terminal for a
+ * course custody refused home after the buyer paid). Those 409s are RECORDED
+ * refusals — custody heard the truth and said no, and it raises its own
+ * reconciliation alert on that side; retrying one would re-post a refusal
+ * forever. Every other 409 keeps carrying: it is custody's state, not its
+ * verdict on her payment — paid before the accord was noted, before Séra
+ * opened her custody file, or a file custody holds in quarantine.
+ * Transport failures and every other status stay `pending` on the shared
+ * backoff. A still-pending row is written `abandoned` with its reason when
+ * the order's ending is final for delivery (see CUSTODY_ARM_KEY); a row armed
+ * after that ending is written `abandoned` at once; and a course refused
+ * while custody took her code after all brings its stopped door rows back,
+ * since custody keeps that file.
  */
 const DOOR_SIGNAL_KEY = 'custody-door-signal-outbox';
+/** The only 409 answers that end the door signal: custody's named verdicts on it. */
+const DOOR_SIGNAL_VERDICTS: ReadonlySet<string> = new Set(['producer_actor_mismatch', 'door_signal_invalid', 'door_signal_course_settled']);
 /**
  * COLIS-2 — DECLARE A PACKAGE'S DOOR COLLECTION TO CUSTODY, before any
  * charge. A package's one door payment is charged under its collection's own
@@ -505,6 +511,19 @@ interface DoorReferenceRow {
 
 /** Why a custody row stopped without being taken: the order will never travel. */
 type RaisonAbandon = 'fournisseur_refuse' | 'course_refusee' | 'colis_perdu';
+
+/**
+ * A refused course whose code custody already holds keeps its custody file:
+ * the door payment she made must still reach it, so the door rows go on.
+ */
+function porteContinue(reason: RaisonAbandon, arm: { status?: string } | undefined): boolean {
+  return reason === 'course_refusee' && arm?.status === 'delivered';
+}
+
+/** A door row a refused course stopped, waiting again: its reason and instant go, its attempt count stays. */
+function reprise(row: object): Record<string, unknown> {
+  return { ...Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'reason' && k !== 'abandonedAt')), status: 'pending' };
+}
 
 /**
  * DURCISSEMENT-SERVICE-2 (AUDIT-SHOP-2 F-30) — THE DOOR ROAD HAS A CEILING.
@@ -3669,9 +3688,7 @@ export class OrderDO {
     const out: Record<string, unknown> = {};
     const arm = await this.state.storage.get<{ status?: string }>(CUSTODY_ARM_KEY);
     if (arm?.status === 'pending') out[CUSTODY_ARM_KEY] = { ...arm, status: 'abandoned', reason, abandonedAt };
-    // A refused course whose code custody already holds keeps its custody file:
-    // the door payment she made must still reach it, so the door rows go on.
-    if (reason === 'course_refusee' && arm?.status === 'delivered') return out;
+    if (porteContinue(reason, arm)) return out;
     const signal = await this.state.storage.get<{ status?: string }>(DOOR_SIGNAL_KEY);
     if (signal?.status === 'pending') out[DOOR_SIGNAL_KEY] = { ...signal, status: 'abandoned', reason, abandonedAt };
     const refs = await this.state.storage.get<Record<string, DoorReferenceRow>>(DOOR_REFERENCE_KEY);
@@ -3679,6 +3696,34 @@ export class OrderDO {
       out[DOOR_REFERENCE_KEY] = Object.fromEntries(
         Object.entries(refs).map(([ref, r]) => [ref, r.status === 'pending' ? { ...r, status: 'abandoned', reason, abandonedAt } : r]),
       );
+    }
+    return out;
+  }
+
+  /**
+   * The ending on record under which a door row stops, given the arm row: the
+   * rule `custodyRowsAbandoned` applied when that ending was written, for a
+   * door row that comes after it. Undefined when the door rows go on.
+   */
+  private async finDeLaPorte(arm: { status?: string } | undefined): Promise<RaisonAbandon | undefined> {
+    if ((await this.state.storage.get(COLIS_PERDU_KEY)) !== undefined) return 'colis_perdu';
+    if ((await this.state.storage.get(FOURNISSEUR_REFUS_KEY)) !== undefined) return 'fournisseur_refuse';
+    if ((await this.state.storage.get(BOUTIK_REFUSED_KEY)) !== undefined && !porteContinue('course_refusee', arm)) return 'course_refusee';
+    return undefined;
+  }
+
+  /**
+   * The door rows a refused course stopped, waiting again, for the caller's
+   * own put: only rows ended `course_refusee`, never another ending's.
+   */
+  private async custodyDoorRowsResumed(): Promise<Record<string, unknown>> {
+    const out: Record<string, unknown> = {};
+    const arrete = (r: { status?: string; reason?: string }): boolean => r.status === 'abandoned' && r.reason === 'course_refusee';
+    const signal = await this.state.storage.get<{ status?: string; reason?: string }>(DOOR_SIGNAL_KEY);
+    if (signal !== undefined && arrete(signal)) out[DOOR_SIGNAL_KEY] = reprise(signal);
+    const refs = await this.state.storage.get<Record<string, DoorReferenceRow>>(DOOR_REFERENCE_KEY);
+    if (refs !== undefined && Object.values(refs).some(arrete)) {
+      out[DOOR_REFERENCE_KEY] = Object.fromEntries(Object.entries(refs).map(([ref, r]) => [ref, arrete(r) ? reprise(r) : r]));
     }
     return out;
   }
@@ -3714,12 +3759,16 @@ export class OrderDO {
 
     if (delivered) {
       // Custody's answer is the truth: it holds the code, whatever was written meanwhile.
-      await this.state.storage.put(CUSTODY_ARM_KEY, {
-        ...outbox,
-        status: 'delivered',
-        attempts: outbox.attempts + 1,
-        deliveredAt: new Date().toISOString(),
-      });
+      const batch: Record<string, unknown> = {
+        [CUSTODY_ARM_KEY]: { ...outbox, status: 'delivered', attempts: outbox.attempts + 1, deliveredAt: new Date().toISOString() },
+      };
+      // A course refused while custody was taking her code stopped the door rows
+      // as if custody would never have her file; it has it, so they go on.
+      const fresh = await this.state.storage.get<{ status?: string }>(CUSTODY_ARM_KEY);
+      if (fresh?.status === 'abandoned' && (await this.finDeLaPorte({ status: 'delivered' })) === undefined) {
+        Object.assign(batch, await this.custodyDoorRowsResumed());
+      }
+      await this.state.storage.put(batch);
       return 0;
     }
     // This object went on answering while custody was asked: an ending may have
@@ -3742,15 +3791,17 @@ export class OrderDO {
    * ═══ WHAT ENDS THIS ROW, BY CONTRACT — see DOOR_SIGNAL_KEY ═══
    *
    * Custody's 200 `{ok:true, duplicate}` (accepted or absorbed) ends it, and
-   * so does every 409 EXCEPT `door_signal_not_awaited`: a verdict 409 is
+   * so does a 409 naming one of the three verdicts (DOOR_SIGNAL_VERDICTS):
    * custody's RECORDED refusal — it heard the provider truth, said no by name
    * (producer_actor_mismatch · door_signal_invalid ·
    * door_signal_course_settled) and raised its own reconciliation alert;
    * re-posting a refusal forever helps nobody. The row
    * records WHICH (`outcome`: 'accepted' | 'refused', plus custody's reason)
-   * so the operator read can tell them apart. A 401 (secret not yet armed on
-   * either side), any 5xx, and every transport failure stay `pending` on the
-   * shared backoff — an outage or misconfiguration must never eat the fact.
+   * so the operator read can tell them apart. Every other 409 (custody's
+   * state — `door_signal_not_awaited`, `order_not_open`, a file in
+   * quarantine), a 401 (secret not yet armed on either side), any 5xx, and
+   * every transport failure stay `pending` on the shared backoff — an outage
+   * or misconfiguration must never eat the fact.
    */
   /**
    * COLIS-2 — every collection reference this article entered, told to its
@@ -3888,17 +3939,18 @@ export class OrderDO {
           // stays pending and retries on the shared backoff under the NEXT
           // attempt's fresh outer id (see the mint above) so custody
           // re-judges its state; the alert stays one-per-signal because the
-          // spine keys it on the event's own envelope id. The other 409s are
-          // permanent, recorded, never re-posted: verdicts on the EVENT
-          // ITSELF (producer_actor_mismatch, door_signal_invalid) and the E2
-          // terminal on the COURSE (door_signal_course_settled — custody
-          // refused it home after the buyer paid; it will never await this
-          // signal again, and custody raised the E3 refund-feedstock alert).
-          if (reason !== 'door_signal_not_awaited') {
-            done = {
-              outcome: 'refused',
-              ...(reason !== undefined ? { reason } : {}),
-            };
+          // spine keys it on the event's own envelope id. `order_not_open` is
+          // state too: she can pay before Séra opens her custody file, and the
+          // file opens later on the same order. ONLY the named verdicts end the
+          // row (DOOR_SIGNAL_VERDICTS): verdicts on the EVENT ITSELF
+          // (producer_actor_mismatch, door_signal_invalid) and the E2 terminal
+          // on the COURSE (door_signal_course_settled — custody refused it home
+          // after the buyer paid; it will never await this signal again, and
+          // custody raised the E3 refund-feedstock alert). Any other 409 — a
+          // file custody holds in quarantine included — is not custody's word
+          // on her payment, and carrying it on is the only way it is not lost.
+          if (reason !== undefined && DOOR_SIGNAL_VERDICTS.has(reason)) {
+            done = { outcome: 'refused', reason };
           }
         }
       }
@@ -5169,18 +5221,23 @@ export class OrderDO {
      */
     const parsed = PlatformEventSchema.parse(event);
     const existingSignal = await this.state.storage.get(DOOR_SIGNAL_KEY);
+    // A road that has already ended will never be delivered: the signal is born
+    // stopped, under the ending that stopped the other custody rows, and custody
+    // is never asked. Her refund is untouched by it.
+    const fin = existingSignal === undefined ? await this.finDeLaPorte(await this.state.storage.get(CUSTODY_ARM_KEY)) : undefined;
     await this.state.storage.put({
       [LOG_KEY]: [...log, input],
       ...(existingSignal === undefined
         ? {
             [DOOR_SIGNAL_KEY]: {
-              status: 'pending' as const,
+              status: fin === undefined ? ('pending' as const) : ('abandoned' as const),
               fact: {
                 orderId: origin.orderId,
                 command_id: `door-signal-${parsed.envelope.command_id}`,
                 event,
               },
               attempts: 0,
+              ...(fin !== undefined ? { reason: fin, abandonedAt: new Date().toISOString() } : {}),
             },
           }
         : {}),
