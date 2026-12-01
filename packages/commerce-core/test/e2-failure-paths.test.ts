@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   DeadLetterQueue,
+  MockPaymentProvider,
   OrderSpine,
   ProblemReportBook,
   WORKED_BASELINE_INPUT,
@@ -356,5 +357,98 @@ describe('E2 DLQ seed — poison parks byte-exact, nothing dropped silently', ()
     });
     expect(dlq.parkIfPoison(healthy, { correlationId: 'x', at: T, sha256Hex: sha256Hex(healthy) }).poison).toBe(false);
     expect(dlq.parked()).toHaveLength(0);
+  });
+});
+
+/**
+ * PAIEMENT-GARDE-1 — A CHARGE THAT MAY HAVE TAKEN HER MONEY is detected past
+ * the same versioned TTL: a door payment accepted and never confirmed (hers,
+ * or her package's one collection), or a checkout charge that timed out here
+ * while the order reads `payment_failed`. The provider's confirmation closes
+ * it. Detection only — the caller keeps the once-mark, so asked again the
+ * vault names the same alert, by the same command id.
+ */
+describe('PAIEMENT-GARDE-1 — a charge that may have taken money is detected past the TTL', () => {
+  const POLICY = { version: 'stuck-ttl.v1', ttlMs: 15 * 60_000 };
+  const DOOR_GATE = {
+    eligibility: { buyerRef: 'buyer-pg-1', state: 'allowed', buyerRefusalCount: 0, buyerRiskState: 'normal', requiredDeposit: 0 },
+    sellerTier: 'verified',
+    category: 'fashion_bags_fabrics',
+    zoneTo: 'ouaga-centre',
+    policy: {
+      version: 'option-b-policy.pg-test',
+      priceCapFcfa: 25_000,
+      minSellerTier: 'verified',
+      inspectableCategories: ['fashion_bags_fabrics'],
+      networkReliableZones: ['ouaga-centre'],
+    },
+  };
+
+  /** A door-mode order, its checkout leg (D) confirmed through the certified mock, the mock kept for the door. */
+  function commandePorte(seed: string) {
+    const issued = issueQuote(
+      { flags, now: () => new Date(T), newId: () => `quote-${seed}` },
+      { listingRef: 'lst-1', offerRef: 'offer-1', attributionResellerId: 'rs-1', ...WORKED_BASELINE_INPUT, paymentMode: 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR', payAtDoor: DOOR_GATE, nowIso: T } as Parameters<typeof issueQuote>[1],
+    );
+    if (!issued.ok) throw new Error('quote refused');
+    const spine = new OrderSpine({ quote: issued.quote, supplierRef: 'sup-1', correlationId: `corr-${seed}`, issueCommandId: `issue-${seed}`, actor: 'commerce-core:e2', serverTime: T });
+    toPaymentPending(spine, seed);
+    const provider = new MockPaymentProvider({});
+    provider.initiateCharge({ orderId: `order-${seed}`, paymentAttemptId: `att-${seed}-1`, amount: issued.quote.amountPaidAtCheckout, correlationId: `corr-${seed}`, requestedAtIso: T, legType: 'checkout' });
+    const checkout = provider.webhookDeliveryPlan().find((d) => d.event.name === 'payment.checkout_leg_confirmed.v1')!.event;
+    if (!spine.onProviderPaymentEvent(checkout, `att-${seed}-1`).applied) throw new Error('setup webhook');
+    if (!spine.confirmOrder({ command_id: `cf-${seed}`, actor: 'a', serverTime: T }).applied) throw new Error('setup confirm');
+    return { spine, quote: issued.quote, provider };
+  }
+
+  it('her door payment accepted and never confirmed: silent within the TTL, then one alert naming it; the door confirmation closes it', () => {
+    const { spine, quote, provider } = commandePorte('pg1');
+    const charge = { leg: 'door' as const, attemptId: 'door-pg1', requestedAt: LATER(1) };
+    expect(spine.checkStuckCharge(LATER(16), POLICY, charge), 'exactly the TTL old: not yet').toBeNull();
+    const stuck = spine.checkStuckCharge(LATER(17), POLICY, charge);
+    expect(stuck?.name).toBe('saga.stuck.v1');
+    expect(stuck?.envelope.command_id).toBe('saga-stuck-charge-door-pg1');
+    expect(stuck?.payload).toMatchObject({
+      stuck_in: 'door_payment',
+      blocked_on: 'provider_payment_confirmation',
+      leg: 'door',
+      attempt_id: 'door-pg1',
+      pending_since: LATER(1),
+      ttl_policy_version: 'stuck-ttl.v1',
+      status: 'confirmed',
+    });
+    expect(stuck?.payload).not.toHaveProperty('collect_id');
+    // The caller keeps the once-mark: asked again, the same alert, the same id.
+    expect(spine.checkStuckCharge(LATER(30), POLICY, charge)?.envelope.command_id).toBe('saga-stuck-charge-door-pg1');
+
+    provider.initiateCharge({ orderId: 'order-pg1', paymentAttemptId: 'door-pg1', amount: quote.amountDueAtDelivery, correlationId: 'corr-pg1', requestedAtIso: LATER(1), legType: 'door' });
+    const door = provider.webhookDeliveryPlan().find((d) => d.event.name === 'payment.door_leg_confirmed.v1')!.event;
+    expect(spine.onProviderDoorPaymentEvent(door, 'door-pg1').applied).toBe(true);
+    expect(spine.checkStuckCharge(LATER(60), POLICY, charge), 'the provider confirmed it: nothing is open').toBeNull();
+  });
+
+  it('her package\'s one door collection: the alert names the collection', () => {
+    const { spine } = commandePorte('pg2');
+    const stuck = spine.checkStuckCharge(LATER(30), POLICY, { leg: 'door', collectId: 'grp-pg2-porte-1', requestedAt: LATER(1) });
+    expect(stuck?.envelope.command_id).toBe('saga-stuck-charge-grp-pg2-porte-1');
+    expect(stuck?.payload).toMatchObject({ stuck_in: 'door_payment', leg: 'door', collect_id: 'grp-pg2-porte-1', pending_since: LATER(1) });
+    expect(stuck?.payload).not.toHaveProperty('attempt_id');
+  });
+
+  it('a checkout charge that timed out here: alerted only while the order reads payment_failed with no checkout leg — the provider\'s late confirmation closes it', () => {
+    const spine = freshSpine('pg3');
+    toPaymentPending(spine, 'pg3');
+    const charge = { leg: 'checkout' as const, attemptId: 'att-pg3-1', requestedAt: T };
+    expect(spine.checkStuckCharge(LATER(30), POLICY, charge), 'still payment_pending: the existing watch\'s case').toBeNull();
+    const provider = new MockPaymentProvider({ timeoutFirstNInitiates: 1, timeoutCollects: true });
+    expect(provider.initiateCharge({ orderId: 'order-pg3', paymentAttemptId: 'att-pg3-1', amount: 12_500, correlationId: 'corr-pg3', requestedAtIso: T, legType: 'checkout' }).outcome).toBe('timeout');
+    expect(spine.failPayment({ command_id: 'fail-pg3', actor: 'a', serverTime: LATER(1), reason: 'charge_timeout' }).ok).toBe(true);
+    expect(spine.checkStuckCharge(LATER(15), POLICY, charge), 'within the TTL').toBeNull();
+    const stuck = spine.checkStuckCharge(LATER(16), POLICY, charge);
+    expect(stuck?.payload).toMatchObject({ stuck_in: 'payment_failed', leg: 'checkout', attempt_id: 'att-pg3-1', status: 'payment_failed', blocked_on: 'provider_payment_confirmation' });
+
+    const genuine = provider.webhookDeliveryPlan().find((d) => d.event.name === 'payment.checkout_leg_confirmed.v1')!.event;
+    expect(spine.onProviderPaymentAfterFailure(genuine, 'att-pg3-1').applied).toBe(true);
+    expect(spine.checkStuckCharge(LATER(60), POLICY, charge), 'the money is recorded and owed back: nothing is open').toBeNull();
   });
 });

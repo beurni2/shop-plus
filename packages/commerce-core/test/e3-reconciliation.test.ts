@@ -11,6 +11,7 @@ import {
   type ProviderChargeRecord,
   type Quote,
   type ReconciliationSnapshot,
+  type RefusCourse,
 } from '../src/index.js';
 
 /**
@@ -385,5 +386,117 @@ describe('E3 — reconcileOrder: the pass compares the records and names every d
     expect(first.length).toBeGreaterThan(0);
     for (const alert of first) expect(alert.name).toBe('reconciliation.alert.v1');
     expect(first.map((a) => a.envelope.command_id)).toEqual(second.map((a) => a.envelope.command_id));
+  });
+});
+
+/* ─────────── PAIEMENT-GARDE-1 — `refunded` is held to every refund it owed ─────────── */
+
+/** A confirmed order charged through the certified mock (its door leg too when `porte`), the mock kept for its refunds. */
+function commandeRemboursable(seed: string, mode: 'FULL_PREPAY' | 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR', porte = false) {
+  const quote = issuedQuote(mode);
+  const spine = spineAtPaymentPending(quote, seed);
+  const orderId = `ord-${seed}`;
+  const provider = new MockPaymentProvider({});
+  provider.initiateCharge({ orderId, paymentAttemptId: `pay-${seed}`, amount: quote.amountPaidAtCheckout, correlationId: `corr-${seed}`, requestedAtIso: T, legType: 'checkout' });
+  const checkout = provider.webhookDeliveryPlan().find((d) => d.event.name === 'payment.checkout_leg_confirmed.v1')!.event;
+  if (!spine.onProviderPaymentEvent(checkout, `pay-${seed}`).applied) throw new Error('setup webhook');
+  if (!spine.confirmOrder({ command_id: `c-confirm-${seed}`, actor: 'a', serverTime: LATER(1) }).applied) throw new Error('setup confirm');
+  if (porte) {
+    provider.initiateCharge({ orderId, paymentAttemptId: `door-${seed}`, amount: quote.amountDueAtDelivery, correlationId: `corr-${seed}`, requestedAtIso: T, legType: 'door' });
+    const door = provider.webhookDeliveryPlan().find((d) => d.event.name === 'payment.door_leg_confirmed.v1')!.event;
+    if (!spine.onProviderDoorPaymentEvent(door, `door-${seed}`).applied) throw new Error('setup door');
+  }
+  return { spine, quote, orderId, provider, seed };
+}
+
+/**
+ * The refund lines the order asked, each asked of the mock and its
+ * confirmation applied as the order object applies it, against every line
+ * the order's record holds (`dansLeRecord`, by default the ones asked).
+ */
+function rembourser(
+  c: { spine: OrderSpine; orderId: string; provider: MockPaymentProvider; seed: string },
+  demandees: readonly { legType: 'checkout' | 'door'; collectRef: string; amount: number }[],
+  dansLeRecord: readonly { legType: 'checkout' | 'door'; collectRef: string; amount: number; refundKey: string }[] = [],
+): void {
+  const attendus = demandees.map((l) => ({ ...l, refundKey: `rf-${c.orderId}-${l.legType}` }));
+  for (const a of attendus) {
+    expect(c.provider.initiateRefund({ orderId: c.orderId, refundKey: a.refundKey, collectRef: a.collectRef, amount: a.amount, correlationId: `corr-${c.seed}`, requestedAtIso: T, legType: a.legType }).outcome).toBe('accepted');
+  }
+  const record = [...dansLeRecord, ...attendus];
+  for (const { event } of c.provider.webhookDeliveryPlan().filter((d) => d.event.name === 'payment.refund_confirmed.v1' && attendus.some((a) => a.refundKey === d.event.payload['refund_key']))) {
+    expect(c.spine.onProviderRefundEvent(event, record).applied).toBe(true);
+  }
+}
+
+function planDe(spine: OrderSpine, refus: RefusCourse) {
+  const plan = spine.decideRefund(refus);
+  if (!plan.ok) throw new Error(`plan refused: ${plan.reason}`);
+  return plan.lignes;
+}
+
+const JUSTIFIE: RefusCourse = { nature: 'refus_justifie', faultClass: 'seller' };
+const FRAIS_GARDES: RefusCourse = { nature: 'refus_acheteur', faultClass: 'buyer', fraisRetenus: true };
+
+describe('PAIEMENT-GARDE-1 — an order that reads refunded owes no refund the provider has not confirmed', () => {
+  it('a paid leg whose refund was never confirmed on a refunded order is named with its leg and amount; once it is refunded the pass is clean', () => {
+    const c = commandeRemboursable('rf1', 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR', true);
+    const dues = planDe(c.spine, JUSTIFIE);
+    expect(dues.map((l) => [l.legType, l.amount])).toEqual([['checkout', c.quote.amountPaidAtCheckout], ['door', c.quote.amountDueAtDelivery]]);
+    // Only the checkout line reached the record, and the provider confirmed it.
+    const checkout = dues.filter((l) => l.legType === 'checkout');
+    rembourser(c, checkout);
+    expect(c.spine.journey.state).toBe('refunded');
+    const alerts = reconcileOrder(c.spine.reconciliationSnapshot(JUSTIFIE), { serverTime: LATER(5) });
+    expect(alerts.map((a) => a.payload)).toEqual([
+      expect.objectContaining({ alert: 'refunded_order_leg_unrefunded', leg: 'door', collect_ref: dues[1]!.collectRef, expected_amount: c.quote.amountDueAtDelivery }),
+    ]);
+    expect(alerts[0]!.name).toBe('reconciliation.alert.v1');
+
+    rembourser(c, dues.filter((l) => l.legType === 'door'), checkout.map((l) => ({ ...l, refundKey: `rf-${c.orderId}-checkout` })));
+    expect(c.spine.journey.state).toBe('refunded');
+    expect(reconcileOrder(c.spine.reconciliationSnapshot(JUSTIFIE), { serverTime: LATER(6) })).toEqual([]);
+  });
+
+  it('her refusal with the delivery fee kept: what was owed back is confirmed, the kept fee is not owed — clean, in both modes', () => {
+    const plein = commandeRemboursable('rf2', 'FULL_PREPAY');
+    const duesPlein = planDe(plein.spine, FRAIS_GARDES);
+    expect(duesPlein.map((l) => [l.legType, l.amount])).toEqual([['checkout', plein.quote.amountPaidAtCheckout - plein.quote.deliveryFee]]);
+    rembourser(plein, duesPlein);
+    expect(plein.spine.journey.state).toBe('refunded');
+    expect(reconcileOrder(plein.spine.reconciliationSnapshot(FRAIS_GARDES), { serverTime: LATER(5) })).toEqual([]);
+    // The same refund held to a refusal that kept nothing is short by the fee, and is named.
+    expect(scenariosOf(reconcileOrder(plein.spine.reconciliationSnapshot({ ...FRAIS_GARDES, fraisRetenus: false }), { serverTime: LATER(5) })))
+      .toEqual(['refunded_order_leg_unrefunded']);
+
+    const porte = commandeRemboursable('rf3', 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR', true);
+    const duesPorte = planDe(porte.spine, FRAIS_GARDES);
+    expect(duesPorte.map((l) => [l.legType, l.amount])).toEqual([['door', porte.quote.amountDueAtDelivery]]);
+    rembourser(porte, duesPorte);
+    expect(porte.spine.journey.state).toBe('refunded');
+    expect(reconcileOrder(porte.spine.reconciliationSnapshot(FRAIS_GARDES), { serverTime: LATER(5) })).toEqual([]);
+  });
+
+  it('a parcel lost on the road, refunded in full, is clean', () => {
+    const c = commandeRemboursable('rf4', 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR', true);
+    const perdu: RefusCourse = { nature: 'colis_perdu' };
+    rembourser(c, planDe(c.spine, perdu));
+    expect(c.spine.journey.state).toBe('refunded');
+    expect(reconcileOrder(c.spine.reconciliationSnapshot(perdu), { serverTime: LATER(5) })).toEqual([]);
+  });
+
+  it('money the provider confirmed after the payment failed, refunded in full, is clean', () => {
+    const quote = issuedQuote();
+    const spine = spineAtPaymentPending(quote, 'rf5');
+    const provider = new MockPaymentProvider({ timeoutFirstNInitiates: 1, timeoutCollects: true });
+    expect(provider.initiateCharge({ orderId: 'ord-rf5', paymentAttemptId: 'pay-rf5', amount: quote.amountPaidAtCheckout, correlationId: 'corr-rf5', requestedAtIso: T, legType: 'checkout' }).outcome).toBe('timeout');
+    expect(spine.failPayment({ command_id: 'fail-rf5', actor: 'a', serverTime: LATER(1), reason: 'charge_timeout' }).ok).toBe(true);
+    const genuine = provider.webhookDeliveryPlan().find((d) => d.event.name === 'payment.checkout_leg_confirmed.v1')!.event;
+    expect(spine.onProviderPaymentAfterFailure(genuine, 'pay-rf5').applied).toBe(true);
+    const apresEchec: RefusCourse = { nature: 'paiement_apres_echec' };
+    const c = { spine, orderId: 'ord-rf5', provider, seed: 'rf5' };
+    rembourser(c, planDe(spine, apresEchec));
+    expect(spine.journey.state).toBe('refunded');
+    expect(reconcileOrder(spine.reconciliationSnapshot(apresEchec), { serverTime: LATER(5) })).toEqual([]);
   });
 });

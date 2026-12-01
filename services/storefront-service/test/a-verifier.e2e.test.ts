@@ -279,6 +279,8 @@ beforeAll(async () => {
   await jusqua(pendante.orderId, (a) => a.stuck != null, STUCK_TTL_MS + 12_000);
   await jusqua(pleine.orderId, (a) => a.stuck != null, STUCK_TTL_MS + 12_000);
   await jusqua(doctored.orderId, (a) => a.stuck != null, STUCK_TTL_MS + 12_000);
+  // The charge that timed out with no money recorded: watched past the same limit.
+  await jusqua(fauxTard.orderId, (a) => Object.keys((a as { stuckCharges?: object }).stuckCharges ?? {}).length > 0, STUCK_TTL_MS + 12_000);
   // The late payment's refund, asked and never confirmed, past the same limit.
   await jusqua(
     tard.orderId,
@@ -331,7 +333,7 @@ describe('each order row says what there is to check, and nothing else', () => {
       ((await audit(roles[role]!)).reconAlerts ?? []).map((a) => (a.name === 'saga.stuck.v1' ? `stuck:${String(a.payload['stuck_in'])}` : String(a.payload['alert'])));
     expect(await tenu('montant_faux')).toContain('provider_amount_contradicts_quote');
     expect(await tenu('paye_apres_echec')).toEqual(['genuine_webhook_after_local_failure', 'stuck:refund']);
-    expect(await tenu('montant_faux_apres_echec')).toEqual(['genuine_webhook_after_local_failure']);
+    expect(await tenu('montant_faux_apres_echec')).toEqual(['genuine_webhook_after_local_failure', 'stuck:payment_failed']);
     expect(await tenu('paiement_en_attente')).toEqual(['stuck:payment_pending']);
     expect(await tenu('propre')).toEqual([]);
     expect(await tenu('remboursement_bloque')).toEqual(['refusal_fact_unreadable']);
@@ -342,7 +344,7 @@ describe('each order row says what there is to check, and nothing else', () => {
     const rows = await lignes();
     expect(classes(rows.get(roles['montant_faux']!))).toContain('provider_amount_contradicts_quote');
     expect(classes(rows.get(roles['paye_apres_echec']!))).toEqual(['genuine_webhook_after_local_failure', 'stuck_remboursement']);
-    expect(classes(rows.get(roles['montant_faux_apres_echec']!))).toEqual(['genuine_webhook_after_local_failure']);
+    expect(classes(rows.get(roles['montant_faux_apres_echec']!))).toEqual(['genuine_webhook_after_local_failure', 'stuck_paiement_echoue']);
     expect(classes(rows.get(roles['paiement_en_attente']!))).toEqual(['stuck_paiement']);
     expect(rows.get(roles['propre']!)?.['aVerifier']).toBeNull();
   });
@@ -355,7 +357,10 @@ describe('each order row says what there is to check, and nothing else', () => {
     ]);
     expect(tard.coupees).toBe(0);
     expect(rows.get(roles['montant_faux_apres_echec']!)?.['aVerifier']).toEqual({
-      elements: [{ classe: 'genuine_webhook_after_local_failure', le: T_WEBHOOK }],
+      elements: [
+        { classe: 'genuine_webhook_after_local_failure', le: T_WEBHOOK },
+        { classe: 'stuck_paiement_echoue', le: expect.stringMatching(ISO) },
+      ],
       coupees: 0,
     });
   });
@@ -465,7 +470,7 @@ describe('the Boutik+ console reads it through its own port', () => {
     expect(cls('montant_faux')).toContain('provider_amount_contradicts_quote');
     expect(cls('paye_apres_echec')).toEqual(['genuine_webhook_after_local_failure', 'stuck_remboursement']);
     expect(par.get(roles['paye_apres_echec']!)?.remboursement).toEqual({ etat: 'bloque', raison: 'sans_confirmation' });
-    expect(cls('montant_faux_apres_echec')).toEqual(['genuine_webhook_after_local_failure']);
+    expect(cls('montant_faux_apres_echec')).toEqual(['genuine_webhook_after_local_failure', 'stuck_paiement_echoue']);
     expect(par.get(roles['montant_faux_apres_echec']!)?.remboursement).toBeUndefined();
     expect(cls('paiement_en_attente')).toEqual(['stuck_paiement']);
     expect(par.get(roles['propre']!)?.aVerifier).toBeUndefined();
@@ -487,11 +492,12 @@ describe('the Boutik+ console reads it through its own port', () => {
     // can pin:
     //   · `orderId`   — minted from the OS random source (`ord-quote-<uuid>`);
     //   · `createdAt` — the Worker's clock;
-    //   · the `le` of `stuck_paiement`, `stuck_fournisseur`, `stuck_remboursement`
+    //   · the `le` of `stuck_paiement`, `stuck_paiement_porte`,
+    //     `stuck_paiement_echoue`, `stuck_fournisseur`, `stuck_remboursement`
     //     (the alarm's `now`) and of `refusal_fact_unreadable` (`new Date()` when
     //     the refund opened).
     // Every other byte, every webhook-pinned `le` included, is compared exactly.
-    const HORLOGE_WORKER = new Set(['stuck_paiement', 'stuck_fournisseur', 'stuck_remboursement', 'refusal_fact_unreadable']);
+    const HORLOGE_WORKER = new Set(['stuck_paiement', 'stuck_paiement_porte', 'stuck_paiement_echoue', 'stuck_fournisseur', 'stuck_remboursement', 'refusal_fact_unreadable']);
     const NUMERO = /^ord-quote-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
     const forme = (c: { roles: Record<string, string>; pages: string[] }) => {
       const rows = new Map(

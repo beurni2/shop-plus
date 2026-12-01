@@ -575,6 +575,55 @@ export class OrderSpine {
   }
 
   /**
+   * PAIEMENT-GARDE-1 — A CHARGE THAT MAY HAVE TAKEN HER MONEY, past the same
+   * versioned TTL the other stuck watches use: a door payment the provider
+   * accepted (or whose answer was lost) and never confirmed — her own, or her
+   * package's one collection — or a checkout charge that timed out here, so
+   * the order reads `payment_failed` while the provider may have collected.
+   * Detection only: the caller owns the attempt, its clock and the « once »
+   * record. The provider's confirmation stays the only payment truth — a
+   * door leg it confirmed, or a checkout leg it confirmed after the failure,
+   * closes the question and nothing is raised.
+   */
+  checkStuckCharge(
+    nowIso: string,
+    policy: { version: string; ttlMs: number },
+    charge:
+      | { leg: 'door' | 'checkout'; attemptId: string; requestedAt: string }
+      | { leg: 'door'; collectId: string; requestedAt: string },
+  ): PlatformEvent | null {
+    if (charge.leg === 'door' && this.doorLeg === 'paid') return null;
+    if (charge.leg === 'checkout') {
+      if (this.journeyState.state !== 'payment_failed') return null;
+      const escrow = this.orderId === undefined ? undefined : this.ledger.escrowFor(this.orderId);
+      if (escrow?.paymentLegs.some((l) => l.legType === 'checkout') === true) return null;
+    }
+    if (Date.parse(nowIso) - Date.parse(charge.requestedAt) <= policy.ttlMs) return null;
+    const nom = 'collectId' in charge ? { collect_id: charge.collectId } : { attempt_id: charge.attemptId };
+    return PlatformEventSchema.parse({
+      name: 'saga.stuck.v1',
+      envelope: {
+        command_id: `saga-stuck-charge-${'collectId' in charge ? charge.collectId : charge.attemptId}`,
+        correlation_id: this.journeyState.correlationId,
+        aggregateVersion: this.journeyState.aggregateVersion,
+        actor: 'commerce-core:ops',
+        serverTime: nowIso,
+        version: '1',
+      },
+      payload: {
+        ...this.journeyState.chain,
+        status: this.journeyState.state,
+        stuck_in: charge.leg === 'door' ? 'door_payment' : 'payment_failed',
+        blocked_on: 'provider_payment_confirmation',
+        leg: charge.leg,
+        ...nom,
+        pending_since: charge.requestedAt,
+        ttl_policy_version: policy.version,
+      },
+    });
+  }
+
+  /**
    * REMBOURSEMENT-2 — a refund that cannot proceed on its own, said to the
    * operator at once: the provider refused the ask by name, or Séra's refusal
    * fact could not be read (so no refund was decided at all).
@@ -1546,8 +1595,21 @@ export class OrderSpine {
    * replayed truth. INTERNAL ONLY: the snapshot carries the full immutable
    * Quote and the money records; it may never reach a buyer surface (SP-I03).
    */
-  reconciliationSnapshot(): ReconciliationSnapshot {
+  /**
+   * PAIEMENT-GARDE-1 — given the refusal her refund was decided on, the
+   * snapshot also carries what that refund owes (this vault's own
+   * `decideRefund` over these records, nothing re-derived) and what the
+   * provider confirmed, so the pass can hold `refunded` to it.
+   */
+  reconciliationSnapshot(refus: RefusCourse | null = null): ReconciliationSnapshot {
+    const plan = refus === null ? undefined : this.decideRefund(refus);
     return {
+      ...(plan?.ok === true
+        ? {
+            refundsDue: plan.lignes,
+            refundsConfirmed: this.orderId === undefined ? [] : this.ledger.refundsFor(this.orderId).map((r) => ({ collectRef: r.collectRef, amount: r.amount })),
+          }
+        : {}),
       orderId: this.orderId,
       correlationId: this.journeyState.correlationId,
       aggregateVersion: this.journeyState.aggregateVersion,

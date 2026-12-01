@@ -39,6 +39,13 @@ export interface ReconciliationSnapshot {
   obligations: readonly SettlementObligation[];
   /** SP6 — the provider confirmed this order's charge after its payment failed here; that money is held for its refund. */
   paidAfterFailure: boolean;
+  /**
+   * PAIEMENT-GARDE-1 — present when a refund was decided: each refund it owes,
+   * as the vault's own `decideRefund` decided it over these records, and each
+   * refund the provider confirmed.
+   */
+  refundsDue?: readonly { legType: 'checkout' | 'door'; collectRef: string; amount: number }[];
+  refundsConfirmed?: readonly { collectRef: string; amount: number }[];
 }
 
 /** One provider-side charge record, as the provider itself reports it. */
@@ -165,6 +172,22 @@ export function reconcileOrder(
         expected_reseller_net: snapshot.quote.resellerNet,
         obligations: snapshot.obligations.map((o) => ({ party: o.party, amount: o.amount })),
       });
+    }
+  }
+
+  // PAIEMENT-GARDE-1 — `refunded` promises her every refund it owed: a refund
+  // due that the provider never confirmed — the same collection, the same
+  // amount — on an order that reads refunded is named, one alert per leg.
+  if (snapshot.state === 'refunded' && snapshot.refundsDue !== undefined) {
+    const confirmes = snapshot.refundsConfirmed ?? [];
+    for (const du of snapshot.refundsDue) {
+      if (!confirmes.some((r) => r.collectRef === du.collectRef && r.amount === du.amount)) {
+        mint('refunded_order_leg_unrefunded', `${anchor}-${du.legType}`, {
+          leg: du.legType,
+          collect_ref: du.collectRef,
+          expected_amount: du.amount,
+        });
+      }
     }
   }
 
