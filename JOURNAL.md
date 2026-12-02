@@ -1,6 +1,20 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-02 · Batches 13 and 14 on Shop+ (PAIEMENT-GARDE-1, ANNULE-ENLEVEMENT-1, PORTE-FIL-1, VENTES-LIVREES-2) — DEPLOYED and MERGED; buyer site and reseller app PUBLISHED
+
+**Founder.** « Go » on the batch 14 report (2026-12-02 01:42 UTC); the storefront release then waited for his approval in the `production` environment from 04:36 UTC; « go, and the tap on shop+ is done » (13:44 UTC).
+
+**Deployed from the branch at `e8adccd`**, after Séra's batch 14 went live. storefront-deploy 141 (id 46811024279) green at 13:44 UTC: the guard « release allowed — e8adccd7962a8765b7ed37f39dee62a8c76f747b is the head of an open pull request into main, and ci passed on it (newest run green) », « PROVENANCE OK — live Worker is e8adccd7962a8765b7ed37f39dee62a8c76f747b speaking canon 3.30.0. », the three smokes OK (the checkout surface refuses by name, the tile road refuses by name, the live runtime derives PBKDF2 at 100000 iterations), and « KEY OK — Séra accepts this key on Shop+'s door, and only there. »
+
+**Merge.** PR #19 merged as `d808e5b` (merge commit). On main: ci 777 green · expo-preview 575 green (reseller app published) · pwa-preview 542 green (buyer site published) · service-canon-drift 506 green.
+
+**Not checked.** The live service was not called from here beyond what the release steps do.
+
+**Still open.** As named in the slice entries below.
+
+---
+
 ## 2026-12-02 · FILS-SHOP-1 + CORPS-LU-1 — her shop's pictures and voice notes come only from Shop+'s own store, a reseller with no shop is told to create it first, her code reaches Séra while she waits at her door, the founder sees a message to Séra that did not get through, and a test that read an answer late reads it at once · lane P25 + coordinator · on the branch, NOT merged, NOT deployed
 
 **Founder.** Batch 15 « You can start working on the next batch » (2026-12-02 08:34 UTC); card 2026-12-02 ~02:37 UTC: fix a flaky test instead of re-running it. Batch 11's « Only after your go » reading holds: this work stays on this machine until he answers the report. It ships after batch 13+14's Shop+ release (PR #19) and after Séra's batch 15.
