@@ -247,10 +247,12 @@ async function recu(planter?: { resellerId: string; orderId: string }): Promise<
   return lu.recu;
 }
 
-/** The catch-up runs by alarm: ask the ledger until it answers, within a bound. */
+/** The catch-up runs by alarm: ask the ledger until it answers, within a bound.
+ *  The bound is time, not a number of asks: on a loaded runner each ask is
+ *  slower, and a count of asks ran out there before the walk did. */
 async function attendre(slug: string, attendu: number): Promise<unknown> {
   let lu: unknown;
-  for (let i = 0; i < 60; i += 1) {
+  for (const fin = Date.now() + 25_000; Date.now() < fin; ) {
     lu = await compte(slug);
     if (lu === attendu) return lu;
     await new Promise((r) => setTimeout(r, 100));
@@ -301,11 +303,13 @@ describe('VENTES-LIVREES-2 — every older delivery is counted once, for every s
     // the receipt alone erased: the catch-up walks the book again, over its own marks — and marks nothing new
     await commeAvant(['rattrapage:']);
     await compte(slugA); // wakes the book
-    for (let i = 0; i < 40 && (await recu())?.['fin'] === undefined; i += 1) {
+    // Until the walk writes its end, within a time bound (a count of reads ran
+    // out on a loaded runner before the walk did: each read restarts the Worker).
+    for (const fin = Date.now() + 40_000; Date.now() < fin && (await recu())?.['fin'] === undefined; ) {
       await compte(slugA);
       await new Promise((r) => setTimeout(r, 100));
     }
-    expect(await recu()).toMatchObject({ lignes: 4, marquees: 0, illisibles: 0 });
+    expect(await recu()).toMatchObject({ lignes: 4, marquees: 0, illisibles: 0, fin: expect.any(String) });
     expect(await compte(slugA), 'a second catch-up never adds to a marked count').toBe(2);
     expect(await compte(slugB)).toBe(1);
   }, 60_000);
@@ -314,11 +318,13 @@ describe('VENTES-LIVREES-2 — every older delivery is counted once, for every s
     await commeAvant(['rattrapage:']);
     await recu({ resellerId: 'rs:0000 x', orderId: 'ord-fantome' });
     await compte(slugA); // wakes the book
-    for (let i = 0; i < 40 && (await recu())?.['fin'] === undefined; i += 1) {
+    // Until the walk writes its end, within a time bound (a count of reads ran
+    // out on a loaded runner before the walk did: each read restarts the Worker).
+    for (const fin = Date.now() + 40_000; Date.now() < fin && (await recu())?.['fin'] === undefined; ) {
       await compte(slugA);
       await new Promise((r) => setTimeout(r, 100));
     }
-    expect(await recu()).toMatchObject({ lignes: 5, marquees: 0, illisibles: 1 });
+    expect(await recu()).toMatchObject({ lignes: 5, marquees: 0, illisibles: 1, fin: expect.any(String) });
     expect(await compte(slugA)).toBe(2);
     expect(await compte(slugB)).toBe(1);
   }, 60_000);
