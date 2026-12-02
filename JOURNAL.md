@@ -1,6 +1,20 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-02 · Batch 15 on Shop+ (FILS-SHOP-1 + CORPS-LU-1) — DEPLOYED and MERGED; buyer site and reseller app PUBLISHED
+
+**Founder.** « go, and the tap on shop+ is done » on the batch 15 report (2026-12-02 13:44 UTC): push, open the pull requests and release in order, Shop+ after its batch 13+14 release and after Séra. The storefront release waited for his approval in the `production` environment; his « done » at 15:28 UTC.
+
+**Deployed from the branch at `0ca2d53`**, after Séra's logistics and custody went live at `19a4f96` (14:23 and 14:26 UTC). storefront-deploy 142 (id 46905583737) green at 15:26 UTC: the guard « release allowed — 0ca2d53b984a0cf39998415fa77a33529cda8f17 is the head of an open pull request into main, and ci passed on it (newest run green) », « PROVENANCE OK — live Worker is 0ca2d53b984a0cf39998415fa77a33529cda8f17 speaking canon 3.30.0. » (it was `e8adccd`), the three smokes OK (the checkout surface refuses by name, the tile road refuses by name, the live runtime derives PBKDF2 at 100000 iterations), and « KEY OK — Séra accepts this key on Shop+'s door, and only there. »
+
+**Merge.** PR #20 merged as `6a170bd` (merge commit) at 15:27 UTC. On main: ci 780 green · service-canon-drift 507 green · expo-preview 576 green (reseller app published) · pwa-preview 543 green (buyer site published). The PR's ci 779 ran against Séra's main with batch 15, so the arrival crossing ran against the live build.
+
+**Not checked.** The live service was not called from here beyond what the release steps do.
+
+**Still open.** As named in the slice entry below.
+
+---
+
 ## 2026-12-02 · Batches 13 and 14 on Shop+ (PAIEMENT-GARDE-1, ANNULE-ENLEVEMENT-1, PORTE-FIL-1, VENTES-LIVREES-2) — DEPLOYED and MERGED; buyer site and reseller app PUBLISHED
 
 **Founder.** « Go » on the batch 14 report (2026-12-02 01:42 UTC); the storefront release then waited for his approval in the `production` environment from 04:36 UTC; « go, and the tap on shop+ is done » (13:44 UTC).
