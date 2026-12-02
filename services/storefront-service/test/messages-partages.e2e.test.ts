@@ -289,7 +289,7 @@ async function boutique(n: string): Promise<{ slug: string; resellerId: string }
   await post(`/storefronts/${B.id}/publish`, { correlationId: 'corr-en-ligne' }, S.bearer);
   for (const [i, v] of SUPPLY.entries()) {
     const pub = await post('/listings', {
-      commandId: `cmd-listing-mp-${n}-${i}`, listingId: `lst-mp-${n}-${i}`, storefrontId: B.id,
+      commandId: `cmd-listing-mp-${n}-${i}`, listingId: `lst-${B.id}-${v.productVersionId}`, storefrontId: B.id,
       resellerId: S.accountId, productVersionId: v.productVersionId, offerVersion: v.offerVersion,
       markup: 500, correlationId: `corr-mp-${n}`, at: T0,
     }, S.bearer);
@@ -683,7 +683,7 @@ describe('MESSAGES-PARTAGES — the stock hold and its release to Boutik+ parse 
     return c;
   });
 
-  it('the stock hold (StockHoldMessageV1): what reached Boutik+ at the reserve parses', async () => {
+  it('the stock hold (StockHoldMessageV1): what reached Boutik+ at her order parses', async () => {
     const c = await echouee();
     const hold = (porte.holdCalls ?? []).find((h) => h.road === 'hold' && h.body['orderId'] === c.orderId);
     tientSaForme(StockHoldMessageV1Schema, hold?.body, 'stock hold');

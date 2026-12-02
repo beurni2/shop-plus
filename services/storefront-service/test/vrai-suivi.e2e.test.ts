@@ -193,7 +193,7 @@ async function createdOrder(n: string): Promise<{
   const pub = await mf.dispatchFetch('http://c/listings', {
     method: 'POST', headers: S.bearer,
     body: JSON.stringify({
-      commandId: `cmd-listing-${n}`, listingId: `lst-vs-${n}`, storefrontId: B.id,
+      commandId: `cmd-listing-${n}`, listingId: `lst-${B.id}-pv-vs-1`, storefrontId: B.id,
       resellerId: S.accountId, productVersionId: 'pv-vs-1', offerVersion: 'ov-vs-1',
       markup: 1_500, correlationId: `corr-vs-${n}`, at: T0,
     }),

@@ -264,7 +264,7 @@ async function commandePayee(n: string, tenir: boolean): Promise<{ orderId: stri
   if (created.status !== 200) throw new Error(`setup: storefront ${created.status} ${created.text}`);
   await post(`/storefronts/${B.id}/publish`, { correlationId: 'corr-en-ligne' }, S.bearer);
   const pub = await post('/listings', {
-    commandId: `cmd-listing-rv-${n}`, listingId: `lst-rv-${n}`, storefrontId: B.id,
+    commandId: `cmd-listing-rv-${n}`, listingId: `lst-${B.id}-${ARTICLE.productVersionId}`, storefrontId: B.id,
     resellerId: S.accountId, productVersionId: ARTICLE.productVersionId, offerVersion: ARTICLE.offerVersion,
     markup: 500, correlationId: `corr-rv-${n}`, at: T0,
   }, S.bearer);

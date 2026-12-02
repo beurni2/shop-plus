@@ -235,8 +235,8 @@ export function creerRattacheur(
       .then((r) => {
         // No network, or the book could not answer (a server error reads
         // « indisponible », verifier minor 3): still owed — the next « paid »
-        // sight, or the next visit, sends it.
-        if (r.kind === 'hors_ligne' || (r.kind === 'refus' && r.reason === 'indisponible')) {
+        // sight, or the next visit, sends it. So does a door's per-address ceiling: « wait a minute ».
+        if (r.kind === 'hors_ligne' || (r.kind === 'refus' && (r.reason === 'indisponible' || r.reason === 'too_many_requests'))) {
           envoyes.delete(c.orderId);
           return;
         }

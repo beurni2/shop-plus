@@ -115,7 +115,7 @@ async function boutique(S: Seance, tag: string, n: number): Promise<{ slug: stri
     const pub = await mf.dispatchFetch('http://c/listings', {
       method: 'POST', headers: S.bearer,
       body: JSON.stringify({
-        commandId: `cmd-listing-${tag}-${i}`, listingId: `lst-vv-${tag}-${i}`, storefrontId: sfId,
+        commandId: `cmd-listing-${tag}-${i}`, listingId: `lst-${sfId}-${pidN(i)}`, storefrontId: sfId,
         resellerId: S.accountId, productVersionId: pidN(i), offerVersion: `ov-vv-${i}`,
         markup: 500, correlationId: `corr-vv-${tag}-${i}`, at: T0,
       }),

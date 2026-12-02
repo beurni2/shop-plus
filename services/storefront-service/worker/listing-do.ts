@@ -156,7 +156,11 @@ export default {
         new Request('https://do/entry/publish', { method: 'POST', body: JSON.stringify({ ...cmd, at: new Date().toISOString() }) }),
       );
       const decision = (await res.clone().json().catch(() => null)) as { status?: string } | null;
-      if (decision?.status === 'published') {
+      // PAYER-TIENT-1 — on the replay too: a publish whose pointer write was
+      // lost (the decision saved, the next step never ran) is finished by her
+      // retry, which the listing answers `idempotent`. The write is a PUT of
+      // the same value, so writing it again changes nothing.
+      if (decision?.status === 'published' || decision?.status === 'idempotent') {
         // The pid pointer is the LOOKUP that resolves a pid to its listing — same
         // namespace, so it belongs here. The MEMBERSHIP statement (appending the
         // pid to her canon curatedItems) is CROSS-AGGREGATE and is therefore made

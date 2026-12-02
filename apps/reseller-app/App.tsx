@@ -2644,7 +2644,7 @@ export default function App() {
                   // book's « no session » ends the session; a dead wire is one
                   // honest sentence under the button, never silence.
                   if (res.reason === 'invalide') return finirSession('session.finie');
-                  setCoupeMessageKey('compte.reseau');
+                  setCoupeMessageKey(res.reason === 'trop_vite' ? 'compte.trop_vite' : 'compte.reseau');
                 })();
               }}
             />
@@ -2673,6 +2673,7 @@ export default function App() {
                   setCompteErreurKey(
                     res.reason === 'code_refuse' ? 'admission.refuse'
                     : res.reason === 'acces_coupe' ? 'coupe.texte'
+                    : res.reason === 'trop_vite' ? 'compte.trop_vite'
                     : 'compte.reseau',
                   );
                   if (res.reason === 'acces_coupe') await adopterCompte({ ...compte, state: 'paused' });
@@ -4955,7 +4956,7 @@ function EcranAdmission({ code, onCode, envoi, erreurKey, onEntrer }: {
  * states until that answer lands. A saved WhatsApp number reaches her
  * boutique's buyer taps by itself — /contact-of reads the same record.
  */
-type ProfilEtat = ProfilCompte | 'chargement' | 'reseau' | 'coupe';
+type ProfilEtat = ProfilCompte | 'chargement' | 'reseau' | 'coupe' | 'trop_vite';
 /** What a leaf's save gets back. `key: null` = the session ended and the
  *  entrance has already taken over — nothing left to say on the leaf. */
 type Sauvegarde = { readonly ok: true } | { readonly ok: false; readonly key: string | null };
@@ -4998,8 +4999,8 @@ function useProfil({ compte, service, lireBearer, ouvert, onSessionFinie, onComp
         onSessionFinie();
       } else {
         // A dead network is one honest card with a retry; a founder's pause
-        // speaks as itself.
-        setProfil(res.reason === 'coupe' ? 'coupe' : 'reseau');
+        // and the per-address ceiling each speak as themselves.
+        setProfil(res.reason === 'coupe' ? 'coupe' : res.reason === 'trop_vite' ? 'trop_vite' : 'reseau');
       }
     })();
     return () => { vivant = false; };
@@ -5045,6 +5046,7 @@ function useProfil({ compte, service, lireBearer, ouvert, onSessionFinie, onComp
         res.reason === 'email_pris' ? 'profil.email_pris'
         : res.reason === 'champ_invalide' ? 'compte.champ_invalide'
         : res.reason === 'mdp_refuse' ? 'profil.mdp_refuse'
+        : res.reason === 'trop_vite' ? 'compte.trop_vite'
         : res.reason === 'trop_essais' ? 'compte.trop_essais'
         : res.reason === 'coupe' ? 'coupe.texte'
         : 'compte.reseau',
@@ -5074,7 +5076,7 @@ function RangProfil({ icone, titre, resume, onPress }: { icone: ReactNode; titre
  *  loading = skeleton rows (never a spinner); no network = the sentence and
  *  a retry that RE-CALLS; a founder's pause = its own words WITH the same
  *  retry — an act that fires by itself must leave a way out. */
-function CarteEtatProfil({ etat, onRecharger }: { etat: 'chargement' | 'reseau' | 'coupe'; onRecharger: () => void }) {
+function CarteEtatProfil({ etat, onRecharger }: { etat: 'chargement' | 'reseau' | 'coupe' | 'trop_vite'; onRecharger: () => void }) {
   if (etat === 'chargement') {
     return (
       <Card style={styles.profilCarte}>
@@ -5087,7 +5089,7 @@ function CarteEtatProfil({ etat, onRecharger }: { etat: 'chargement' | 'reseau' 
   return (
     <Card style={styles.profilCarte}>
       {etat === 'coupe' && <Overline>{t('coupe.titre')}</Overline>}
-      <Text style={styles.message}>{t(etat === 'coupe' ? 'coupe.texte' : 'compte.reseau')}</Text>
+      <Text style={styles.message}>{t(etat === 'coupe' ? 'coupe.texte' : etat === 'trop_vite' ? 'compte.trop_vite' : 'compte.reseau')}</Text>
       <SecondaryButton label={t('coupe.reessayer')} onPress={onRecharger} />
     </Card>
   );
@@ -5097,7 +5099,7 @@ function CarteEtatProfil({ etat, onRecharger }: { etat: 'chargement' | 'reseau' 
  *  refused or paused. No form, no button; the AppHeader above carries
  *  « Retour » in every state, so the tree stands and there is always a way
  *  out (a stack left on a leaf across a re-login is a real path). */
-function FeuilleHorsLigne({ etat, onRecharger }: { etat: 'sans_compte' | 'chargement' | 'reseau' | 'coupe'; onRecharger: () => void }) {
+function FeuilleHorsLigne({ etat, onRecharger }: { etat: 'sans_compte' | 'chargement' | 'reseau' | 'coupe' | 'trop_vite'; onRecharger: () => void }) {
   return (
     <ScrollView style={styles.screenScroll} contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
       {etat === 'sans_compte' ? (
@@ -5237,7 +5239,7 @@ function EcranProfil({ compte, profil, onRecharger, onInfos, onRayons, onMdp, on
             </View>
           </Card>
 
-          {(profil === 'reseau' || profil === 'coupe') && <CarteEtatProfil etat={profil} onRecharger={onRecharger} />}
+          {(profil === 'reseau' || profil === 'coupe' || profil === 'trop_vite') && <CarteEtatProfil etat={profil} onRecharger={onRecharger} />}
 
           {/* The index: one card, one door per task, each with what stands
               behind it now. Loading = skeleton rows where the doors will be.

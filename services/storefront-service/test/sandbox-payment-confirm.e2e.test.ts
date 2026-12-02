@@ -147,7 +147,7 @@ async function realOrder(n: string): Promise<{ orderId: string }> {
     method: 'POST',
     headers: S.bearer,
     body: JSON.stringify({
-      commandId: `cmd-listing-${n}`, listingId: `lst-sand-${n}`, storefrontId: B.id,
+      commandId: `cmd-listing-${n}`, listingId: `lst-${B.id}-pv-sandbox-1`, storefrontId: B.id,
       resellerId: S.accountId, productVersionId: 'pv-sandbox-1', offerVersion: 'ov-sandbox-1',
       markup: 1_500, correlationId: `corr-${n}`, at: T0,
     }),
@@ -306,7 +306,7 @@ describe('SANDBOX-PAY-1 — the founder plays the provider against the real Work
         method: 'POST',
         headers: S.bearer,
         body: JSON.stringify({
-          commandId: `cmd-listing-${n}-${i}`, listingId: `lst-sand-${n}-${i}`, storefrontId: B.id,
+          commandId: `cmd-listing-${n}-${i}`, listingId: `lst-${B.id}-${pid}`, storefrontId: B.id,
           resellerId: S.accountId, productVersionId: pid, offerVersion: pid.replace('pv-', 'ov-'),
           markup: 1_500, correlationId: `corr-${n}`, at: T0,
         }),

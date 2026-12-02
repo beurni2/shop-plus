@@ -90,6 +90,9 @@ const TRANSIENT_REASONS: ReadonlySet<string> = new Set(['offline', 'unreadable']
  */
 export function raisonReseau(reason: string): boolean {
   if (TRANSIENT_REASONS.has(reason)) return true;
+  // COMPTES-PORTE-1 — the per-address ceiling answers 429 by this name; it
+  // decides nothing, exactly as a bare 429 does.
+  if (reason === 'too_many_requests') return true;
   const http = /^http_(\d{3})$/.exec(reason);
   if (http === null) return false;
   const code = Number(http[1]);
@@ -107,7 +110,10 @@ export function raisonReseau(reason: string): boolean {
  */
 export function verdictReplay(reason: string): Verdict {
   if (estSessionRefusee(reason)) return { kind: 'session' };
-  if (TRANSIENT_REASONS.has(reason)) return { kind: 'unreachable' };
+  // COMPTES-PORTE-1 — the per-address ceiling lifts within the minute and
+  // says nothing about her intent: like the network, it stops the pass and
+  // counts nothing, so meeting it any number of times never fails a kept add.
+  if (TRANSIENT_REASONS.has(reason) || reason === 'too_many_requests') return { kind: 'unreachable' };
   if (raisonReseau(reason) || reason === 'supply_unavailable') return { kind: 'fault', reason };
   return { kind: 'refused', reason };
 }

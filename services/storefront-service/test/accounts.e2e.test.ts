@@ -359,7 +359,7 @@ describe('RESELLER-ACCOUNTS — the session opens HER feed, and the suivi shows 
     const lst = await mf.dispatchFetch('http://c/listings', {
       method: 'POST', headers: enTantQue(s.json.session!),
       body: JSON.stringify({
-        commandId: `cmd-lst-${i}`, listingId: `lst-acct-${i}`, storefrontId: B.id,
+        commandId: `cmd-lst-${i}`, listingId: `lst-${B.id}-pv-acct-1`, storefrontId: B.id,
         resellerId: rid, productVersionId: 'pv-acct-1', offerVersion: 'ov-acct-1',
         markup: 1_500, correlationId: `corr-${i}`, at: T0,
       }),

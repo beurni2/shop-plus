@@ -200,7 +200,7 @@ async function seedShop(m: Miniflare, n: string): Promise<Shop> {
       '/listings',
       {
         commandId: `cmd-listing-grp-${n}-${i}`,
-        listingId: `lst-grp-${n}-${i}`,
+        listingId: `lst-${B.id}-${v.productVersionId}`,
         storefrontId: B.id,
         resellerId: S.accountId,
         productVersionId: v.productVersionId,

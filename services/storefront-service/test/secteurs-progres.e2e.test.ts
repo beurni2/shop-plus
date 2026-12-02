@@ -120,7 +120,7 @@ async function createdPaidOrder(n: string): Promise<string> {
   const pub = await mf.dispatchFetch('http://c/listings', {
     method: 'POST', headers: S.bearer,
     body: JSON.stringify({
-      commandId: `cmd-listing-${n}`, listingId: `lst-sp-${n}`, storefrontId: B.id,
+      commandId: `cmd-listing-${n}`, listingId: `lst-${B.id}-pv-sp-1`, storefrontId: B.id,
       resellerId: S.accountId, productVersionId: 'pv-sp-1', offerVersion: 'ov-sp-1',
       markup: 1_500, correlationId: `corr-sp-${n}`, at: T0,
     }),

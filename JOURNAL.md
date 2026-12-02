@@ -1,6 +1,95 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-02 · COMPTES-PORTE-1 + PAYER-TIENT-1 — a listing id is her own shop's, a stranger's failures never close her account, a refusal history is told only to a real reservation, the session doors have a per-address ceiling, the supplier's unit is held when her payment starts, and an order is created in one save · lanes P26, P27, P28 + coordinator · on the branch, NOT merged, NOT deployed
+
+**Founder.** Batch 16 « Go » (2026-12-02 16:09 UTC). His cards that afternoon: « Per address, twice a busy area » (16:29 UTC) and « Hold it when payment starts » (16:33 UTC). Batch 11's « Only after your go » reading holds: this work stays on this machine until he answers the report.
+
+**Spec.** Execution Contract §11 (« threat model per ⚠ slice · authn/authz matrices · horizontal+vertical privilege-escalation tests ») and l.10 (« a mock can faithfully implement a contract while hiding the producer's real timing, retry, identity, and failure behaviour »); CLAUDE.md Law #7 (offline-first, low-end Android first) and §5 (honest states are designed states).
+
+**What changed.**
+- *A listing id is her own shop's.* With a session, POST /listings takes only the id her app derives, `lst-{her shop}-{the product}`. Any other id gets 403 `not_owner`, and a publish with no product gets 400 `malformed`. Both are decided from the command, before anything is read.
+- *A stranger's failures never close her account.*
+  - Login failures are counted per number (buyer) or email (reseller) AND per caller address. The router hands the book the caller's key, and a client-sent header is ignored.
+  - A success clears only its own count.
+  - The founder's recovery code is checked before any count, so it always opens. Recovery and account deletion clear every count of her number, including the two an earlier build kept.
+- *A refusal history is told only to a real reservation.*
+  - The buyer rung is read only once the caller is proven to hold the quote's live reservation. This holds on the single door (inside the order's create) and on the panier door (inside the group's pay).
+  - A door quote answers for one phone only. Prepay never records a phone.
+- *The session doors have a per-address ceiling.*
+  - `LIMITE_SESSIONS` covers the reseller doors and the SPS- guarded routes (namespace 1008). `LIMITE_SESSIONS_CLIENTES` covers the buyer doors (1009). Each is 1 200 a minute per address, with the arithmetic in `wrangler.toml`.
+  - The ceiling is asked before the book and fails open. Past it, the answer is 429 `too_many_requests` with Retry-After.
+  - Her app and the buyer site read it as « wait a minute ». The work stays pending, never signed out, and a ceiling never counts as a fault toward « N'a pas pu partir ». Her profile card names it.
+- *The supplier's unit is held when her payment starts.*
+  - Asking for a reservation asks Boutik+ nothing.
+  - The order's create saves every pre-charge fact and its stuck watch in ONE put. It then asks Boutik+ to hold the unit, and only after that charges. The group asks every article after its step 3.
+  - A refusal ends the attempt `out_of_stock` before any charge. A panier's refusal is recorded under its own `ord-grp-fail-out_of_stock-<id>` command id.
+  - An answer that does not come in time lets the payment go ahead, as before.
+  - A unit is given back only when the order ends `payment_failed` or `cancelled`, never once her payment confirmed.
+- *A retried publish or shop creation finishes what it started.* It writes the listing pointer and the storefront index row on the idempotent road too.
+
+**What did not change.** No money rule, amount, fee or refund line. No new message between the apps; the release reason stays the canon literal `payment_failed`. No migration.
+
+**Evidence.**
+- *The real storefront under Miniflare, asking the ledger.*
+  - comptes-porte, plafond-sessions, annonce-sa-boutique: the listing id, the counts read from the book, the ceiling (the book sees no call past it), and two forged caller headers.
+  - payer-tient (29 cases): every stop point up to the charge leaves either nothing or a whole watched order. A panier refused for « none left » never calls the payment service, and her refusal comes back in about 0.1 s. A unit granted while her payment confirmed is not given back.
+  - reservation-fournisseur: reserve asks nothing.
+- *The Boutik+ stand-in* consumes on order-confirmed like the real door: 401 when the intake key is set, 400 `event_not_canonical`, duplicate, consumed by order id.
+- *Screen walks.*
+  - Reseller app: a queued publish waits through MAX_FAUTES+1 meetings with the ceiling and leaves after it. Admission, pause and profile read « trop vite ». The next step stays reachable.
+  - Buyer site: the order walk for « none left ». A Playwright walk under the ceiling, 3 of 3.
+- *Mutations.* P26 and P27 at their slices, P28's thirteen, and the coordinator's own (the order no longer accepting a group's `out_of_stock` notice leaves the panier's orders `payment_pending`: red). Each anchor matched once, went red, was restored and checked with `cmp`.
+- *A test that raced the release wire* (colis, the second charge after a timed-out first) now waits for the release row to be delivered before reserving again, and asserts it. A mutation that waits for a status that never comes fails with that assertion, not a 409. The full storefront suite at the head then ran with no failure: 109 files, 1 348 passed, 19 skipped (pre-existing). Reseller app 946/946, buyer site 1 582/1 582, every typecheck clean.
+- *Board (coordinator)* at `75a64d7`, turbo forced, one task at a time, with Boutik+'s and Séra's batch 16 heads beside the clone:
+  - Every package's tests are green: storefront 1 349 passed / 18 skipped, reseller app 946, buyer site 1 582, commerce-core 239 and the smaller packages.
+  - Three gates failed the first time. Two crossing files (with the real Boutik+ and Séra) refused to start, because the Boutik+ bundle beside the clone was older than its rebuilt source. The recorded-answers gate failed because it runs those same files.
+  - After rebuilding that bundle, the two files ran 18/18. The recorded-answers gate passed, and its negative fixture still fails as it must.
+  - Playwright: 342 passed. Two failed: the C5 « repli » font checks, the known red of this container, where Inter is the system sans-serif. Both are the same two as at `7bb900d`, and both pass on GitHub.
+
+**Verifiers (ONE pass per slice, fresh context, handled once, not re-inspected).**
+- COMPTES-PORTE-1: 0 blocker, 1 major, 5 minor, 5 notes. Fixed in lane P28:
+  - a ceiling no longer counts toward a queued publish's faults;
+  - a publish with no product is refused before any read;
+  - the derived-id guard is pinned against rival and nonexistent shops;
+  - the caller header is proven unforgeable;
+  - the profile card names the ceiling;
+  - the buyer site has a walk under the ceiling.
+- PAYER-TIENT-1: 0 blocker, 1 major, 2 minor, 4 notes. Fixed in lane P28:
+  - a panier refusal is proven to charge nothing;
+  - the give-back skips a confirmed payment, and the stand-in consumes like the real door;
+  - a panier refusal names `out_of_stock`.
+- Journalled: the rest, under Still open.
+
+**Still open.**
+- The sales feed reads a 429 as « no network ». One honest « too busy » line across the apps is a follow-on.
+- The stand-in hold doors answer 401 as `{ok:false,reason}`; the real door answers `{error:'unauthorized'}`. Shop+ reads only `res.ok`.
+- A refused hold shows as `payment_failed` in her sales feed. Nothing is owed.
+- A stop after the hold leaves the unit held until Boutik+'s 15-minute expiry.
+- The single create's one put and its alarm are one runtime batch, not one transaction.
+- The hold asks run one after another, up to the time limit each.
+- A confirmation that lands during a panier's hold asks is refused, then refunded.
+- The group still has non-storage awaits between its step 2 and its charge (as before).
+- Two buyer-site panier tests use reserve doubles that a real seam should replace.
+- Both ceilings are proven on Miniflare's fixed-window limiter. The platform's limiter is per location and sliding, so they stay unproven until a real `wrangler deploy` runs.
+- The numbers (1 200 a minute per address, at each binding) are shown in the batch report for his OK.
+
+---
+
+## 2026-12-02 · Batch 15 on Shop+ (FILS-SHOP-1 + CORPS-LU-1) — DEPLOYED and MERGED; buyer site and reseller app PUBLISHED
+
+**Founder.** « go, and the tap on shop+ is done » on the batch 15 report (2026-12-02 13:44 UTC): push, open the pull requests and release in order, Shop+ after its batch 13+14 release and after Séra. The storefront release waited for his approval in the `production` environment; his « done » at 15:28 UTC.
+
+**Deployed from the branch at `0ca2d53`**, after Séra's logistics and custody went live at `19a4f96` (14:23 and 14:26 UTC). storefront-deploy 142 (id 46905583737) green at 15:26 UTC: the guard « release allowed — 0ca2d53b984a0cf39998415fa77a33529cda8f17 is the head of an open pull request into main, and ci passed on it (newest run green) », « PROVENANCE OK — live Worker is 0ca2d53b984a0cf39998415fa77a33529cda8f17 speaking canon 3.30.0. » (it was `e8adccd`), the three smokes OK (the checkout surface refuses by name, the tile road refuses by name, the live runtime derives PBKDF2 at 100000 iterations), and « KEY OK — Séra accepts this key on Shop+'s door, and only there. »
+
+**Merge.** PR #20 merged as `6a170bd` (merge commit) at 15:27 UTC. On main: ci 780 green · service-canon-drift 507 green · expo-preview 576 green (reseller app published) · pwa-preview 543 green (buyer site published). The PR's ci 779 ran against Séra's main with batch 15, so the arrival crossing ran against the live build.
+
+**Not checked.** The live service was not called from here beyond what the release steps do.
+
+**Still open.** As named in the slice entry below.
+
+---
+
 ## 2026-12-02 · Batches 13 and 14 on Shop+ (PAIEMENT-GARDE-1, ANNULE-ENLEVEMENT-1, PORTE-FIL-1, VENTES-LIVREES-2) — DEPLOYED and MERGED; buyer site and reseller app PUBLISHED
 
 **Founder.** « Go » on the batch 14 report (2026-12-02 01:42 UTC); the storefront release then waited for his approval in the `production` environment from 04:36 UTC; « go, and the tap on shop+ is done » (13:44 UTC).

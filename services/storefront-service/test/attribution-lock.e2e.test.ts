@@ -104,7 +104,7 @@ async function seedShop(n: string): Promise<{ slug: string; resellerId: string }
     method: 'POST',
     headers: S.bearer,
     body: JSON.stringify({
-      commandId: `cmd-listing-${n}`, listingId: `lst-attr-${n}`, storefrontId: B.id,
+      commandId: `cmd-listing-${n}`, listingId: `lst-${B.id}-pv-attr-1`, storefrontId: B.id,
       resellerId: S.accountId, productVersionId: 'pv-attr-1', offerVersion: 'ov-attr-1',
       markup: 1_500, correlationId: `corr-${n}`, at: T0,
     }),

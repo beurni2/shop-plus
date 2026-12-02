@@ -58,13 +58,16 @@ export type ConnexionResult =
  *  is named so the caller can decide what to tell her. */
 export type DeconnexionResult = { readonly ok: true } | { readonly ok: false; readonly reason: 'unreachable' };
 
+/** COMPTES-PORTE-1 — `trop_vite` on the session doors: her address asked
+ *  too much this minute (the per-address ceiling); a minute, never « réseau »,
+ *  never « signed out ». */
 export type AdmissionResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: 'code_refuse' | 'acces_coupe' | 'unreachable' };
+  | { readonly ok: false; readonly reason: 'code_refuse' | 'acces_coupe' | 'trop_vite' | 'unreachable' };
 
 export type SessionResult =
   | { readonly ok: true; readonly compte: CompteLocal }
-  | { readonly ok: false; readonly reason: 'invalide' | 'unreachable' };
+  | { readonly ok: false; readonly reason: 'invalide' | 'trop_vite' | 'unreachable' };
 
 /** PROFIL-REVENDEUR-1 — the full registration data, HERS to reread: the one
  *  answer that carries email and phone back (the session read never does). */
@@ -89,7 +92,7 @@ export type ProfilResult =
   | { readonly ok: true; readonly profil: ProfilCompte }
   | {
       readonly ok: false;
-      readonly reason: 'invalide' | 'coupe' | 'email_pris' | 'champ_invalide' | 'mdp_refuse' | 'trop_essais' | 'unreachable';
+      readonly reason: 'invalide' | 'coupe' | 'email_pris' | 'champ_invalide' | 'mdp_refuse' | 'trop_vite' | 'trop_essais' | 'unreachable';
       readonly field?: string;
     };
 
@@ -213,6 +216,7 @@ export function resolveCompteService(): CompteServicePort | null {
         return { ok: false, reason: 'acces_coupe' };
       }
       if (res.status === 401) return { ok: false, reason: 'code_refuse' };
+      if (res.status === 429 && attente(res.body) === 'trop_vite') return { ok: false, reason: 'trop_vite' };
       if (res.status !== 200 || res.body?.['ok'] !== true) return { ok: false, reason: 'unreachable' };
       return { ok: true };
     },
@@ -221,6 +225,7 @@ export function resolveCompteService(): CompteServicePort | null {
       const res = await appel('/reseller/session', { method: 'POST', body: '{}' }, session);
       if (res === null) return { ok: false, reason: 'unreachable' };
       if (res.status === 401) return { ok: false, reason: 'invalide' };
+      if (res.status === 429 && attente(res.body) === 'trop_vite') return { ok: false, reason: 'trop_vite' };
       const compte = lireCompte(res.body);
       if (res.status !== 200 || compte === null) return { ok: false, reason: 'unreachable' };
       return { ok: true, compte };
@@ -239,9 +244,10 @@ export function resolveCompteService(): CompteServicePort | null {
       }
       if (res.status === 403) return { ok: false, reason: 'coupe' };
       if (res.status === 409) return { ok: false, reason: 'email_pris' };
-      // Her current password is counted on this door like the login's: a 429
-      // is « wait », never a dead network.
-      if (res.status === 429) return { ok: false, reason: 'trop_essais' };
+      // Her current password is counted on this door like the login's, and
+      // her address meets the session ceiling here too: a 429 is « wait »,
+      // never a dead network — each wait with its own length.
+      if (res.status === 429) return { ok: false, reason: attente(res.body) };
       if (res.status === 400) {
         const field = res.body?.['field'];
         return { ok: false, reason: 'champ_invalide', ...(typeof field === 'string' ? { field } : {}) };

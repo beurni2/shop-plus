@@ -318,7 +318,7 @@ async function createdDoorOrder(n: string): Promise<{ orderId: string; quoteId: 
   const pub = await mf.dispatchFetch('http://c/listings', {
     method: 'POST', headers: S.bearer,
     body: JSON.stringify({
-      commandId: `cmd-listing-${n}`, listingId: `lst-pc-${n}`, storefrontId: B.id,
+      commandId: `cmd-listing-${n}`, listingId: `lst-${B.id}-pv-pc-1`, storefrontId: B.id,
       resellerId: S.accountId, productVersionId: 'pv-pc-1', offerVersion: 'ov-pc-1',
       markup: 1_500, correlationId: `corr-pc-${n}`, at: T0,
     }),

@@ -21,6 +21,7 @@ import { WishlistDO, mintListeToken } from './wishlist-do.js';
 import { LISTE_REF, LISTE_TOKEN, validateListeCreate, validateListeUpdate } from '../src/wishlist-core.js';
 import { BuyerLadderDO, ladderName } from './buyer-ladder-do.js';
 import {
+  ENTETE_APPELANT,
   RESELLER_ACCOUNTS_NAME,
   ResellerAccountsDO,
   compteEnPause,
@@ -34,13 +35,12 @@ import { CORRELATION_HEADER, CORRELATION_ID_MAX, correlationIdFrom, createLogger
 import { SUPPLY_COLLECTION_ROUTE, SUPPLY_DIAGNOSTIC_ROUTE } from '../src/supply-collection.js';
 import { signPrice } from '../src/publish-price.js';
 import { resolveSupplySource } from '../src/supply-source.js';
-import { resolveProducerHold } from '../src/producer-hold.js';
 import { resolveColisGrouping } from '../src/colis-source.js';
 import { orderIdForQuote } from '../src/order-core.js';
 import type { R2BucketLike } from '../src/media/media-store.js';
 import { IMAGE_MAX_BYTES } from '../src/media/service.js';
 import { servirTuile } from '../src/tuiles.js';
-import { admis, refusLimite, refusLimiteCompte, type Limiteur } from '../src/limite.js';
+import { admis, cleAppelant, refusLimite, refusLimiteCompte, type Limiteur } from '../src/limite.js';
 import {
   isWrite,
   rejectUnauthorizedOpsRead,
@@ -190,6 +190,10 @@ interface Env extends WriteAuthEnv {
    * (never a reseller's, never the buyer's create doors). Same fail-open law. */
   LIMITE_INSCRIPTIONS_CLIENTES?: Limiteur;
   LIMITE_CONNEXIONS_CLIENTES?: Limiteur;
+  /** COMPTES-PORTE-1 — the doors that carry a session, one budget per family
+   * (the reseller's, the buyer's), asked before the book. Same fail-open law. */
+  LIMITE_SESSIONS?: Limiteur;
+  LIMITE_SESSIONS_CLIENTES?: Limiteur;
 }
 
 /**
@@ -607,6 +611,29 @@ async function repondre(request: Request, env: Env): Promise<Response> {
     if (request.method === 'POST' && (pathname === '/buyer/login' || pathname === '/buyer/recover') && !(await admis(env.LIMITE_CONNEXIONS_CLIENTES, request))) {
       return withReadCors(refusLimiteCompte());
     }
+    // COMPTES-PORTE-1 — the doors that carry a SESSION. Each one hands the
+    // bearer to the accounts book before it is judged, so a made-up bearer
+    // costs the book a read; one per-address budget per family stands in
+    // front, asked here, before the body is read and before the book is
+    // asked. The guarded writes and reads that present an `SPS-` session share
+    // the reseller's budget at the gate below. Login, signup and recovery keep
+    // their own budgets above.
+    if (
+      ((request.method === 'POST' &&
+        (pathname === '/reseller/session' || pathname === '/reseller/admission' || pathname === '/reseller/profile' ||
+          pathname === '/reseller/logout' || /^\/reseller\/ventes\/[^/]+\/contester$/.test(pathname))) ||
+        (request.method === 'GET' && pathname === '/reseller/ventes')) &&
+      !(await admis(env.LIMITE_SESSIONS, request))
+    ) {
+      return withResellerCors(refusLimiteCompte());
+    }
+    if (
+      request.method === 'POST' &&
+      (pathname === '/buyer/profile' || pathname === '/buyer/logout' || pathname === '/buyer/orders' || pathname === '/buyer/articles' || pathname === '/buyer/delete') &&
+      !(await admis(env.LIMITE_SESSIONS_CLIENTES, request))
+    ) {
+      return withReadCors(refusLimiteCompte());
+    }
 
     // CORPS-BORNE (AUDIT-SHOP-2 F-06) — bounded before anything reads it.
     if (request.method !== 'GET' && request.method !== 'HEAD' && request.method !== 'OPTIONS' && request.body !== null) {
@@ -821,10 +848,6 @@ async function repondre(request: Request, env: Env): Promise<Response> {
         // `AbsentSupplySource`, and the certified mock is reachable from
         // neither.
         SUPPLY: resolveSupplySource(env),
-        // B5.1 (RESERVATION-FOURNISSEUR-1) — the producer's hold port, over the
-        // confirmed-order wire's own binding and credential: `OFFER` bound ⇒
-        // the real client, absent ⇒ `AbsentProducerHold` (holds nothing).
-        HOLD: resolveProducerHold(env),
         // COLIS-FOURNISSEUR-1 — Boutik+'s grouping door, over the supply
         // read's own binding and credential: absent ⇒ every article alone.
         COLIS: resolveColisGrouping(env),
@@ -1639,7 +1662,11 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       } else {
         corps = await request.text();
       }
-      const answer = await livre.fetch(new Request(`https://do${pathname.slice('/buyer'.length)}`, { method: 'POST', body: corps }));
+      // COMPTES-PORTE-1 — the login counts failures per number AND caller, so
+      // the book is told the caller; set here on a request built here, never
+      // carried over from the client's own headers.
+      const appelant: Record<string, string> = pathname === '/buyer/login' ? { [ENTETE_APPELANT]: cleAppelant(request) } : {};
+      const answer = await livre.fetch(new Request(`https://do${pathname.slice('/buyer'.length)}`, { method: 'POST', body: corps, headers: appelant }));
       const out = new Response(answer.body, answer);
       out.headers.set('Cache-Control', 'private, no-store');
       return withReadCors(out);
@@ -1718,8 +1745,11 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       }
       // signup/login carry credentials in the body VERBATIM — the DO's own
       // allowlist refuses a smuggled field rather than this layer stripping it.
+      // COMPTES-PORTE-1 — the login counts failures per email AND caller; the
+      // caller is set here, on a request built here.
+      const appelant: Record<string, string> = pathname === '/reseller/login' ? { [ENTETE_APPELANT]: cleAppelant(request) } : {};
       const answer = await comptes.fetch(
-        new Request(`https://do${pathname.slice('/reseller'.length)}`, { method: 'POST', body: await request.text() }),
+        new Request(`https://do${pathname.slice('/reseller'.length)}`, { method: 'POST', body: await request.text(), headers: appelant }),
       );
       const out = new Response(answer.body, answer);
       out.headers.set('Cache-Control', 'private, no-store');
@@ -2310,6 +2340,12 @@ async function repondre(request: Request, env: Env): Promise<Response> {
      * no publish, no identity, no media, no listing, no by-id read.
      */
     const gardee = isWrite(request.method) || isListings || isStorefrontRead || isSupplyCollection;
+    // COMPTES-PORTE-1 — a session presented here is a read of the accounts
+    // book: the reseller's session budget is asked first (see the top of
+    // `repondre`). Only an `SPS-` bearer ever reaches the book.
+    if (gardee && (request.headers.get('Authorization') ?? '').startsWith('Bearer SPS-') && !(await admis(env.LIMITE_SESSIONS, request))) {
+      return refusLimite();
+    }
     const appelante = gardee ? await sessionActive(request, env) : undefined;
     if (appelante === undefined) {
       if (gardee) {
@@ -2711,7 +2747,7 @@ async function refuserHorsPropriete(
   }
   if (request.method === 'POST' && pathname === '/listings') {
     const cmd = (await request.clone().json().catch(() => null)) as
-      | { storefrontId?: unknown; resellerId?: unknown; listingId?: unknown }
+      | { storefrontId?: unknown; resellerId?: unknown; listingId?: unknown; productVersionId?: unknown }
       | null;
     // With an identity in hand, a publish that names no shop is a signed price
     // with no vitrine behind it — the NO-BOUTIQUE ruling, refused by name.
@@ -2724,6 +2760,19 @@ async function refuserHorsPropriete(
     // The listing's payee is HER — SP-I01 locks every order's resellerId from
     // this artifact, so a listing naming anyone else would route her sales away.
     if (cmd.resellerId !== appelante.accountId) return Response.json({ error: 'not_owner' }, { status: 403 });
+    // A command with no product is the publish's own `malformed`, answered
+    // here, before any shop or listing is read, so the answer is the same
+    // whatever lives under the id it names.
+    if (typeof cmd.productVersionId !== 'string' || cmd.productVersionId === '') {
+      return Response.json({ error: 'malformed' }, { status: 400 });
+    }
+    // COMPTES-PORTE-1 — a listing's id is `lst-{the shop}-{the product}`, the
+    // one id her app derives (`listingIdFor`). Any other id could be the one
+    // another reseller's app derives for her own shop tomorrow, so it is
+    // refused from the command alone, before anything is read.
+    if (cmd.listingId !== `lst-${cmd.storefrontId}-${cmd.productVersionId}`) {
+      return Response.json({ error: 'not_owner' }, { status: 403 });
+    }
     if (!(await saBoutique(env, appelante.accountId, cmd.storefrontId))) {
       // « No boutique, no publication » (founder ruling 2026-08-11) names HER
       // next step: when the shop she names is her OWN id — `sf-{the digits of

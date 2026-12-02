@@ -1,3 +1,4 @@
+import { OrderConfirmedEventSchema } from '@platform/contracts';
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -46,12 +47,31 @@ export const sha256Hex = (raw: string): string => createHash('sha256').update(ra
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * THE BOUTIK+ DOOR, DOUBLED — certified to the real service's bounds: the
- * confirmed wire is answered 200 `registered`, a supply read answers the
- * projection or 404, and nothing else exists. `porte.supplier = true` makes
- * the confirmed wire answer 503 — an OUTAGE, the one behaviour a real service
- * shows that a fixture never does — and every such refusal is counted, so a
- * test can prove the wire really knocked.
+ * THE BOUTIK+ DOOR, DOUBLED — certified to the real service's bounds: a supply
+ * read answers the projection or 404, and nothing else exists. `porte.supplier
+ * = true` makes the confirmed wire answer 503 — an OUTAGE, the one behaviour a
+ * real service shows that a fixture never does — and every such refusal is
+ * counted, so a test can prove the wire really knocked.
+ *
+ * THE CONFIRMED WIRE (`/fulfillment/order-confirmed`), as the real door reads
+ * it (boutik-plus offer-service `worker/index.ts` → `handleOrderConfirmedIntake`
+ * in `worker/fulfillment-do.ts` → `/entry/consume` in `worker/offer-do.ts`):
+ *   · 401 `{error:'unauthorized'}` without the intake Bearer — checked here
+ *     only when `porte.intakeSecret` is set (unset ⇒ no check; the real door
+ *     refuses everything when its secret is unset);
+ *   · the body is the canon `order.confirmed` event, parsed with the same
+ *     canon schema, or 400 `{ok:false, reason:'event_not_canonical'}`;
+ *   · the sale CONSUMES the unit of the payload's `productVersionId`, keyed by
+ *     the payload's `orderId`, in one step: the stock goes down by one (never
+ *     below zero) and the hold that order placed (matched by its order id)
+ *     leaves the holds. An order with no hold only moves the stock. A product
+ *     the stock does not know moves nothing and is still registered;
+ *   · once per order: a repeat answers 200 `duplicate` and moves nothing
+ *     (`porte.vendus`, the real door's per-order mark); the first answers 200
+ *     `registered`.
+ * NOT MODELLED: a hold's expiry (the real door frees an unconfirmed hold after
+ * fifteen minutes; here a hold stays until it is released or consumed), the
+ * book's own outage (503) apart from `porte.supplier`, and the oversell flag.
  */
 export interface PorteBoutik {
   supplier: boolean;
@@ -74,6 +94,8 @@ export interface PorteBoutik {
   intakeSecret?: string;
   /** An OUTAGE on the hold doors alone: every hold/release THROWS (recorded first). */
   holdOutage?: boolean;
+  /** The orders whose confirmed sale this door has registered — each consumes once. */
+  vendus?: Set<string>;
 }
 export function offerDouble(porte: PorteBoutik) {
   return async (request: Request): Promise<Response> => {
@@ -121,6 +143,22 @@ export function offerDouble(porte: PorteBoutik) {
         porte.refusals += 1;
         return Response.json({ ok: false, reason: 'unavailable' }, { status: 503 });
       }
+      if (porte.intakeSecret !== undefined && request.headers.get('Authorization') !== `Bearer ${porte.intakeSecret}`) {
+        return Response.json({ error: 'unauthorized' }, { status: 401 });
+      }
+      const parsed = OrderConfirmedEventSchema.safeParse(await request.json().catch(() => null));
+      if (!parsed.success) return Response.json({ ok: false, reason: 'event_not_canonical' }, { status: 400 });
+      const { orderId, productVersionId: pv } = parsed.data.payload;
+      const vendus = (porte.vendus ??= new Set());
+      if (vendus.has(orderId)) return Response.json({ ok: true, status: 'duplicate' });
+      const stock = (porte.stock ??= new Map());
+      const holds = (porte.holds ??= new Map());
+      if (stock.has(pv)) {
+        stock.set(pv, Math.max(0, (stock.get(pv) ?? 0) - 1));
+        const sienne = [...holds.entries()].find(([k, o]) => k.startsWith(`${pv}|`) && o === orderId);
+        if (sienne !== undefined) holds.delete(sienne[0]);
+      }
+      vendus.add(orderId);
       return Response.json({ ok: true, status: 'registered' });
     }
     const single = /^\/supply-projection\/([^/]+)$/.exec(path);
@@ -234,7 +272,7 @@ export function porteRegle(mf: Miniflare) {
     const pub = await mf.dispatchFetch('http://c/listings', {
       method: 'POST', headers: S.bearer,
       body: JSON.stringify({
-        commandId: `cmd-listing-${n}`, listingId: `lst-rr-${n}`, storefrontId: B.id,
+        commandId: `cmd-listing-${n}`, listingId: `lst-${B.id}-pv-rr-1`, storefrontId: B.id,
         resellerId: S.accountId, productVersionId: 'pv-rr-1', offerVersion: 'ov-rr-1',
         markup: 1_500, correlationId: `corr-rr-${n}`, at: T0,
       }),

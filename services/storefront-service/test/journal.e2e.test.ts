@@ -189,7 +189,7 @@ async function commandeReelle(): Promise<void> {
   if (created.status !== 200) throw new Error(`setup: storefront ${created.status} ${created.text}`);
   await poste(`/storefronts/${encodeURIComponent(B.id)}/publish`, { correlationId: 'corr-jrn-en-ligne' }, S.bearer);
   const pub = await poste('/listings', {
-    commandId: 'cmd-jrn-listing', listingId: 'lst-jrn-1', storefrontId: B.id, resellerId: S.accountId,
+    commandId: 'cmd-jrn-listing', listingId: `lst-${B.id}-pv-jrn-1`, storefrontId: B.id, resellerId: S.accountId,
     productVersionId: 'pv-jrn-1', offerVersion: 'ov-jrn-1', markup: MARKUP, correlationId: 'corr-jrn-listing', at: T0,
   }, S.bearer);
   if (pub.json['status'] !== 'published') throw new Error(`setup: listing ${pub.status} ${pub.text}`);
@@ -436,7 +436,8 @@ describe('a delivery that fails writes ONE line per attempt — and nothing abou
     const appelArme = String.raw`setAlarm\((?:[^()]|\([^()]*\))*\)`;
     // order-do.ts 19: SP6 added two — the first late delivery's refund opening and the duplicate-branch recovery;
     // her door's wake of the arm wire added one.
-    for (const [file, sites] of [['worker/order-do.ts', 19], ['worker/payment-group-do.ts', 1]] as const) {
+    // PAYER-TIENT-1 added one: the create's watch, set in the same turn as its one save.
+    for (const [file, sites] of [['worker/order-do.ts', 20], ['worker/payment-group-do.ts', 1]] as const) {
       const src = readFileSync(file, 'utf8');
       expect(src.match(new RegExp(`${appelArme}\\.catch\\(\\(\\) => undefined\\)`, 'g')) ?? [], file).toEqual([]);
       expect((src.match(new RegExp(`${appelArme}\\.catch\\(\\(e\\) => this\\.rearmeEchoue\\(e\\)\\)`, 'g')) ?? []).length, file).toBe(sites);

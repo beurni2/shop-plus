@@ -376,7 +376,8 @@ simple = { limit = 180, period = 60 }
 # space's own ceiling stands, journalled. A login is one derivation and one
 # guess — sixty a minute per address lets a neighbourhood of resellers open
 # the app at the same hour and bounds a password spray across emails (the book
-# behind the door already counts ten refusals per email per quarter hour). The
+# behind the door already counts ten refusals per email and caller per quarter
+# hour). The
 # /health PBKDF2 probe spends the login budget: it costs what a login costs.
 [[ratelimits]]
 name = "LIMITE_INSCRIPTIONS"
@@ -393,8 +394,9 @@ simple = { limit = 60, period = 60 }
 # behind carrier NAT: a reseller posts her link to a WhatsApp group and thirty
 # women open it in the same minute, so a signup allows thirty a minute per
 # address (each one derivation and one account) and a login sixty, like the
-# reseller's. The book behind the login door counts ten refusals per PHONE per
-# quarter hour; a flood from many addresses is not bounded here and never was.
+# reseller's. The book behind the login door counts ten refusals per PHONE and
+# caller per quarter hour; a flood from many addresses is not bounded here and
+# never was.
 [[ratelimits]]
 name = "LIMITE_INSCRIPTIONS_CLIENTES"
 namespace_id = "1005"
@@ -415,6 +417,31 @@ simple = { limit = 60, period = 60 }
 name = "LIMITE_LECTURES"
 namespace_id = "1007"
 simple = { limit = 600, period = 60 }
+
+# COMPTES-PORTE-1 — the doors that carry a SESSION, one budget per family, per
+# address. Each hands the bearer to the accounts book before it is judged, so
+# the ceiling stands in front of the book. THE RESELLER'S FAMILY: her session
+# check, admission, profile, logout, her sales, a contest, and every guarded
+# write or read that presents her session. Counted from the reseller app, one
+# reseller's busiest minute is about sixty such asks (the launch reads, about
+# eight screen changes that re-read her shop, six adds with their re-reads, a
+# price change, a photo, her sales and her profile, and the waiting list sent
+# twice); ten busy resellers behind one carrier address make 600, and the
+# ceiling sits at twice that. THE BUYER'S FAMILY: her profile, logout, orders,
+# saved items, and leaving. One signed-in buyer's busiest minute is about
+# twenty asks (three openings of « Mon compte » at three reads each, about ten
+# heart or panier changes, an order link, a save or two); thirty buyers behind
+# one address make 600, and the ceiling sits at twice that. Fails OPEN, like
+# every limiter here; login, signup and recovery keep their own budgets.
+[[ratelimits]]
+name = "LIMITE_SESSIONS"
+namespace_id = "1008"
+simple = { limit = 1200, period = 60 }
+
+[[ratelimits]]
+name = "LIMITE_SESSIONS_CLIENTES"
+namespace_id = "1009"
+simple = { limit = 1200, period = 60 }
 
 # ═══════════════════════════════════════════════════════════════════════════
 # READINESS-RETURN-1c — THE RETURN LEG'S INTAKE SECRET.

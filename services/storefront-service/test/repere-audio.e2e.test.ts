@@ -161,7 +161,7 @@ async function reservedQuote(n: string): Promise<string> {
     method: 'POST',
     headers: S.bearer,
     body: JSON.stringify({
-      commandId: `cmd-listing-${n}`, listingId: `lst-aud-${n}`, storefrontId: B.id,
+      commandId: `cmd-listing-${n}`, listingId: `lst-${B.id}-pv-audio-1`, storefrontId: B.id,
       resellerId: S.accountId, productVersionId: 'pv-audio-1', offerVersion: 'ov-audio-1',
       markup: 1_500, correlationId: `corr-${n}`, at: T0,
     }),

@@ -467,7 +467,7 @@ describe('SERVICE-WRITE-AUTH-1 → ACCES-ARME-2 — the session write gate', () 
   it('POST /listings and /listings/:id/hide are gated', async () => {
     const publishCmd = JSON.stringify({
       commandId: 'cmd-auth-listing-1',
-      listingId: 'lst-auth-0001',
+      listingId: `lst-${shA.id}-pv-auth-1`,
       storefrontId: shA.id,
       resellerId: A.accountId,
       productVersionId: 'pv-auth-1',
@@ -487,9 +487,9 @@ describe('SERVICE-WRITE-AUTH-1 → ACCES-ARME-2 — the session write gate', () 
     expect(((await pubOk.json()) as { status: string }).status).toBe('published');
 
     const hideBody = JSON.stringify({ correlationId: 'corr-auth-hide', at: T0 });
-    const hideNoKey = await mf.dispatchFetch('http://c/listings/lst-auth-0001/hide', { method: 'POST', body: hideBody });
+    const hideNoKey = await mf.dispatchFetch(`http://c/listings/lst-${shA.id}-pv-auth-1/hide`, { method: 'POST', body: hideBody });
     expect(hideNoKey.status).toBe(401);
-    const hideOk = await mf.dispatchFetch('http://c/listings/lst-auth-0001/hide', {
+    const hideOk = await mf.dispatchFetch(`http://c/listings/lst-${shA.id}-pv-auth-1/hide`, {
       method: 'POST',
       headers: bearerDe(A),
       body: hideBody,
@@ -503,11 +503,11 @@ describe('SERVICE-WRITE-AUTH-1 → ACCES-ARME-2 — the session write gate', () 
     // displayed price (B + M), M yields the SUPPLIER'S BASE PRICE B by subtraction —
     // the exact economics leak SP-I03 exists to prevent (it was live on the deployed
     // Worker, harmless only because no listing existed yet).
-    const noKey = await mf.dispatchFetch('http://c/listings/lst-auth-0001', { method: 'GET' });
+    const noKey = await mf.dispatchFetch(`http://c/listings/lst-${shA.id}-pv-auth-1`, { method: 'GET' });
     expect(noKey.status).toBe(401);
     expect((await noKey.json()) as unknown).toEqual({ error: 'unauthorized' }); // same non-oracle 401
 
-    const withKey = await mf.dispatchFetch('http://c/listings/lst-auth-0001', { method: 'GET', headers: bearerDe(A) });
+    const withKey = await mf.dispatchFetch(`http://c/listings/lst-${shA.id}-pv-auth-1`, { method: 'GET', headers: bearerDe(A) });
     expect(withKey.status).toBe(200);
     const listing = (await withKey.json()) as { markup?: number };
     expect(listing.markup).toBe(300); // her own read still works, unchanged
@@ -769,7 +769,7 @@ describe('SERVICE-WRITE-AUTH-1 → ACCES-ARME-2 — the session write gate', () 
     expect((await faux.json()) as unknown).toEqual({ error: 'unauthorized' });
     // The header the app used to ship opens NOTHING any more — a create, a read,
     // the listings read and the supply read all answer the same 401 to it.
-    for (const [method, path] of [['POST', '/storefronts'], ['GET', '/storefronts'], ['GET', `/storefronts/${shA.id}`], ['GET', '/listings/lst-auth-0001'], ['GET', '/supply-projections']] as const) {
+    for (const [method, path] of [['POST', '/storefronts'], ['GET', '/storefronts'], ['GET', `/storefronts/${shA.id}`], ['GET', `/listings/lst-${shA.id}-pv-auth-1`], ['GET', '/supply-projections']] as const) {
       const cle = await mf.dispatchFetch(`http://c${path}`, { method, headers: { 'X-Write-Key': 'test-write-secret-0001' }, body: method === 'POST' ? JSON.stringify(AUTH_SF()) : undefined });
       expect(cle.status, `${method} ${path} on the retired key`).toBe(401);
       expect((await cle.json()) as unknown).toEqual({ error: 'unauthorized' });
@@ -940,7 +940,7 @@ describe('REAL-PRODUCT-RENDER-1 (a2) — publish states membership; the read pat
   const publishCmd = (over: Partial<Record<string, unknown>> = {}): string =>
     JSON.stringify({
       commandId: 'cmd-a2-listing-1',
-      listingId: 'lst-a2-0001',
+      listingId: `lst-${shT.id}-pv-a2-1`,
       storefrontId: shT.id,
       resellerId: T.accountId,
       productVersionId: 'pv-a2-1',
@@ -1010,7 +1010,7 @@ describe('REAL-PRODUCT-RENDER-1 (a2) — publish states membership; the read pat
         headers: bearerDe(R),
         body: publishCmd({
           commandId: 'cmd-remise-pinned', // the SAME id every time — the app derives it
-          listingId: 'lst-remise-0001',
+          listingId: `lst-${shR.id}-pv-a2-1`,
           storefrontId: shR.id,
           resellerId: R.accountId,
         }),
@@ -1086,7 +1086,7 @@ describe('REAL-PRODUCT-RENDER-1 (a2) — publish states membership; the read pat
       const res = await mf.dispatchFetch('http://c/listings', {
         method: 'POST',
         headers: bearerDe(T),
-        body: publishCmd({ commandId: 'cmd-a2-nosupply', listingId: 'lst-a2-nosupply' }),
+        body: publishCmd({ commandId: 'cmd-a2-nosupply', listingId: `lst-${shT.id}-pv-a2-1` }),
       });
       // 409, and the reason is NAMED rather than collapsed into a generic failure.
       expect(res.status).toBe(409);
@@ -1105,7 +1105,7 @@ describe('REAL-PRODUCT-RENDER-1 (a2) — publish states membership; the read pat
     const res = await mf.dispatchFetch('http://c/listings', {
       method: 'POST',
       headers: bearerDe(T),
-      body: publishCmd({ commandId: 'cmd-a2-price', listingId: 'lst-a2-price', customerPriceFcfa: 999 }),
+      body: publishCmd({ commandId: 'cmd-a2-price', listingId: `lst-${shT.id}-pv-a2-1`, customerPriceFcfa: 999 }),
     });
     // A caller who sends a money value and is ignored never learns it was ignored.
     expect(res.status).toBe(400);
@@ -1120,7 +1120,7 @@ describe('REAL-PRODUCT-RENDER-1 (a2) — publish states membership; the read pat
     const res = await mf.dispatchFetch('http://c/listings', {
       method: 'POST',
       headers: bearerDe(T),
-      body: publishCmd({ commandId: 'cmd-a2-cap', listingId: 'lst-a2-cap', markup: 2_001 }),
+      body: publishCmd({ commandId: 'cmd-a2-cap', listingId: `lst-${shT.id}-pv-a2-1`, markup: 2_001 }),
     });
     expect(res.status).toBe(400);
     const body = (await res.json()) as { error: string; cap: number };
@@ -1130,7 +1130,7 @@ describe('REAL-PRODUCT-RENDER-1 (a2) — publish states membership; the read pat
     const ok = await mf.dispatchFetch('http://c/listings', {
       method: 'POST',
       headers: bearerDe(T),
-      body: publishCmd({ commandId: 'cmd-a2-atcap', listingId: 'lst-a2-atcap', markup: 2_000 }),
+      body: publishCmd({ commandId: 'cmd-a2-atcap', listingId: `lst-${shT.id}-pv-a2-1`, markup: 2_000 }),
     });
     expect(((await ok.json()) as { status: string }).status).toBe('published');
   });
@@ -1140,7 +1140,7 @@ describe('REAL-PRODUCT-RENDER-1 (a2) — publish states membership; the read pat
       const res = await mf.dispatchFetch('http://c/listings', {
         method: 'POST',
         headers: bearerDe(T),
-        body: publishCmd({ commandId: `cmd-a2-bad-${String(markup)}`, listingId: 'lst-a2-bad', markup }),
+        body: publishCmd({ commandId: `cmd-a2-bad-${String(markup)}`, listingId: `lst-${shT.id}-pv-a2-1`, markup }),
       });
       expect(res.status).toBe(400);
       expect(((await res.json()) as { error: string }).error).toBe('markup_invalid');
@@ -1193,7 +1193,7 @@ describe('REAL-PRODUCT-RENDER-1 (a2) — publish states membership; the read pat
       method: 'POST',
       headers: bearerDe(T),
       // base 3 000 → 25 % cap 750, so the shared default 1 200 would refuse
-      body: publishCmd({ commandId: 'cmd-a2-epuise', listingId: 'lst-a2-epuise', productVersionId: 'pv-epuise-1', markup: 600 }),
+      body: publishCmd({ commandId: 'cmd-a2-epuise', listingId: `lst-${shT.id}-pv-epuise-1`, productVersionId: 'pv-epuise-1', markup: 600 }),
     });
     const read = await mf.dispatchFetch(`http://c/s/${shT.slug}`, { method: 'GET' });
     const view = (await read.json()) as StorefrontView & { products: { pid: string; inStock: boolean }[] };
@@ -1236,7 +1236,7 @@ describe('REAL-PRODUCT-RENDER-1 (a2) — publish states membership; the read pat
       headers: bearerDe(P),
       body: publishCmd({
         commandId: 'cmd-lapse-listing',
-        listingId: 'lst-lapse-0001',
+        listingId: `lst-${shP.id}-pv-a2-1`,
         storefrontId: shP.id,
         resellerId: P.accountId,
       }),
@@ -1261,7 +1261,7 @@ describe('REAL-PRODUCT-RENDER-1 (a2) — publish states membership; the read pat
     // republish (a new version), never by drift.
     const after = await mf.dispatchFetch(`http://c/s/${shP.slug}`, { method: 'GET' });
     expect(((await after.json()) as { products: unknown[] }).products).toEqual([]);
-    const listing = await mf.dispatchFetch('http://c/listings/lst-lapse-0001', { method: 'GET', headers: bearerDe(P) });
+    const listing = await mf.dispatchFetch(`http://c/listings/lst-${shP.id}-pv-a2-1`, { method: 'GET', headers: bearerDe(P) });
     expect(((await listing.json()) as { status: string }).status).toBe('auto_hidden');
     // …and the NEIGHBOURING shop's listings were untouched by this shop's lapse.
     const neighbour = await mf.dispatchFetch(`http://c/s/${shT.slug}`, { method: 'GET' });
@@ -1276,7 +1276,7 @@ describe('REAL-PRODUCT-RENDER-1 (a2) — publish states membership; the read pat
     // shop's two records, so the assertions below assert over real bytes.
     expect(view.products).toHaveLength(2);
     const body = JSON.stringify(view);
-    expect(body).not.toContain('lst-a2-0001'); // the listing id never reaches the wire
+    expect(body).not.toContain(`lst-${shT.id}-pv-a2-1`); // the listing id never reaches the wire
     expect(body).not.toMatch(/lst[-_]/i);
     expect(body).not.toMatch(/markup|basePrice|resellerCommission|supplier/i);
   });
@@ -1284,7 +1284,7 @@ describe('REAL-PRODUCT-RENDER-1 (a2) — publish states membership; the read pat
   it('the READ PATH stays open to the buyer while /listings* stays gated (both true at once)', async () => {
     const buyer = await mf.dispatchFetch(`http://c/s/${shT.slug}`, { method: 'GET' });
     expect(buyer.status).toBe(200); // no credential
-    const listing = await mf.dispatchFetch('http://c/listings/lst-a2-0001', { method: 'GET' });
+    const listing = await mf.dispatchFetch(`http://c/listings/lst-${shT.id}-pv-a2-1`, { method: 'GET' });
     expect(listing.status).toBe(401); // still gated
   });
 });

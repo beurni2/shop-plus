@@ -214,7 +214,7 @@ async function seedShop(n: string): Promise<{ slug: string; resellerId: string }
   for (const [i, v] of SUPPLY.entries()) {
     const pub = await post(
       '/listings',
-      { commandId: `cmd-listing-colis-${n}-${i}`, listingId: `lst-colis-${n}-${i}`, storefrontId: B.id, resellerId: S.accountId, productVersionId: v.productVersionId, offerVersion: v.offerVersion, markup: [1_500, 1_200, 500][i]!, correlationId: `corr-colis-${n}`, at: T0 },
+      { commandId: `cmd-listing-colis-${n}-${i}`, listingId: `lst-${B.id}-${v.productVersionId}`, storefrontId: B.id, resellerId: S.accountId, productVersionId: v.productVersionId, offerVersion: v.offerVersion, markup: [1_500, 1_200, 500][i]!, correlationId: `corr-colis-${n}`, at: T0 },
       S.bearer,
     );
     if ((pub.json as { status?: string }).status !== 'published') throw new Error(`seed: publish ${pub.text}`);
@@ -247,6 +247,7 @@ async function audit(orderId: string) {
     doorLeg?: string;
     escrow: { paymentLegs: { legType: string; amount: number; fee: number; collectRef: string }[] } | null;
     reconAlerts: { payload: Record<string, unknown> }[];
+    release?: { status: string } | null;
   };
 }
 
@@ -595,6 +596,18 @@ describe('COLIS-FOURNISSEUR-1 — one package and one delivery fee per supplier,
     const first = await post('/checkout/group', { quoteIds: [qa.quoteId, qb.quoteId], holderRef, commandId: `cmd-colis-${n}a`, contact: CONTACT });
     expect(first.json['state']).toBe('payment_failed');
     const groupId = String(first.json['groupId']);
+    // Each failed order frees its quote's hold through its release outbox, on
+    // the order's alarm — after the answer, not inside it. Her second reserve
+    // waits for the ledger to say it went.
+    for (const q of [qa, qb]) {
+      const deadline = Date.now() + 8_000;
+      let release = (await audit(`ord-${q.quoteId}`)).release;
+      while (release?.status !== 'delivered' && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 100));
+        release = (await audit(`ord-${q.quoteId}`)).release;
+      }
+      expect(release?.status, `the first attempt's hold on ${q.quoteId} is freed`).toBe('delivered');
+    }
     for (const q of [qa, qb]) await reserve(q.quoteId, holderRef);
     const second = await post('/checkout/group', { quoteIds: [qa.quoteId, qb.quoteId], holderRef, commandId: `cmd-colis-${n}b`, contact: CONTACT });
     expect(second.status, second.text).toBe(200);

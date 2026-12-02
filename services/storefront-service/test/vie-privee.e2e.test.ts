@@ -116,7 +116,7 @@ async function monter(dossier: string, extra: Record<string, string> = {}): Prom
   expect(created.status, created.text).toBe(200);
   await post(`/storefronts/${SF_ID}/publish`, { correlationId: 'corr-en-ligne' }, S.bearer);
   const pub = await post('/listings', {
-    commandId: 'cmd-listing-vp', listingId: 'lst-vp-1', storefrontId: SF_ID, resellerId: S.accountId,
+    commandId: 'cmd-listing-vp', listingId: `lst-${SF_ID}-${PV}`, storefrontId: SF_ID, resellerId: S.accountId,
     productVersionId: PV, offerVersion: 'ov-vp-1', markup: 1_500, correlationId: 'corr-vp', at: T0,
   }, S.bearer);
   expect(pub.json['status'], pub.text).toBe('published');

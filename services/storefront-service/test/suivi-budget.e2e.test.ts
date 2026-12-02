@@ -99,7 +99,7 @@ async function unCompteAvecUneVente(n: string): Promise<{ accountId: string; ord
   const lst = await mf.dispatchFetch('http://c/listings', {
     method: 'POST', headers: S.bearer,
     body: JSON.stringify({
-      commandId: `cmd-lst-${n}`, listingId: `lst-suivi-${n}`, storefrontId: B.id, resellerId: S.accountId,
+      commandId: `cmd-lst-${n}`, listingId: `lst-${B.id}-pv-suivi-1`, storefrontId: B.id, resellerId: S.accountId,
       productVersionId: 'pv-suivi-1', offerVersion: 'ov-suivi-1', markup: 1_500, correlationId: `corr-${n}`, at: T0,
     }),
   });

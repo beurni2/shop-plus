@@ -340,7 +340,7 @@ async function seedShop(
     headers: S.bearer,
     body: JSON.stringify({
       commandId: `cmd-listing-${n}`,
-      listingId: `lst-order-${n}`,
+      listingId: `lst-${B.id}-${pid}`,
       storefrontId: B.id,
       resellerId: S.accountId,
       productVersionId: pid,
@@ -1188,7 +1188,7 @@ describe('OrderDO — the emitted bytes carry no supplier economics and no payme
       }
       // …and the supplier's identity and the reseller's are absent too
       expect(scannable.includes(shop.resellerId)).toBe(false);
-      expect(scannable.includes('lst-order-0016')).toBe(false);
+      expect(scannable.includes(`lst-${boutiqueDe(shop.seance, 'ORDER').id}-${shop.pid}`)).toBe(false);
     }
   });
 

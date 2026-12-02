@@ -4,6 +4,7 @@ import { PlatformEventSchema, QuoteSchema } from '@platform/contracts';
 import { decideBuyerRung } from '@shop-plus/commerce-core';
 import { orderIdForQuote, type BuyerOrderView } from '../src/order-core.js';
 import { readSandboxBehavior, sandboxPaymentProvider } from '../src/payment-port.js';
+import { resolveProducerHold } from '../src/producer-hold.js';
 import {
   colisIdFor,
   decideColis,
@@ -171,7 +172,7 @@ interface ColisDuGroupe {
   readonly orderIds: readonly string[];
 }
 
-type NoticeOutcome = 'timeout' | 'idempotency_key_amount_mismatch' | 'group_incomplete' | 'provider_amount_divergence';
+type NoticeOutcome = 'timeout' | 'idempotency_key_amount_mismatch' | 'group_incomplete' | 'provider_amount_divergence' | 'out_of_stock';
 
 interface GroupAttempt {
   readonly attemptId: string;
@@ -213,6 +214,8 @@ interface PayArgs {
   readonly commandId: string;
   readonly contact: BuyerContact | null;
   readonly audioB64?: string;
+  /** COMPTES-PORTE-1 — her phone, sent by the router on a door panier only: each order records it as its quote's one phone. */
+  readonly telephonePorte?: string;
 }
 
 interface CheckAnswer {
@@ -248,6 +251,11 @@ export interface PaymentGroupDOEnv {
   readonly STUCK_SAGA_TTL_MS?: string;
   readonly MEDIA?: { fetch(request: Request): Promise<Response> };
   readonly MEDIA_WRITE_KEY?: string;
+  /** SP6.3 — the §6.4 buyer ladder, read once the holder of every quote is proven (unbound ⇒ the door is refused). */
+  readonly LADDER?: DurableObjectNamespace;
+  /** PAYER-TIENT-1 — Boutik+'s offer door, asked to hold each article's unit before the charge (unbound ⇒ the hold is skipped). */
+  readonly OFFER?: { fetch(request: Request): Promise<Response> };
+  readonly FULFILLMENT_WRITE_SECRET?: string;
 }
 
 const SANDBOX_NOTICE_CUTS_KEY = 'sandbox-notice-cuts';
@@ -432,6 +440,7 @@ export class PaymentGroupDO {
         groupId: args.groupId,
         ...(q.quoteBytes !== undefined ? { quoteBytes: q.quoteBytes } : {}),
         fulfillment: q.fulfillment ?? null,
+        ...(args.telephonePorte !== undefined ? { telephone: args.telephonePorte } : {}),
       });
       const c = checked.json as CheckAnswer | null;
       if (c === null || c.ok !== true) return refusal(c?.reason ?? 'paiement_occupe', { quoteId: q.quoteId });
@@ -451,6 +460,14 @@ export class PaymentGroupDO {
     const decided = decideGroupParts(entries);
     if (!decided.ok) return refusal(decided.reason);
     if (group !== undefined && !memesParts(group.parts, decided.parts)) return refusal('group_share_mismatch');
+    // SP6.3 — the §6.4 buyer rung, once for the whole panier (every article goes
+    // to the same person), read only now that every quote's holder is proven.
+    if (decided.paymentMode === DOOR_MODE) {
+      const eligibility = args.contact === null ? undefined : await lireEligibilite(this.env, args.contact.phone);
+      if (eligibility === undefined || !decideBuyerRung(eligibility, new Date().toISOString()).allowed) {
+        return refusal('pay_at_door_not_eligible');
+      }
+    }
 
     const etats = entries.map((e) => e.etat);
     const resume = last?.phase === 'creating';
@@ -515,6 +532,7 @@ export class PaymentGroupDO {
       parts: group.parts.map((p) => ({ orderId: p.orderId, amount: p.amount })),
     };
     const commandes: { orderId: string; view: BuyerOrderView; buyerRef: string }[] = [];
+    const aTenir: { quoteId: string; orderId: string; reservationId: string; productVersionId: string }[] = [];
     for (const part of group.parts) {
       const q = args.quotes.find((x) => x.quoteId === part.quoteId);
       const colis = colisDe(group, part.orderId);
@@ -533,7 +551,15 @@ export class PaymentGroupDO {
         ...(colis !== undefined ? { colis } : {}),
       });
       const c = created.json as
-        | { ok?: boolean; reason?: string; view?: BuyerOrderView; buyerRef?: string; groupAttemptId?: string }
+        | {
+            ok?: boolean;
+            reason?: string;
+            view?: BuyerOrderView;
+            buyerRef?: string;
+            groupAttemptId?: string;
+            reservationId?: string;
+            productVersionId?: string;
+          }
         | null;
       if (c === null || c.ok !== true || c.view === undefined || typeof c.buyerRef !== 'string') {
         await this.endAttempt(nextAttempts, attempt, 'group_incomplete');
@@ -546,6 +572,29 @@ export class PaymentGroupDO {
         return refusal('paiement_occupe', { quoteId: part.quoteId });
       }
       commandes.push({ orderId: part.orderId, view: c.view, buyerRef: c.buyerRef });
+      if (typeof c.reservationId === 'string' && typeof c.productVersionId === 'string') {
+        aTenir.push({
+          quoteId: part.quoteId,
+          orderId: part.orderId,
+          reservationId: c.reservationId,
+          productVersionId: c.productVersionId,
+        });
+      }
+    }
+
+    // 3b. PAYER-TIENT-1 — SP6: « Every article is held before the charge, and
+    // an article that cannot be held is named to her before anything is
+    // paid. » Every order exists and waits (with its watch) before Boutik+ is
+    // asked, each under its own reservation id and order id. A refusal ends
+    // the attempt before the provider is asked: every order fails through the
+    // notice, and each gives back its slot and its unit. Silence is not a
+    // refusal (the producer-hold port fails open).
+    for (const t of aTenir) {
+      const tenue = await resolveProducerHold(this.env).hold(t.productVersionId, t.reservationId, t.orderId);
+      if (tenue.kind === 'refused') {
+        await this.endAttempt(nextAttempts, attempt, 'out_of_stock');
+        return refusal('out_of_stock', { quoteId: t.quoteId });
+      }
     }
 
     // 4. DURABLE AS `charging` BEFORE THE PROVIDER IS CALLED.
@@ -1535,13 +1584,10 @@ export const groupRouter = {
           fulfillment: lu.fulfillment ?? null,
         });
       }
-      // THE §6.4 BUYER RUNG, once for the whole panier: every article is
-      // delivered to the same person, so her rung is one fact (SP6.3's door).
+      // A door panier needs her phone. Her §6.4 rung is read by the group's own
+      // pay, once every quote's holder is proven (COMPTES-PORTE-1).
       if (doorMode) {
         if (contact === null) return refuse('contact_required_for_door');
-        const eligibility = await lireEligibilite(env, contact.phone);
-        if (eligibility === undefined) return refuse('pay_at_door_not_eligible');
-        if (!decideBuyerRung(eligibility, new Date().toISOString()).allowed) return refuse('pay_at_door_not_eligible');
       }
 
       // COLIS-FOURNISSEUR-1 — a package is paid whole or not at all. Judged
@@ -1562,6 +1608,7 @@ export const groupRouter = {
             holderRef: body['holderRef'],
             commandId: body['commandId'],
             contact,
+            ...(doorMode && contact !== null ? { telephonePorte: contact.phone } : {}),
             ...(contact !== null && audioB64 !== undefined ? { audioB64 } : {}),
             ...(colis.colis.length > 0 ? { colis: colis.colis } : {}),
           }),

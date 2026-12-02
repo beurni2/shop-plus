@@ -298,24 +298,28 @@ export function acceptChargeForLeg(leg: RequiredLeg, echoedAmount: number): Char
   return { ok: true, amount: echoedAmount };
 }
 
-/** The two defence-in-depth faults that end a charge attempt without a webhook. */
-export type ChargeFault = 'leg_key_not_durable' | 'provider_amount_divergence';
+/**
+ * What ends a charge attempt without a webhook: the two defence-in-depth
+ * faults, and (PAYER-TIENT-1) the producer's refusal of the unit when her
+ * payment starts — raised before any charge, so nothing was collected.
+ */
+export type ChargeFault = 'leg_key_not_durable' | 'provider_amount_divergence' | 'out_of_stock';
 
 /**
  * ═══ A REFUSAL THAT LEAVES NO EXIT IS NOT A REFUSAL, IT IS A TRAP ═══
  * (Verifier note, round 3 — and it was this file's own round-3 code that made it.)
  *
- * Both faults above are raised AFTER the order has been persisted at
+ * All three faults above are raised AFTER the order has been persisted at
  * `payment_pending` with a pending attempt. Returning at that point stranded the
  * order forever: the retry branch requires `payment_failed`, so no command id —
  * the same one, a new one, any number of new ones — could move it, and the E2
  * reservation-release rule never fired either, because it keys on a payment
- * FAILURE and this never became one. `provider_amount_divergence` is the worse
- * of the two in money terms: it fires after the charge, so if the provider
+ * FAILURE and this never became one. `provider_amount_divergence` is the worst
+ * of the three in money terms: it fires after the charge, so if the provider
  * collected the amount it echoed, no webhook could ever match and the buyer's
  * money sat there with no order, no refund trigger and no reconciliation case.
  *
- * So both faults END THE ATTEMPT the way every other charge failure does. That
+ * So all three faults END THE ATTEMPT the way every other charge failure does. That
  * is safe only because of the leg key: a retry reuses it, so re-charging cannot
  * double-collect, and if the original charge did collect, the webhook under that
  * same key still confirms the order.

@@ -469,6 +469,18 @@ export default {
         throw err;
       }
       const decision = (await res.clone().json()) as CreateDecision;
+      // PAYER-TIENT-1 — her retry finishes what the create started: a shop
+      // whose directory row was lost (the entry saved, the next step never ran)
+      // gets it on the replay, which the entry answers `idempotent`. The row is
+      // the stored shop's, and a row already listed is left as it is.
+      if (decision.status === 'idempotent') {
+        await indexStub(env).fetch(
+          new Request('https://do/index/add', {
+            method: 'PUT',
+            body: JSON.stringify({ id: cmd.id, slug: decision.storefront.slug, name: decision.storefront.name }),
+          }),
+        );
+      }
       if (decision.status === 'created') {
         // …and the immutable directory row, so the admin list can enumerate what exists.
         await indexStub(env).fetch(
