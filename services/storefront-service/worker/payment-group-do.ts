@@ -124,6 +124,19 @@ interface PorteCollecte {
   /** The article she gave back when it was closed — the founder's one row for its refund. */
   renduPar?: string;
   attempts: { attemptId: string; requestedAt: string; outcome: string; collectRef?: string }[];
+  /** PAIEMENT-GARDE-1 — the articles already told it was never confirmed past the stuck TTL (once each). */
+  ditSansConfirmation?: readonly string[];
+}
+
+/**
+ * PAIEMENT-GARDE-1 — since when a collection may have taken her money with no
+ * confirmation: charged, its last ask accepted or left unanswered, neither
+ * confirmed nor closed. Undefined when nothing is open.
+ */
+function ouverteDepuis(c: PorteCollecte): string | undefined {
+  if (!c.charged || c.abandonnee === true || c.confirmee !== undefined) return undefined;
+  const last = c.attempts[c.attempts.length - 1];
+  return last !== undefined && (last.outcome === 'accepted' || last.outcome === 'timeout') ? last.requestedAt : undefined;
 }
 
 interface PorteArgs {
@@ -168,6 +181,13 @@ interface GroupAttempt {
   charged: boolean;
   outcome?: NoticeOutcome;
   collectRef?: string;
+  /**
+   * PAIEMENT-GARDE-1 — the provider's confirmation reached this group while
+   * this attempt's charge was still out. Written before any order is handed
+   * it, so the charge's own late answer never ends an attempt the provider
+   * confirmed: its redelivery finishes every order still waiting.
+   */
+  confirmationRecue?: boolean;
 }
 
 interface Notice {
@@ -212,12 +232,50 @@ interface CheckAnswer {
 export interface PaymentGroupDOEnv {
   readonly ORDER: DurableObjectNamespace;
   readonly PAYMENT_SANDBOX_BEHAVIOR?: string;
+  /**
+   * PAIEMENT-GARDE-1 — SANDBOX ONLY. The certified hand-off faults, as JSON
+   * (`{ "noticePassesCutAfterFirstOrder": N, "confirmationPassesCutAfterFirstOrder": M }`):
+   * the first N failure-notice passes, and the first M confirmation passes,
+   * reach only the first order; every other order's hand-off answers as one
+   * whose object did not answer (503, no body). Deterministic (a durable
+   * count per group and per fault), UNSET on the deploy, and it touches
+   * nothing else.
+   */
+  readonly PAYMENT_GROUP_SANDBOX_BEHAVIOR?: string;
   /** F-30's test knob, lower-only (see `doorAttemptsMax`). */
   readonly DOOR_ATTEMPTS_MAX?: string;
   /** REMBOURSEMENT-PORTE-FERMEE — the stuck-refund TTL override, tests only; unset ⇒ the 15-minute default. */
   readonly STUCK_SAGA_TTL_MS?: string;
   readonly MEDIA?: { fetch(request: Request): Promise<Response> };
   readonly MEDIA_WRITE_KEY?: string;
+}
+
+const SANDBOX_NOTICE_CUTS_KEY = 'sandbox-notice-cuts';
+const SANDBOX_CONFIRMATION_CUTS_KEY = 'sandbox-confirmation-cuts';
+type PassesCoupees = 'noticePassesCutAfterFirstOrder' | 'confirmationPassesCutAfterFirstOrder';
+function passesCoupees(raw: string | undefined, champ: PassesCoupees): number {
+  if (raw === undefined || raw === '') return 0;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return 0;
+    const n = (parsed as Partial<Record<PassesCoupees, unknown>>)[champ];
+    return typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * PAIEMENT-GARDE-1 — an article has heard of a door payment left open once it
+ * has the alert (recorded now, or already), once its door leg is paid (nothing
+ * left to tell), or when it does not know the collection. Any other answer is
+ * told again on the group's next pass.
+ */
+export function aEntenduSansConfirmation(status: number, body: Record<string, unknown> | null): boolean {
+  if (status === 404) return true;
+  if (status !== 200 || body === null) return false;
+  const dit = body['status'];
+  return dit === 'recorded' || dit === 'duplicate' || (dit === 'nothing_open' && body['doorLeg'] === 'paid');
 }
 
 const refusal = (reason: string, extra: Record<string, unknown> = {}): Response =>
@@ -313,7 +371,13 @@ export class PaymentGroupDO {
     if (request.method === 'GET' && pathname === '/entry/porte-retour') {
       const orderId = new URL(request.url).searchParams.get('commande') ?? '';
       const retours = (await this.state.storage.get<Record<string, RetourPorte>>(RETOURS_KEY)) ?? {};
-      return Response.json({ ok: true, remboursement: retourBloque(Object.values(retours), orderId) });
+      const portes = (await this.state.storage.get<Record<string, PorteCollecte>>(PORTES_KEY)) ?? {};
+      return Response.json({
+        ok: true,
+        remboursement: retourBloque(Object.values(retours), orderId),
+        // PAIEMENT-GARDE-1 — a door payment holding this article may still take her money.
+        paiementOuvert: Object.values(portes).some((c) => c.orderIds.includes(orderId) && ouverteDepuis(c) !== undefined),
+      });
     }
     /** REMBOURSEMENT-PORTE-FERMEE — the records themselves, INTERNAL only (the seam's ledger), like an order's audit. */
     if (request.method === 'GET' && pathname === '/entry/retours') {
@@ -502,16 +566,27 @@ export class PaymentGroupDO {
       legType: 'checkout',
     });
     let views = commandes.map((c) => c.view);
-    if (charge.chargedAmount !== group.total) {
-      await this.endAttempt(nextAttempts, attempt, 'provider_amount_divergence', views);
+    // PAIEMENT-GARDE-1 — the answer is written onto the attempts AS STORED:
+    // the provider's confirmation may have reached the group while it was
+    // asked. Only storage awaits run from this read to the writes below.
+    const lues = (await this.state.storage.get<GroupAttempt[]>(ATTEMPTS_KEY)) ?? nextAttempts;
+    const sienne = lues.find((a) => a.attemptId === attempt.attemptId)!;
+    if (sienne.confirmationRecue === true) {
+      // The provider confirmed while it was asked: whatever the call said,
+      // this attempt is never ended here. Its redelivery finishes the orders
+      // still waiting.
+      sienne.phase = 'accepted';
+      if (charge.accepted) sienne.collectRef = charge.collectRef;
+      await this.state.storage.put(ATTEMPTS_KEY, lues);
+    } else if (charge.chargedAmount !== group.total) {
+      await this.endAttempt(lues, sienne, 'provider_amount_divergence', views);
       return refusal('provider_amount_divergence');
-    }
-    if (charge.accepted) {
-      attempt.phase = 'accepted';
-      attempt.collectRef = charge.collectRef;
-      await this.state.storage.put(ATTEMPTS_KEY, nextAttempts);
+    } else if (charge.accepted) {
+      sienne.phase = 'accepted';
+      sienne.collectRef = charge.collectRef;
+      await this.state.storage.put(ATTEMPTS_KEY, lues);
     } else {
-      views = await this.endAttempt(nextAttempts, attempt, charge.reason, views);
+      views = await this.endAttempt(lues, sienne, charge.reason, views);
     }
 
     const answer = {
@@ -597,7 +672,13 @@ export class PaymentGroupDO {
     const group = await this.state.storage.get<StoredGroup>(GROUP_KEY);
     if (group === undefined) return { heard: true, views };
     const still: string[] = [];
-    for (const orderId of notice.remaining) {
+    // PAIEMENT-GARDE-1 — the certified fault (sandbox only, see the env).
+    const coupe = notice.remaining.length > 1 && (await this.passeCoupee('noticePassesCutAfterFirstOrder', SANDBOX_NOTICE_CUTS_KEY));
+    for (const [rang, orderId] of notice.remaining.entries()) {
+      if (coupe && rang > 0) {
+        still.push(orderId);
+        continue;
+      }
       const res = await this.post(orderId, '/entry/group-charged', {
         groupId: group.groupId,
         groupAttemptId: notice.attemptId,
@@ -616,6 +697,16 @@ export class PaymentGroupDO {
     await this.nonLivre(NOTICE_KEY, attempts, { remaining: still.length });
     await this.armer(Date.now() + Math.min(3_600_000, 60_000 * 2 ** Math.min(attempts, 6)));
     return { heard: false, views };
+  }
+
+  /** PAIEMENT-GARDE-1 — the certified hand-off fault's durable count (sandbox only): true while this pass is one of the first N. */
+  private async passeCoupee(champ: PassesCoupees, cle: string): Promise<boolean> {
+    const coupes = passesCoupees(this.env.PAYMENT_GROUP_SANDBOX_BEHAVIOR, champ);
+    if (coupes === 0) return false;
+    const deja = (await this.state.storage.get<number>(cle)) ?? 0;
+    if (deja >= coupes) return false;
+    await this.state.storage.put(cle, deja + 1);
+    return true;
   }
 
   /** The alarm at the EARLIER of what it holds and `t`: the notice and a door payment's refund share it (verifier m4). */
@@ -646,6 +737,52 @@ export class PaymentGroupDO {
     // The notice re-arms itself; a closed payment's refund keeps the earlier of the two.
     const prochain = await this.retours();
     if (prochain !== undefined) await this.armer(prochain);
+    const ouverte = await this.portesSansConfirmation();
+    if (ouverte !== undefined) await this.armer(ouverte);
+  }
+
+  /**
+   * PAIEMENT-GARDE-1 — A DOOR PAYMENT THAT MAY HAVE TAKEN HER MONEY, never
+   * confirmed nor closed past the stuck TTL: each of its articles is told,
+   * once, so the founder reads it on each article's « À vérifier » (the
+   * article's vault decides the alert). An article that did not hear is told
+   * again one TTL later. Returns the next due time.
+   */
+  private async portesSansConfirmation(): Promise<number | undefined> {
+    const portes = (await this.state.storage.get<Record<string, PorteCollecte>>(PORTES_KEY)) ?? {};
+    const ttl = this.stuckTtlMs();
+    let prochain: number | undefined;
+    const plusTot = (t: number) => {
+      prochain = prochain === undefined ? t : Math.min(prochain, t);
+    };
+    for (const c of Object.values(portes)) {
+      const depuis = ouverteDepuis(c);
+      if (depuis === undefined) continue;
+      const du = Date.parse(depuis) + ttl + 1;
+      if (Date.now() < du) {
+        plusTot(du);
+        continue;
+      }
+      const reste = c.orderIds.filter((id) => !(c.ditSansConfirmation ?? []).includes(id));
+      if (reste.length === 0) continue;
+      const entendus: string[] = [];
+      for (const orderId of reste) {
+        const res = await this.post(orderId, '/entry/porte-sans-confirmation', { collectId: c.collectId, requestedAt: depuis });
+        if (aEntenduSansConfirmation(res.status, res.json)) entendus.push(orderId);
+      }
+      if (entendus.length > 0) {
+        const frais = (await this.state.storage.get<Record<string, PorteCollecte>>(PORTES_KEY)) ?? {};
+        const vue = frais[c.collectId];
+        if (vue !== undefined) {
+          await this.state.storage.put(PORTES_KEY, {
+            ...frais,
+            [c.collectId]: { ...vue, ditSansConfirmation: [...(vue.ditSansConfirmation ?? []), ...entendus] },
+          });
+        }
+      }
+      if (entendus.length < reste.length) plusTot(Date.now() + ttl);
+    }
+    return prochain;
   }
 
   /* ─────────────────────────── the provider webhook ─────────────────────────── */
@@ -670,6 +807,31 @@ export class PaymentGroupDO {
     if (probe.data.envelope.command_id.length > 1024) {
       return Response.json({ ok: false, reason: 'envelope_field_too_long' }, { status: 422 });
     }
+    // PAIEMENT-GARDE-1 — PAID WHOLE OR NOT AT ALL. A confirmation is never
+    // handed to an order that has not yet heard this payment failed: the
+    // notice still owed goes first, and while any order cannot hear it the
+    // provider is answered 503 and no order is handed anything — its
+    // redelivery finds every order on the same side.
+    if (!(await this.deliverNotice()).heard) return refusal('paiement_occupe');
+    // Nor while her next attempt is being built: its orders are not all on it
+    // yet, so a confirmation handed now could leave them on two sides. The
+    // provider redelivers once the attempt is decided.
+    const tentatives = (await this.state.storage.get<GroupAttempt[]>(ATTEMPTS_KEY)) ?? [];
+    const derniere = tentatives[tentatives.length - 1];
+    if (derniere?.phase === 'creating') return refusal('paiement_occupe');
+    // While its charge is still out, this payment's confirmation is KEPT on the
+    // attempt before any order is handed it (`confirmationRecue`).
+    if (
+      derniere?.phase === 'charging' &&
+      derniere.confirmationRecue !== true &&
+      probe.data.name === 'payment.checkout_leg_confirmed.v1' &&
+      probe.data.envelope.correlation_id === group.correlationId
+    ) {
+      await this.state.storage.put(
+        ATTEMPTS_KEY,
+        tentatives.map((a) => (a.attemptId === derniere.attemptId ? { ...a, confirmationRecue: true } : a)),
+      );
+    }
     /**
      * COLIS-FOURNISSEUR-1 — ONE code per package (founder ruling 2026-09-23):
      * minted here, at the payment's confirmation, once — durable BEFORE any
@@ -688,10 +850,14 @@ export class PaymentGroupDO {
     const states: string[] = [];
     let allDuplicate = true;
     let firstRefusal: Response | undefined;
-    for (const part of group.parts) {
+    // PAIEMENT-GARDE-1 — the certified fault (sandbox only, see the env).
+    const coupe = group.parts.length > 1 && (await this.passeCoupee('confirmationPassesCutAfterFirstOrder', SANDBOX_CONFIRMATION_CUTS_KEY));
+    for (const [rang, part] of group.parts.entries()) {
       const colis = colisDe(group, part.orderId);
       const codeColis = colis === undefined ? undefined : codes[colis.packageId];
-      const res = await this.post(part.orderId, '/entry/webhook', { event, ...(codeColis !== undefined ? { codeColis } : {}) });
+      const res = coupe && rang > 0
+        ? { status: 503, json: null }
+        : await this.post(part.orderId, '/entry/webhook', { event, ...(codeColis !== undefined ? { codeColis } : {}) });
       const body = res.json as { ok?: boolean; reason?: string; status?: string; state?: string } | null;
       if (body === null || body.ok !== true) {
         firstRefusal ??= Response.json(
@@ -901,6 +1067,8 @@ export class PaymentGroupDO {
       ),
     };
     await this.majPorte(collecte);
+    // PAIEMENT-GARDE-1 — accepted or unanswered, it may take her money: watched from now.
+    if (outcome === 'accepted' || outcome === 'timeout') await this.armer(Date.parse(now) + this.stuckTtlMs() + 1);
     // Not accepted: nothing moved on her side; the same set retries under the same key.
     if (outcome !== 'accepted') return refusal(outcome);
     const answer = await this.porteRepondue(colis, collecte).then((r) => r.json());

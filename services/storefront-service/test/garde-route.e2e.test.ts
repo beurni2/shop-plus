@@ -4,7 +4,7 @@ import type { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
-import { PlatformEventSchema } from '@platform/contracts';
+import { PackageLostEventSchema, PlatformEventSchema } from '@platform/contracts';
 import { MockPaymentProvider } from '@shop-plus/commerce-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { composeSandboxConfirmation } from '../../../scripts/sandbox-payment-confirm.mjs';
@@ -37,7 +37,13 @@ import { OPS_SECRET, seance, boutiqueDe } from './seance';
  *     sits BEFORE `/secrets/arm` (:2010), `/door-reference` (:2772) and
  *     `/door-signal` (:2811): until the course's file is opened
  *     (`/order/open` :1814, by Séra at assignment) all three doors answer it;
- *   · :2045 — a successful arm is `{ ok: true, status: 'armed', kind }` 200.
+ *   · :2045 — a successful arm is `{ ok: true, status: 'armed', kind }` 200;
+ *   · Séra 1c38ca1, `services/custody-service/src/custody-spine.ts`
+ *     :838-853 — a door signal for a course custody refused home (a valid
+ *     rejection or an open return) is answered 409
+ *     `door_signal_course_settled`, by name. Here every order fed through
+ *     `refusee` (a valid rejection) is remembered, and its door signal
+ *     gets exactly that answer.
  * So here a file exists only once the test opens it (`ouvrir(orderId)`), the
  * way Séra opens it at pickup — and `panne` is a custody outage (500), a
  * partial failure the real door can have.
@@ -76,22 +82,25 @@ const PANIER = ['pv-gr-a', 'pv-gr-b'];
 const dossiers = new Set<string>();
 /** Custody down (500) — an outage, not a refusal: for a whole order, or for `orderId + path` (one door). */
 const enPanne = new Set<string>();
-/** Answers custody keeps back until the test lets them go, keyed `orderId + path`; one use each. */
-const retenues = new Map<string, { atteinte: () => void; reponse: Promise<409 | 500> }>();
+/** Answers custody keeps back until the test lets them go, keyed `orderId + path`; one use each.
+ *  Let go as 200, the request meets the door as it stands then — its file included. */
+const retenues = new Map<string, { atteinte: () => void; reponse: Promise<409 | 500 | 200> }>();
 /** Every act custody's doors received, with the answer each gave, in order. */
 const custodyActs: { path: string; orderId: string; status: number; body: Record<string, unknown> }[] = [];
 /** The references each open file was told, per order. */
 const declared = new Map<string, Set<string>>();
+/** Orders whose course custody refused home: their door signal is answered `door_signal_course_settled`. */
+const refuseesALaGarde = new Set<string>();
 
 const ouvrir = (orderId: string): void => {
   dossiers.add(orderId);
 };
 /** Hold custody's NEXT answer at one door: `atteinte` once the request is in, `relacher` gives the answer. */
-function retenir(orderId: string, path: string): { atteinte: Promise<void>; relacher: (status: 409 | 500) => void } {
+function retenir(orderId: string, path: string): { atteinte: Promise<void>; relacher: (status: 409 | 500 | 200) => void } {
   let atteinte!: () => void;
-  let relacher!: (status: 409 | 500) => void;
+  let relacher!: (status: 409 | 500 | 200) => void;
   const vue = new Promise<void>((r) => { atteinte = r; });
-  const reponse = new Promise<409 | 500>((r) => { relacher = r; });
+  const reponse = new Promise<409 | 500 | 200>((r) => { relacher = r; });
   retenues.set(`${orderId}${path}`, { atteinte, reponse });
   return { atteinte: vue, relacher };
 }
@@ -136,8 +145,10 @@ async function custody(request: Request): Promise<Response> {
   if (retenue !== undefined) {
     retenues.delete(`${orderId}${path}`);
     retenue.atteinte();
-    // The two answers a waiting row can meet: no file yet, or an outage.
-    return (await retenue.reponse) === 409 ? answer(409, { ok: false, reason: 'order_not_open' }) : answer(500, { ok: false });
+    // The two answers a waiting row can meet: no file yet, or an outage; or the door's own answer.
+    const relache = await retenue.reponse;
+    if (relache === 409) return answer(409, { ok: false, reason: 'order_not_open' });
+    if (relache === 500) return answer(500, { ok: false });
   }
   if (enPanne.has(orderId) || enPanne.has(`${orderId}${path}`)) return answer(500, { ok: false });
   // custody-do.ts :1998-2001 — no file, no door.
@@ -154,6 +165,8 @@ async function custody(request: Request): Promise<Response> {
   const ref = payload['order_id'];
   const sienne = ref === orderId || (typeof ref === 'string' && (declared.get(orderId)?.has(ref) ?? false));
   if (!sienne) return answer(409, { ok: false, reason: 'door_signal_not_awaited' });
+  // custody-spine.ts :838-853 — a course refused home never awaits her payment again, and says so by name.
+  if (refuseesALaGarde.has(orderId)) return answer(409, { ok: false, reason: 'door_signal_course_settled' });
   return answer(200, { ok: true, duplicate: false });
 }
 
@@ -421,11 +434,15 @@ const rejete = (orderId: string) => ({
   envelope: { command_id: `fulfillment-rejected-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 2, actor: 'offer-service:fulfillment', serverTime: '2026-11-27T09:00:00.000Z', version: '1' },
   payload: { orderId, at: '2026-11-27T09:00:00.000Z' },
 });
-const refusee = (orderId: string) => ({
-  name: 'delivery.refused.v1',
-  envelope: { command_id: `pickup-refusal-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 9, actor: 'custody-service:e1', serverTime: '2026-11-27T10:00:00.000Z', version: '1' },
-  payload: { order_id: orderId, task_id: `task-${orderId}`, rejection: 'valid_rejection', fault_class: 'seller' },
-});
+/** Custody's refusal of the course (a valid rejection): custody remembers it, as its spine does. */
+const refusee = (orderId: string) => {
+  refuseesALaGarde.add(orderId);
+  return {
+    name: 'delivery.refused.v1',
+    envelope: { command_id: `pickup-refusal-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 9, actor: 'custody-service:e1', serverTime: '2026-11-27T10:00:00.000Z', version: '1' },
+    payload: { order_id: orderId, task_id: `task-${orderId}`, rejection: 'valid_rejection', fault_class: 'seller' },
+  };
+};
 
 /* ──────────────────────────────── the walks ──────────────────────────────── */
 
@@ -669,9 +686,9 @@ describe('GARDE-ROUTE — a refused course whose code custody already holds stil
 
     const fin = await jusqua(() => boite(oa), (x) => x.doorReferences?.[collectId]?.status === 'delivered' && x.doorSignal?.status === 'delivered');
     expect(fin.doorReferences?.[collectId]).toMatchObject({ status: 'delivered', outcome: 'accepted' });
-    expect(fin.doorSignal).toMatchObject({ status: 'delivered', outcome: 'accepted' });
+    expect(fin.doorSignal).toMatchObject({ status: 'delivered', outcome: 'refused', reason: 'door_signal_course_settled' });
     expect(actes(oa, REF).at(-1)).toMatchObject({ status: 200 });
-    expect(actes(oa, SIGNAL).at(-1)).toMatchObject({ status: 200 });
+    expect(actes(oa, SIGNAL).map((a) => a.status)).toEqual([409]);
   }, 60_000);
 
   it('R5a — a door reference and a door signal custody already took are copied untouched by a refusal', async () => {
@@ -715,6 +732,83 @@ describe('GARDE-ROUTE — a refused course whose code custody already holds stil
     const prise = await jusqua(() => actes(oa, REF), (a) => a.length > avant && a.at(-1)!.status === 200, 5_000);
     expect(prise.length, 'sent at the departure, not at the next rung').toBeGreaterThan(avant);
     expect((await jusqua(() => boite(oa), (x) => x.doorReferences?.[collectId]?.status === 'delivered', 2_000)).doorReferences?.[collectId]).toMatchObject({ status: 'delivered' });
+  }, 60_000);
+});
+
+const perdu = (orderId: string) =>
+  PackageLostEventSchema.parse({
+    name: 'package.lost.v1',
+    envelope: { command_id: `package-lost-${orderId}`, correlation_id: `corr-lost-${orderId}`, aggregateVersion: 1, actor: 'custody-service:e1', serverTime: '2026-11-27T10:30:00.000Z', version: '1' },
+    payload: { orderId, at: '2026-11-27T10:30:00.000Z' },
+  });
+
+describe('GARDE-ROUTE — a refused course whose code custody takes while the refusal lands still lets the door payment land, once', () => {
+  /** She pays at the door for a package; the first article's arm is held at custody's door until the test lets it go. */
+  async function armeTenu(n: string) {
+    let tenue!: ReturnType<typeof retenir>;
+    const colis = await colisALaPorte(n, (oa, ob) => {
+      ouvrir(oa);
+      ouvrir(ob);
+      tenue = retenir(oa, ARM);
+    });
+    await tenue.atteinte;
+    await colis.payer();
+    return { ...colis, tenue };
+  }
+  /** The refusal ended every waiting row of the first article, by name. */
+  async function finiParLeRefus(oa: string, collectId: string): Promise<void> {
+    expect((await sera('/fulfillment/progress', refusee(oa))).status).toBe(200);
+    const b = await boite(oa);
+    expect(b.custodyArm).toMatchObject({ status: 'abandoned', reason: 'course_refusee' });
+    expect(b.doorReferences?.[collectId]).toMatchObject({ status: 'abandoned', reason: 'course_refusee' });
+    expect(b.doorSignal).toMatchObject({ status: 'abandoned', reason: 'course_refusee' });
+  }
+
+  for (const relache of [409, 500] as const) {
+    it(`custody answers the held arm ${relache}: the door rows stay ended with the course, and a wake sends custody nothing`, async () => {
+      const { oa, collectId, tenue } = await armeTenu(`RV${relache}`);
+      await finiParLeRefus(oa, collectId);
+      tenue.relacher(relache);
+
+      await jusqua(() => refusRelais, (r) => r.includes(oa));
+      const b = await boite(oa);
+      expect(b.custodyArm).toMatchObject({ status: 'abandoned', reason: 'course_refusee' });
+      expect(b.doorReferences?.[collectId]).toMatchObject({ status: 'abandoned', reason: 'course_refusee' });
+      expect(b.doorSignal).toMatchObject({ status: 'abandoned', reason: 'course_refusee' });
+      await reveil(oa);
+      await plusRien(oa, REF, 0);
+      await plusRien(oa, SIGNAL, 0);
+    }, 60_000);
+  }
+
+  it('custody takes the held arm (200): it holds her code, so her door reference and her door payment reach it, once each', async () => {
+    const { oa, collectId, tenue } = await armeTenu('RV200');
+    await finiParLeRefus(oa, collectId);
+    tenue.relacher(200);
+
+    const fin = await jusqua(() => boite(oa), (x) => x.doorReferences?.[collectId]?.status === 'delivered' && x.doorSignal?.status === 'delivered', 5_000);
+    expect.soft(fin.custodyArm, 'custody holds the code').toMatchObject({ status: 'delivered' });
+    expect.soft(fin.doorReferences?.[collectId], 'the door reference').toMatchObject({ status: 'delivered', outcome: 'accepted' });
+    expect.soft(fin.doorSignal, 'the door payment').toMatchObject({ status: 'delivered', outcome: 'refused', reason: 'door_signal_course_settled' });
+    expect.soft(actes(oa, REF).map((a) => a.status), 'custody heard her door reference once').toEqual([200]);
+    expect.soft(actes(oa, SIGNAL).map((a) => a.status), 'custody heard her door payment once').toEqual([409]);
+  }, 60_000);
+
+  it('the course is refused, then the parcel declared lost, and custody then takes the held arm: the door rows stay ended, and custody is asked nothing about them', async () => {
+    const { oa, collectId, tenue } = await armeTenu('RVP');
+    await finiParLeRefus(oa, collectId);
+    expect((await sera('/fulfillment/progress', perdu(oa))).status).toBe(200);
+    tenue.relacher(200);
+
+    const b = await jusqua(() => boite(oa), (x) => x.custodyArm?.status === 'delivered', 5_000);
+    expect(b.custodyArm, 'custody holds the code').toMatchObject({ status: 'delivered' });
+    await jusqua(() => refusRelais, (r) => r.includes(oa));
+    await reveil(oa);
+    await plusRien(oa, REF, 0);
+    await plusRien(oa, SIGNAL, 0);
+    const apres = await boite(oa);
+    expect(apres.doorReferences?.[collectId]).toMatchObject({ status: 'abandoned', reason: 'course_refusee' });
+    expect(apres.doorSignal).toMatchObject({ status: 'abandoned', reason: 'course_refusee' });
   }, 60_000);
 });
 

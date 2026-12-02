@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MockPaymentProvider } from '@shop-plus/commerce-core';
 import { WEBHOOK_KEY_HEADER, composeSandboxConfirmation } from '../../../scripts/sandbox-payment-confirm.mjs';
 import { GARDE, LOGISTIQUE, OFFRE, runtimeDe } from './bundle-voisin';
 import { OPS_SECRET, boutiqueDe, cleC, seance, type Boutique, type Seance } from './seance';
@@ -31,6 +32,10 @@ import { OPS_SECRET, boutiqueDe, cleC, seance, type Boutique, type Seance } from
  *   4. DELIVERED. Custody tells Shop+ on its SHOP_PROGRESS binding, Shop+
  *      relays to Boutik+ /fulfillment/delivered. The books: Shop+'s buyer
  *      view and its founder read of the order's lines, then Boutik+'s list.
+ *   5. REFUSED AT PICKUP. An order whose pickup was refused is cancelled for delivery at Séra. The book: Séra's « Retirer », « à préparer » and compose doors.
+ *   6. PAID AT HER DOOR before Séra opened her custody file. Shop+ forwards
+ *      the provider's door confirmation to custody /produce-shop/door-signal.
+ *      The book: custody's ledger and its drop door.
  *
  * WHAT CROSSING 3 PROVES, AND WHAT IT DOES NOT. No read anywhere surfaces an
  * armed code: custody keeps digests only, by design. So the arm is proven at
@@ -594,6 +599,494 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       const ligne = await jusqua(() => ligneBoutik(c.orderId), (l) => typeof (l?.['fulfillment'] as Json | undefined)?.['deliveredAt'] === 'string', BOOK_MS);
       expect((ligne?.['fulfillment'] as Json | undefined)?.['deliveredAt'], `Boutik+'s book does not hold the delivery after ${BOOK_MS} ms`).toBe(depot?.['at']);
       expect(ligne?.['supplierId']).toBe(SUPPLIER);
+      expect(horsReseau).toEqual([]);
+    }, 240_000);
+  });
+
+  /**
+   * 5 · REFUSED AT PICKUP → Séra. Séra §6.1: « rider refuses custody, buyer
+   * refunded … order fails pre-round-trip »; SE-I02: only « non-cancelled »
+   * tasks may enter the dispatch queue. Custody tells Shop+ (one refused fact
+   * per article, each to its own order); Séra's logistics hears it only from
+   * Shop+, as the `cancelled` funding fact a supplier's refusal already sends.
+   * Séra's book is asked at its own doors: « Retirer » (a paid order on an open
+   * road is refused there, a cancelled one leaves), « à préparer » (paid and
+   * ready, no course), and the compose door (SE-I02's gate).
+   *
+   * Where a fact is played rather than driven, it is sent at the door that
+   * receives it, with its sender's own key, and its payload and command id
+   * are exactly as the sender composes them: custody's spine for the refusal
+   * forms, Boutik+'s fulfillment book for the supplier's refusal. The
+   * envelope's version counter is a fixed value: Shop+ does not read it.
+   */
+  describe('5 · refused at pickup → Séra', () => {
+    const PV2 = 'pv-p23-2';
+    const REFUSE = { ...ALL_PASS, emballage_intact: false };
+    const PICKUP: Json = { rejection: 'pickup_refusal', fault_class: 'seller', failed_checks: ['emballage_intact'] };
+    const PORTES: { nature: string; payload: Json }[] = [
+      { nature: 'refus_justifie', payload: { rejection: 'valid_rejection', fault_class: 'seller' } },
+      { nature: 'refus_acheteur', payload: { family: 'return', reason_code: 'change_of_mind', fault_class: 'buyer', fee_retained: true } },
+      { nature: 'livraison_rejetee', payload: { result: 'rejected', reasons: ['photo_illisible'] } },
+    ];
+
+    /** SHOP+'S BOOK, the order's wire rows as stored. */
+    async function boite(orderId: string): Promise<Json> {
+      const ns = await mf.getDurableObjectNamespace('ORDER', 'storefront-service');
+      const res = await ns.get(ns.idFromName(orderId)).fetch('https://do/entry/outbox');
+      return lireJson(await res.text());
+    }
+    const rang = (b: Json, cle: string): Json | undefined => b[cle] as Json | undefined;
+    /**
+     * THE ALARM RAN AFTER THE REFUSAL WAS RECORDED: its relay to Boutik+ is
+     * delivered. WHY that proves the cancel row's fate too: the order's alarm
+     * flushes the cancel row to Séra BEFORE the relay row, in the same pass,
+     * so a delivered relay means any cancel row written with the refusal has
+     * had its try. A cancel row is waited on as well, so Séra is asked after it
+     * landed; neither is asserted here.
+     */
+    const apresAlarme = async (orderId: string): Promise<Json> => {
+      const b = await jusqua(
+        () => boite(orderId),
+        (x) => rang(x, 'refusOutbox')?.['status'] === 'delivered' && [undefined, 'delivered'].includes(rang(x, 'seraAnnulation')?.['status'] as string | undefined),
+        BOOK_MS,
+      );
+      exiger(rang(b, 'refusOutbox')?.['status'] === 'delivered', `the refusal relay of ${orderId} was not delivered within ${BOOK_MS} ms: ${JSON.stringify(rang(b, 'refusOutbox'))}`);
+      return b;
+    };
+    /** Séra was told the order is funded: its funded fact delivered. Setup. */
+    const financeeChezSera = async (orderId: string): Promise<Json> => {
+      const b = await jusqua(() => boite(orderId), (x) => rang(x, 'seraOutbox')?.['status'] === 'delivered', BOOK_MS);
+      exiger(rang(b, 'seraOutbox')?.['status'] === 'delivered', `Séra never received the funded fact of ${orderId}`);
+      return b;
+    };
+    /** Custody's refused-course message: its payload and command id as its spine composes them, one id per form. */
+    const refusCourse = (orderId: string, payload: Json): Json => ({
+      name: 'delivery.refused.v1',
+      envelope: {
+        command_id:
+          payload['rejection'] === 'pickup_refusal' ? `pickup-refusal-${orderId}`
+            : payload['rejection'] === 'valid_rejection' ? `door-valid-rejection-${orderId}`
+              : payload['family'] !== undefined ? `door-refusal-${orderId}`
+                : `rejected-${orderId}`,
+        correlation_id: `corr-${orderId}`, aggregateVersion: 3, actor: 'custody-service:e1',
+        serverTime: new Date().toISOString(), version: '1',
+      },
+      payload: { order_id: orderId, task_id: `task-${orderId}`, ...payload },
+    });
+    const parGarde = (event: Json) => shop('/fulfillment/progress', PROGRESS_SERA, event);
+    /** Boutik+'s refusal message, as its fulfillment book composes it. */
+    const rejetFournisseur = (orderId: string): Json => {
+      const at = new Date().toISOString();
+      return {
+        name: 'fulfillment.rejected.v1',
+        envelope: { command_id: `ful-rejected-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 2, actor: 'offer-service:fulfillment', serverTime: at, version: '1' },
+        payload: { orderId, at },
+      };
+    };
+    /** The supplier refuses the paid order on his own door, with his own code. */
+    const ilRefuse = async (orderId: string): Promise<void> => {
+      const ligne = await jusqua(() => ligneBoutik(orderId), (l) => l !== undefined, BOOK_MS);
+      exiger(ligne !== undefined, `the paid order never reached Boutik+'s book within ${BOOK_MS} ms`);
+      const r = await boutik('/fulfillment/refuse', codeFournisseur, { orderId });
+      exiger(r.json['status'] === 'refused', `supplier refuse ${r.status} ${JSON.stringify(r.json)}`);
+    };
+    /** The founder's « Retirer » on Séra's board. A refusal there writes nothing. */
+    const retirer = (orderId: string, p: string, extra: Json = {}) => sera('/ops/order/retirer', SERA_OPS, { command_id: `${p}-ret`, orderId, ...extra });
+
+    /** The supplier readies one article of his, of product `pv`. */
+    async function pretPour(orderId: string, pv: string): Promise<void> {
+      const ligne = await jusqua(() => ligneBoutik(orderId), (l) => l !== undefined, BOOK_MS);
+      exiger(ligne !== undefined, `the paid order never reached Boutik+'s book within ${BOOK_MS} ms`);
+      const accepte = await boutik('/fulfillment/accept', codeFournisseur, { orderId });
+      exiger(accepte.json['ok'] === true, `accept ${accepte.status} ${JSON.stringify(accepte.json)}`);
+      const defi = await boutik('/fulfillment/ready/challenge', codeFournisseur, { orderId });
+      exiger(defi.json['ok'] === true && typeof defi.json['challenge'] === 'string', `challenge ${defi.status} ${JSON.stringify(defi.json)}`);
+      const pret = await boutik('/fulfillment/ready', codeFournisseur, {
+        orderId, photoRef: PHOTO_REF, readinessChallenge: defi.json['challenge'],
+        qty: 1, variant: pv, availableConfirmed: true, at: new Date().toISOString(),
+      });
+      exiger(pret.json['ok'] === true, `ready ${pret.status} ${JSON.stringify(pret.json)}`);
+    }
+
+    interface Ramassage {
+      readonly codeRider: string;
+      readonly assignmentId: string;
+      readonly code: string;
+    }
+
+    /**
+     * The course up to the stall: every article readied, Séra's one line,
+     * the course composed and given, custody's file of every article open,
+     * the pickup code checked by the supplier and released to the rider.
+     * Every step is setup.
+     */
+    async function auRamassage(articles: readonly { orderId: string; pv: string }[], riderId: string, p: string): Promise<Ramassage> {
+      for (const a of articles) await pretPour(a.orderId, a.pv);
+      const tete = articles[0]!.orderId;
+      const ligne = await jusqua(() => ligneSera(tete), (l) => l !== undefined, BOOK_MS);
+      exiger(ligne !== undefined, `Séra never listed ${tete} as paid and ready within ${BOOK_MS} ms`);
+      if (articles.length > 1) {
+        const membres = ((ligne!['colis'] as Json | undefined)?.['orderIds'] as string[] | undefined) ?? [];
+        exiger(membres.join(',') === articles.map((a) => a.orderId).join(','), `Séra's line is not the package: ${JSON.stringify(ligne)}`);
+      }
+      const debut = new Date();
+      const tache = await sera('/ops/task', SERA_OPS, {
+        command_id: `${p}-t`, orderId: tete, location: LOC,
+        window: { start: debut.toISOString(), end: new Date(debut.getTime() + 8 * 3_600_000).toISOString() },
+      });
+      exiger(tache.json['admitted'] === true, `task ${tache.status} ${JSON.stringify(tache.json)}`);
+      exiger((await sera('/ops/riders', SERA_OPS, { riderId, displayName: riderId, phoneAlias: p })).status === 200, 'rider record');
+      exiger((await sera('/ops/riders/certify', SERA_OPS, { riderId, certified: true })).status === 200, 'rider certify');
+      const codeRider = (await sera('/ops/rider-code/mint', SERA_OPS, { riderId })).json['code'];
+      exiger(typeof codeRider === 'string', 'rider code mint');
+      exiger((await sera('/rider/ack-privacy', codeRider as string, {})).status === 200, 'rider privacy');
+      exiger((await sera('/rider/shift/start', codeRider as string, {})).status === 200, 'rider shift');
+      const donne = await sera('/ops/assign', SERA_OPS, { command_id: `${p}-a`, taskId: tache.json['taskId'], riderId });
+      exiger(donne.json['ok'] === true, `assign ${JSON.stringify(donne.json)}`);
+      const assignmentId = (donne.json['assignment'] as Json)['assignmentId'] as string;
+      exiger((await sera('/rider/assignment/ack', codeRider as string, { assignmentId })).status === 200, 'assignment ack');
+      for (const a of articles) {
+        const ouvert = await jusqua(() => registre(a.orderId), (r) => r.status === 200, BOOK_MS);
+        exiger(ouvert.status === 200, `custody never opened the file of ${a.orderId}`);
+      }
+      const verdict = await boutik('/fulfillment/ramassage/verify', codeFournisseur, { orderId: tete, codeRamassage: (await moi(codeRider as string))['codeRamassage'] });
+      exiger(verdict.json['verdict'] === 'confirme', `pickup check ${verdict.status} ${JSON.stringify(verdict.json)}`);
+      const session = await jusqua(() => moi(codeRider as string), (a) => typeof a['codeVerification'] === 'string', BOOK_MS);
+      exiger(typeof session['codeVerification'] === 'string', 'Séra never released the verification code to the rider');
+      return { codeRider: codeRider as string, assignmentId, code: session['codeVerification'] as string };
+    }
+
+    /** At the stall, the rider finds the packaging damaged and refuses this article at custody's rider door. */
+    async function ilRefuseAuRamassage(orderId: string, k: Ramassage, p: string): Promise<void> {
+      const v = await garde('/rider/verification', k.codeRider, {
+        orderId, command_id: `${p}-v`, presentedPickupCode: k.code,
+        checkResults: REFUSE, dwellSec: 150, evidenceBundleId: `ev-${p}`,
+      });
+      exiger(v.status === 200 && v.json['kind'] === 'refused', `refusal at pickup ${v.status} ${JSON.stringify(v.json)}`);
+    }
+
+    /** The founder's « Reprendre »: the course taken back, custody never began. */
+    async function reprendre(k: Ramassage, p: string): Promise<void> {
+      const r = await sera('/ops/assignment/take-back', SERA_OPS, { command_id: `${p}-tb`, assignmentId: k.assignmentId, custodyNotBegun: true });
+      exiger(r.status === 200 && r.json['ok'] === true, `take-back ${r.status} ${JSON.stringify(r.json)}`);
+    }
+
+    /** A package of two articles of one supplier, quoted, ordered and paid together. */
+    async function commanderColis(n: string): Promise<{ articles: { orderId: string; pv: string }[]; packageId: string }> {
+      const panier = [PV, PV2];
+      const devis: { quoteId: string; pv: string; amount: number }[] = [];
+      for (const [i, pv] of panier.entries()) {
+        const q = await shop('/checkout/quote', null, {
+          slug: B.slug, pid: pv, paymentMode: PREPAY, zoneTo: ZONE,
+          attributionResellerId: S.accountId, requestKey: `rk-p23-${n}-${i}-${'x'.repeat(10)}`, panier,
+        });
+        exiger(q.status === 200 && typeof q.json['quoteId'] === 'string', `quote ${q.status} ${JSON.stringify(q.json)}`);
+        devis.push({ quoteId: q.json['quoteId'] as string, pv, amount: Number(q.json['amountPaidAtCheckout']) });
+      }
+      const holderRef = `holder-p23-${n}`;
+      for (const d of devis) {
+        const r = await shop(`/checkout/quote/${encodeURIComponent(d.quoteId)}/reserve`, null, { commandId: `cmd-reserve-p23-${n}-${d.pv}`, holderRef });
+        exiger(r.status === 200, `reserve ${r.status} ${JSON.stringify(r.json)}`);
+      }
+      const g = await shop('/checkout/group', null, { quoteIds: devis.map((d) => d.quoteId), holderRef, commandId: `cmd-group-p23-${n}` });
+      exiger(g.status === 200 && typeof g.json['groupId'] === 'string', `group ${g.status} ${JSON.stringify(g.json)}`);
+      const colis = g.json['colis'] as { packageId: string; orderIds: string[] }[] | undefined;
+      exiger(colis?.length === 1 && colis[0]!.orderIds.length === 2, `not one package of two: ${JSON.stringify(g.json['colis'])}`);
+      const groupId = g.json['groupId'] as string;
+      const cle = await shop(`/checkout/webhook/leg-key/${encodeURIComponent(groupId)}?leg=checkout`, null, undefined, webhook);
+      exiger(cle.status === 200 && typeof cle.json['legKey'] === 'string', `group leg key ${cle.status}`);
+      const total = devis.reduce((s, d) => s + d.amount, 0);
+      const paye = await shop('/checkout/webhook/payment', null, composeSandboxConfirmation(groupId, total, new Date().toISOString(), cle.json['legKey']), webhook);
+      exiger(paye.status === 200, `group webhook ${paye.status} ${JSON.stringify(paye.json)}`);
+      const pvDe = new Map(devis.map((d) => [`ord-${d.quoteId}`, d.pv]));
+      const articles = colis![0]!.orderIds.map((orderId) => ({ orderId, pv: pvDe.get(orderId)! }));
+      for (const a of articles) {
+        const etat = await shop(`/checkout/webhook/order/${encodeURIComponent(a.orderId)}`, null, undefined, webhook);
+        exiger(etat.json['state'] === 'confirmed', `${a.orderId} did not reach confirmed: ${String(etat.json['state'])}`);
+      }
+      return { articles, packageId: colis![0]!.packageId };
+    }
+
+    beforeAll(async () => {
+      // A second product of the same supplier: two articles from one supplier make one package.
+      const maintenant = Date.now();
+      const seeded = await boutik('/offers', BOUTIK_OPS, {
+        commandId: 'seed-p23-2',
+        offerId: 'offer-p23-2',
+        product: {
+          id: PV2, supplierId: SUPPLIER, version: 1, name: 'Sac en cuir',
+          productCode: 'FASO-P23', facts: {}, category: 'fashion_bags_fabrics',
+          zone: 'Gounghin', moderationState: 'approved', status: 'active', supplyMode: 'SELLER_HELD',
+        },
+        draft: {
+          productVersionId: PV2, basePrice: 6_000, resellerCommission: 600,
+          eligibleVariants: [], zones: [],
+          effective: new Date(maintenant - 86_400_000).toISOString(), expiry: new Date(maintenant + 180 * 86_400_000).toISOString(),
+        },
+        available: 20,
+        asOf: new Date(maintenant).toISOString(),
+      });
+      exiger(seeded.status === 200, `seed ${seeded.status} ${JSON.stringify(seeded.json)}`);
+      const projection = await boutik(`/supply-projection/${PV2}`, SUPPLY_READ);
+      exiger(projection.status === 200, `projection ${projection.status}`);
+      const publie = await shop('/listings', null, {
+        commandId: 'cmd-listing-p23-2', listingId: 'lst-p23-2', storefrontId: B.id, resellerId: S.accountId,
+        productVersionId: PV2, offerVersion: String((projection.json['value'] as Json)['offerVersion']), markup: 1_000,
+        correlationId: 'corr-p23', at: new Date().toISOString(),
+      }, { Authorization: S.bearer.Authorization });
+      exiger(publie.json['status'] === 'published', `listing ${publie.status} ${JSON.stringify(publie.json)}`);
+    }, 60_000);
+
+    it("R1 · a paid order refused at pickup: Shop+ writes Séra the supplier road's cancelled fact, and Séra's « Retirer » lets it go", async () => {
+      const c = await commander('p23-r1');
+      await payer(c);
+      const finance = rang(await financeeChezSera(c.orderId), 'seraOutbox')!['fact'] as Json;
+      const r = await parGarde(refusCourse(c.orderId, PICKUP));
+      expect(r.json, JSON.stringify(r.json)).toMatchObject({ ok: true, status: 'recorded' });
+
+      const annule = rang(await apresAlarme(c.orderId), 'seraAnnulation');
+      expect(annule, "Shop+ holds no cancelled fact for Séra after the rider's refusal").toMatchObject({
+        status: 'delivered',
+        fact: { orderId: c.orderId, status: 'cancelled', paymentMode: PREPAY },
+      });
+      const fait = annule!['fact'] as Json;
+      // The fields of the supplier's road, no more: an order alone names no package.
+      expect(Object.keys(fait).sort()).toEqual(['asOf', 'orderId', 'paymentMode', 'status']);
+      expect(Date.parse(fait['asOf'] as string)).toBeGreaterThan(Date.parse(finance['asOf'] as string));
+
+      const ret = await retirer(c.orderId, 'p23-r1');
+      expect(ret.json, `Séra's « Retirer »: ${ret.status} ${JSON.stringify(ret.json)}`).toMatchObject({ ok: true, status: 'retire' });
+      expect(ret.status).toBe(200);
+      expect(horsReseau).toEqual([]);
+    }, 120_000);
+
+    it("R2 · THE SEAM: the rider refuses the parcel at custody's door, and Séra's own book reads the order cancelled — off « à préparer », refused at compose, let go by « Retirer »", async () => {
+      const c = await commander('p23-r2');
+      await payer(c);
+      const k = await auRamassage([{ orderId: c.orderId, pv: PV }], 'rider-p23-r2', 'p23r2');
+      await ilRefuseAuRamassage(c.orderId, k, 'p23r2');
+      // Custody tells Shop+ on its own wire; « ready to ask » only, never asserted.
+      await apresAlarme(c.orderId);
+
+      await reprendre(k, 'p23r2');
+      const ligne = await ligneSera(c.orderId);
+      expect(ligne, `Séra still lists the refunded order as paid and ready: ${JSON.stringify(ligne)}`).toBeUndefined();
+      const debut = new Date();
+      const tache = await sera('/ops/task', SERA_OPS, {
+        command_id: 'p23r2-t2', orderId: c.orderId, location: LOC,
+        window: { start: debut.toISOString(), end: new Date(debut.getTime() + 8 * 3_600_000).toISOString() },
+      });
+      expect({ status: tache.status, admitted: tache.json['admitted'], reason: tache.json['reason'] }, JSON.stringify(tache.json)).toEqual({
+        status: 422, admitted: false, reason: 'order_cancelled',
+      });
+      const ret = await retirer(c.orderId, 'p23r2');
+      expect({ status: ret.status, body: ret.json }, JSON.stringify(ret.json)).toMatchObject({ status: 200, body: { ok: true, status: 'retire' } });
+      expect(horsReseau).toEqual([]);
+    }, 240_000);
+
+    it('R3 · a package of two, ONE article refused at pickup: its cancelled fact carries the package, and Séra keeps the other travelling', async () => {
+      const { articles, packageId } = await commanderColis('r3');
+      const [a, b] = [articles[0]!.orderId, articles[1]!.orderId];
+      const k = await auRamassage(articles, 'rider-p23-r3', 'p23r3');
+      await ilRefuseAuRamassage(a, k, 'p23r3');
+      const boiteA = await apresAlarme(a);
+
+      expect(rang(boiteA, 'seraAnnulation'), 'Shop+ holds no cancelled fact for the refused article').toMatchObject({
+        status: 'delivered',
+        fact: { orderId: a, status: 'cancelled', paymentMode: PREPAY, package: { packageId, orderIds: [a, b] } },
+      });
+      expect(rang(await boite(b), 'seraAnnulation'), 'the article still travelling was told cancelled').toBeUndefined();
+
+      // The whole bag: Séra names only the article still paid and on its road (this answer writes nothing).
+      const sac = await retirer(a, 'p23r3', { colisEntier: true });
+      expect({ status: sac.status, body: sac.json }).toEqual({
+        status: 409, body: { ok: false, reason: 'commande_payee_en_cours', orderIds: [b] },
+      });
+
+      await reprendre(k, 'p23r3');
+      const r = await sera('/ops/a-preparer', SERA_OPS);
+      expect(r.status).toBe(200);
+      const lignes = (r.json['attente'] as Json[]).filter((l) => l['orderId'] === a || l['orderId'] === b);
+      expect(lignes, `« à préparer » after « Reprendre »: ${JSON.stringify(lignes)}`).toEqual([
+        expect.objectContaining({ orderId: b, paymentMode: PREPAY }),
+      ]);
+      expect(lignes[0], 'an article alone is not listed as a package').not.toHaveProperty('colis');
+      expect(horsReseau).toEqual([]);
+    }, 300_000);
+
+    for (const porte of PORTES) {
+      it(`control · a refusal at the door (${porte.nature}) is never a cancel: the parcel is on its way home and the course is alive`, async () => {
+        const c = await commander(`p23-${porte.nature}`);
+        await payer(c);
+        await financeeChezSera(c.orderId);
+        const r = await parGarde(refusCourse(c.orderId, porte.payload));
+        expect(r.json, JSON.stringify(r.json)).toMatchObject({ ok: true, status: 'recorded' });
+        const b = await apresAlarme(c.orderId);
+        expect(rang(b, 'seraAnnulation')).toBeUndefined();
+        const ret = await retirer(c.orderId, `p23-${porte.nature}`);
+        expect({ status: ret.status, body: ret.json }).toEqual({
+          status: 409, body: { ok: false, reason: 'commande_payee_en_cours', orderIds: [c.orderId] },
+        });
+      }, 120_000);
+    }
+
+    it("control · the supplier's refusal on his own door: exactly the cancelled fact it always sent, and Séra lets the order go", async () => {
+      const c = await commander('p23-f1');
+      await payer(c);
+      await financeeChezSera(c.orderId);
+      await ilRefuse(c.orderId);
+      const b = await jusqua(() => boite(c.orderId), (x) => rang(x, 'seraAnnulation')?.['status'] === 'delivered', BOOK_MS);
+      const annule = rang(b, 'seraAnnulation');
+      expect(annule).toMatchObject({ status: 'delivered', fact: { orderId: c.orderId, status: 'cancelled', paymentMode: PREPAY } });
+      expect(Object.keys(annule!['fact'] as Json).sort()).toEqual(['asOf', 'orderId', 'paymentMode', 'status']);
+      const ret = await retirer(c.orderId, 'p23-f1');
+      expect({ status: ret.status, body: ret.json }).toMatchObject({ status: 200, body: { ok: true, status: 'retire' } });
+    }, 120_000);
+
+    it('control · a pickup refusal redelivered writes nothing new: the cancelled fact stays as first written', async () => {
+      const c = await commander('p23-rd');
+      await payer(c);
+      await financeeChezSera(c.orderId);
+      const fait = refusCourse(c.orderId, PICKUP);
+      expect((await parGarde(fait)).json).toMatchObject({ ok: true, status: 'recorded' });
+      const premier = rang(await apresAlarme(c.orderId), 'seraAnnulation');
+      expect(premier, 'no cancelled fact after the first refusal').toMatchObject({ status: 'delivered' });
+      expect((await parGarde(fait)).json).toMatchObject({ ok: true, status: 'duplicate' });
+      expect(rang(await boite(c.orderId), 'seraAnnulation')).toEqual(premier);
+    }, 120_000);
+
+    it("control · the supplier refuses first, then the rider's refusal arrives: one cancelled fact, the supplier's, kept", async () => {
+      const c = await commander('p23-fp');
+      await payer(c);
+      await financeeChezSera(c.orderId);
+      await ilRefuse(c.orderId);
+      const premier = rang(await jusqua(() => boite(c.orderId), (x) => rang(x, 'seraAnnulation')?.['status'] === 'delivered', BOOK_MS), 'seraAnnulation');
+      expect(premier, "no cancelled fact after the supplier's refusal").toMatchObject({ status: 'delivered' });
+      expect((await parGarde(refusCourse(c.orderId, PICKUP))).json).toMatchObject({ ok: true, status: 'recorded' });
+      expect(rang(await boite(c.orderId), 'seraAnnulation')).toEqual(premier);
+    }, 120_000);
+
+    it("control · the rider's refusal first, then the supplier's: one cancelled fact, the rider's, kept", async () => {
+      const c = await commander('p23-pf');
+      await payer(c);
+      await financeeChezSera(c.orderId);
+      expect((await parGarde(refusCourse(c.orderId, PICKUP))).json).toMatchObject({ ok: true, status: 'recorded' });
+      const premier = rang(await apresAlarme(c.orderId), 'seraAnnulation');
+      expect(premier, "no cancelled fact after the rider's refusal").toMatchObject({ status: 'delivered' });
+      // Boutik+'s message at Shop+'s door: on Boutik+'s own doors the supplier can no longer refuse once the rider has (« prêt » closes it); « recorded » is the proof Shop+'s road ran.
+      const rejet = await shop('/fulfillment/progress', PROGRESS_BOUTIK, rejetFournisseur(c.orderId));
+      expect(rejet.json, JSON.stringify(rejet.json)).toMatchObject({ ok: true, status: 'recorded' });
+      expect(rang(await boite(c.orderId), 'seraAnnulation')).toEqual(premier);
+    }, 120_000);
+
+    it('control · an order Séra was never told was funded: a pickup refusal sends Séra nothing', async () => {
+      const c = await commander('p23-np');
+      const r = await parGarde(refusCourse(c.orderId, PICKUP));
+      expect(r.json, JSON.stringify(r.json)).toMatchObject({ ok: true, status: 'recorded' });
+      // An unpaid order has no wire rows to read, so Séra's book is asked: a fact it heard would make « Retirer » find the order. Absence needs the bounded wait.
+      const ret = await jusqua(() => retirer(c.orderId, 'p23-np'), (x) => x.json['status'] !== 'inconnu', ARM_SIGNAL_MS);
+      expect({ status: ret.status, body: ret.json }).toEqual({ status: 200, body: { ok: true, status: 'inconnu' } });
+    }, 120_000);
+  });
+
+  /**
+   * 6 · PAID AT HER DOOR, BEFORE SÉRA OPENED HER FILE → custody. SE-I11:
+   * « custody MUST NOT transfer to the buyer before an authoritative
+   * provider-confirmed door payment ». She asks for the door collection and
+   * the provider confirms it while Séra has no course for her yet, so
+   * custody has no file to hear it on. The provider's half is played by the
+   * certified mock of the shared vault (the sandbox composer plays the
+   * checkout leg only), charged the quote's own amount due at delivery; a
+   * redelivery of that same confirmation is the provider's own « try again ».
+   * The book: custody's ledger, and its drop door, which refuses the drop
+   * until custody has heard her door payment.
+   */
+  describe('6 · paid at her door before her custody file → custody', () => {
+    const DOOR = 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR';
+    const CONTACT = { phone: '70 12 34 56', quartier: 'Gounghin', repere: 'près du marché' };
+
+    async function commanderALaPorte(n: string): Promise<Commande> {
+      const q = await shop('/checkout/quote', null, {
+        slug: B.slug, pid: PV, paymentMode: DOOR, zoneTo: ZONE,
+        attributionResellerId: S.accountId, requestKey: `rk-p18-${n}-${'x'.repeat(12)}`,
+      });
+      exiger(q.status === 200 && typeof q.json['quoteId'] === 'string', `door quote ${q.status} ${JSON.stringify(q.json)}`);
+      const quoteId = q.json['quoteId'] as string;
+      const r = await shop(`/checkout/quote/${encodeURIComponent(quoteId)}/reserve`, null, { commandId: `cmd-reserve-p18-${n}`, holderRef: `holder-p18-${n}` });
+      exiger(r.status === 200, `reserve ${r.status} ${JSON.stringify(r.json)}`);
+      const o = await shop('/checkout/order', null, { quoteId, holderRef: `holder-p18-${n}`, commandId: `cmd-order-p18-${n}`, contact: CONTACT });
+      exiger(o.status === 200 && typeof o.json['buyerRef'] === 'string', `order ${o.status} ${JSON.stringify(o.json)}`);
+      return { orderId: `ord-${quoteId}`, quoteId, jeton: o.json['buyerRef'] as string };
+    }
+
+    /** The provider's door confirmation, for the charge her door-charge opened, at the quote's amount due at delivery. */
+    async function confirmationPorte(c: Commande): Promise<unknown> {
+      const cle = await shop(`/checkout/webhook/leg-key/${encodeURIComponent(c.orderId)}?leg=door`, null, undefined, webhook);
+      exiger(cle.status === 200 && typeof cle.json['legKey'] === 'string', `door leg key ${cle.status}`);
+      const du = (await devisStocke(c.quoteId))['amountDueAtDelivery'];
+      exiger(typeof du === 'number' && du > 0, `the stored quote names no amount due at delivery: ${String(du)}`);
+      const provider = new MockPaymentProvider({});
+      provider.initiateCharge({
+        orderId: c.orderId, paymentAttemptId: cle.json['legKey'] as string, amount: du as number,
+        correlationId: `corr-${c.orderId}`, requestedAtIso: new Date().toISOString(), legType: 'door',
+      });
+      const plan = provider.webhookDeliveryPlan().find((d) => d.event.name === 'payment.door_leg_confirmed.v1');
+      exiger(plan !== undefined, 'the certified mock emitted no door confirmation');
+      return plan!.event;
+    }
+
+    /** « Tried », never asserted: the state of Shop+'s door-signal wire, read only to know custody was asked. */
+    async function porteChezShop(orderId: string): Promise<Json | undefined> {
+      const ns = await mf.getDurableObjectNamespace('ORDER', 'storefront-service');
+      const res = await ns.get(ns.idFromName(orderId)).fetch('https://do/entry/outbox');
+      return lireJson(await res.text())['doorSignal'] as Json | undefined;
+    }
+
+    it('her door payment confirmed before custody had her file reaches custody once the file is open, and her code then moves the package to her', async () => {
+      const RIDER = 'rider-p18-6';
+      const c = await commanderALaPorte('0006');
+      await payer(c);
+      const demande = await shop(`/checkout/order/${encodeURIComponent(c.orderId)}/door-charge`, null, { holderRef: 'holder-p18-0006', commandId: 'cmd-door-p18-0006' });
+      exiger(demande.status === 200, `door-charge ${demande.status} ${JSON.stringify(demande.json)}`);
+      const confirmation = await confirmationPorte(c);
+      const paye = await shop('/checkout/webhook/door', null, confirmation, webhook);
+      exiger(paye.status === 200, `door webhook ${paye.status} ${JSON.stringify(paye.json)}`);
+      await jusqua(() => porteChezShop(c.orderId), (s) => Number(s?.['attempts'] ?? 0) >= 1 || (s !== undefined && s['status'] !== 'pending'), ARM_SIGNAL_MS);
+      // The state this crossing is about: custody was asked while it had no file for her.
+      exiger((await registre(c.orderId)).status !== 200, `custody already had the file of ${c.orderId}`);
+
+      const k = await course(c, RIDER, 'c6');
+      const part = await garde('/rider/transit/depart', k.codeRider, { orderId: c.orderId, command_id: 'c6-dep' });
+      exiger(part.status === 200, `depart ${part.status} ${JSON.stringify(part.json)}`);
+      await jusqua(() => armeChezShop(c.orderId), (s) => s === 'delivered', ARM_SIGNAL_MS);
+      const arrive = await garde('/rider/transit/arrive', k.codeRider, { orderId: c.orderId, command_id: 'c6-arr' });
+      exiger(arrive.status === 200, `arrive ${arrive.status} ${JSON.stringify(arrive.json)}`);
+      const debut = new Date().toISOString();
+      const accord = await garde('/rider/door/inspection', k.codeRider, {
+        orderId: c.orderId, command_id: 'c6-insp', inspectionCategory: 'fashion_bags_fabrics',
+        packageOpened: true, manufacturerSealOpened: false, custodySealIntact: true, buyerAccepts: true,
+        startedAt: debut, completedAt: new Date().toISOString(), evidenceBundleId: 'ev-c6-insp',
+      });
+      exiger(accord.status === 200, `door inspection ${accord.status} ${JSON.stringify(accord.json)}`);
+      // The provider redelivers its confirmation, as it may: the wake.
+      const encore = await shop('/checkout/webhook/door', null, confirmation, webhook);
+      exiger(encore.status === 200, `door webhook redelivery ${encore.status} ${JSON.stringify(encore.json)}`);
+      // « Tried », never asserted: past the ceiling the drop below goes on and custody's book decides.
+      await jusqua(() => porteChezShop(c.orderId), (s) => s?.['status'] === 'delivered' && s['outcome'] === 'accepted', ARM_SIGNAL_MS);
+      const sienne = await jusqua(() => shop(`/checkout/order/${encodeURIComponent(c.orderId)}/remise`, c.jeton), (r) => r.status === 200, BOOK_MS);
+      exiger(sienne.status === 200 && typeof sienne.json['code'] === 'string', `her door never opened after arrival and payment (${sienne.status})`);
+      const preuve = await garde('/rider/delivery/evidence', k.codeRider, {
+        orderId: c.orderId, command_id: 'c6-ev',
+        bundle: { taskId: k.chain['task_id'], packageId: k.chain['package_id'], custodySealId: k.codeScelle, artifacts: [], capturedAt: new Date().toISOString() },
+      });
+      exiger(preuve.status === 200, `evidence ${preuve.status} ${JSON.stringify(preuve.json)}`);
+
+      const remis = await deposer(c, k, 'c6-d1', sienne.json['code'] as string);
+      const livre = await registre(c.orderId);
+      const payes = ((livre.json['entries'] as Json[] | undefined) ?? []).filter((e) => (e['payload'] as Json | undefined)?.['result'] === 'door_payment_confirmed');
+      expect.soft(payes.length, "custody's ledger records her door payment once").toBe(1);
+      expect.soft(livre.json['currentCustodian'], 'her code did not move the package to her').toBe('customer');
+      expect.soft(remis.status, `the drop: ${JSON.stringify(remis.json)}`).toBe(200);
       expect(horsReseau).toEqual([]);
     }, 240_000);
   });

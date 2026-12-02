@@ -134,6 +134,8 @@ interface Env extends WriteAuthEnv {
   PAYMENT_SANDBOX_BEHAVIOR?: string;
   /** RESERVATION-REGLE-2 — SANDBOX ONLY: CheckoutDO's certified release-wire fault (`{ "refuseFirstNReleases": N }`); unset on the deploy. */
   CHECKOUT_SANDBOX_BEHAVIOR?: string;
+  /** PAIEMENT-GARDE-1 — SANDBOX ONLY: PaymentGroupDO's certified hand-off faults (`{ "noticePassesCutAfterFirstOrder": N, "confirmationPassesCutAfterFirstOrder": M }`); unset on the deploy. */
+  PAYMENT_GROUP_SANDBOX_BEHAVIOR?: string;
   BUCKET?: R2BucketLike;
   MEDIA_PUBLIC_BASE?: string;
   STOREFRONT_GCS_BUCKET?: string;

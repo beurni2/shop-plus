@@ -234,6 +234,10 @@ export function sandboxPaymentProvider(
     timeoutFirstNInitiates: Math.max(0, budget - attemptsAlreadyInitiated),
     timeoutFirstNRefunds: Math.max(0, refundBudget - refundsAlreadyInitiated),
   });
+  // PAIEMENT-GARDE-1 — with no call time set (the deployed value) the answer
+  // is handed back exactly as before, with no timer; set, the mock holds it.
+  const answer = <T>(value: T): Promise<T> =>
+    behavior.callTimeMs === undefined ? Promise.resolve(value) : mock.answerAfterCallTime(value);
   return {
     chargeStatus(command: ChargeStatusCommand): Promise<ChargeStatus> {
       const rejeu = new MockPaymentProvider(behavior);
@@ -247,7 +251,7 @@ export function sandboxPaymentProvider(
           legType: h.legType,
         });
       }
-      return Promise.resolve(rejeu.chargeStatus(command.paymentAttemptId));
+      return answer<ChargeStatus>(rejeu.chargeStatus(command.paymentAttemptId));
     },
     initiateRefund(command: RefundCommand): Promise<RefundOutcome> {
       const response = mock.initiateRefund({
@@ -259,9 +263,9 @@ export function sandboxPaymentProvider(
         requestedAtIso: command.requestedAtIso,
         legType: command.legType,
       });
-      if (response.outcome === 'accepted') return Promise.resolve({ accepted: true, refundRef: response.refundRef });
-      if (response.outcome === 'timeout') return Promise.resolve({ accepted: false, reason: 'timeout' });
-      return Promise.resolve({ accepted: false, reason: response.reason });
+      if (response.outcome === 'accepted') return answer<RefundOutcome>({ accepted: true, refundRef: response.refundRef });
+      if (response.outcome === 'timeout') return answer<RefundOutcome>({ accepted: false, reason: 'timeout' });
+      return answer<RefundOutcome>({ accepted: false, reason: response.reason });
     },
     initiateCharge(command: ChargeCommand): Promise<ChargeOutcome> {
       const response = mock.initiateCharge({
@@ -275,16 +279,16 @@ export function sandboxPaymentProvider(
       // `chargedAmount` is the figure THIS CALL carried, echoed from the command
       // itself — never re-derived, so it cannot disagree with what was asked.
       if (response.outcome === 'accepted') {
-        return Promise.resolve({
+        return answer<ChargeOutcome>({
           accepted: true,
           collectRef: response.collectRef,
           chargedAmount: command.amount,
         });
       }
       if (response.outcome === 'timeout') {
-        return Promise.resolve({ accepted: false, reason: 'timeout', chargedAmount: command.amount });
+        return answer<ChargeOutcome>({ accepted: false, reason: 'timeout', chargedAmount: command.amount });
       }
-      return Promise.resolve({ accepted: false, reason: response.reason, chargedAmount: command.amount });
+      return answer<ChargeOutcome>({ accepted: false, reason: response.reason, chargedAmount: command.amount });
     },
   };
 }

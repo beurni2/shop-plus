@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   DOMAIN_PAYLOAD_SCHEMAS,
   MockTimeoutError,
@@ -201,5 +201,45 @@ describe('COLIS-2 — the mock says what became of a lost charge', () => {
     provider.initiateCharge(charge('pk-3'));
     expect(provider.chargeStatus('pk-3')).toEqual({ status: 'unknown' });
     expect(provider.chargeStatus('pk-3')).toEqual({ status: 'collected', collectRef: 'collect-pk-3' });
+  });
+});
+
+/**
+ * PAIEMENT-GARDE-1 — A REAL PROVIDER TAKES TIME TO ANSWER. With a call time
+ * set, the mock holds every answer that many ms on a real timer, while what
+ * the call set in motion — the charge and its confirmation webhook — exists
+ * at once: the webhook can land before the call returns. Absent (the
+ * deployed value), the call time is zero and the port awaits no timer at all.
+ */
+describe('PAIEMENT-GARDE-1 — the mock answers after its call time', () => {
+  const charge = (key: string) => ({ orderId: 'ord-lent-1', paymentAttemptId: key, amount: 3_333, correlationId: 'corr-ord-lent-1', requestedAtIso: '2026-12-01T08:00:00.000Z', legType: 'checkout' as const });
+
+  it('set: the answer is held for the call time, and the confirmation is already there to land before it returns', async () => {
+    vi.useFakeTimers();
+    try {
+      const provider = new MockPaymentProvider({ callTimeMs: 1_500 });
+      let answer: unknown;
+      void provider.answerAfterCallTime(provider.initiateCharge(charge('lent-1'))).then((a) => { answer = a; });
+      expect(provider.webhookDeliveryPlan().map((d) => d.event.payload['payment_attempt_id']), 'the webhook exists while the call is out').toEqual(['lent-1']);
+      await vi.advanceTimersByTimeAsync(1_499);
+      expect(answer, 'not answered before its call time').toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(answer).toMatchObject({ outcome: 'accepted', collectRef: 'collect-lent-1' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('absent: the call time is zero — nothing is held, the answer is the same', async () => {
+    vi.useFakeTimers();
+    try {
+      const provider = new MockPaymentProvider({});
+      let answer: unknown;
+      void provider.answerAfterCallTime(provider.initiateCharge(charge('lent-2'))).then((a) => { answer = a; });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(answer).toEqual(new MockPaymentProvider({}).initiateCharge(charge('lent-2')));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

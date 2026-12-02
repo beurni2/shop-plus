@@ -40,6 +40,11 @@ export interface PaymentMockConfig {
    * aggregator can: its own balance or rules); the order must record it and
    * tell the operator, never retry it silently. */
   refuseRefunds?: boolean;
+  /** PAIEMENT-GARDE-1 — a real provider takes time to answer, and its webhook
+   * can land while the call is still out. When set, every answer the sandbox
+   * gives (charge, refund, status) comes after this many ms on a real timer.
+   * Absent is the deployed value: the answer comes at once, as before. */
+  callTimeMs?: number;
 }
 
 /** REMBOURSEMENT-1 — one refund of one paid leg, asked under its own key. */
@@ -136,6 +141,13 @@ export class MockPaymentProvider {
     const refundRef = `refund-${request.refundKey}`;
     this.refunds.set(request.refundKey, { request, refundRef });
     return { outcome: 'accepted', refundKey: request.refundKey, refundRef };
+  }
+
+  /** PAIEMENT-GARDE-1 — the answer, handed back only once the call time has
+   * passed; whatever lands meanwhile lands before the caller hears it. */
+  answerAfterCallTime<T>(answer: T): Promise<T> {
+    const ms = this.config.callTimeMs ?? 0;
+    return new Promise((resolve) => setTimeout(() => resolve(answer), ms));
   }
 
   /** Idempotent charge initiation — the same key never charges twice. */

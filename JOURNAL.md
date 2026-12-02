@@ -1,6 +1,75 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-01 · PORTE-FIL-1 — her door payment reaches Séra once, waits until Séra can take it, and stops when the parcel's road has ended · lane P24 · released with batch 13
+
+**Founder.** Batch 14 « Ok, you can start working for the next batch » (2026-12-01 17:04 UTC); « Go » on the batch 14 report (2026-12-02 01:42 UTC). Released together with batch 13's Shop+ work in one storefront deploy, after Séra's batch 14 went live (2026-12-02 03:15-03:18 UTC), so the door wire meets the Séra it was proven against.
+
+**Spec.** Law #2 « Provider webhooks are the only payment truth »; Law #3 « custody transfers only after provider-confirmed payment of every due leg »; docs/Sera-Build-Spec.md SE-I04 (l.36) « Every package has exactly one current custodian; task status alone MUST NOT be custody truth ».
+
+**What changed (P24, `1d4d6b5`).**
+- *A door payment that lands after the parcel's road has ended* (parcel lost, supplier refusal, or a refused course Séra holds no code for) writes its custody signal already stopped, under that ending, in the same write as the payment. Séra is not asked; her refund lines are unchanged. The ending rule is the one the custody rows already follow, shared.
+- *Only Séra's three named answers end the signal* (producer actor mismatch, invalid signal, course settled), as an allow-list. Every other answer keeps it waiting on the shared backoff: not yet awaited, no file for her yet, a file Séra holds aside. It lands once Séra can take it.
+- *When Séra takes her code after a course refusal stopped the door rows*, those rows, and only those, wait again in the same write, unless the parcel was declared lost.
+- *Reseller app.* The « Mes gains » count-up cancels the frame it last asked for when the screen goes.
+
+**What did not change.** No money rule, no amount, no refund decision, no new message shape or field, no migration.
+
+**Evidence.** porte-custody and garde-route cases on the certified custody stand-ins (a new certification for a file held aside; the garde-route stand-in answers a course refused home by name, as Séra's custody does), one crossing on the real Séra custody and logistics Workers and Boutik+'s offer Worker, and one screen walk; each red before the change, green after; six mutations red then restored. Builder: porte-custody + garde-route 50/50, full storefront 1 277 with the neighbours beside, typecheck 0. Coordinator board on `1d4d6b5`: every gate green except the two known fallback-font walks (cliente.spec :474 and :909, green on GitHub). Crossings against Séra's batch 14 head: 55/55.
+
+**Verifier (ONE pass, fresh context, handled once, not re-inspected).** 0 blocker, 2 major, 1 minor, 3 notes. Fixed: the course-refused ending pinned at arming (plus its boundary case); Séra's 409 answers read through an allow-list (integrity states and a reused command id stay waiting), with the stand-in's knob certified; the garde-route stand-in answers « course settled » for refused orders, two cases made exact; one test title. Journalled below; one note was closed by Séra's batch 14 (a refusal at pickup is settled).
+
+**Still open.**
+- The door-reference wire still ends on any refusal it does not name; it gets the same allow-list in a later slice.
+- Rows ended under the earlier « order not open » rule are not re-armed (no backfill).
+- *Release check (2026-12-02).* The pull request's check failed once on the sales catch-up test (untouched by this lane, seen once before on 2026-11-26): it read a half-walked receipt (4 of 5 rows) after its 40 reads ran out; the same test passed later in the same job. Cause (found by the verifier, scratch experiments on this repo's Miniflare): each receipt read stops the Worker and stands a reader in, a batch alarm due while the reader is up is dropped, and the walk only moves while the real Worker runs (its constructor re-arms it on the next wake), about 100 ms per pass. `4b0cb0f` bounded the waits by time and made cases 2-3 assert the walk's end; the ONE verifier pass (fresh context, handled once, not re-inspected) found that this only made the failure rarer (1 major), that case 1 read its receipt without waiting for the end (1 minor), a leftover scratch file and a confusing name (notes). Fixed in the next commit: one helper wakes the book and leaves it a full second per pass, bounded by time, used by all three cases; `attendre` bounded by time (12 s). Every count is unchanged. Evidence: the file 3/3 (7-8 s) and 3/3 under CPU load (13 s); mutation « the walk never ends » turns all three cases red, restored byte for byte. The slow batches on that runner were not reproduced here.
+
+---
+
+## 2026-12-01 · PAIEMENT-GARDE-1 + ANNULE-ENLEVEMENT-1 — payment news that lands while the provider is asked is kept, and a charge that may have taken money is always watched; a parcel refused at pickup is told to Séra as cancelled · lanes P22, P23 + coordinator · on the branch, NOT merged, NOT deployed
+
+**Founder.** Batch 13 « You can start working on the next batch » (2026-12-01 10:59 UTC). No card in this repo's scope. Batch 11's « Only after your go » reading holds: this work stays on this machine until he answers the report.
+
+**Spec.** Law #2 « Provider webhooks are the only payment truth »; docs/Sera-Build-Spec.md §6.1 (l.109) « On mismatch/damage → rider refuses custody, buyer refunded (never fund-gated), order fails pre-round-trip »; SE-I02 (l.34) « Only funded …, supplier-ready …, non-cancelled tasks may enter the dispatch queue »; this repo's supplier-refusal road (« Séra hears it too: the order is `cancelled` for delivery, in the same act as the refusal is recorded … Only for an order Séra was told was funded »).
+
+**What changed.**
+- *PAIEMENT-GARDE-1 (P22, `04eca99`).* An order's charge answer is written onto the log as storage holds it after the call, and ends the attempt only while the order still waits on it, so a provider confirmation that landed during the call stands (the same for a defence fault, the door charge's attempt record and both stored answers). The door charge answers from the stored log. The refund flusher re-reads the refund record before each write and changes only the line it asked. A package is paid whole or not at all: the group delivers any failure notice still owed before handing a confirmation to its orders, answers 503 `paiement_occupe` while one cannot hear it or while the next attempt is being built, and keeps a confirmation that reaches it mid-call. A door payment accepted or unanswered and never confirmed, and a checkout charge that timed out on a failed order, raise one stuck alert past the same stuck time (`stuck_paiement_porte`, `stuck_paiement_echoue`); while open, the dispatch row is not finished. Reconciliation names a refunded order whose owed refund the provider never confirmed (`refunded_order_leg_unrefunded`). Sandbox only: the payment stand-in takes a call time, and the group's notice and hand-off faults are certified.
+- *ANNULE-ENLEVEMENT-1 (P23, `ed2831a`).* When Séra's refused-course fact reads as a refusal at pickup, Shop+ writes the same `cancelled` funding row the supplier's refusal writes (one private builder for both roads: same fields, same package rule, only for an order Séra was told was funded), in the same storage write as the refusal record, on the first record only. A refusal at the door or an unreadable fact writes none. One row per order, whichever refusal comes first.
+
+**What did not change.** No money rule, no amount, no refund decision, no new message shape or field, no migration. The supplier's refusal road behaves as before.
+
+**Evidence.** P22: seam tests on the real storefront Workers with the stand-in certified to the provider's bounds (slow call, confirmation mid-call, package notice and hand-off faults), the order's log and the refund record asked; coordinator re-runs 76/76 and the commerce-core suites; mutations red then restored byte for byte, including the coordinator's own. P23: crossing 5 of the four-Worker crossings (Shop+, Boutik+ offer, Séra logistics and custody) asks Séra's own book: after a pickup refusal « Retirer » lets the order go, « à préparer » no longer lists it, compose answers `order_cancelled`, and in a package the other article keeps travelling; the three door refusals write nothing; coordinator re-run 42/42; storefront 1262/1262 on the builder's run; M1–M3 red then restored. **Board (coordinator).** At `ed2831a` with Séra `79785df` and Boutik+ `74e7317` beside the clone, turbo forced: every gate passes except `playwright-e2e`, whose only two reds are the two known fallback-font tests (`cliente.spec.ts:474` and `:909`, the pinned face with its fallback; they fail on a machine whose sans-serif is Inter and pass on CI), 339 passed. storefront 1262, buyer-pwa 1577, reseller-app 938, commerce-core 239, attribution 45, supply-consumer 29 and the rest green.
+**Verifiers (ONE pass per lane, fresh context, handled once, not re-inspected).** P22: 0 blocker, 2 major (a confirmation reaching the group mid-call or while the next attempt is being built could be lost), 3 minor (the door answer from the pre-call view; a fault re-read untested; a package door alert marked told on nothing open), 5 notes; the majors and minors fixed in `04eca99` with red-first tests, the notes journalled below. P23: 0 blocker, 0 should-fix, 2 notes: the crossing's door-refusal command ids now custody's own per form (test only), and Séra's package course below.
+
+**Still open.**
+- The reconciliation pass has no live caller (pre-existing); its new class can name an order in the designed in-between state.
+- An attempt left pending by a process death, or with a mismatched echo, is not watched by the new alerts; the existing payment watches still tell the founder.
+- One order that never hears a failure notice keeps its group answering 503; a `creating` attempt left by a process death answers 503 until her next pay.
+- A confirmation every order refuses (wrong sum) still marks the group; the orders stay waiting under the existing watch.
+- A pending cancel row is not re-armed on a redelivery.
+- In Séra, a package course with an article refused at pickup does not close yet; a later Séra slice gives that article its own ending.
+- Known board flake: the timed-out refund test reads a passing snapshot under load; the test should wait for the first ask's own pass (not weakened). A strict type error stays in a test helper (pre-existing).
+
+**Release order.** Canon 3.32.0 first · one pin commit · Séra and Boutik+ merged back to back · Shop+ last (its checks read Boutik+'s new lines and fixture).
+
+---
+
+## 2026-11-30 · PANIER-PRIVE-1 + BOITE-CLES-1 + SANDBOX-JOURNAL-1 + CLE-SERA-SONDE-1 + VOISINS-LOT-1 + PAGES-COMPTE-1 — DEPLOYED and MERGED; buyer site and reseller app PUBLISHED
+
+**Founder.** On the batch 11 report he wrote « Go » (2026-11-30 18:26 UTC); every deploy waited for his approval in the `production` environment. For the publish fix he chose « Yes, merge when green » (20:16 UTC), and for the release it owed, « Yes, release it » (2026-12-01 00:45 UTC).
+
+**Deployed from the branch at `a09cf93`.** storefront-deploy 139 (id 46490925764) green: the guard passed (« … is the head of an open pull request into main, and ci passed on it »), « PROVENANCE OK — live Worker is a09cf93216076ec064f3f1c9d3dea2171df688ca speaking canon 3.30.0. », the three smokes OK, and the new last step « KEY OK — Séra accepts this key on Shop+'s door, and only there. »
+
+**Merge.** PR #17 merged as `2cf218b` (merge commit). On main: ci 769 green · expo-preview 572 green inside « publication », the reseller app published · pwa-preview 539 RED: Cloudflare refused the listing with the new Pages key and the step hid why; a re-run after the founder checked the key failed the same way. Fixed by PAGES-COMPTE-1 (entry below), PR #18 merged as `56aa524`: ci 771 green · pwa-preview 540 green, « UPLOADED — Cloudflare accepted this build for shop-plus » and « NEW ADDRESS OK — https://shop-plus.pages.dev serves this build » · expo-preview 573 green. Between 19:05 UTC and 21:04 UTC the live service asked for the buyer's own key on a basket payment's read while the published site did not send it yet (the sandbox site; nothing is debited there).
+
+**The release it owed.** The fix added a test inside the storefront's folder, so service-canon-drift 504 on `56aa524` was red: « main has changed what this service is built from since the live release ». storefront-deploy 140 (id 46547915188) from main, green: « PROVENANCE OK — live Worker is 56aa524a01bb1b007017e9d08ba0e22c12451382 speaking canon 3.30.0. », smokes OK, « KEY OK ». The drift check re-run then: « live=56aa524 main=56aa524 — OK ». Lesson kept: any file under a watched service folder, tests included, owes that service a release.
+
+**Not checked.** The live service was not called from here beyond what the release steps do.
+
+**Still open.** As named in the slice entries below.
+
+---
+
 ## 2026-11-30 · PAGES-COMPTE-1 — the buyer site's publish names its Cloudflare account, and a refusal is told in plain words · coordinator · on the branch, NOT merged
 
 **Why.** After batch 11 merged, the buyer site's publish (pwa-preview 539, id 46496170474) stopped at « could not list the Pages projects » with the new Pages-only key, and again on a re-run after the founder checked the key's permissions. The step threw away wrangler's own message, so the cause could not be read. The same step had worked with the previous key (run 536).

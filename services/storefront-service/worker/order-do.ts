@@ -131,7 +131,8 @@ const OUTBOX_KEY = 'order-confirmed-outbox';
 const SERA_OUTBOX_KEY = 'sera-funding-outbox';
 /**
  * COLIS-FOURNISSEUR-1 — the SECOND funding fact Séra can hear about an order:
- * `cancelled`, when its supplier refused it (REMBOURSEMENT-2). Its own row, so
+ * `cancelled`, when its supplier refused it (REMBOURSEMENT-2) or the rider
+ * refused it at pickup (ANNULE-ENLEVEMENT-1). Its own row, so
  * the confirmed `funded` fact and this one keep their own fates; Séra applies
  * the later one (its `asOf` is the refusal's instant). Inside a package it is
  * what lets the other articles travel without this one.
@@ -268,19 +269,25 @@ const CUSTODY_ARM_KEY = 'custody-arm-outbox';
  * envelope id, so no fresh outer id can double-advance or double-alert.
  *
  * DELIVERY SEMANTICS DIFFER FROM THE ARM WIRE'S BY CONTRACT: custody's 200
- * (`{ok:true, duplicate}`) ends the row, and so does every 409 EXCEPT
- * `door_signal_not_awaited` (producer_actor_mismatch · door_signal_invalid ·
- * door_signal_course_settled — the E2 terminal for a course custody refused
- * home after the buyer paid). Those 409s are RECORDED refusals — custody
- * heard the truth and said no, and it raises its own reconciliation alert
- * on that side; retrying one would re-post a refusal forever.
- * `door_signal_not_awaited` alone keeps carrying: it is custody's TRANSIENT
- * state (paid before the accord was noted), not a verdict. Transport
- * failures and every other status stay `pending` on the shared backoff.
- * A still-pending row is written `abandoned` with its reason when the order's
- * ending is final for delivery (see CUSTODY_ARM_KEY).
+ * (`{ok:true, duplicate}`) ends the row, and so does a 409 naming one of the
+ * three verdicts in DOOR_SIGNAL_VERDICTS (producer_actor_mismatch ·
+ * door_signal_invalid · door_signal_course_settled — the E2 terminal for a
+ * course custody refused home after the buyer paid). Those 409s are RECORDED
+ * refusals — custody heard the truth and said no, and it raises its own
+ * reconciliation alert on that side; retrying one would re-post a refusal
+ * forever. Every other 409 keeps carrying: it is custody's state, not its
+ * verdict on her payment — paid before the accord was noted, before Séra
+ * opened her custody file, or a file custody holds in quarantine.
+ * Transport failures and every other status stay `pending` on the shared
+ * backoff. A still-pending row is written `abandoned` with its reason when
+ * the order's ending is final for delivery (see CUSTODY_ARM_KEY); a row armed
+ * after that ending is written `abandoned` at once; and a course refused
+ * while custody took her code after all brings its stopped door rows back,
+ * since custody keeps that file.
  */
 const DOOR_SIGNAL_KEY = 'custody-door-signal-outbox';
+/** The only 409 answers that end the door signal: custody's named verdicts on it. */
+const DOOR_SIGNAL_VERDICTS: ReadonlySet<string> = new Set(['producer_actor_mismatch', 'door_signal_invalid', 'door_signal_course_settled']);
 /**
  * COLIS-2 — DECLARE A PACKAGE'S DOOR COLLECTION TO CUSTODY, before any
  * charge. A package's one door payment is charged under its collection's own
@@ -401,6 +408,21 @@ export const STUCK_SAGA_TTL_MS = 15 * 60_000;
  * never learned. Same alarm, same durable record, its own once-mark.
  */
 const STUCK_SUPPLIER_KEY = 'saga-stuck-supplier';
+/**
+ * PAIEMENT-GARDE-1 — THE OPEN-CHARGE WATCH. A charge that may have taken her
+ * money with no confirmation recorded — her door payment accepted (or left
+ * unanswered) and never confirmed, her package's one door collection likewise,
+ * or a checkout charge that timed out here — is told past the same TTL. Same
+ * alarm, same durable record; its once-marks are keyed by the attempt (or the
+ * package collection), so a later attempt is watched in its own right.
+ */
+const STUCK_CHARGE_KEY = 'saga-stuck-charge';
+interface MarqueChargeOuverte {
+  emittedAt: string;
+  commandId: string;
+  classe: string;
+  ttlPolicyVersion: string;
+}
 
 /** The class the founder's console names an alert by: a reconciliation
  *  alert's own scenario, or where a stuck saga is stuck. */
@@ -410,6 +432,8 @@ function classeAlerte(a: PlatformEvent): string {
     if (p['stuck_in'] === 'payment_pending') return 'stuck_paiement';
     if (p['stuck_in'] === 'confirmed') return 'stuck_fournisseur';
     if (p['stuck_in'] === 'refund') return 'stuck_remboursement';
+    if (p['stuck_in'] === 'door_payment') return 'stuck_paiement_porte';
+    if (p['stuck_in'] === 'payment_failed') return 'stuck_paiement_echoue';
     return 'autre';
   }
   return typeof p['alert'] === 'string' && p['alert'] !== '' ? p['alert'] : 'autre';
@@ -487,6 +511,19 @@ interface DoorReferenceRow {
 
 /** Why a custody row stopped without being taken: the order will never travel. */
 type RaisonAbandon = 'fournisseur_refuse' | 'course_refusee' | 'colis_perdu';
+
+/**
+ * A refused course whose code custody already holds keeps its custody file:
+ * the door payment she made must still reach it, so the door rows go on.
+ */
+function porteContinue(reason: RaisonAbandon, arm: { status?: string } | undefined): boolean {
+  return reason === 'course_refusee' && arm?.status === 'delivered';
+}
+
+/** A door row a refused course stopped, waiting again: its reason and instant go, its attempt count stays. */
+function reprise(row: object): Record<string, unknown> {
+  return { ...Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'reason' && k !== 'abandonedAt')), status: 'pending' };
+}
 
 /**
  * DURCISSEMENT-SERVICE-2 (AUDIT-SHOP-2 F-30) — THE DOOR ROAD HAS A CEILING.
@@ -1461,6 +1498,8 @@ export class OrderDO {
         remboursement: (await this.state.storage.get<RemboursementStocke>(REFUND_KEY)) ?? null,
         refunds: spine.ledger.refundsFor(origin.orderId),
         stuckSupplier: (await this.state.storage.get<{ emittedAt: string }>(STUCK_SUPPLIER_KEY)) ?? null,
+        // PAIEMENT-GARDE-1 — the open-charge watch's once-marks, by attempt or collection.
+        stuckCharges: (await this.state.storage.get<Record<string, MarqueChargeOuverte>>(STUCK_CHARGE_KEY)) ?? {},
         // RAPPROCHEMENT-1 — the durable alert record, the operator's read;
         // `reconAlertsDropped` counts what the cap clipped (never silent).
         ...(await (async () => {
@@ -1489,7 +1528,12 @@ export class OrderDO {
       }
       const log = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? [];
       const spine = rebuildOrderSpine(quote, origin, log);
-      const alerts = reconcileOrder(spine.reconciliationSnapshot(), { serverTime: new Date().toISOString() });
+      // PAIEMENT-GARDE-1 — with the refusal her refund was decided on, so the
+      // pass holds `refunded` to every refund that decision owes.
+      const r = await this.state.storage.get<RemboursementStocke>(REFUND_KEY);
+      const alerts = reconcileOrder(spine.reconciliationSnapshot(r?.decision === 'ouvert' ? r.refus : null), {
+        serverTime: new Date().toISOString(),
+      });
       await this.sinkReconAlerts(alerts);
       return Response.json({ ok: true, clean: alerts.length === 0, alerts });
     }
@@ -1512,14 +1556,17 @@ export class OrderDO {
       }
       const spine = rebuildOrderSpine(quote, origin, log);
       const contact = await this.state.storage.get<BuyerContact>(CONTACT_KEY);
-      const remboursement = await this.remboursementAvecPorte(spine, origin.orderId);
+      const { remboursement, paiementPorteOuvert } = await this.remboursementAvecPorte(spine, origin.orderId);
       const aVerifier = await this.aVerifierPourOperateur();
+      // PAIEMENT-GARDE-1 — a charge that may have taken her money, still unconfirmed.
+      const chargeOuverte = paiementPorteOuvert || (await this.chargesOuvertes(spine, origin.orderId)).length > 0;
       /**
        * VIE-PRIVEE-ACHETEUSE — A FINISHED ORDER SHOWS NO CONTACT (founder's
        * strictest default on the open consent/retention decision; nothing is
        * deleted — how long anything is KEPT is his ⏳). Held back only when
        * nothing can still need her: nothing for him to check, no refund open
-       * or blocked, and the order is over — delivered, refunded, its refund
+       * or blocked, no payment that may have taken her money still waiting
+       * for the provider's word (PAIEMENT-GARDE-1), and the order is over — delivered, refunded, its refund
        * done or owed nothing, or cancelled before payment. A failed payment
        * can still be retried, so it keeps her contact. Decided on every read
        * from the stored facts: a late alert brings the contact back.
@@ -1529,6 +1576,7 @@ export class OrderDO {
       const termine =
         aVerifier === null &&
         remboursementClos &&
+        !chargeOuverte &&
         (spine.ledger.obligationsFor(origin.orderId).length > 0 ||
           etat === 'refunded' ||
           etat === 'cancelled' ||
@@ -1805,11 +1853,19 @@ export class OrderDO {
         }
         return Response.json({ ok: true, status: 'duplicate' });
       }
+      // ANNULE-ENLEVEMENT-1 — refused AT PICKUP, the order fails before its
+      // road (Séra §6.1), so Séra hears it `cancelled` in the same write, as
+      // it does from the supplier's refusal. A refusal at the door is not one:
+      // the parcel is on its way home and the course is alive. Read as the
+      // refund opener reads it.
+      const lu = PlatformEventSchema.safeParse(event);
+      const refus = lu.success ? lireRefusCourse(lu.data.payload) : undefined;
       // P6 — a refused course is final for delivery (custody-spine: every
       // refusal is sticky and the drop refuses `return_in_progress`), so the
       // custody rows still waiting stop in the same write as the fact.
       await this.state.storage.put({
         [BOUTIK_REFUSED_KEY]: { status: 'pending', event, attempts: 0 },
+        ...(refus?.nature === 'refus_enlevement' ? await this.annulationPourSera(origin) : {}),
         ...(await this.custodyRowsAbandoned('course_refusee')),
       });
       // REMBOURSEMENT-1 — the same fact opens her refund.
@@ -1838,23 +1894,7 @@ export class OrderDO {
        * it is simply true. Only for an order Séra was told was funded — its
        * mode off the frozen quote, its package off its origin.
        */
-      const quote = parseStoredQuote(origin.quoteBytes);
-      const annule =
-        deja === undefined && quote !== undefined && (await this.state.storage.get(SERA_OUTBOX_KEY)) !== undefined
-          ? {
-              [SERA_ANNULATION_KEY]: {
-                status: 'pending' as const,
-                fact: {
-                  orderId: origin.orderId,
-                  status: 'cancelled' as const,
-                  paymentMode: quote.paymentMode,
-                  asOf: new Date().toISOString(),
-                  ...(origin.colis !== undefined ? { package: origin.colis } : {}),
-                },
-                attempts: 0,
-              },
-            }
-          : {};
+      const annule = deja === undefined ? await this.annulationPourSera(origin) : {};
       // P6 — the supplier's refusal is final for delivery (Boutik+'s ready and
       // refuse exclude each other; Séra never admits the course), so the
       // custody rows still waiting stop in the same write as the refusal.
@@ -2350,6 +2390,9 @@ export class OrderDO {
      *                     and key are stored first-wins, BEFORE any charge.
      *   · porte-webhook — the provider's confirmation of that collection,
      *                     judged against the record this article stored.
+     *   · porte-sans-confirmation — PAIEMENT-GARDE-1: that collection was
+     *                     accepted (or left unanswered) and never confirmed
+     *                     past the stuck TTL; told once on this article.
      */
     if (request.method === 'POST' && pathname === '/entry/porte-check') {
       const args = (await request.json().catch(() => null)) as { holderRef?: unknown } | null;
@@ -2388,6 +2431,32 @@ export class OrderDO {
       });
       await this.state.storage.setAlarm(Date.now()).catch((e) => this.rearmeEchoue(e));
       return Response.json({ ok: true, status: 'entered' });
+    }
+
+    if (request.method === 'POST' && pathname === '/entry/porte-sans-confirmation') {
+      const args = (await request.json().catch(() => null)) as { collectId?: unknown; requestedAt?: unknown } | null;
+      if (args === null || typeof args.collectId !== 'string' || typeof args.requestedAt !== 'string' || Number.isNaN(Date.parse(args.requestedAt))) {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      const portes = (await this.state.storage.get<Record<string, PorteColis>>(PORTES_COLIS_KEY)) ?? {};
+      const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
+      const quote = origin === undefined ? undefined : parseStoredQuote(origin.quoteBytes);
+      if (!Object.prototype.hasOwnProperty.call(portes, args.collectId) || origin === undefined || quote === undefined) {
+        return Response.json({ ok: false, reason: 'unknown_order' }, { status: 404 });
+      }
+      const marques = (await this.state.storage.get<Record<string, MarqueChargeOuverte>>(STUCK_CHARGE_KEY)) ?? {};
+      if (Object.prototype.hasOwnProperty.call(marques, args.collectId)) return Response.json({ ok: true, status: 'duplicate' });
+      const log = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? [];
+      const now = new Date().toISOString();
+      const spine = rebuildOrderSpine(quote, origin, log);
+      const stuck = spine.checkStuckCharge(
+        now,
+        { version: STUCK_SAGA_POLICY_VERSION, ttlMs: this.stuckTtlMs() },
+        { leg: 'door', collectId: args.collectId, requestedAt: args.requestedAt },
+      );
+      if (stuck !== null) await this.signalerChargeOuverte(args.collectId, stuck, now);
+      // Its door leg goes with « nothing open », so the group tells it again unless it is paid.
+      return Response.json(stuck !== null ? { ok: true, status: 'recorded' } : { ok: true, status: 'nothing_open', doorLeg: spine.doorLegState });
     }
 
     if (request.method === 'POST' && pathname === '/entry/porte-webhook') {
@@ -2970,6 +3039,20 @@ export class OrderDO {
     });
 
     /**
+     * PAIEMENT-GARDE-1 — THE PROVIDER WAS ASKED OUTSIDE THE INPUT GATE. What
+     * landed while it was out (her confirmation above all) is in storage, not
+     * in the log read before the call. So the answer is written onto what
+     * storage holds now, and it ends the attempt only while the order still
+     * waits on THIS attempt: a confirmation that landed meanwhile stands, with
+     * its leg, its wires and its hold. From these reads to the last `put`
+     * every await is storage.
+     */
+    log = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? log;
+    attempts = (await this.state.storage.get<AttemptRecord[]>(ATTEMPTS_KEY)) ?? attempts;
+    const attente = rebuildOrderSpine(quote, stored, log).journey;
+    const attendCetteTentative = attente.state === 'payment_pending' && attente.chain.payment_attempt_id === attemptId;
+
+    /**
      * THE PORT WAS ASKED FOR THE LEG'S AMOUNT, OR NO AMOUNT IS RECORDED. The
      * echo and the leg are COMPARED (`acceptChargeForLeg`), and a disagreement
      * is a refusal: neither figure is written down, because trusting the echo
@@ -2991,7 +3074,7 @@ export class OrderDO {
       return this.endAttemptOnFault(quote, stored, log, attemptId, accepted.reason, decision.reservationId);
     }
 
-    const record = attempts[attempts.length - 1] as AttemptRecord;
+    const record = attempts.find((a) => a.attemptId === attemptId) as AttemptRecord;
     // THE ACCEPTED ECHO — the amount the provider was demonstrably asked for.
     record.amount = accepted.amount;
     if (charge.accepted) {
@@ -2999,6 +3082,8 @@ export class OrderDO {
       record.collectRef = charge.collectRef;
     } else {
       record.outcome = charge.reason;
+    }
+    if (!charge.accepted && attendCetteTentative) {
       // LOCAL KNOWLEDGE, NOT AN EVENT: no canon event exists for a provider
       // charge that timed out or was rejected — the webhook is the only provider
       // truth and it never came. The vault's `failPayment` records exactly that.
@@ -3035,7 +3120,8 @@ export class OrderDO {
     // VRAI-SUIVI — the token rides the stored answer, so an idempotent replay
     // of this command id serves the SAME token byte-for-byte, forever.
     const answer = { ok: true, view, buyerRef };
-    await this.state.storage.put(RESULTS_KEY, { ...results, [commandId]: answer });
+    const resultsFrais = (await this.state.storage.get<Record<string, unknown>>(RESULTS_KEY)) ?? {};
+    await this.state.storage.put(RESULTS_KEY, { ...resultsFrais, [commandId]: answer });
     // NOTE-VOCALE-APRES-GARDE-1 — what became of her note rides THIS answer
     // only, never the stored replay: a replayed command uploaded nothing.
     return Response.json(noteVocale === undefined ? answer : { ...answer, noteVocale });
@@ -3193,8 +3279,17 @@ export class OrderDO {
       actor: ORDER_ACTOR,
       serverTime: new Date().toISOString(),
     });
-    const next = [...log, ended];
-    if (rebuildOrderSpine(quote, stored, next).journey.state === 'payment_failed') {
+    // PAIEMENT-GARDE-1 — on the log as storage holds it now: a fault found
+    // after the provider was asked never ends an attempt the order no longer
+    // waits on (her confirmation may have landed meanwhile).
+    const lu = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? log;
+    const attente = rebuildOrderSpine(quote, stored, lu).journey;
+    const next = [...lu, ended];
+    if (
+      attente.state === 'payment_pending' &&
+      attente.chain.payment_attempt_id === attemptId &&
+      rebuildOrderSpine(quote, stored, next).journey.state === 'payment_failed'
+    ) {
       await this.state.storage.put(LOG_KEY, next);
       // RESERVATION-REGLE-1 — a defence fault ends the attempt through the
       // same failure edge, so it earns the same release.
@@ -3308,9 +3403,11 @@ export class OrderDO {
     const supplierDueAt = await this.watchStuckSupplier();
     // REMBOURSEMENT-2 — the stuck-refund watch, after this tick's asks.
     const refundDueAt = await this.watchStuckRefund();
+    // PAIEMENT-GARDE-1 — the open-charge watch, after this tick's wires.
+    const chargeDueAt = await this.watchStuckCharge();
     const stillPending = Math.max(boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending);
-    // ONE alarm, four wants: the outbox backoff and the three watches' due
-    // times (stuck payment, supplier notification, stuck refund). The nearest
+    // ONE alarm, five wants: the outbox backoff and the four watches' due
+    // times (stuck payment, supplier notification, stuck refund, open charge). The nearest
     // wins; the others are re-derived when the alarm fires (setAlarm
     // overwrites, it never merges). REVEIL-1 — a wake a request booked while
     // this run was going is kept when it is nearer than ours.
@@ -3319,6 +3416,7 @@ export class OrderDO {
     if (stuckDueAt !== undefined) wants.push(stuckDueAt);
     if (supplierDueAt !== undefined) wants.push(supplierDueAt);
     if (refundDueAt !== undefined) wants.push(refundDueAt);
+    if (chargeDueAt !== undefined) wants.push(chargeDueAt);
     if (wants.length > 0) {
       const due = Math.min(...wants);
       const existing = await this.state.storage.getAlarm().catch(() => null);
@@ -3590,9 +3688,7 @@ export class OrderDO {
     const out: Record<string, unknown> = {};
     const arm = await this.state.storage.get<{ status?: string }>(CUSTODY_ARM_KEY);
     if (arm?.status === 'pending') out[CUSTODY_ARM_KEY] = { ...arm, status: 'abandoned', reason, abandonedAt };
-    // A refused course whose code custody already holds keeps its custody file:
-    // the door payment she made must still reach it, so the door rows go on.
-    if (reason === 'course_refusee' && arm?.status === 'delivered') return out;
+    if (porteContinue(reason, arm)) return out;
     const signal = await this.state.storage.get<{ status?: string }>(DOOR_SIGNAL_KEY);
     if (signal?.status === 'pending') out[DOOR_SIGNAL_KEY] = { ...signal, status: 'abandoned', reason, abandonedAt };
     const refs = await this.state.storage.get<Record<string, DoorReferenceRow>>(DOOR_REFERENCE_KEY);
@@ -3600,6 +3696,34 @@ export class OrderDO {
       out[DOOR_REFERENCE_KEY] = Object.fromEntries(
         Object.entries(refs).map(([ref, r]) => [ref, r.status === 'pending' ? { ...r, status: 'abandoned', reason, abandonedAt } : r]),
       );
+    }
+    return out;
+  }
+
+  /**
+   * The ending on record under which a door row stops, given the arm row: the
+   * rule `custodyRowsAbandoned` applied when that ending was written, for a
+   * door row that comes after it. Undefined when the door rows go on.
+   */
+  private async finDeLaPorte(arm: { status?: string } | undefined): Promise<RaisonAbandon | undefined> {
+    if ((await this.state.storage.get(COLIS_PERDU_KEY)) !== undefined) return 'colis_perdu';
+    if ((await this.state.storage.get(FOURNISSEUR_REFUS_KEY)) !== undefined) return 'fournisseur_refuse';
+    if ((await this.state.storage.get(BOUTIK_REFUSED_KEY)) !== undefined && !porteContinue('course_refusee', arm)) return 'course_refusee';
+    return undefined;
+  }
+
+  /**
+   * The door rows a refused course stopped, waiting again, for the caller's
+   * own put: only rows ended `course_refusee`, never another ending's.
+   */
+  private async custodyDoorRowsResumed(): Promise<Record<string, unknown>> {
+    const out: Record<string, unknown> = {};
+    const arrete = (r: { status?: string; reason?: string }): boolean => r.status === 'abandoned' && r.reason === 'course_refusee';
+    const signal = await this.state.storage.get<{ status?: string; reason?: string }>(DOOR_SIGNAL_KEY);
+    if (signal !== undefined && arrete(signal)) out[DOOR_SIGNAL_KEY] = reprise(signal);
+    const refs = await this.state.storage.get<Record<string, DoorReferenceRow>>(DOOR_REFERENCE_KEY);
+    if (refs !== undefined && Object.values(refs).some(arrete)) {
+      out[DOOR_REFERENCE_KEY] = Object.fromEntries(Object.entries(refs).map(([ref, r]) => [ref, arrete(r) ? reprise(r) : r]));
     }
     return out;
   }
@@ -3635,12 +3759,16 @@ export class OrderDO {
 
     if (delivered) {
       // Custody's answer is the truth: it holds the code, whatever was written meanwhile.
-      await this.state.storage.put(CUSTODY_ARM_KEY, {
-        ...outbox,
-        status: 'delivered',
-        attempts: outbox.attempts + 1,
-        deliveredAt: new Date().toISOString(),
-      });
+      const batch: Record<string, unknown> = {
+        [CUSTODY_ARM_KEY]: { ...outbox, status: 'delivered', attempts: outbox.attempts + 1, deliveredAt: new Date().toISOString() },
+      };
+      // A course refused while custody was taking her code stopped the door rows
+      // as if custody would never have her file; it has it, so they go on.
+      const fresh = await this.state.storage.get<{ status?: string }>(CUSTODY_ARM_KEY);
+      if (fresh?.status === 'abandoned' && (await this.finDeLaPorte({ status: 'delivered' })) === undefined) {
+        Object.assign(batch, await this.custodyDoorRowsResumed());
+      }
+      await this.state.storage.put(batch);
       return 0;
     }
     // This object went on answering while custody was asked: an ending may have
@@ -3663,15 +3791,17 @@ export class OrderDO {
    * ═══ WHAT ENDS THIS ROW, BY CONTRACT — see DOOR_SIGNAL_KEY ═══
    *
    * Custody's 200 `{ok:true, duplicate}` (accepted or absorbed) ends it, and
-   * so does every 409 EXCEPT `door_signal_not_awaited`: a verdict 409 is
+   * so does a 409 naming one of the three verdicts (DOOR_SIGNAL_VERDICTS):
    * custody's RECORDED refusal — it heard the provider truth, said no by name
    * (producer_actor_mismatch · door_signal_invalid ·
    * door_signal_course_settled) and raised its own reconciliation alert;
    * re-posting a refusal forever helps nobody. The row
    * records WHICH (`outcome`: 'accepted' | 'refused', plus custody's reason)
-   * so the operator read can tell them apart. A 401 (secret not yet armed on
-   * either side), any 5xx, and every transport failure stay `pending` on the
-   * shared backoff — an outage or misconfiguration must never eat the fact.
+   * so the operator read can tell them apart. Every other 409 (custody's
+   * state — `door_signal_not_awaited`, `order_not_open`, a file in
+   * quarantine), a 401 (secret not yet armed on either side), any 5xx, and
+   * every transport failure stay `pending` on the shared backoff — an outage
+   * or misconfiguration must never eat the fact.
    */
   /**
    * COLIS-2 — every collection reference this article entered, told to its
@@ -3809,17 +3939,18 @@ export class OrderDO {
           // stays pending and retries on the shared backoff under the NEXT
           // attempt's fresh outer id (see the mint above) so custody
           // re-judges its state; the alert stays one-per-signal because the
-          // spine keys it on the event's own envelope id. The other 409s are
-          // permanent, recorded, never re-posted: verdicts on the EVENT
-          // ITSELF (producer_actor_mismatch, door_signal_invalid) and the E2
-          // terminal on the COURSE (door_signal_course_settled — custody
-          // refused it home after the buyer paid; it will never await this
-          // signal again, and custody raised the E3 refund-feedstock alert).
-          if (reason !== 'door_signal_not_awaited') {
-            done = {
-              outcome: 'refused',
-              ...(reason !== undefined ? { reason } : {}),
-            };
+          // spine keys it on the event's own envelope id. `order_not_open` is
+          // state too: she can pay before Séra opens her custody file, and the
+          // file opens later on the same order. ONLY the named verdicts end the
+          // row (DOOR_SIGNAL_VERDICTS): verdicts on the EVENT ITSELF
+          // (producer_actor_mismatch, door_signal_invalid) and the E2 terminal
+          // on the COURSE (door_signal_course_settled — custody refused it home
+          // after the buyer paid; it will never await this signal again, and
+          // custody raised the E3 refund-feedstock alert). Any other 409 — a
+          // file custody holds in quarantine included — is not custody's word
+          // on her payment, and carrying it on is the only way it is not lost.
+          if (reason !== undefined && DOOR_SIGNAL_VERDICTS.has(reason)) {
+            done = { outcome: 'refused', reason };
           }
         }
       }
@@ -4143,7 +4274,7 @@ export class OrderDO {
     return Date.parse(since) + ttl + 1;
   }
 
-  /** Arm the watch at an entry into payment_pending: the nearer of the existing alarm and the TTL. */
+  /** Arm the watch at an entry into payment_pending (or a charge left open): the nearer of the existing alarm and the TTL. */
   private async armStuckWatch(nowIso: string): Promise<void> {
     const due = Date.parse(nowIso) + this.stuckTtlMs() + 1;
     const existing = await this.state.storage.getAlarm().catch(() => null);
@@ -4222,21 +4353,27 @@ export class OrderDO {
   private async remboursementAvecPorte(
     spine: ReturnType<typeof rebuildOrderSpine>,
     orderId: string,
-  ): ReturnType<OrderDO['remboursementPourOperateur']> {
+  ): Promise<{
+    remboursement: Awaited<ReturnType<OrderDO['remboursementPourOperateur']>>;
+    /** PAIEMENT-GARDE-1 — one of the package's door payments holding this article is still unconfirmed. */
+    paiementPorteOuvert: boolean;
+  }> {
     const propre = await this.remboursementPourOperateur(spine, orderId);
-    if (propre?.etat === 'bloque' || this.env.PAYMENT_GROUP === undefined) return propre;
+    if (propre?.etat === 'bloque' || this.env.PAYMENT_GROUP === undefined) return { remboursement: propre, paiementPorteOuvert: false };
     const portes = (await this.state.storage.get<Record<string, PorteColis>>(PORTES_COLIS_KEY)) ?? {};
     const groupId = Object.keys(portes).map((id) => PORTE_ID.exec(id)?.[1]).find((g) => g !== undefined);
-    if (groupId === undefined) return propre;
+    if (groupId === undefined) return { remboursement: propre, paiementPorteOuvert: false };
     const res = await this.env.PAYMENT_GROUP.get(this.env.PAYMENT_GROUP.idFromName(groupId))
       .fetch(new Request(`https://do/entry/porte-retour?commande=${encodeURIComponent(orderId)}`))
       .catch(() => null);
-    const body = res === null ? null : ((await res.json().catch(() => null)) as { remboursement?: unknown } | null);
+    const body = res === null ? null : ((await res.json().catch(() => null)) as { remboursement?: unknown; paiementOuvert?: unknown } | null);
+    // An unreadable answer cannot say the payment is closed: the row stays open.
+    const paiementPorteOuvert = body?.paiementOuvert !== false;
     const r = body?.remboursement as { etat?: unknown; raison?: unknown } | null | undefined;
     if (r?.etat === 'bloque' && (r.raison === 'refus_du_prestataire' || r.raison === 'sans_confirmation')) {
-      return { etat: 'bloque', raison: r.raison };
+      return { remboursement: { etat: 'bloque', raison: r.raison }, paiementPorteOuvert };
     }
-    return propre;
+    return { remboursement: propre, paiementPorteOuvert };
   }
 
   /**
@@ -4261,6 +4398,11 @@ export class OrderDO {
     }
     if (stuckFournisseur !== undefined && !gardes.has(stuckFournisseur.commandId)) {
       elements.push({ classe: 'stuck_fournisseur', le: isoOuNull(stuckFournisseur.emittedAt) });
+      remontees += 1;
+    }
+    for (const m of Object.values((await this.state.storage.get<Record<string, MarqueChargeOuverte>>(STUCK_CHARGE_KEY)) ?? {})) {
+      if (gardes.has(m.commandId)) continue;
+      elements.push({ classe: m.classe, le: isoOuNull(m.emittedAt) });
       remontees += 1;
     }
     // A stuck mark the cap clipped is counted in `dropped` AND shown again from its own key: count it once.
@@ -4307,6 +4449,72 @@ export class OrderDO {
       prochain = prochain === undefined ? du : Math.min(prochain, du);
     }
     return prochain;
+  }
+
+  /**
+   * PAIEMENT-GARDE-1 — this order's OWN charges that may have taken her money
+   * with no confirmation recorded: its last door attempt, accepted or left
+   * unanswered, while the door leg is not paid; its last checkout attempt,
+   * timed out, while the order reads `payment_failed` with no checkout leg.
+   * (A package's one door collection is its payment object's to watch.)
+   */
+  private async chargesOuvertes(
+    spine: ReturnType<typeof rebuildOrderSpine>,
+    orderId: string,
+  ): Promise<{ leg: 'door' | 'checkout'; attemptId: string; requestedAt: string }[]> {
+    const ouvertes: { leg: 'door' | 'checkout'; attemptId: string; requestedAt: string }[] = [];
+    const porte = ((await this.state.storage.get<AttemptRecord[]>(DOOR_ATTEMPTS_KEY)) ?? []).at(-1);
+    if (porte !== undefined && (porte.outcome === 'accepted' || porte.outcome === 'timeout') && spine.doorLegState !== 'paid') {
+      ouvertes.push({ leg: 'door', attemptId: porte.attemptId, requestedAt: porte.requestedAt });
+    }
+    const caisse = ((await this.state.storage.get<AttemptRecord[]>(ATTEMPTS_KEY)) ?? []).at(-1);
+    if (
+      caisse !== undefined &&
+      caisse.outcome === 'timeout' &&
+      spine.journey.state === 'payment_failed' &&
+      spine.ledger.escrowFor(orderId)?.paymentLegs.some((l) => l.legType === 'checkout') !== true
+    ) {
+      ouvertes.push({ leg: 'checkout', attemptId: caisse.attemptId, requestedAt: caisse.requestedAt });
+    }
+    return ouvertes;
+  }
+
+  /**
+   * PAIEMENT-GARDE-1 — THE OPEN-CHARGE WATCH on the alarm: each open charge
+   * past the stuck TTL is told once (the vault decides, `checkStuckCharge`);
+   * returns the next due time while one is still inside its TTL.
+   */
+  private async watchStuckCharge(): Promise<number | undefined> {
+    const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
+    const quote = origin === undefined ? undefined : parseStoredQuote(origin.quoteBytes);
+    if (origin === undefined || quote === undefined) return undefined;
+    const log = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? [];
+    const spine = rebuildOrderSpine(quote, origin, log);
+    const now = new Date().toISOString();
+    const ttl = this.stuckTtlMs();
+    let prochain: number | undefined;
+    for (const charge of await this.chargesOuvertes(spine, origin.orderId)) {
+      const marques = (await this.state.storage.get<Record<string, MarqueChargeOuverte>>(STUCK_CHARGE_KEY)) ?? {};
+      if (Object.prototype.hasOwnProperty.call(marques, charge.attemptId)) continue;
+      const stuck = spine.checkStuckCharge(now, { version: STUCK_SAGA_POLICY_VERSION, ttlMs: ttl }, charge);
+      if (stuck !== null) {
+        await this.signalerChargeOuverte(charge.attemptId, stuck, now);
+        continue;
+      }
+      const du = Date.parse(charge.requestedAt) + ttl + 1;
+      prochain = prochain === undefined ? du : Math.min(prochain, du);
+    }
+    return prochain;
+  }
+
+  /** The alert sunk, then its once-mark — a crash between the two re-tells (the sink dedupes), never loses. */
+  private async signalerChargeOuverte(cle: string, stuck: PlatformEvent, now: string): Promise<void> {
+    await this.sinkReconAlerts([stuck]);
+    const marques = (await this.state.storage.get<Record<string, MarqueChargeOuverte>>(STUCK_CHARGE_KEY)) ?? {};
+    await this.state.storage.put(STUCK_CHARGE_KEY, {
+      ...marques,
+      [cle]: { emittedAt: now, commandId: stuck.envelope.command_id, classe: classeAlerte(stuck), ttlPolicyVersion: STUCK_SAGA_POLICY_VERSION },
+    });
   }
 
   private async sinkReconAlerts(alerts: readonly PlatformEvent[]): Promise<void> {
@@ -4869,25 +5077,36 @@ export class OrderDO {
     const settled: AttemptRecord = charge.accepted
       ? { ...record, amount: accepted.amount, outcome: 'accepted', collectRef: charge.collectRef }
       : { ...record, amount: accepted.amount, outcome: charge.reason };
-    await this.state.storage.put(DOOR_ATTEMPTS_KEY, [...attempts, settled]);
+    // PAIEMENT-GARDE-1 — onto the record as storage holds it now: another door
+    // command may have added its own attempt while the provider was asked.
+    const tentatives = (await this.state.storage.get<AttemptRecord[]>(DOOR_ATTEMPTS_KEY)) ?? [];
+    await this.state.storage.put(DOOR_ATTEMPTS_KEY, tentatives.map((a) => (a.attemptId === attemptId ? settled : a)));
+    // PAIEMENT-GARDE-1 — accepted or unanswered, it may take her money: watched from now.
+    if (settled.outcome === 'accepted' || settled.outcome === 'timeout') await this.armStuckWatch(now);
 
-    if (!charge.accepted) {
+    // PAIEMENT-GARDE-1 — the answer is the log's AS STORED: her door
+    // confirmation may have landed while the provider was asked, and a leg the
+    // provider confirmed is answered paid whatever this call said.
+    const lu = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? log;
+    const frais = rebuildOrderSpine(quote!, origin, lu);
+    if (!charge.accepted && frais.doorLegState !== 'paid') {
       // The provider did not take it. NOTHING moved — and in particular the
       // order is still `confirmed` and the door leg still `due`, which is
       // exactly the state her retry needs.
       return Response.json({ ok: false, reason: charge.reason }, { status: 422 });
     }
 
-    // ACCEPTED IS NOT PAID. The view below still says `due`, and it will say
-    // `due` until a signed webhook says otherwise.
+    // ACCEPTED IS NOT PAID. The view says `due` until a signed webhook says
+    // otherwise, and `paid` once one has.
     const view = toBuyerOrderView({
       orderId: origin.orderId,
-      state: spine!.journey.state,
+      state: frais.journey.state,
       quote: quote!,
-      doorLeg: spine!.doorLegState,
+      doorLeg: frais.doorLegState,
     });
     const answer = { ok: true, view };
-    await this.state.storage.put(DOOR_RESULTS_KEY, { ...results, [commandId]: answer });
+    const resultatsFrais = (await this.state.storage.get<Record<string, unknown>>(DOOR_RESULTS_KEY)) ?? {};
+    await this.state.storage.put(DOOR_RESULTS_KEY, { ...resultatsFrais, [commandId]: answer });
     return Response.json(answer);
   }
 
@@ -5002,18 +5221,23 @@ export class OrderDO {
      */
     const parsed = PlatformEventSchema.parse(event);
     const existingSignal = await this.state.storage.get(DOOR_SIGNAL_KEY);
+    // A road that has already ended will never be delivered: the signal is born
+    // stopped, under the ending that stopped the other custody rows, and custody
+    // is never asked. Her refund is untouched by it.
+    const fin = existingSignal === undefined ? await this.finDeLaPorte(await this.state.storage.get(CUSTODY_ARM_KEY)) : undefined;
     await this.state.storage.put({
       [LOG_KEY]: [...log, input],
       ...(existingSignal === undefined
         ? {
             [DOOR_SIGNAL_KEY]: {
-              status: 'pending' as const,
+              status: fin === undefined ? ('pending' as const) : ('abandoned' as const),
               fact: {
                 orderId: origin.orderId,
                 command_id: `door-signal-${parsed.envelope.command_id}`,
                 event,
               },
               attempts: 0,
+              ...(fin !== undefined ? { reason: fin, abandonedAt: new Date().toISOString() } : {}),
             },
           }
         : {}),
@@ -5100,6 +5324,37 @@ export class OrderDO {
         };
       })()),
     });
+  }
+
+  /**
+   * COLIS-FOURNISSEUR-1 / ANNULE-ENLEVEMENT-1 — the `cancelled` fact for Séra,
+   * for the two refusals that end an order before its road: the supplier's and
+   * the rider's at pickup. ONE per order, whichever comes first: a row already
+   * written is kept. Only for an order Séra was told was funded — its mode off
+   * the frozen quote, its package off its origin. Empty when none is due.
+   */
+  private async annulationPourSera(origin: StoredOrigin): Promise<Record<string, unknown>> {
+    const quote = parseStoredQuote(origin.quoteBytes);
+    if (
+      quote === undefined ||
+      (await this.state.storage.get(SERA_OUTBOX_KEY)) === undefined ||
+      (await this.state.storage.get(SERA_ANNULATION_KEY)) !== undefined
+    ) {
+      return {};
+    }
+    return {
+      [SERA_ANNULATION_KEY]: {
+        status: 'pending' as const,
+        fact: {
+          orderId: origin.orderId,
+          status: 'cancelled' as const,
+          paymentMode: quote.paymentMode,
+          asOf: new Date().toISOString(),
+          ...(origin.colis !== undefined ? { package: origin.colis } : {}),
+        },
+        attempts: 0,
+      },
+    };
   }
 
   /**
@@ -5234,14 +5489,20 @@ export class OrderDO {
     const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
     if (origin === undefined) return 0;
     let pending = 0;
-    for (const ligne of r.lignes) {
-      if (ligne.etat !== 'a_demander') continue;
-      const dejaDemandes = r.lignes.reduce((somme, l) => somme + l.essais, 0);
+    // PAIEMENT-GARDE-1 — the provider is asked outside the input gate, so every
+    // write re-reads the record and changes only the line it is about: a line
+    // added (or marked) while a refund was being asked stays, and is asked on
+    // the next pass.
+    for (const { refundKey } of r.lignes.filter((l) => l.etat === 'a_demander')) {
+      const frais = await this.state.storage.get<RemboursementStocke>(REFUND_KEY);
+      const ligne = frais?.lignes.find((l) => l.refundKey === refundKey);
+      if (frais === undefined || ligne === undefined || ligne.etat !== 'a_demander') continue;
+      const dejaDemandes = frais.lignes.reduce((somme, l) => somme + l.essais, 0);
       ligne.essais += 1;
       // REMBOURSEMENT-2 (verifier MAJOR) — the stuck clock starts at the FIRST
       // ask, answered or not: an ask that only ever times out is stuck too.
       ligne.demandeLe ??= new Date().toISOString();
-      await this.state.storage.put(REFUND_KEY, r);
+      await this.state.storage.put(REFUND_KEY, frais);
       const reponse = await sandboxPaymentProvider(readSandboxBehavior(this.env.PAYMENT_SANDBOX_BEHAVIOR), 0, dejaDemandes).initiateRefund({
         orderId: origin.orderId,
         refundKey: ligne.refundKey,
@@ -5251,9 +5512,12 @@ export class OrderDO {
         requestedAtIso: new Date().toISOString(),
         legType: ligne.legType,
       });
+      const apres = await this.state.storage.get<RemboursementStocke>(REFUND_KEY);
+      const sienne = apres?.lignes.find((l) => l.refundKey === refundKey);
+      if (apres === undefined || sienne === undefined) continue;
       if (reponse.accepted) {
-        ligne.etat = 'demande';
-        ligne.refundRef = reponse.refundRef;
+        sienne.etat = 'demande';
+        sienne.refundRef = reponse.refundRef;
       } else if (reponse.reason === 'timeout') {
         pending = Math.max(pending, ligne.essais);
         await this.nonLivre(REFUND_KEY, ligne.essais, { reason: 'timeout' });
@@ -5272,11 +5536,11 @@ export class OrderDO {
             }),
           ]);
         }
-        ligne.etat = 'refuse';
-        ligne.motifRefus = reponse.reason;
+        sienne.etat = 'refuse';
+        sienne.motifRefus = reponse.reason;
         await this.nonLivre(REFUND_KEY, ligne.essais, { reason: 'refused' });
       }
-      await this.state.storage.put(REFUND_KEY, r);
+      await this.state.storage.put(REFUND_KEY, apres);
     }
     return pending;
   }
@@ -5977,7 +6241,7 @@ export default {
         return refuse(answered.reason ?? 'refused');
       }
       // THE BOUNDARY. Only the object's own projection ever reaches a buyer —
-      // and it still says the door leg is `due`, because it is.
+      // and it says the door leg is `due` until the provider has confirmed it.
       return Response.json(answered.view, { status: 200 });
     }
 

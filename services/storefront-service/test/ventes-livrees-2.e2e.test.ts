@@ -247,15 +247,30 @@ async function recu(planter?: { resellerId: string; orderId: string }): Promise<
   return lu.recu;
 }
 
-/** The catch-up runs by alarm: ask the ledger until it answers, within a bound. */
+/** The catch-up runs by alarm: ask the ledger until it answers, within a bound
+ *  of time rather than a count of asks, so a slow runner gets the same time. */
 async function attendre(slug: string, attendu: number): Promise<unknown> {
   let lu: unknown;
-  for (let i = 0; i < 60; i += 1) {
+  for (const jusqua = Date.now() + 12_000; Date.now() < jusqua; ) {
     lu = await compte(slug);
     if (lu === attendu) return lu;
     await new Promise((r) => setTimeout(r, 100));
   }
   return lu;
+}
+
+/** The receipt once the walk has written its end, within a time bound. Each
+ *  receipt read stops the Worker, and a batch alarm that comes due while the
+ *  reader stands in is dropped; the walk only moves while the real Worker is
+ *  up (its constructor re-arms it on the next wake), so each pass wakes it and
+ *  leaves it a full second before reading again. */
+async function attendreFin(slug: string): Promise<Record<string, unknown> | null> {
+  let r = await recu();
+  for (const jusqua = Date.now() + 25_000; r?.['fin'] === undefined && Date.now() < jusqua; r = await recu()) {
+    await compte(slug);
+    await new Promise((res) => setTimeout(res, 1_000));
+  }
+  return r;
 }
 
 describe('VENTES-LIVREES-2 — every older delivery is counted once, for every seller', () => {
@@ -283,7 +298,7 @@ describe('VENTES-LIVREES-2 — every older delivery is counted once, for every s
     expect(await attendre(slugB, 1), 'B never read her sales: only the catch-up can count her delivery').toBe(1);
     expect(await attendre(slugA, 2), 'two delivered, one only paid').toBe(2);
     // THE RECEIPT: every row asked, three marks written, nothing unreadable, and the end.
-    const r = await recu();
+    const r = await attendreFin(slugA);
     expect(r).toMatchObject({ lignes: 4, marquees: 3, illisibles: 0 });
     expect(typeof r?.['fin']).toBe('string');
   }, 60_000);
@@ -301,11 +316,7 @@ describe('VENTES-LIVREES-2 — every older delivery is counted once, for every s
     // the receipt alone erased: the catch-up walks the book again, over its own marks — and marks nothing new
     await commeAvant(['rattrapage:']);
     await compte(slugA); // wakes the book
-    for (let i = 0; i < 40 && (await recu())?.['fin'] === undefined; i += 1) {
-      await compte(slugA);
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    expect(await recu()).toMatchObject({ lignes: 4, marquees: 0, illisibles: 0 });
+    expect(await attendreFin(slugA)).toMatchObject({ lignes: 4, marquees: 0, illisibles: 0, fin: expect.any(String) });
     expect(await compte(slugA), 'a second catch-up never adds to a marked count').toBe(2);
     expect(await compte(slugB)).toBe(1);
   }, 60_000);
@@ -314,11 +325,7 @@ describe('VENTES-LIVREES-2 — every older delivery is counted once, for every s
     await commeAvant(['rattrapage:']);
     await recu({ resellerId: 'rs:0000 x', orderId: 'ord-fantome' });
     await compte(slugA); // wakes the book
-    for (let i = 0; i < 40 && (await recu())?.['fin'] === undefined; i += 1) {
-      await compte(slugA);
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    expect(await recu()).toMatchObject({ lignes: 5, marquees: 0, illisibles: 1 });
+    expect(await attendreFin(slugA)).toMatchObject({ lignes: 5, marquees: 0, illisibles: 1, fin: expect.any(String) });
     expect(await compte(slugA)).toBe(2);
     expect(await compte(slugB)).toBe(1);
   }, 60_000);

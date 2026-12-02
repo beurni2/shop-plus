@@ -6,7 +6,7 @@ import {
   issueQuote,
   reservationReconciliationAlert,
 } from '@shop-plus/commerce-core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   acceptChargeForLeg,
   applyOrderInput,
@@ -25,6 +25,7 @@ import {
   type ReservationReceipt,
 } from '../src/order-core.js';
 import { readSandboxBehavior, sandboxPaymentProvider } from '../src/payment-port.js';
+import { OrderDO } from '../worker/order-do';
 
 /**
  * SP3.3a — THE ORDER DECISION CORE, BY VALUE.
@@ -759,6 +760,54 @@ describe('the provider seam — one verb, the certified mock, no aggregator', ()
     const event = provider.webhookDeliveryPlan()[0]!.event;
     expect((event.payload as Record<string, unknown>)['provider']).toBe('sandbox-provider');
   });
+
+  /**
+   * PAIEMENT-GARDE-1 — the sandbox learns a real provider's call time. Absent
+   * (the deployed value) the port awaits no timer at all; set, every one of
+   * its three verbs answers only once that many ms have passed.
+   */
+  const appels = (provider: ReturnType<typeof sandboxPaymentProvider>) => [
+    provider.initiateCharge({ orderId: 'ord-1', paymentAttemptId: 'att-1', amount: 12_500, correlationId: 'corr-1', requestedAtIso: T, legType: 'checkout' }),
+    provider.initiateRefund({ orderId: 'ord-1', refundKey: 'rf-1', collectRef: 'collect-att-1', amount: 12_500, correlationId: 'corr-1', requestedAtIso: T, legType: 'checkout' }),
+    provider.chargeStatus({ orderId: 'ord-1', paymentAttemptId: 'att-1', legType: 'checkout' }),
+  ];
+  const REPONSES = [
+    { accepted: true, collectRef: 'collect-att-1', chargedAmount: 12_500 },
+    { accepted: true, refundRef: 'refund-rf-1' },
+    { status: 'unknown' },
+  ];
+
+  it('PAIEMENT-GARDE-1 — no call time (the deployed value): every answer is handed back with no timer at all', async () => {
+    vi.useFakeTimers();
+    try {
+      const reponses = appels(sandboxPaymentProvider(readSandboxBehavior('{"timeoutFirstNInitiates":0}'), 0));
+      expect(vi.getTimerCount(), 'no timer was set').toBe(0);
+      // The clock never moves: the answers come on their own.
+      expect(await Promise.all(reponses)).toEqual(REPONSES);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('PAIEMENT-GARDE-1 — with a call time, each of the three verbs answers only once it has passed, and answers the same', async () => {
+    vi.useFakeTimers();
+    try {
+      let recues = 0;
+      const reponses = appels(sandboxPaymentProvider(readSandboxBehavior('{"callTimeMs":1500}'), 0)).map((r) =>
+        (r as Promise<unknown>).then((v) => {
+          recues += 1;
+          return v;
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(1_499);
+      expect(recues, 'nothing answered before the call time').toBe(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(recues).toBe(3);
+      expect(await Promise.all(reponses)).toEqual(REPONSES);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 /* ══════════ SP4.2a-bis — MAY WE COLLECT THE PRODUCT LEG, RIGHT NOW? ═══════ */
@@ -910,5 +959,97 @@ describe('outboxBackoffMs — the retry schedule, by value', () => {
     expect(outboxBackoffMs(10)).toBe(3_600_000);
     expect(outboxBackoffMs(50)).toBe(3_600_000); // …and HOLDS: « retries hourly » is this line
     expect(outboxBackoffMs(1_000)).toBe(3_600_000); // no overflow past the exponent clamp
+  });
+});
+
+/* ═══ a defence fault found after the provider was asked ═══════════════════ */
+
+describe('a defence fault found after the provider was asked ends only the attempt the order still waits on', () => {
+  // The object's own storage keys for its log and its two release rows.
+  const LOG = 'order-input-log';
+  const RELEASE = 'reservation-release-outbox';
+  const HOLD_RELEASE = 'stock-hold-release-outbox';
+  const { quote, bytes } = fullPrepayQuote('quote-faute-tard');
+  const orderId = 'ord-quote-faute-tard';
+  const origin = {
+    ...originFor(orderId),
+    quoteBytes: bytes,
+    fulfillment: { productVersionId: 'pv-faute-1', zoneTo: 'Ouagadougou', offerVersion: 'ov-faute-1' },
+  };
+  const enAttente: OrderInput[] = [
+    { kind: 'advance', to: 'reserved', command_id: 'ord-reserved-c1', actor: origin.actor, serverTime: T, chainAdditions: { reservation_id: 'res-faute-1' } },
+    { kind: 'advance', to: 'payment_pending', command_id: 'ord-payinit-c1', actor: origin.actor, serverTime: T, chainAdditions: { order_id: orderId, payment_attempt_id: 'att-1' } },
+  ];
+  const provider = new MockPaymentProvider({});
+  provider.initiateCharge({ orderId, paymentAttemptId: 'att-1', amount: quote.amountPaidAtCheckout, correlationId: origin.correlationId, requestedAtIso: T });
+  const confirme: OrderInput[] = [
+    ...enAttente,
+    { kind: 'provider', event: provider.webhookDeliveryPlan()[0]!.event },
+    { kind: 'confirm', command_id: 'ord-confirm-1', actor: origin.actor, serverTime: T },
+  ];
+  const relance: OrderInput[] = [
+    ...enAttente,
+    { kind: 'fail', command_id: 'ord-fail-c1', actor: origin.actor, serverTime: T, reason: 'charge_timeout' },
+    { kind: 'retry', command_id: 'ord-retry-c2', actor: origin.actor, serverTime: T, newPaymentAttemptId: 'att-2' },
+  ];
+
+  /** The object over an in-memory storage holding `log`: its own get, put and alarm calls, nothing else. */
+  function objet(log: OrderInput[]) {
+    const lignes = new Map<string, unknown>([[LOG, structuredClone(log)]]);
+    let alarme: number | null = null;
+    const storage = {
+      get: async (k: string) => structuredClone(lignes.get(k)),
+      put: async (k: string | Record<string, unknown>, v?: unknown) => {
+        for (const [kk, vv] of Object.entries(typeof k === 'string' ? { [k]: v } : k)) lignes.set(kk, structuredClone(vv));
+      },
+      getAlarm: async () => alarme,
+      setAlarm: async (t: number) => { alarme = t; },
+    };
+    const o = new OrderDO({ storage } as never, {} as never) as unknown as {
+      endAttemptOnFault(q: Quote, stored: unknown, log: readonly OrderInput[], attemptId: string, fault: string, reservationId: string): Promise<Response>;
+    };
+    // `create()` reads the log before the provider is called: the fault path is handed THAT log.
+    const fin = (lu: OrderInput[]) => o.endAttemptOnFault(quote, origin, lu, 'att-1', 'provider_amount_divergence', 'res-faute-1');
+    return { fin, lignes, alarme: () => alarme };
+  }
+
+  it('the provider confirmed while it was asked: the fault answers its refusal and writes nothing, queues no release', async () => {
+    expect(rebuildOrderSpine(quote, origin, confirme).journey.state).toBe('confirmed');
+    const o = objet(confirme);
+    const res = await o.fin(enAttente);
+    expect({ status: res.status, body: await res.json(), lignes: [...o.lignes], alarme: o.alarme() }).toEqual({
+      status: 422,
+      body: { ok: false, reason: 'provider_amount_divergence' },
+      lignes: [[LOG, confirme]],
+      alarme: null,
+    });
+  });
+
+  it('her next attempt has started meanwhile: the fault of the old one writes nothing, queues no release', async () => {
+    expect(rebuildOrderSpine(quote, origin, relance).journey.chain.payment_attempt_id).toBe('att-2');
+    const o = objet(relance);
+    const res = await o.fin(enAttente);
+    expect({ status: res.status, lignes: [...o.lignes], alarme: o.alarme() }).toEqual({ status: 422, lignes: [[LOG, relance]], alarme: null });
+  });
+
+  it('the order still waits on that attempt: it ends at payment_failed and both releases are queued under its hold', async () => {
+    const o = objet(enAttente);
+    const res = await o.fin(enAttente);
+    const log = o.lignes.get(LOG) as OrderInput[];
+    expect({
+      status: res.status,
+      state: rebuildOrderSpine(quote, origin, log).journey.state,
+      ajoute: log.slice(enAttente.length).map((x) => x.kind),
+      release: o.lignes.get(RELEASE),
+      holdRelease: o.lignes.get(HOLD_RELEASE),
+      arme: o.alarme() !== null,
+    }).toEqual({
+      status: 422,
+      state: 'payment_failed',
+      ajoute: ['fail'],
+      release: expect.objectContaining({ status: 'pending', reason: 'payment_failed', reservationId: 'res-faute-1', quoteId: 'quote-faute-tard' }),
+      holdRelease: expect.objectContaining({ status: 'pending', reason: 'payment_failed', reservationId: 'res-faute-1', productVersionId: 'pv-faute-1' }),
+      arme: true,
+    });
   });
 });
