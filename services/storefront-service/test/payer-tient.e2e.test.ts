@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { deserialize } from 'node:v8';
 import { build, type BuildOptions, type Format, type Platform, type Plugin } from 'esbuild';
 import { Miniflare } from 'miniflare';
 import ts from 'typescript';
@@ -61,6 +63,10 @@ const SUPPLY_PT = [
   article('pv-pt-g2', 'Bazin teint', 10_000),
   article('pv-pt-s1', 'Robe pagne', 10_000),
   article('pv-pt-s2', 'Sac tressé', 12_000),
+  article('pv-pt-a1', 'Pagne wax', 9_000),
+  article('pv-pt-a2', 'Chapeau de paille', 6_000),
+  article('pv-pt-a3', 'Boubou brodé', 15_000),
+  article('pv-pt-a4', 'Sandales en cuir', 7_000),
 ];
 
 function porteDe(stock: [string, number][]): PorteBoutik {
@@ -210,6 +216,32 @@ function doors(mf: Miniflare) {
 const holdsFor = (porte: PorteBoutik, pv: string) => [...(porte.holds ?? new Map()).keys()].filter((k) => k.startsWith(`${pv}|`));
 const knocks = (porte: PorteBoutik) => (porte.holdCalls ?? []).filter((c) => c.road === 'hold');
 
+const fichiers = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? fichiers(join(d, f)) : [join(d, f)]));
+/**
+ * THE ORDER'S OWN BOOK: the inputs its object has logged, read straight from
+ * its store while the Worker runs (read-only, the plafond-sessions precedent)
+ * — the object whose stored origin names this order.
+ */
+function journalDe(persist: string, orderId: string): { kind: string; command_id: string; reason?: string }[] {
+  const trouves: { kind: string; command_id: string; reason?: string }[][] = [];
+  for (const f of fichiers(persist).filter((x) => x.endsWith('.sqlite') && !x.includes('metadata'))) {
+    const db = new DatabaseSync(f, { readOnly: true });
+    try {
+      if (db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='_cf_KV'").all().length === 0) continue;
+      const lignes = db.prepare('SELECT key, value FROM _cf_KV').all() as { key: Uint8Array; value: Uint8Array }[];
+      const valeur = (cle: string) => lignes.find((l) => Buffer.from(l.key).toString('latin1') === cle)?.value;
+      const origine = valeur('order-origin');
+      if (origine === undefined || (deserialize(Buffer.from(origine)) as { orderId?: string }).orderId !== orderId) continue;
+      const log = valeur('order-input-log');
+      trouves.push(log === undefined ? [] : (deserialize(Buffer.from(log)) as { kind: string; command_id: string; reason?: string }[]));
+    } finally {
+      db.close();
+    }
+  }
+  if (trouves.length !== 1) throw new Error(`expected one store for ${orderId}, found ${trouves.length}`);
+  return trouves[0]!;
+}
+
 /* ═══════════════════════ the hold, asked when she pays ═══════════════════════ */
 
 const porte = porteDe([
@@ -334,6 +366,34 @@ describe('PAYER-TIENT-1 — the unit is asked of Boutik+ when her payment starts
     expect(charge, `a charge waits on the provider's ${APPEL} ms`).toBeGreaterThanOrEqual(APPEL);
   });
 
+  it('a panier with an article that has no unit, and the provider takes its time: her refusal comes back sooner than the provider answers anything — it was never asked; a panier whose articles are all held is charged and waits on it', async () => {
+    const shop = await da.boutique('0005', ['pv-pt-a1', 'pv-pt-a2', 'pv-pt-a3', 'pv-pt-a4']);
+    porteAppel.stock!.set('pv-pt-a1', 1);
+    porteAppel.stock!.set('pv-pt-a2', 0);
+    const q1 = await da.devis(shop, 'pv-pt-a1');
+    const q2 = await da.devis(shop, 'pv-pt-a2');
+    for (const q of [q1, q2]) expect((await da.reserver(q.quoteId, 'holder-0005', `cmd-rsv-${q.quoteId}`)).status).toBe(200);
+    const t0 = Date.now();
+    const g = await da.payerPanier([q1.quoteId, q2.quoteId], 'holder-0005', 'cmd-grp-0005');
+    const refus = Date.now() - t0;
+    expect(g.status, g.text).toBe(422);
+    expect(g.json, 'the article with no unit is named').toEqual({ error: 'out_of_stock', quoteId: q2.quoteId });
+    expect(refus, `every provider answer takes ${APPEL} ms here; her refusal took ${refus} ms`).toBeLessThan(APPEL);
+
+    // The knob is live on this Worker: a panier whose articles are all held is charged, and that waits on the provider.
+    porteAppel.stock!.set('pv-pt-a3', 1);
+    porteAppel.stock!.set('pv-pt-a4', 1);
+    const q3 = await da.devis(shop, 'pv-pt-a3');
+    const q4 = await da.devis(shop, 'pv-pt-a4');
+    for (const q of [q3, q4]) expect((await da.reserver(q.quoteId, 'holder-0005', `cmd-rsv-${q.quoteId}`)).status).toBe(200);
+    const t1 = Date.now();
+    const paye = await da.payerPanier([q3.quoteId, q4.quoteId], 'holder-0005', 'cmd-grp-0005-b');
+    const charge = Date.now() - t1;
+    expect(paye.status, paye.text).toBe(200);
+    expect(paye.json['state']).toBe('payment_pending');
+    expect(charge, `a charge waits on the provider's ${APPEL} ms`).toBeGreaterThanOrEqual(APPEL);
+  });
+
   it('a panier whose second article has no unit is refused out_of_stock NAMING that article: nothing charged, both orders ended, the first article’s unit given back', async () => {
     const shop = await d.boutique('0003', ['pv-pt-p1', 'pv-pt-p2']);
     const q1 = await d.devis(shop, 'pv-pt-p1');
@@ -354,6 +414,9 @@ describe('PAYER-TIENT-1 — the unit is asked of Boutik+ when her payment starts
         expect(a.state, `${x.pv}: ended`).toBe('payment_failed');
         expect(a.attempts?.map((y) => [y.outcome, y.collectRef]), `${x.pv}: never collected`).toEqual([['pending', undefined]]);
         expect(a.escrow).toBeNull();
+        // ITS BOOK NAMES WHY: the attempt ended on the producer's refusal (on the wire, still `charge_rejected`).
+        const fins = journalDe(persistMain, `ord-${x.q.quoteId}`).filter((i) => i.kind === 'fail');
+        expect(fins.map((i) => [/^ord-grp-fail-out_of_stock-/.test(i.command_id), i.reason]), `${x.pv}: ${JSON.stringify(fins)}`).toEqual([[true, 'charge_rejected']]);
       }
       const p = await d.jusqua(`ord-${premier!.q.quoteId}`, (y) => y.holdRelease?.status === 'delivered');
       expect(p.holdRelease).toMatchObject({ status: 'delivered', productVersionId: premier!.pv });
@@ -417,7 +480,7 @@ async function secondeTentative(n: string, pv: string) {
   expect(a.attempts?.map((x) => x.outcome)).toEqual(['timeout']);
   const again = await dl.reserver(q.quoteId, holder, `cmd-rsv-${n}-b`);
   expect(again.status, again.text).toBe(200);
-  return { orderId, holder, quoteId: q.quoteId, amount: q.amountPaidAtCheckout, legKey: a.legKeys!['checkout']!, reservationB: String(again.json['reservationId']) };
+  return { shop, orderId, holder, quoteId: q.quoteId, amount: q.amountPaidAtCheckout, legKey: a.legKeys!['checkout']!, reservationB: String(again.json['reservationId']) };
 }
 
 /**
@@ -450,19 +513,49 @@ async function pendantLaDemande(o: Awaited<ReturnType<typeof secondeTentative>>,
   return create;
 }
 
-describe('PAYER-TIENT-1 — a confirmation that lands while the unit is asked: no second charge, no unit left behind, no false « nothing was paid »', () => {
-  it('the unit is granted: her order answers as it stands (confirmed), the provider is never asked again, and the unit just granted is given back', async () => {
-    const o = await secondeTentative('0101', 'pv-pt-g1');
-    const c = await pendantLaDemande(o, '0101');
-    expect(c.status, c.text).toBe(200);
-    expect(c.json['state']).toBe('confirmed');
-    const a = await dl.audit(o.orderId);
-    expect(a.attempts, 'attempt B was never sent to the provider').toHaveLength(2);
-    expect(a.attempts![1]!.outcome).toBe('pending');
-    expect(a.attempts![1]!.collectRef).toBeUndefined();
-    const r = await dl.jusqua(o.orderId, (x) => x.holdRelease?.reservationId === o.reservationB && x.holdRelease.status === 'delivered');
-    expect(r.holdRelease).toMatchObject({ status: 'delivered', reservationId: o.reservationB, productVersionId: 'pv-pt-g1' });
-    expect(holdsFor(porteLente, 'pv-pt-g1'), 'no unit left held').toEqual([]);
+describe('PAYER-TIENT-1 — a confirmation that lands while the unit is asked: no second charge, no sold unit freed, no false « nothing was paid »', () => {
+  it('the unit is granted: her order answers as it stands (confirmed), the provider is never asked again, and the unit is NOT given back — her confirmed sale takes it at Boutik+, once, and the next buyer finds none', async () => {
+    porteLente.stock!.set('pv-pt-g1', 1);
+    try {
+      const o = await secondeTentative('0101', 'pv-pt-g1');
+      const c = await pendantLaDemande(o, '0101');
+      expect(c.status, c.text).toBe(200);
+      expect(c.json['state']).toBe('confirmed');
+      const a = await dl.audit(o.orderId);
+      expect(a.attempts, 'attempt B was never sent to the provider').toHaveLength(2);
+      expect(a.attempts![1]!.outcome).toBe('pending');
+      expect(a.attempts![1]!.collectRef).toBeUndefined();
+      // THE UNIT IS NOT GIVEN BACK: no release names the hold her sold unit sits under.
+      expect(a.holdRelease?.reservationId, 'the release row is still the first attempt\'s').not.toBe(o.reservationB);
+
+      // Her confirmed sale reaches Boutik+, which takes the held unit by her order id.
+      const t0 = Date.now();
+      let wire = (await dl.orderDo(o.orderId, '/entry/outbox'))['outbox'] as { status?: string } | undefined;
+      while (wire?.status !== 'delivered' && Date.now() - t0 < 15_000) {
+        await sleep(150);
+        wire = (await dl.orderDo(o.orderId, '/entry/outbox'))['outbox'] as { status?: string } | undefined;
+      }
+      expect(wire?.status, 'her confirmed sale reached Boutik+').toBe('delivered');
+      expect(porteLente.vendus?.has(o.orderId), 'Boutik+ registered her sale').toBe(true);
+      expect(porteLente.stock!.get('pv-pt-g1'), 'the one unit left the stock, once').toBe(0);
+      expect(holdsFor(porteLente, 'pv-pt-g1'), 'her hold became the sale').toEqual([]);
+      expect(
+        (porteLente.holdCalls ?? []).filter((k) => k.road === 'release' && k.body['reservationId'] === o.reservationB),
+        'nothing ever released the hold her sold unit sat under',
+      ).toEqual([]);
+      expect((await dl.audit(o.orderId)).holdRelease?.reservationId).not.toBe(o.reservationB);
+
+      // The next buyer of that product finds no unit: refused by name, nothing charged.
+      const q = await dl.devis(o.shop, 'pv-pt-g1');
+      const r = await dl.reserver(q.quoteId, 'holder-0101-autre', 'cmd-rsv-0101-autre');
+      expect(r.status, r.text).toBe(200);
+      const autre = await dl.commander(q.quoteId, 'holder-0101-autre', 'cmd-order-0101-autre', CONTACT);
+      expect(autre.status, autre.text).toBe(422);
+      expect(autre.json).toEqual({ error: 'out_of_stock' });
+      expect(knocks(porteLente).filter((k) => k.body['reservationId'] === r.json['reservationId']), 'her hold was asked and refused').toHaveLength(1);
+    } finally {
+      porteLente.stock!.set('pv-pt-g1', 5);
+    }
   });
 
   it('the unit is refused: her order still answers as it stands (confirmed) — never out_of_stock over money the provider took', async () => {

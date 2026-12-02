@@ -309,7 +309,7 @@ export type ChargeFault = 'leg_key_not_durable' | 'provider_amount_divergence' |
  * ═══ A REFUSAL THAT LEAVES NO EXIT IS NOT A REFUSAL, IT IS A TRAP ═══
  * (Verifier note, round 3 — and it was this file's own round-3 code that made it.)
  *
- * Both faults above are raised AFTER the order has been persisted at
+ * All three faults above are raised AFTER the order has been persisted at
  * `payment_pending` with a pending attempt. Returning at that point stranded the
  * order forever: the retry branch requires `payment_failed`, so no command id —
  * the same one, a new one, any number of new ones — could move it, and the E2

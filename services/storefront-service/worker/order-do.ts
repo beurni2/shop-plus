@@ -1277,7 +1277,8 @@ export class OrderDO {
         (args.outcome !== 'timeout' &&
           args.outcome !== 'idempotency_key_amount_mismatch' &&
           args.outcome !== 'group_incomplete' &&
-          args.outcome !== 'provider_amount_divergence')
+          args.outcome !== 'provider_amount_divergence' &&
+          args.outcome !== 'out_of_stock')
       ) {
         return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
       }
@@ -3107,10 +3108,15 @@ export class OrderDO {
      * is chosen — her earlier charge's confirmation above all. An order no
      * longer waiting on THIS attempt is answered as it stands, never with a
      * refusal over money the provider took, and nothing is written for this
-     * attempt; a unit granted for it, or whose answer was lost, is given back
-     * by the same row a failed payment uses, because her confirmed sale may
-     * already have reached Boutik+ before the hold did. (The release message
-     * has one canon reason, `payment_failed`; Boutik+ releases by id.)
+     * attempt. A unit granted for it (or whose answer was lost) is given back
+     * ONLY when the order has ended without a sale — `payment_failed` or
+     * `cancelled` — by the same row a failed payment uses. Every other state
+     * keeps the hold, because the sale owns it: Boutik+'s consume of her
+     * confirmed sale finds the order's hold by its ORDER id and takes that
+     * unit, so a release sent first would put a sold unit back on sale for
+     * another buyer. A hold nothing converts lapses on Boutik+'s own
+     * fifteen-minute expiry. (The release message has one canon reason,
+     * `payment_failed`; Boutik+ releases by id.)
      */
     const produit = stored.fulfillment?.productVersionId;
     const tenue =
@@ -3118,7 +3124,7 @@ export class OrderDO {
     const relu = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? log;
     const attendue = rebuildOrderSpine(quote, stored, relu).journey;
     if (attendue.state !== 'payment_pending' || attendue.chain.payment_attempt_id !== attemptId) {
-      if (tenue !== undefined && tenue.kind !== 'refused') {
+      if (tenue !== undefined && tenue.kind !== 'refused' && (attendue.state === 'payment_failed' || attendue.state === 'cancelled')) {
         await this.queueHoldRelease(stored, `hrel-${attemptId}`, decision.reservationId);
       }
       return this.repondreCommeElleEst();
@@ -3338,7 +3344,7 @@ export class OrderDO {
   private async groupCharged(
     groupId: string,
     groupAttemptId: string,
-    outcome: 'timeout' | 'idempotency_key_amount_mismatch' | 'group_incomplete' | 'provider_amount_divergence',
+    outcome: 'timeout' | 'idempotency_key_amount_mismatch' | 'group_incomplete' | 'provider_amount_divergence' | 'out_of_stock',
   ): Promise<Response> {
     const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
     if (origin === undefined) return Response.json({ ok: false, reason: 'unknown_order' }, { status: 404 });
@@ -3360,8 +3366,10 @@ export class OrderDO {
       {
         kind: 'fail',
         // The GROUP attempt's id: minted once per group attempt, so one notice
-        // is one failure however often it is delivered.
-        command_id: `ord-grp-fail-${groupAttemptId}`,
+        // is one failure however often it is delivered. A producer's refusal
+        // is named in it, as the single order's fault input names it; on the
+        // wire it is still `charge_rejected`.
+        command_id: outcome === 'out_of_stock' ? `ord-grp-fail-out_of_stock-${groupAttemptId}` : `ord-grp-fail-${groupAttemptId}`,
         actor: ORDER_ACTOR,
         serverTime: new Date().toISOString(),
         reason: outcome === 'timeout' ? 'charge_timeout' : 'charge_rejected',

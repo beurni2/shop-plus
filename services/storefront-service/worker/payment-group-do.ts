@@ -172,7 +172,7 @@ interface ColisDuGroupe {
   readonly orderIds: readonly string[];
 }
 
-type NoticeOutcome = 'timeout' | 'idempotency_key_amount_mismatch' | 'group_incomplete' | 'provider_amount_divergence';
+type NoticeOutcome = 'timeout' | 'idempotency_key_amount_mismatch' | 'group_incomplete' | 'provider_amount_divergence' | 'out_of_stock';
 
 interface GroupAttempt {
   readonly attemptId: string;
@@ -592,7 +592,7 @@ export class PaymentGroupDO {
     for (const t of aTenir) {
       const tenue = await resolveProducerHold(this.env).hold(t.productVersionId, t.reservationId, t.orderId);
       if (tenue.kind === 'refused') {
-        await this.endAttempt(nextAttempts, attempt, 'group_incomplete');
+        await this.endAttempt(nextAttempts, attempt, 'out_of_stock');
         return refusal('out_of_stock', { quoteId: t.quoteId });
       }
     }
