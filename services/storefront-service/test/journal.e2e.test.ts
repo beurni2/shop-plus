@@ -236,10 +236,14 @@ beforeAll(async () => {
       // WISHLIST deliberately unbound: the liste doors answer their named 503 — a server-side refusal to log.
     },
     durableObjectsPersist: persist,
+    // The voice note in the sweep is stored in R2 under this service's own
+    // origin, as deployed, so its pointer write is one the shop takes.
+    r2Buckets: ['BUCKET'],
     bindings: {
       PAYMENT_WEBHOOK_SECRET: WEBHOOK_SECRET,
       CHECKOUT_OPS_SECRET: OPS_SECRET,
       SUPPLY_READ_SECRET: SUPPLY_SECRET,
+      MEDIA_PUBLIC_BASE: 'https://storefront-service.example.workers.dev',
       // No FULFILLMENT_WRITE_SECRET, no SERA_INTAKE_BASE / SECRET, no CUSTODY binding: unset on this side.
     },
     ratelimits: {
@@ -430,8 +434,9 @@ describe('a delivery that fails writes ONE line per attempt — and nothing abou
   it('no alarm re-arm failure is dropped without its line, in the order and payment-group objects', () => {
     // One level of nested parentheses inside the call: `setAlarm(Date.now())`.
     const appelArme = String.raw`setAlarm\((?:[^()]|\([^()]*\))*\)`;
-    // order-do.ts 18: SP6 added two — the first late delivery's refund opening and the duplicate-branch recovery.
-    for (const [file, sites] of [['worker/order-do.ts', 18], ['worker/payment-group-do.ts', 1]] as const) {
+    // order-do.ts 19: SP6 added two — the first late delivery's refund opening and the duplicate-branch recovery;
+    // her door's wake of the arm wire added one.
+    for (const [file, sites] of [['worker/order-do.ts', 19], ['worker/payment-group-do.ts', 1]] as const) {
       const src = readFileSync(file, 'utf8');
       expect(src.match(new RegExp(`${appelArme}\\.catch\\(\\(\\) => undefined\\)`, 'g')) ?? [], file).toEqual([]);
       expect((src.match(new RegExp(`${appelArme}\\.catch\\(\\(e\\) => this\\.rearmeEchoue\\(e\\)\\)`, 'g')) ?? []).length, file).toBe(sites);

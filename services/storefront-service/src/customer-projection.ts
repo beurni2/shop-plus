@@ -1,5 +1,6 @@
 import type { Storefront, WaterfallResult } from '@platform/contracts';
 import { rangeeInspection } from '@shop-plus/commerce-core';
+import { isOwnMediaUrl } from './storefront-core.js';
 
 /**
  * Customer-surface projection (SP-I03): "Customer-facing pages MUST show the
@@ -254,7 +255,16 @@ export interface StorefrontView {
   readonly updatedAt: string;
 }
 
-export function toStorefrontView(sf: Storefront): StorefrontView {
+/**
+ * `mediaBase` is this service's own media origin (`MEDIA_PUBLIC_BASE`). Her
+ * cover, avatar and notes are served only at an address this service minted
+ * for this shop and kind ({@link isOwnMediaUrl}); anything else a stored shop
+ * may still hold falls to the designed state — no photo, the monogram, no
+ * note — because a buyer's phone fetches whatever address it is given.
+ */
+export function toStorefrontView(sf: Storefront, mediaBase?: string): StorefrontView {
+  const propre = (url: string | undefined, kind: 'cover' | 'avatar' | 'voice'): boolean =>
+    url === undefined || isOwnMediaUrl(url, mediaBase, sf.id, kind);
   return {
     id: sf.id,
     resellerId: sf.resellerId,
@@ -266,8 +276,8 @@ export function toStorefrontView(sf: Storefront): StorefrontView {
     bio: sf.bio,
     theme: sf.theme,
     headerStyle: sf.headerStyle,
-    cover: sf.cover,
-    avatar: sf.avatar,
+    cover: propre(sf.cover.url, 'cover') ? sf.cover : { status: 'none' },
+    avatar: propre(sf.avatar.url, 'avatar') ? sf.avatar : { mode: 'monogram' },
     curatedItems: [...sf.curatedItems],
     // DURCISSEMENT-SERVICE-1 (AUDIT-SHOP-2 F-31) — `?? []` IS THE MIGRATION, exactly
     // as `?? {}` is for the notes below: an entry written before these two fields
@@ -288,7 +298,7 @@ export function toStorefrontView(sf: Storefront): StorefrontView {
     // use. The service tests caught it; it is not hypothetical.
     productNotes: Object.fromEntries(
       Object.entries(sf.productNotes ?? {})
-        .filter(([, n]) => n.status === 'ready' && typeof n.url === 'string' && n.url !== '')
+        .filter(([, n]) => n.status === 'ready' && typeof n.url === 'string' && n.url !== '' && propre(n.url, 'voice'))
         .map(([pid, n]) => [pid, { url: n.url as string, durationMs: n.durationMs }]),
     ),
     discoverable: sf.discoverable,

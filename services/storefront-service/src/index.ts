@@ -347,7 +347,7 @@ async function handleStorefrontRead(slug: string, env?: StorefrontServiceEnv, qu
   }
   return Response.json(
     {
-      ...toStorefrontView(storefront),
+      ...toStorefrontView(storefront, env?.MEDIA_PUBLIC_BASE),
       products,
       ...(whatsapp !== undefined ? { whatsapp } : {}),
       // VITRINE-LECTURE-1 — present ONLY when the page could not tell the whole

@@ -1796,7 +1796,7 @@ describe('PUBLIER SANS BOUTIQUE — a publication with no shop behind it is refu
    */
   it('publishing for a storefront that does not exist is REFUSED — the ownership gate\'s mute 404, and nothing lands', async () => {
     // ACCES-ARME-2: with her session, a publish naming a shop that is not hers
-    // — absent included — is refused by the ownership gate BEFORE the
+    // — absent included, when the id is not her own — is refused by the ownership gate BEFORE the
     // composition root's own `storefront_absent` pre-check can speak: the ONE
     // mute not-found, so the refusal is not an existence oracle either.
     const S = await seance(mf, 'sans-shop');
