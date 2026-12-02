@@ -499,7 +499,7 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
     exiger(cree.status === 200, `storefront ${cree.status} ${JSON.stringify(cree.json)}`);
     await shop(`/storefronts/${encodeURIComponent(B.id)}/publish`, null, { correlationId: 'corr-en-ligne' }, { Authorization: S.bearer.Authorization });
     const publie = await shop('/listings', null, {
-      commandId: 'cmd-listing-p18', listingId: 'lst-p18-1', storefrontId: B.id, resellerId: S.accountId,
+      commandId: 'cmd-listing-p18', listingId: `lst-${B.id}-${PV}`, storefrontId: B.id, resellerId: S.accountId,
       productVersionId: PV, offerVersion, markup: 1_500, correlationId: 'corr-p18', at,
     }, { Authorization: S.bearer.Authorization });
     exiger(publie.json['status'] === 'published', `listing ${publie.status} ${JSON.stringify(publie.json)}`);
@@ -830,7 +830,7 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       const projection = await boutik(`/supply-projection/${PV2}`, SUPPLY_READ);
       exiger(projection.status === 200, `projection ${projection.status}`);
       const publie = await shop('/listings', null, {
-        commandId: 'cmd-listing-p23-2', listingId: 'lst-p23-2', storefrontId: B.id, resellerId: S.accountId,
+        commandId: 'cmd-listing-p23-2', listingId: `lst-${B.id}-${PV2}`, storefrontId: B.id, resellerId: S.accountId,
         productVersionId: PV2, offerVersion: String((projection.json['value'] as Json)['offerVersion']), markup: 1_000,
         correlationId: 'corr-p23', at: new Date().toISOString(),
       }, { Authorization: S.bearer.Authorization });

@@ -66,7 +66,7 @@ async function quoteSeule(n: string): Promise<{ quoteId: string; holderRef: stri
   const pub = await mf.dispatchFetch('http://c/listings', {
     method: 'POST', headers: S.bearer,
     body: JSON.stringify({
-      commandId: `cmd-listing-rf-${n}`, listingId: `lst-rf-${n}`, storefrontId: B.id,
+      commandId: `cmd-listing-rf-${n}`, listingId: `lst-${B.id}-${PV}`, storefrontId: B.id,
       resellerId: S.accountId, productVersionId: PV, offerVersion: 'ov-rr-1',
       markup: 1_500, correlationId: `corr-rf-${n}`, at: T0,
     }),

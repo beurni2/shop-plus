@@ -171,7 +171,7 @@ async function boutique(stem: string): Promise<Boutique> {
   if (online.status !== 200) throw new Error(`setup: publish ${online.status} ${online.text}`);
   for (const [i, v] of SUPPLY.entries()) {
     const pub = await poste('/listings', {
-      commandId: `cmd-listing-${stem}-${i}`, listingId: `lst-ar-${stem}-${i}`, storefrontId: B.id,
+      commandId: `cmd-listing-${stem}-${i}`, listingId: `lst-${B.id}-${v.productVersionId}`, storefrontId: B.id,
       resellerId: S.accountId, productVersionId: v.productVersionId, offerVersion: v.offerVersion,
       markup: 1_500, correlationId: `corr-${stem}`, at: T0,
     }, S.bearer);
@@ -388,14 +388,18 @@ describe('ATTRIBUTION-REGLE — who an order pays, on the REAL Worker', () => {
     // THE PAYEE'S ONLY SOURCE: the listing's `resellerId`, written at publish.
     // No publish can name anyone but the shop's owner — neither she (naming
     // the other seller) nor the other seller (on her shop, naming himself).
-    const sienne = 'lst-ar-AWA-0'; // her live listing for pv-ar-1 (see `boutique`)
-    const publier = (S: Seance, listingId: string, resellerId: string) =>
+    // Her live listing for pv-ar-1 (see `boutique`). Both attempts below send
+    // the very id an app derives for her shop and that product, so each is
+    // refused by the rule it names — never by the id itself.
+    const sienne = `lst-${A.id}-pv-ar-1`;
+    const avant = JSON.stringify(await annonce(sienne));
+    const publier = (S: Seance, commandId: string, resellerId: string) =>
       poste('/listings', {
-        commandId: `cmd-${listingId}`, listingId, storefrontId: A.id, resellerId,
+        commandId, listingId: sienne, storefrontId: A.id, resellerId,
         productVersionId: 'pv-ar-1', offerVersion: 'ov-ar-1', markup: 1_500, correlationId: 'corr-vol', at: T0,
       }, S.bearer);
-    const livreIntact = async (tente: string) => {
-      expect(await annonce(tente), 'nothing is written under the refused listing id').toBeUndefined();
+    const livreIntact = async () => {
+      expect(JSON.stringify(await annonce(sienne)), 'nothing was written over her listing').toBe(avant);
       expect(await annonceDuProduit(A.id, 'pv-ar-1')).toBe(sienne);
       expect((await annonce(sienne))?.resellerId).toBe(A.resellerId);
       const frais = await poste('/checkout/quote', demande(A));
@@ -403,16 +407,16 @@ describe('ATTRIBUTION-REGLE — who an order pays, on the REAL Worker', () => {
       expect(await payeeDuDevis(String(frais.json['quoteId']))).toBe(A.resellerId);
     };
     // (i) Her own session, on her shop, naming the other seller as the payee.
-    const parElle = await publier(A.S, 'lst-ar-vol-1', B.resellerId);
+    const parElle = await publier(A.S, 'cmd-vol-1', B.resellerId);
     expect(parElle.status, parElle.text).toBe(403);
     expect(parElle.json).toEqual({ error: 'not_owner' });
-    await livreIntact('lst-ar-vol-1');
+    await livreIntact();
     // (ii) The other seller's session, on HER shop, naming himself: her shop is
     // not his, and the answer is the one mute not-found.
-    const parLui = await publier(B.S, 'lst-ar-vol-2', B.resellerId);
+    const parLui = await publier(B.S, 'cmd-vol-2', B.resellerId);
     expect(parLui.status, parLui.text).toBe(404);
     expect(parLui.json).toEqual({ error: 'not_found' });
-    await livreIntact('lst-ar-vol-2');
+    await livreIntact();
   });
 
   it('(c) a reference that does not resolve to her shop attributes nobody and never the platform: a named refusal, no quote, no order, no lock', async () => {

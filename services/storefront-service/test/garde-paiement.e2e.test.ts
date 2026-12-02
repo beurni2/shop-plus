@@ -125,7 +125,7 @@ async function creerCommande(n: string) {
   const pub = await mf.dispatchFetch('http://c/listings', {
     method: 'POST', headers: S.bearer,
     body: JSON.stringify({
-      commandId: `cmd-listing-${n}`, listingId: `lst-gp-${n}`, storefrontId: B.id,
+      commandId: `cmd-listing-${n}`, listingId: `lst-${B.id}-pv-gp-1`, storefrontId: B.id,
       resellerId: S.accountId, productVersionId: 'pv-gp-1', offerVersion: 'ov-gp-1',
       markup: 1_500, correlationId: `corr-gp-${n}`, at: T0,
     }),

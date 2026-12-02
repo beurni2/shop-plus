@@ -121,7 +121,7 @@ async function commander(n: string): Promise<{ orderId: string; amount: number }
     method: 'POST',
     headers: S.bearer,
     body: JSON.stringify({
-      commandId: `cmd-listing-${n}`, listingId: `lst-pages-${n}`, storefrontId: B.id,
+      commandId: `cmd-listing-${n}`, listingId: `lst-${B.id}-pv-pages-1`, storefrontId: B.id,
       resellerId: S.accountId, productVersionId: 'pv-pages-1', offerVersion: 'ov-pages-1',
       markup: 1_500, correlationId: `corr-${n}`, at: T0,
     }),

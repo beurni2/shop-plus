@@ -156,7 +156,7 @@ async function commandePayee(S: Seance, n: string, phoneAcheteuse: string): Prom
   const pub = await mf.dispatchFetch('http://c/listings', {
     method: 'POST', headers: S.bearer,
     body: JSON.stringify({
-      commandId: `cmd-listing-${n}`, listingId: `lst-rp-${n}`, storefrontId: B.id,
+      commandId: `cmd-listing-${n}`, listingId: `lst-${B.id}-pv-rp-1`, storefrontId: B.id,
       resellerId: S.accountId, productVersionId: 'pv-rp-1', offerVersion: 'ov-rp-1',
       markup: 1_500, correlationId: `corr-rp-${n}`, at: T0,
     }),

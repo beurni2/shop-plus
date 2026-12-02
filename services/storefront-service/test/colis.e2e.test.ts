@@ -214,7 +214,7 @@ async function seedShop(n: string): Promise<{ slug: string; resellerId: string }
   for (const [i, v] of SUPPLY.entries()) {
     const pub = await post(
       '/listings',
-      { commandId: `cmd-listing-colis-${n}-${i}`, listingId: `lst-colis-${n}-${i}`, storefrontId: B.id, resellerId: S.accountId, productVersionId: v.productVersionId, offerVersion: v.offerVersion, markup: [1_500, 1_200, 500][i]!, correlationId: `corr-colis-${n}`, at: T0 },
+      { commandId: `cmd-listing-colis-${n}-${i}`, listingId: `lst-${B.id}-${v.productVersionId}`, storefrontId: B.id, resellerId: S.accountId, productVersionId: v.productVersionId, offerVersion: v.offerVersion, markup: [1_500, 1_200, 500][i]!, correlationId: `corr-colis-${n}`, at: T0 },
       S.bearer,
     );
     if ((pub.json as { status?: string }).status !== 'published') throw new Error(`seed: publish ${pub.text}`);

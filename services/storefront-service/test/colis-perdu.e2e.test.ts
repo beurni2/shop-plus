@@ -181,7 +181,7 @@ async function commandePayee(n: string, mode: Mode = 'FULL_PREPAY'): Promise<str
   if (created.status !== 200) throw new Error(`setup: storefront ${created.status} ${created.text}`);
   await post(`/storefronts/${encodeURIComponent(B.id)}/publish`, { correlationId: 'corr-en-ligne' }, S.bearer);
   const pub = await post('/listings', {
-    commandId: `cmd-listing-${n}`, listingId: `lst-cp-${n}`, storefrontId: B.id,
+    commandId: `cmd-listing-${n}`, listingId: `lst-${B.id}-pv-rsi-1`, storefrontId: B.id,
     resellerId: S.accountId, productVersionId: 'pv-rsi-1', offerVersion: 'ov-rsi-1',
     markup: 1_500, correlationId: `corr-cp-${n}`, at: T0,
   }, S.bearer);

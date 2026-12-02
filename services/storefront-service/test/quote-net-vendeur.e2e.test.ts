@@ -107,7 +107,7 @@ async function shopSelling(n: string, pid: string, B: number, C: number) {
   });
   expect(created.status, created.text).toBe(200);
   await call(`/storefronts/${sf}/publish`, { method: 'POST', headers: S.bearer, body: JSON.stringify({ correlationId: 'corr-en-ligne' }) });
-  const listingId = `lst-net-${n}`;
+  const listingId = `lst-${sf}-${pid}`;
   const pub = await call('/listings', {
     method: 'POST',
     headers: S.bearer,

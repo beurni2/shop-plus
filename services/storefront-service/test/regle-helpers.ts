@@ -234,7 +234,7 @@ export function porteRegle(mf: Miniflare) {
     const pub = await mf.dispatchFetch('http://c/listings', {
       method: 'POST', headers: S.bearer,
       body: JSON.stringify({
-        commandId: `cmd-listing-${n}`, listingId: `lst-rr-${n}`, storefrontId: B.id,
+        commandId: `cmd-listing-${n}`, listingId: `lst-${B.id}-pv-rr-1`, storefrontId: B.id,
         resellerId: S.accountId, productVersionId: 'pv-rr-1', offerVersion: 'ov-rr-1',
         markup: 1_500, correlationId: `corr-rr-${n}`, at: T0,
       }),

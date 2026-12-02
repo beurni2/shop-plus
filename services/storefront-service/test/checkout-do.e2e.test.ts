@@ -203,7 +203,7 @@ async function seedShop(
     headers: S.bearer,
     body: JSON.stringify({
       commandId: `cmd-listing-${n}`,
-      listingId: `lst-checkout-${n}`,
+      listingId: `lst-${B.id}-${pid}`,
       storefrontId: B.id,
       resellerId: S.accountId,
       productVersionId: pid,
@@ -423,7 +423,7 @@ describe('CheckoutDO — one request key, one quote, forever', () => {
   });
 
   it('THE IMMUTABLE STORE REFUSES A SECOND PUT — the DO answers `quote_id_exists`, never an overwrite', async () => {
-    const { slug, resellerId } = await seedShop('0008');
+    const { slug, resellerId, id: boutiqueId } = await seedShop('0008');
     const issued = await postQuote({
       slug,
       pid: 'pv-checkout-1',
@@ -458,7 +458,7 @@ describe('CheckoutDO — one request key, one quote, forever', () => {
     // …and a WELL-FORMED second issue on the same id is refused by the store itself
     const listing = await (
       await (await mf.getDurableObjectNamespace('LISTING')).get(
-        (await mf.getDurableObjectNamespace('LISTING')).idFromName(`lst-checkout-0008`),
+        (await mf.getDurableObjectNamespace('LISTING')).idFromName(`lst-${boutiqueId}-pv-checkout-1`),
       ).fetch('https://do/entry/economics')
     ).json();
     const wellFormed = await stub.fetch('https://do/entry/issue', {
@@ -762,7 +762,7 @@ describe('CheckoutDO — every failure is a NAMED refusal, and nothing is persis
 
 describe('CheckoutDO — the emitted bytes carry no supplier economics (SP-I03)', () => {
   it('the response keys ARE the allowlist and no banned name appears in the raw body', async () => {
-    const { slug, resellerId } = await seedShop('0016');
+    const { slug, resellerId, id: boutiqueId } = await seedShop('0016');
     const issued = await postQuote({
       slug,
       pid: 'pv-checkout-1',
@@ -798,7 +798,7 @@ describe('CheckoutDO — the emitted bytes carry no supplier economics (SP-I03)'
       expect(issued.text.includes(banned)).toBe(false);
     }
     // the LISTING ID never reaches the buyer wire (founder standing law)
-    expect(issued.text.includes('lst-checkout-0016')).toBe(false);
+    expect(issued.text.includes(`lst-${boutiqueId}-pv-checkout-1`)).toBe(false);
     expect(issued.text.includes(resellerId)).toBe(false);
     // and the supplier's base is not recoverable: 10 000 appears nowhere
     expect(issued.text.includes('10000')).toBe(false);
@@ -829,7 +829,7 @@ describe('CheckoutDO — the emitted bytes carry no supplier economics (SP-I03)'
 
 describe('CheckoutDO — public by design, and it opens nothing else', () => {
   it('the checkout POST answers WITHOUT a session, while every other write stays 401', async () => {
-    const { slug, resellerId } = await seedShop('0018');
+    const { slug, resellerId, id: boutiqueId } = await seedShop('0018');
     const noSession = await postQuote({
       slug,
       pid: 'pv-checkout-1',
@@ -846,7 +846,7 @@ describe('CheckoutDO — public by design, and it opens nothing else', () => {
     expect(sf.status).toBe(401);
     const lst = await mf.dispatchFetch('http://c/listings', { method: 'POST', body: '{}' });
     expect(lst.status).toBe(401);
-    const listingsRead = await mf.dispatchFetch('http://c/listings/lst-checkout-0018', { method: 'GET' });
+    const listingsRead = await mf.dispatchFetch(`http://c/listings/lst-${boutiqueId}-pv-checkout-1`, { method: 'GET' });
     expect(listingsRead.status).toBe(401);
     // the new economics read is behind the SAME gate — it carries M and C
     const econ = await mf.dispatchFetch('http://c/listings/by-pid/sf-checkout-0018/pv-checkout-1/economics', {
@@ -1320,7 +1320,7 @@ describe('CheckoutDO — the SHARED buyer wire fixture answers a reconciling quo
       headers: S.bearer,
       body: JSON.stringify({
         commandId: 'cmd-listing-fixture',
-        listingId: 'lst-checkout-fixture',
+        listingId: `lst-${B.id}-${FIXTURE['pid']}`,
         storefrontId: B.id,
         resellerId: S.accountId,
         productVersionId: FIXTURE['pid'],
@@ -1535,7 +1535,7 @@ describe('CheckoutDO — a supply read that FAILS no longer costs her the door, 
       method: 'POST',
       headers: S.bearer,
       body: JSON.stringify({
-        commandId: `cmd-listing-${n}`, listingId: `lst-broke-${n}`, storefrontId: B.id,
+        commandId: `cmd-listing-${n}`, listingId: `lst-${B.id}-pv-checkout-1`, storefrontId: B.id,
         resellerId: S.accountId, productVersionId: 'pv-checkout-1', offerVersion: 'ov-checkout-1',
         markup: 1_500, correlationId: `corr-${n}`, at: T0,
       }),
@@ -1766,7 +1766,7 @@ describe('VITRINE-RETRAIT — a product she took out of her shop cannot be quote
     const pub = await mf.dispatchFetch('http://c/listings', {
       method: 'POST', headers: elle.bearer,
       body: JSON.stringify({
-        commandId: 'cmd-listing-9101b', listingId: 'lst-checkout-9101b',
+        commandId: 'cmd-listing-9101b', listingId: `lst-${id}-${second}`,
         storefrontId: id, resellerId, productVersionId: second,
         offerVersion: 'ov-checkout-1', markup: 1_500, correlationId: 'corr-9101b', at: T0,
       }),
@@ -1805,7 +1805,7 @@ describe('PUBLIER SANS BOUTIQUE — a publication with no shop behind it is refu
       headers: S.bearer,
       body: JSON.stringify({
         commandId: 'cmd-listing-sans-shop',
-        listingId: 'lst-sans-shop',
+        listingId: 'lst-sf-jamais-creee-pv-checkout-1',
         storefrontId: 'sf-jamais-creee',
         resellerId: S.accountId,
         productVersionId: 'pv-checkout-1',
@@ -1819,7 +1819,7 @@ describe('PUBLIER SANS BOUTIQUE — a publication with no shop behind it is refu
     expect(((await res.json()) as { error?: string }).error).toBe('not_found');
     // …and NO listing was born behind the refusal — her own read of the id
     // she named finds nothing.
-    const rien = await mf.dispatchFetch('http://c/listings/lst-sans-shop', { headers: S.bearer });
+    const rien = await mf.dispatchFetch('http://c/listings/lst-sf-jamais-creee-pv-checkout-1', { headers: S.bearer });
     expect(rien.status).toBe(404);
   });
 
@@ -1921,7 +1921,7 @@ describe('G4 CHECKOUT-KILL — env-armed kill switch on the real Worker', () => 
         method: 'POST',
         headers: S.bearer,
         body: JSON.stringify({
-          commandId: 'cmd-listing-kill', listingId: 'lst-checkout-kill', storefrontId: B.id,
+          commandId: 'cmd-listing-kill', listingId: `lst-${B.id}-pv-checkout-1`, storefrontId: B.id,
           resellerId: S.accountId, productVersionId: 'pv-checkout-1', offerVersion: 'ov-checkout-1',
           markup: 1_500, correlationId: 'corr-kill', at: T0,
         }),

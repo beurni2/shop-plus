@@ -251,7 +251,7 @@ async function boutique(n: string): Promise<{ slug: string; resellerId: string }
   await post(`/storefronts/${B.id}/publish`, { correlationId: 'corr-en-ligne' }, S.bearer);
   for (const [i, v] of SUPPLY.entries()) {
     const pub = await post('/listings', {
-      commandId: `cmd-listing-ms-${n}-${i}`, listingId: `lst-ms-${n}-${i}`, storefrontId: B.id,
+      commandId: `cmd-listing-ms-${n}-${i}`, listingId: `lst-${B.id}-${v.productVersionId}`, storefrontId: B.id,
       resellerId: S.accountId, productVersionId: v.productVersionId, offerVersion: v.offerVersion,
       markup: 500, correlationId: `corr-ms-${n}`, at: T0,
     }, S.bearer);

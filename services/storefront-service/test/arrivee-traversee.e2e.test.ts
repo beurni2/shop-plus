@@ -422,7 +422,7 @@ describe.skipIf(saut !== null)(titre('the rider\'s arrival reaches Shop+, on the
     exiger(cree.status === 200, `storefront ${cree.status} ${JSON.stringify(cree.json)}`);
     await shop(`/storefronts/${encodeURIComponent(B.id)}/publish`, null, { correlationId: 'corr-en-ligne' }, { Authorization: S.bearer.Authorization });
     const publie = await shop('/listings', null, {
-      commandId: 'cmd-listing-at', listingId: 'lst-at-1', storefrontId: B.id, resellerId: S.accountId,
+      commandId: 'cmd-listing-at', listingId: `lst-${B.id}-${PV}`, storefrontId: B.id, resellerId: S.accountId,
       productVersionId: PV, offerVersion, markup: 1_500, correlationId: 'corr-at', at,
     }, { Authorization: S.bearer.Authorization });
     exiger(publie.json['status'] === 'published', `listing ${publie.status} ${JSON.stringify(publie.json)}`);

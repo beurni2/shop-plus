@@ -70,13 +70,13 @@ const publier = (s: Seance, storefrontId: string, n: string, entetes: Record<str
   appel('/listings', {
     method: 'POST', headers: entetes,
     body: JSON.stringify({
-      commandId: `cmd-ba-${n}`, listingId: `lst-ba-${n}`, storefrontId, resellerId: s.accountId,
+      commandId: `cmd-ba-${n}`, listingId: `lst-${storefrontId}-${PV}`, storefrontId, resellerId: s.accountId,
       productVersionId: PV, offerVersion: 'ov-ba-1', markup: 1_500, correlationId: `corr-ba-${n}`, at: T0,
     }),
   });
 /** THE BOOK: nothing was born behind a refusal — no listing under the id she named, no shop under hers. */
 async function rienNe(s: Seance, n: string, storefrontId: string): Promise<void> {
-  expect((await appel(`/listings/lst-ba-${n}`, { headers: s.bearer })).status, 'no listing was born').toBe(404);
+  expect((await appel(`/listings/lst-${storefrontId}-${PV}`, { headers: s.bearer })).status, 'no listing was born').toBe(404);
   const ns = await mf.getDurableObjectNamespace('STOREFRONT');
   expect((await ns.get(ns.idFromName(storefrontId)).fetch('https://do/entry')).status, 'no shop was made').toBe(404);
 }
@@ -112,7 +112,7 @@ describe('a reseller with no shop is told to create it first', () => {
     const r = await publier(Elle, BVoisine.id, '2');
     expect(r.status, r.text).toBe(404);
     expect(r.json).toEqual({ error: 'not_found' });
-    expect((await appel(`/listings/lst-ba-2`, { headers: Elle.bearer })).status).toBe(404);
+    expect((await appel(`/listings/lst-${BVoisine.id}-${PV}`, { headers: Elle.bearer })).status).toBe(404);
   });
 
   it('control · another reseller\'s own id that has no shop yet is the same mute 404: no one learns whether it exists', async () => {

@@ -171,12 +171,12 @@ const creer = (resellerId: string, id: string, headers: Record<string, string>) 
     }),
   });
 
-const publier = (storefrontId: string | undefined, listingId: string, headers: Record<string, string>, resellerId: string) =>
+const publier = (storefrontId: string | undefined, listingId: string, headers: Record<string, string>, resellerId: string, commandId = `cmd-${listingId}`) =>
   appel('/listings', {
     method: 'POST',
     headers,
     body: JSON.stringify({
-      commandId: `cmd-${listingId}`, listingId, ...(storefrontId === undefined ? {} : { storefrontId }), resellerId,
+      commandId, listingId, ...(storefrontId === undefined ? {} : { storefrontId }), resellerId,
       productVersionId: PID, offerVersion: 'ov-own-1', markup: 1_000,
       stockAssurance: { source: 'hub' }, correlationId: `corr-${listingId}`, at: T0,
     }),
@@ -211,7 +211,8 @@ let slugA = '';
 let slugB = '';
 let SF_A = '';
 let SF_B = '';
-const LST_A = 'lst-own-a';
+/** Her listing for PID: the id an app derives from her shop and the product. */
+let LST_A = '';
 
 describe('RESELLER-AUTH-1 — a session creates, and creates only as herself', () => {
   it('A creates her shop with NO write key; B cannot create a shop in A\'s name; B creates her own', async () => {
@@ -219,6 +220,7 @@ describe('RESELLER-AUTH-1 — a session creates, and creates only as herself', (
     B = await seance();
     SF_A = boutiqueDe(A, 'OWN').id;
     SF_B = boutiqueDe(B, 'OWN').id;
+    LST_A = `lst-${SF_A}-${PID}`;
     const a = await creer(A.accountId, SF_A, A.bearer);
     expect(a.status, a.text).toBe(200);
     expect(a.json['status']).toBe('created');
@@ -296,12 +298,14 @@ describe('RESELLER-AUTH-1 — a session creates, and creates only as herself', (
     const shopA = (await appel(`/storefronts/${SF_A}`, { headers: A.bearer })).json as { curatedItems?: string[] };
     expect(shopA.curatedItems).toEqual([PID]);
 
-    const intrusion = await publier(SF_A, 'lst-own-intrus', B.bearer, B.accountId);
+    // B sends the very id an app derives for A's shop and PID: the shop is not hers.
+    const avantIntrusion = (await appel(`/listings/${LST_A}`, { headers: A.bearer })).text;
+    const intrusion = await publier(SF_A, LST_A, B.bearer, B.accountId, 'cmd-intrus');
     expect(intrusion.status, intrusion.text).toBe(404);
     expect(intrusion.json).toEqual({ error: 'not_found' });
-    // nothing landed: no listing, no membership, no pointer
+    // nothing landed: her listing byte-identical, no new membership, no pointer
     expect(((await appel(`/storefronts/${SF_A}`, { headers: A.bearer })).json as { curatedItems?: string[] }).curatedItems).toEqual([PID]);
-    expect((await appel('/listings/lst-own-intrus', { headers: A.bearer })).status).toBe(404);
+    expect((await appel(`/listings/${LST_A}`, { headers: A.bearer })).text, 'A\'s listing is byte-identical').toBe(avantIntrusion);
 
     expect((await appel(`/listings/by-pid/${SF_A}/${PID}`, { headers: B.bearer })).status).toBe(404);
     expect((await appel(`/listings/by-pid/${SF_A}/${PID}`, { headers: A.bearer })).status).toBe(200);
@@ -351,10 +355,12 @@ describe('RESELLER-AUTH-1 — a session creates, and creates only as herself', (
 
     // her own shop, but a FOREIGN payee on the listing: refused by name — SP-I01
     // would lock every sale of it to whoever that id names
-    const detourne = await publier(SF_A, 'lst-own-detourne', A.bearer, B.accountId);
+    // (her own derived id, so only the payee can be what refuses it)
+    const avantDetourne = (await appel(`/listings/${LST_A}`, { headers: A.bearer })).text;
+    const detourne = await publier(SF_A, LST_A, A.bearer, B.accountId, 'cmd-detourne');
     expect(detourne.status, detourne.text).toBe(403);
     expect(detourne.json['error']).toBe('not_owner');
-    expect((await appel('/listings/lst-own-detourne', { headers: A.bearer })).status).toBe(404);
+    expect((await appel(`/listings/${LST_A}`, { headers: A.bearer })).text, 'A\'s listing is byte-identical').toBe(avantDetourne);
 
     // with an identity in hand, a publish that names no shop is refused by name
     const sansBoutique = await publier(undefined, 'lst-own-nulle', A.bearer, A.accountId);
@@ -636,7 +642,7 @@ describe('RESELLER-AUTH-1 — a session creates, and creates only as herself', (
   it('VITRINE-LECTURE-1 (AUDIT-SHOP-2 F-05, F-29) — one boutique read asks the producer ONCE for the whole shop; a pid the collection omits is asked alone (the denial road kept, nothing hidden); a producer that never answers costs the read its timeout, not the page — and the page SAYS it is incomplete', async () => {
     // A's shop gains two more products (three curated in all)
     for (const n of [2, 3]) {
-      const pub = await publierPid(SF_A, `lst-own-${n}`, A.bearer, A.accountId, `pv-own-${n}`, `ov-own-${n}`);
+      const pub = await publierPid(SF_A, `lst-${SF_A}-pv-own-${n}`, A.bearer, A.accountId, `pv-own-${n}`, `ov-own-${n}`);
       expect(pub.status, pub.text).toBe(200);
     }
     lecturesCollection = 0;
@@ -681,7 +687,7 @@ describe('RESELLER-AUTH-1 — a session creates, and creates only as herself', (
     collectionOmet.clear();
     unitaireSuspendu.clear();
     for (let n = 4; n <= 22; n += 1) {
-      const pub = await publierPid(SF_A, `lst-own-${n}`, A.bearer, A.accountId, `pv-own-${n}`, `ov-own-${n}`);
+      const pub = await publierPid(SF_A, `lst-${SF_A}-pv-own-${n}`, A.bearer, A.accountId, `pv-own-${n}`, `ov-own-${n}`);
       expect(pub.status, pub.text).toBe(200);
     }
     lecturesCollection = 0;

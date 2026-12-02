@@ -93,7 +93,7 @@ beforeAll(async () => {
   const pub = await mf.dispatchFetch('http://sf/listings', {
     method: 'POST', headers: S.bearer,
     body: JSON.stringify({
-      commandId: 'cmd-listing-pa-1', listingId: 'lst-pa-1', storefrontId: SF_ID, resellerId: S.accountId,
+      commandId: 'cmd-listing-pa-1', listingId: `lst-${SF_ID}-${PV}`, storefrontId: SF_ID, resellerId: S.accountId,
       productVersionId: PV, offerVersion: 'ov-pa-1', markup: 1_500, correlationId: 'corr-pa-1', at: new Date().toISOString(),
     }),
   });

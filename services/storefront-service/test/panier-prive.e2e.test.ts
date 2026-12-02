@@ -148,7 +148,7 @@ async function boutique(): Promise<Boutique> {
     const pub = await post(
       '/listings',
       {
-        commandId: `cmd-listing-pp-${i}`, listingId: `lst-pp-${i}`, storefrontId: B.id, resellerId: S.accountId,
+        commandId: `cmd-listing-pp-${i}`, listingId: `lst-${B.id}-${v.productVersionId}`, storefrontId: B.id, resellerId: S.accountId,
         productVersionId: v.productVersionId, offerVersion: v.offerVersion, markup: i === 0 ? 1_500 : 2_500,
         correlationId: 'corr-pp', at: T0,
       },

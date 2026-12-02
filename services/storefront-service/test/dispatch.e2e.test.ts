@@ -132,7 +132,7 @@ async function seedShop(n: string): Promise<{ slug: string; resellerId: string; 
     method: 'POST',
     headers: S.bearer,
     body: JSON.stringify({
-      commandId: `cmd-listing-${n}`, listingId: `lst-disp-${n}`, storefrontId: B.id,
+      commandId: `cmd-listing-${n}`, listingId: `lst-${B.id}-pv-dispatch-1`, storefrontId: B.id,
       resellerId: S.accountId, productVersionId: 'pv-dispatch-1', offerVersion: 'ov-dispatch-1',
       markup: 1_500, correlationId: `corr-${n}`, at: T0,
     }),
@@ -695,7 +695,7 @@ describe('RF-1a B2 — a row lost at confirmation time is repaired by the next w
         method: 'POST',
         headers: S.bearer,
         body: JSON.stringify({
-          commandId: `cmd-listing-${N}`, listingId: `lst-disp-${N}`, storefrontId: B.id,
+          commandId: `cmd-listing-${N}`, listingId: `lst-${B.id}-pv-dispatch-1`, storefrontId: B.id,
           resellerId: S.accountId, productVersionId: 'pv-dispatch-1', offerVersion: 'ov-dispatch-1',
           markup: 1_500, correlationId: `corr-${N}`, at: T0,
         }),
@@ -833,7 +833,7 @@ describe('RF-1a B3 — a feed longer than the fan-out cap is truncated and SAYS 
     const pub = await capped.dispatchFetch('http://c/listings', {
       method: 'POST', headers: S.bearer,
       body: JSON.stringify({
-        commandId: 'cmd-cap-l', listingId: 'lst-cap', storefrontId: B.id, resellerId: RID,
+        commandId: 'cmd-cap-l', listingId: `lst-${B.id}-pv-dispatch-1`, storefrontId: B.id, resellerId: RID,
         productVersionId: 'pv-dispatch-1', offerVersion: 'ov-dispatch-1', markup: 1_500,
         correlationId: 'corr-cap', at: T0,
       }),
@@ -978,7 +978,7 @@ describe('READINESS-RETURN-1c — preparation news arrives and reaches her feed'
     const pub = await world.dispatchFetch('http://c/listings', {
       method: 'POST', headers: S.bearer,
       body: JSON.stringify({
-        commandId: 'cmd-rr1c-l', listingId: 'lst-rr1c', storefrontId: B.id, resellerId: RID,
+        commandId: 'cmd-rr1c-l', listingId: `lst-${B.id}-pv-dispatch-1`, storefrontId: B.id, resellerId: RID,
         productVersionId: 'pv-dispatch-1', offerVersion: 'ov-dispatch-1', markup: 1_500,
         correlationId: 'corr-rr1c', at: T0,
       }),

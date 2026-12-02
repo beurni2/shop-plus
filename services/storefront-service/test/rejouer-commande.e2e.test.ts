@@ -120,7 +120,7 @@ async function creerCommande(n: string) {
     method: 'POST',
     headers: S.bearer,
     body: JSON.stringify({
-      commandId: `cmd-listing-${n}`, listingId: `lst-rejoue-${n}`, storefrontId: B.id,
+      commandId: `cmd-listing-${n}`, listingId: `lst-${B.id}-pv-rejoue-1`, storefrontId: B.id,
       resellerId: S.accountId, productVersionId: 'pv-rejoue-1', offerVersion: 'ov-rejoue-1',
       markup: 1_500, correlationId: `corr-${n}`, at: T0,
     }),

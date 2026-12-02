@@ -229,7 +229,7 @@ function monde(etiquette: string, extra: Record<string, string>) {
     await post(`/storefronts/${encodeURIComponent(B.id)}/publish`, { correlationId: 'corr-en-ligne' }, S.bearer);
     for (const v of SUPPLY) {
       const pub = await post('/listings', {
-        commandId: `cmd-listing-${n}-${v.productVersionId}`, listingId: `lst-ps-${n}-${v.productVersionId}`, storefrontId: B.id,
+        commandId: `cmd-listing-${n}-${v.productVersionId}`, listingId: `lst-${B.id}-${v.productVersionId}`, storefrontId: B.id,
         resellerId: S.accountId, productVersionId: v.productVersionId, offerVersion: v.offerVersion,
         markup: MARGES[v.productVersionId], correlationId: `corr-ps-${n}`, at: T0,
       }, S.bearer);

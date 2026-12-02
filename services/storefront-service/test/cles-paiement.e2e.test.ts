@@ -254,7 +254,7 @@ async function vraieCommande(mf: Miniflare, n: string): Promise<string> {
     method: 'POST',
     headers: S.bearer,
     body: JSON.stringify({
-      commandId: `cmd-listing-${n}`, listingId: `lst-cles-${n}`, storefrontId: B.id, resellerId: S.accountId,
+      commandId: `cmd-listing-${n}`, listingId: `lst-${B.id}-pv-cles-1`, storefrontId: B.id, resellerId: S.accountId,
       productVersionId: 'pv-cles-1', offerVersion: 'ov-cles-1', markup: 1_500, correlationId: `corr-${n}`, at: T0,
     }),
   });

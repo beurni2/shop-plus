@@ -189,7 +189,7 @@ async function commandeReelle(): Promise<void> {
   if (created.status !== 200) throw new Error(`setup: storefront ${created.status} ${created.text}`);
   await poste(`/storefronts/${encodeURIComponent(B.id)}/publish`, { correlationId: 'corr-jrn-en-ligne' }, S.bearer);
   const pub = await poste('/listings', {
-    commandId: 'cmd-jrn-listing', listingId: 'lst-jrn-1', storefrontId: B.id, resellerId: S.accountId,
+    commandId: 'cmd-jrn-listing', listingId: `lst-${B.id}-pv-jrn-1`, storefrontId: B.id, resellerId: S.accountId,
     productVersionId: 'pv-jrn-1', offerVersion: 'ov-jrn-1', markup: MARKUP, correlationId: 'corr-jrn-listing', at: T0,
   }, S.bearer);
   if (pub.json['status'] !== 'published') throw new Error(`setup: listing ${pub.status} ${pub.text}`);
