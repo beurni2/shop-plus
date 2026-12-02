@@ -1,6 +1,20 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-02 · Batch 16 on Shop+ (COMPTES-PORTE-1 + PAYER-TIENT-1) — DEPLOYED and MERGED; buyer site and reseller app PUBLISHED
+
+**Founder.** « Go and Ok » on the batch 16 report (2026-12-02 21:46 UTC): push, open the pull requests and release in order, Shop+ after Séra and Boutik+, and his OK on the ceiling numbers as written. The storefront release waited for his approval in the `production` environment; his « done » at 23:15 UTC.
+
+**Deployed from the branch at `fda4635`**, after Séra's logistics and custody (22:48 and 22:52 UTC) and Boutik+'s offer and photo services (23:08 UTC) went live. storefront-deploy 143 (id 46991328149) green at 23:10 UTC: the guard « release allowed — fda4635d0614c27e762b18588ec87484d4c76abb is the head of an open pull request into main, and ci passed on it (newest run green) », the `LIMITE_SESSIONS` and `LIMITE_SESSIONS_CLIENTES` bindings (1200 requests / 60 s each) bound beside the seven older ones, « PROVENANCE OK — live Worker is fda4635d0614c27e762b18588ec87484d4c76abb speaking canon 3.30.0. » (it was `0ca2d53`), the three smokes OK (the checkout surface refuses by name, the tile road refuses by name, the live runtime derives PBKDF2 at 100000 iterations), and « KEY OK — Séra accepts this key on Shop+'s door, and only there. »
+
+**Merge.** PR #21 merged as `a2b8a51` (merge commit) at 23:11 UTC. On main: ci 782 green on its first attempt · service-canon-drift 508 green · expo-preview 577 green (reseller app published) · pwa-preview 544 green (buyer site published).
+
+**Not checked.** The live service was not called from here beyond what the release steps do. The ceilings are proven on the local limiter only; the platform's limiter is per location, so the numbers stay unproven under real load.
+
+**Still open.** As named in the slice entry below.
+
+---
+
 ## 2026-12-02 · COMPTES-PORTE-1 + PAYER-TIENT-1 — a listing id is her own shop's, a stranger's failures never close her account, a refusal history is told only to a real reservation, the session doors have a per-address ceiling, the supplier's unit is held when her payment starts, and an order is created in one save · lanes P26, P27, P28 + coordinator · on the branch, NOT merged, NOT deployed
 
 **Founder.** Batch 16 « Go » (2026-12-02 16:09 UTC). His cards that afternoon: « Per address, twice a busy area » (16:29 UTC) and « Hold it when payment starts » (16:33 UTC). Batch 11's « Only after your go » reading holds: this work stays on this machine until he answers the report.
