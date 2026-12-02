@@ -22,6 +22,7 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 **Still open.**
 - The door-reference wire still ends on any refusal it does not name; it gets the same allow-list in a later slice.
 - Rows ended under the earlier « order not open » rule are not re-armed (no backfill).
+- *Release check (2026-12-02).* The pull request's check failed once on the sales catch-up test (untouched by this lane, seen once before on 2026-11-26): its wait counted reads, ran out on a loaded runner, and asserted a half-walked receipt (4 of 5 rows); the same test passed later in the same job. Its waits are now bounded by time, and the two later cases assert that the walk wrote its end; every count is unchanged. The walk's slowness on that runner was not reproduced here (it passed 3/3, and under CPU load); if it shows again, the next step is to read why a batch's alarm did not fire between the test's Worker restarts.
 
 ---
 
