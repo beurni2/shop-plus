@@ -2644,7 +2644,7 @@ export default function App() {
                   // book's « no session » ends the session; a dead wire is one
                   // honest sentence under the button, never silence.
                   if (res.reason === 'invalide') return finirSession('session.finie');
-                  setCoupeMessageKey('compte.reseau');
+                  setCoupeMessageKey(res.reason === 'trop_vite' ? 'compte.trop_vite' : 'compte.reseau');
                 })();
               }}
             />
@@ -2673,6 +2673,7 @@ export default function App() {
                   setCompteErreurKey(
                     res.reason === 'code_refuse' ? 'admission.refuse'
                     : res.reason === 'acces_coupe' ? 'coupe.texte'
+                    : res.reason === 'trop_vite' ? 'compte.trop_vite'
                     : 'compte.reseau',
                   );
                   if (res.reason === 'acces_coupe') await adopterCompte({ ...compte, state: 'paused' });
@@ -5045,6 +5046,7 @@ function useProfil({ compte, service, lireBearer, ouvert, onSessionFinie, onComp
         res.reason === 'email_pris' ? 'profil.email_pris'
         : res.reason === 'champ_invalide' ? 'compte.champ_invalide'
         : res.reason === 'mdp_refuse' ? 'profil.mdp_refuse'
+        : res.reason === 'trop_vite' ? 'compte.trop_vite'
         : res.reason === 'trop_essais' ? 'compte.trop_essais'
         : res.reason === 'coupe' ? 'coupe.texte'
         : 'compte.reseau',

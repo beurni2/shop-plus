@@ -1,9 +1,11 @@
 import { estRestauration, restauration } from './restauration.js';
 import { cleAcheteur } from '@shop-plus/commerce-core';
+import { CLE_SANS_ADRESSE } from '../src/limite.js';
 import {
   champ,
   derivePassword,
   egaleConstante,
+  ENTETE_APPELANT,
   idleMsDe,
   LOGIN_FAIL_LIMIT,
   LOGIN_FAIL_WINDOW_MS,
@@ -52,7 +54,9 @@ const COMPTE_PREFIX = 'compte:'; // compte:{accountId} → BuyerAccountRecord
 const TEL_PREFIX = 'tel:'; // tel:{sha256(cleAcheteur(phone))} → accountId
 const SESSION_PREFIX = 'session:'; // session:{sha256(token)} → SessionRow
 const SESSION_INDEX_PREFIX = 'sessions-of:'; // sessions-of:{accountId}:{sha256(token)} → issuedAt
-const ECHECS_PREFIX = 'echecs:'; // echecs:{sha256(cleAcheteur(phone))} · echecs:mdp:{accountId} · echecs:rec:{sha256(key)} → LoginFailures
+// echecs:{sha256(cleAcheteur(phone))}:{sha256(caller)} · echecs:mdp:{accountId} → LoginFailures. Written by
+// earlier builds, read no more and still cleared: echecs:{sha256(cleAcheteur(phone))} · echecs:rec:{same}.
+const ECHECS_PREFIX = 'echecs:';
 const COMMANDES_PREFIX = 'commandes:'; // commandes:{accountId} → CommandeLiee[] (newest first)
 const PANIER_PREFIX = 'panier:'; // panier:{accountId} → ArticleGarde[] (newest first)
 const FAVORIS_PREFIX = 'favoris:'; // favoris:{accountId} → ArticleGarde[] (newest first)
@@ -261,8 +265,10 @@ export class BuyerAccountsDO {
       // COUNT FIRST, PROVE AFTER — the reseller book's throttle, per phone key
       // whether or not it has an account, read and written before any
       // derivation (only storage awaits between them), deleted on success.
+      // COMPTES-PORTE-1 — per phone key AND caller: one caller still gets ten
+      // guesses, and his failures never refuse her right password from hers.
       const hashTel = await sha256Hex(cle);
-      const cleEchecs = `${ECHECS_PREFIX}${hashTel}`;
+      const cleEchecs = `${ECHECS_PREFIX}${hashTel}:${await sha256Hex(request.headers.get(ENTETE_APPELANT) ?? CLE_SANS_ADRESSE)}`;
       if (!(await this.essai(cleEchecs))) return refus('too_many_attempts', 429);
 
       const accountId = await this.state.storage.get<string>(`${TEL_PREFIX}${hashTel}`);
@@ -416,12 +422,13 @@ export class BuyerAccountsDO {
       const cle = phone === null ? null : cleAcheteur(phone);
       const code = lireCode(body['code']);
       // ONE refusal for an unknown number, a wrong code and a spent or expired
-      // one — and ten per number per quarter hour, counted before the proof.
+      // one. COMPTES-PORTE-1 — nothing is counted ahead of the code: a code the
+      // founder gave her always opens, whatever anyone typed before. The code
+      // is a one-time value of about 80 bits, and the router's per-address
+      // budget stands in front of this door.
       if (phone === null || cle === null || code === '') return refus('bad_code', 401);
       const hashTel = await sha256Hex(cle);
       const presente = await sha256Hex(code);
-      const cleEchecs = `${ECHECS_PREFIX}rec:${hashTel}`;
-      if (!(await this.essai(cleEchecs))) return refus('too_many_attempts', 429);
       const saltHex = selNeuf();
       const hashNeuf = await derivePassword(nouveau, saltHex);
       const accountId = await this.state.storage.get<string>(`${TEL_PREFIX}${hashTel}`);
@@ -450,9 +457,10 @@ export class BuyerAccountsDO {
       const { session, ecritures } = await this.minterSession(maj.accountId);
       await this.state.storage.put(ecritures);
       await this.state.storage.delete([
-        cleEchecs, `${ECHECS_PREFIX}${hashTel}`, `${ECHECS_PREFIX}mdp:${maj.accountId}`, `${COMMANDES_PREFIX}${maj.accountId}`,
+        `${ECHECS_PREFIX}mdp:${maj.accountId}`, `${COMMANDES_PREFIX}${maj.accountId}`,
         `${PANIER_PREFIX}${maj.accountId}`, `${FAVORIS_PREFIX}${maj.accountId}`,
       ]);
+      await this.effacerEchecsDuNumero(hashTel);
       return Response.json({ ...profil(maj), session });
     }
 
@@ -582,9 +590,8 @@ export class BuyerAccountsDO {
         `${PANIER_PREFIX}${record.accountId}`,
         `${FAVORIS_PREFIX}${record.accountId}`,
         cleEchecs,
-        `${ECHECS_PREFIX}${hashTel}`,
-        `${ECHECS_PREFIX}rec:${hashTel}`,
       ]);
+      await this.effacerEchecsDuNumero(hashTel);
       return Response.json({ ok: true });
     }
 
@@ -612,6 +619,16 @@ export class BuyerAccountsDO {
     const expires = [...anciens].filter(([, v]) => nowMs - Date.parse(v.depuis) >= LOGIN_FAIL_WINDOW_MS).map(([k]) => k);
     if (expires.length > 0) await this.state.storage.delete(expires);
     return true;
+  }
+
+  /** Every failure count her number carries: one per caller, and the two an
+   *  earlier build kept per number (the login's and the recovery's). Storage
+   *  only, so it sits inside the turns of the act that calls it. */
+  private async effacerEchecsDuNumero(hashTel: string): Promise<void> {
+    const parAppelant = await this.state.storage.list({ prefix: `${ECHECS_PREFIX}${hashTel}:` });
+    const cles = [...parAppelant.keys(), `${ECHECS_PREFIX}${hashTel}`, `${ECHECS_PREFIX}rec:${hashTel}`];
+    // a delete takes at most 128 keys
+    for (let i = 0; i < cles.length; i += 128) await this.state.storage.delete(cles.slice(i, i + 128));
   }
 
   private async effacerAutresSessions(accountId: string, sauf: string): Promise<void> {

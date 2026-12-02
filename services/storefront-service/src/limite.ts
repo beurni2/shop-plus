@@ -23,6 +23,14 @@
  * that tile to its calm ground, the checkout shows its honest generic refusal
  * (« Rien n'a été payé » stays true), the reseller app says « attendez ».
  *
+ * COMPTES-PORTE-1 — THE DOORS THAT CARRY A SESSION. Every one of them hands
+ * the bearer to the accounts book before it is judged, so a made-up bearer
+ * costs the book a read. Two more budgets, one per family (the reseller's
+ * session doors and every guarded route that presents her session; the
+ * buyer's session doors), asked before the book is.
+ * Past them the door answers in its own shape, as the login doors do. The
+ * apps read that as « wait a minute », never as « signed out ».
+ *
  * THE NUMBERS ARE FOR OUAGADOUGOU, NOT FOR A DATACENTRE. Many phones here sit
  * behind ONE carrier address (carrier-grade NAT), so a ceiling per address is
  * a ceiling per NEIGHBOURHOOD: it must let thirty buyers open the map at the

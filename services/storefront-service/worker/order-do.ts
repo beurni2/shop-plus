@@ -17,6 +17,7 @@ import {
 } from '@platform/contracts';
 import { FLUSHER_TIMEOUT_MS } from '../src/delais.js';
 import {
+  cleAcheteur,
   decideBuyerRung,
   decideRelatedParty,
   lireRefusCourse,
@@ -58,7 +59,7 @@ import { SERVICE_NAME } from '../src/index.js';
  *  so the check and the vault agree on one string. */
 export const DOOR_MODE = 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR';
 import { RESELLER_FEED_NAME } from './reseller-feed-do.js';
-import { compteEnPause, RESELLER_ACCOUNTS_NAME } from './reseller-accounts-do.js';
+import { compteEnPause, RESELLER_ACCOUNTS_NAME, sha256Hex } from './reseller-accounts-do.js';
 import { DLQ_NAME, PARK_MAX_BYTES, storedBytes } from './dead-letter-do.js';
 
 /**
@@ -473,6 +474,8 @@ const LOG_KEY = 'order-input-log';
 const ATTEMPTS_KEY = 'payment-attempts';
 const RESULTS_KEY = 'command-results';
 const RECEIPT_KEY = 'reservation-receipt';
+/** COMPTES-PORTE-1 — sha256 of the keyed phone the first door attempt on this quote was made with. */
+const PORTE_TELEPHONE_KEY = 'porte-telephone';
 /** One provider idempotency key PER LEG, minted once, never re-minted. */
 const LEG_KEYS_KEY = 'provider-leg-keys';
 /**
@@ -862,6 +865,8 @@ function lirePorteColis(value: unknown): PorteColis | null {
 export interface OrderDOEnv {
   /** RESERVATION-REGLE-1 — the quote authority, for the release wire (unbound ⇒ the row stays pending, retried, never dropped). */
   readonly CHECKOUT?: DurableObjectNamespace;
+  /** SP6.3 — the §6.4 buyer ladder, read at the door create once the holder is proven (unbound ⇒ the door is refused). */
+  readonly LADDER?: DurableObjectNamespace;
   /** RESERVATION-REGLE-1 — the stuck-saga TTL override, tests only; unset ⇒ the 15-minute default. */
   readonly STUCK_SAGA_TTL_MS?: string;
   /**
@@ -1189,6 +1194,7 @@ export class OrderDO {
         groupId?: unknown;
         quoteBytes?: unknown;
         fulfillment?: { zoneTo?: unknown } | null;
+        telephone?: unknown;
       } | null;
       if (
         args === null ||
@@ -1206,6 +1212,7 @@ export class OrderDO {
         args.groupId,
         args.quoteBytes,
         typeof wireZone === 'string' && wireZone !== '' ? wireZone : undefined,
+        typeof args.telephone === 'string' ? args.telephone : undefined,
       );
     }
 
@@ -2678,6 +2685,13 @@ export class OrderDO {
       }
     }
 
+    // SP6.3 — the §6.4 buyer rung, read only now that this caller is proven to
+    // hold the quote's live reservation (a grouped order's rung is its group's).
+    if (grouped === undefined && quote.paymentMode === DOOR_MODE) {
+      const refus = await this.porteRefusee(contact?.phone);
+      if (refus !== undefined) return Response.json({ ok: false, reason: refus }, { status: 422 });
+    }
+
     /**
      * ═══ PAUSE-VENTE-1 (founder ruling 2026-09-17) — A PAUSED RESELLER SELLS
      * NOTHING, and the ORDER is the sale. ═══
@@ -3149,7 +3163,34 @@ export class OrderDO {
   }
 
   /**
-   * PAYER-TOUT-1 — THE GROUP'S QUESTION, ANSWERED WITH NOTHING WRITTEN: the
+   * COMPTES-PORTE-1 — ONE DOOR QUOTE, ONE PHONE. The first door attempt its
+   * proven holder makes on this quote records the phone; any other phone is
+   * answered exactly as an unreserved quote is. So the ladder speaks, per
+   * quote, about one number only, and only to the holder of its reservation.
+   */
+  private async telephoneDeLaPorte(phone: string): Promise<boolean> {
+    const empreinte = await sha256Hex(cleAcheteur(phone) ?? phone);
+    const tenu = await this.state.storage.get<string>(PORTE_TELEPHONE_KEY);
+    if (tenu !== undefined) return tenu === empreinte;
+    // Its own write, before the rung is read: the pin must stand even when this attempt is refused, so it stays outside the order's saves.
+    await this.state.storage.put(PORTE_TELEPHONE_KEY, empreinte);
+    return true;
+  }
+
+  /** The single door's refusal, if any: the pin, then the §6.4 rung. A rung
+   *  that cannot be proved (no phone, an unkeyable one, no ladder) refuses
+   *  the door, as it always has. */
+  private async porteRefusee(phone: string | undefined): Promise<'quote_not_reserved' | 'pay_at_door_not_eligible' | undefined> {
+    if (phone === undefined) return 'pay_at_door_not_eligible';
+    if (!(await this.telephoneDeLaPorte(phone))) return 'quote_not_reserved';
+    const eligibility = await lireEligibilite(this.env, phone);
+    if (eligibility === undefined) return 'pay_at_door_not_eligible';
+    return decideBuyerRung(eligibility, new Date().toISOString()).allowed ? undefined : 'pay_at_door_not_eligible';
+  }
+
+  /**
+   * PAYER-TOUT-1 — THE GROUP'S QUESTION, ANSWERED WITH NOTHING WRITTEN but,
+   * on a door panier, the phone the quote is tried with (COMPTES-PORTE-1): the
    * create gate (her hold, the quote's freshness, a paused reseller) exactly
    * as `create()` runs it, then what this order is today — not born yet
    * (`nouvelle`), failed and retryable (`echouee`), or on its way (`en_cours`)
@@ -3162,6 +3203,7 @@ export class OrderDO {
     groupId: string,
     wireQuoteBytes: string | undefined,
     wireZoneTo: string | undefined,
+    telephone: string | undefined,
   ): Promise<Response> {
     const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
     if (origin !== undefined && origin.groupe?.groupId !== groupId) {
@@ -3183,6 +3225,10 @@ export class OrderDO {
     const quote = decision.quote;
     const leg = checkoutLegOf(decision.legs);
     if (leg === undefined) return Response.json({ ok: false, reason: 'quote_split_incoherent' }, { status: 422 });
+    // COMPTES-PORTE-1 — one door quote, one phone, on both roads (see `telephoneDeLaPorte`).
+    if (telephone !== undefined && quote.paymentMode === DOOR_MODE && !(await this.telephoneDeLaPorte(telephone))) {
+      return Response.json({ ok: false, reason: 'quote_not_reserved' }, { status: 422 });
+    }
     if (await compteEnPause(this.env, quote.attributionResellerId)) {
       return Response.json({ ok: false, reason: 'reseller_paused' }, { status: 422 });
     }
@@ -6080,7 +6126,9 @@ export default {
        * `QuoteRequest` carries nothing that identifies her. Her phone arrives
        * HERE, with the dispatch contact.
        *
-       * So the rung is read here — still before any money moves and before any
+       * So the rung is read at order create — since COMPTES-PORTE-1 inside the
+       * order's own `create`, once the caller is proven to hold the quote's
+       * live reservation — still before any money moves and before any
        * custody, which is what keeps Law #3 untouched. The cost was stated to
        * the founder before he ruled: she chooses the door, fills in her
        * details, and only then may be redirected to full prepayment.
@@ -6115,13 +6163,9 @@ export default {
         // rider has no way to reach her — so this refuses something that could
         // not have worked, one step earlier and by name.
         if (contact === null) return refuse('contact_required_for_door');
-        const eligibility = await lireEligibilite(env, contact.phone);
-        // `undefined` = an unkeyable phone, or no ladder binding at all. Both
-        // are « the buyer rung cannot be proved », and §6.1's posture
-        // everywhere is that an unprovable condition is a refused condition.
-        if (eligibility === undefined) return refuse('pay_at_door_not_eligible');
-        const verdict = decideBuyerRung(eligibility, new Date().toISOString());
-        if (!verdict.allowed) return refuse('pay_at_door_not_eligible');
+        // COMPTES-PORTE-1 — the rung itself is read by the order's own create,
+        // once this caller is proven to hold the quote's live reservation
+        // (`porteRefusee`): her phone's history is told to nobody else.
       }
 
       /**

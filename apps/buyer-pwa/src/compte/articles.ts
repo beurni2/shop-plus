@@ -74,8 +74,10 @@ export function creerSynchroArticles(port: ComptePort, local: Storage | undefine
     void port.articles(g.session, lot.map((d) => ({ liste: d.liste, action: d.action, slug: d.slug, pid: d.pid }))).then(
       (r) => {
         enVol = false;
+        // A door's per-address ceiling means « wait a minute », not « not yours any more ».
         const garder = r.kind === 'hors_ligne' ||
-          (r.kind === 'refus' && (r.reason === 'indisponible' || r.reason === 'accounts_unavailable'));
+          (r.kind === 'refus' &&
+            (r.reason === 'indisponible' || r.reason === 'accounts_unavailable' || r.reason === 'too_many_requests'));
         if (!garder) oublier(lot);
         // More owed than one call carries (many changes made offline), or a
         // change made while this was out: it goes now — unless the network is the problem, in which case

@@ -142,19 +142,22 @@ describe('COMPTE-CLIENTE-2 — the founder\'s recovery code', () => {
     }
   });
 
-  it('every wrong way in is one refusal, and ten lock the number — even the right code waits', async () => {
+  it('every wrong way in is one refusal, and ten wrong codes never hold the right one back', async () => {
     const { phone } = await inscrire();
     const faux = await recuperer({ phone, code: 'SPR-AAAA-AAAA-AAAA-AAAA', newPassword: 'nouveau-mot-long' });
     const inconnu = await recuperer({ phone: numero(), code: 'SPR-AAAA-AAAA-AAAA-AAAA', newPassword: 'nouveau-mot-long' });
     expect(faux.text).toBe(inconnu.text);
     expect(faux.body).toEqual({ ok: false, reason: 'bad_code' });
     const { body } = await code(phone);
-    for (let i = 1; i < 10; i += 1) {
-      expect((await recuperer({ phone, code: `SPR-AAAA-AAAA-AAAA-AAA${'ABCDEFGHIJ'[i]}`, newPassword: 'nouveau-mot-long' })).res.status).toBe(401);
+    for (let i = 1; i <= 10; i += 1) {
+      const r = await recuperer({ phone, code: `SPR-AAAA-AAAA-AAAA-AAA${'ABCDEFGHIJ'[i - 1]}`, newPassword: 'nouveau-mot-long' });
+      expect(r.res.status, `wrong code ${i}`).toBe(401);
+      expect(r.body).toEqual({ ok: false, reason: 'bad_code' });
     }
-    const bloque = await recuperer({ phone, code: body['code'], newPassword: 'nouveau-mot-long' });
-    expect(bloque.res.status).toBe(429);
-    expect(bloque.body).toEqual({ ok: false, reason: 'too_many_attempts' });
+    const juste = await recuperer({ phone, code: body['code'], newPassword: 'nouveau-mot-long' });
+    expect(juste.res.status, juste.text).toBe(200);
+    expect((await lire(String(juste.body['session']))).res.status).toBe(200);
+    expect((await poste('/buyer/login', { phone, password: 'nouveau-mot-long' })).res.status).toBe(200);
   });
 
   it('refuses a short new password, a missing name and a smuggled field by name', async () => {

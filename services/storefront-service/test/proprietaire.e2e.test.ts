@@ -326,9 +326,12 @@ describe('RESELLER-AUTH-1 — a session creates, and creates only as herself', (
 
     // ═══ VERIFIER BLOCKER 2 — a rival's LISTING BY ID is not hers to rewrite ═══
     // B names A's listing id with HER OWN shop and payee: the shop check and
-    // the payee check both pass, and without a check on the EXISTING listing
-    // the publish would rewrite A's artifact as version 2 — A's pid pointer
-    // would then resolve to B's price and every quote on A's link would refuse.
+    // the payee check both pass, and the publish would rewrite A's artifact as
+    // version 2 — A's pid pointer would then resolve to B's price and every
+    // quote on A's link would refuse. COMPTES-PORTE-1: an id that is not
+    // `lst-{her shop}-{the product}` is refused 403 not_owner from the command
+    // alone, before anything is read (a listing written under her own derived
+    // id before that rule: annonce-sa-boutique.e2e).
     const avantA = (await appel(`/listings/${LST_A}`, { headers: A.bearer })).text;
     const reecrit = await appel('/listings', {
       method: 'POST',
@@ -338,8 +341,8 @@ describe('RESELLER-AUTH-1 — a session creates, and creates only as herself', (
         productVersionId: PID, offerVersion: 'ov-own-1', markup: 500, stockAssurance: { source: 'hub' }, correlationId: 'corr-reecrit', at: T0,
       }),
     });
-    expect(reecrit.status, reecrit.text).toBe(404);
-    expect(reecrit.json).toEqual({ error: 'not_found' });
+    expect(reecrit.status, reecrit.text).toBe(403);
+    expect(reecrit.json).toEqual({ error: 'not_owner' });
     expect((await appel(`/listings/${LST_A}`, { headers: A.bearer })).text, 'A\'s listing is byte-identical').toBe(avantA);
     // …and the derived idempotent command id does not hand her A's listing either
     const rejoue = await appel('/listings', {
@@ -350,8 +353,10 @@ describe('RESELLER-AUTH-1 — a session creates, and creates only as herself', (
         productVersionId: PID, offerVersion: 'ov-own-1', markup: 1_000, stockAssurance: { source: 'hub' }, correlationId: 'corr-rejoue', at: T0,
       }),
     });
-    expect(rejoue.status).toBe(404);
+    expect(rejoue.status).toBe(403);
+    expect(rejoue.json).toEqual({ error: 'not_owner' });
     expect(rejoue.text).not.toContain('markup');
+    expect((await appel(`/listings/${LST_A}`, { headers: A.bearer })).text, 'A\'s listing is byte-identical').toBe(avantA);
 
     // her own shop, but a FOREIGN payee on the listing: refused by name — SP-I01
     // would lock every sale of it to whoever that id names

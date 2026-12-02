@@ -213,6 +213,8 @@ interface PayArgs {
   readonly commandId: string;
   readonly contact: BuyerContact | null;
   readonly audioB64?: string;
+  /** COMPTES-PORTE-1 — her phone, sent by the router on a door panier only: each order records it as its quote's one phone. */
+  readonly telephonePorte?: string;
 }
 
 interface CheckAnswer {
@@ -248,6 +250,8 @@ export interface PaymentGroupDOEnv {
   readonly STUCK_SAGA_TTL_MS?: string;
   readonly MEDIA?: { fetch(request: Request): Promise<Response> };
   readonly MEDIA_WRITE_KEY?: string;
+  /** SP6.3 — the §6.4 buyer ladder, read once the holder of every quote is proven (unbound ⇒ the door is refused). */
+  readonly LADDER?: DurableObjectNamespace;
 }
 
 const SANDBOX_NOTICE_CUTS_KEY = 'sandbox-notice-cuts';
@@ -432,6 +436,7 @@ export class PaymentGroupDO {
         groupId: args.groupId,
         ...(q.quoteBytes !== undefined ? { quoteBytes: q.quoteBytes } : {}),
         fulfillment: q.fulfillment ?? null,
+        ...(args.telephonePorte !== undefined ? { telephone: args.telephonePorte } : {}),
       });
       const c = checked.json as CheckAnswer | null;
       if (c === null || c.ok !== true) return refusal(c?.reason ?? 'paiement_occupe', { quoteId: q.quoteId });
@@ -451,6 +456,14 @@ export class PaymentGroupDO {
     const decided = decideGroupParts(entries);
     if (!decided.ok) return refusal(decided.reason);
     if (group !== undefined && !memesParts(group.parts, decided.parts)) return refusal('group_share_mismatch');
+    // SP6.3 — the §6.4 buyer rung, once for the whole panier (every article goes
+    // to the same person), read only now that every quote's holder is proven.
+    if (decided.paymentMode === DOOR_MODE) {
+      const eligibility = args.contact === null ? undefined : await lireEligibilite(this.env, args.contact.phone);
+      if (eligibility === undefined || !decideBuyerRung(eligibility, new Date().toISOString()).allowed) {
+        return refusal('pay_at_door_not_eligible');
+      }
+    }
 
     const etats = entries.map((e) => e.etat);
     const resume = last?.phase === 'creating';
@@ -1535,13 +1548,10 @@ export const groupRouter = {
           fulfillment: lu.fulfillment ?? null,
         });
       }
-      // THE §6.4 BUYER RUNG, once for the whole panier: every article is
-      // delivered to the same person, so her rung is one fact (SP6.3's door).
+      // A door panier needs her phone. Her §6.4 rung is read by the group's own
+      // pay, once every quote's holder is proven (COMPTES-PORTE-1).
       if (doorMode) {
         if (contact === null) return refuse('contact_required_for_door');
-        const eligibility = await lireEligibilite(env, contact.phone);
-        if (eligibility === undefined) return refuse('pay_at_door_not_eligible');
-        if (!decideBuyerRung(eligibility, new Date().toISOString()).allowed) return refuse('pay_at_door_not_eligible');
       }
 
       // COLIS-FOURNISSEUR-1 — a package is paid whole or not at all. Judged
@@ -1562,6 +1572,7 @@ export const groupRouter = {
             holderRef: body['holderRef'],
             commandId: body['commandId'],
             contact,
+            ...(doorMode && contact !== null ? { telephonePorte: contact.phone } : {}),
             ...(contact !== null && audioB64 !== undefined ? { audioB64 } : {}),
             ...(colis.colis.length > 0 ? { colis: colis.colis } : {}),
           }),

@@ -90,6 +90,9 @@ const TRANSIENT_REASONS: ReadonlySet<string> = new Set(['offline', 'unreadable']
  */
 export function raisonReseau(reason: string): boolean {
   if (TRANSIENT_REASONS.has(reason)) return true;
+  // COMPTES-PORTE-1 — the per-address ceiling answers 429 by this name; it
+  // decides nothing, exactly as a bare 429 does.
+  if (reason === 'too_many_requests') return true;
   const http = /^http_(\d{3})$/.exec(reason);
   if (http === null) return false;
   const code = Number(http[1]);

@@ -1,4 +1,5 @@
 import { estRestauration, restauration } from './restauration.js';
+import { CLE_SANS_ADRESSE } from '../src/limite.js';
 import {
   ResellerAccessChangeSchema,
   type ResellerAccessActor,
@@ -45,11 +46,15 @@ import {
 
 export const RESELLER_ACCOUNTS_NAME = 'reseller-accounts';
 
+/** COMPTES-PORTE-1 — the caller's address key (`cleAppelant`), set by the
+ *  router on the request it builds for a login; never a client header. */
+export const ENTETE_APPELANT = 'X-Appelant';
+
 const ACCOUNT_PREFIX = 'account:'; // account:{accountId} → AccountRecord
 const EMAIL_PREFIX = 'email:'; // email:{sha256(lowercased email)} → accountId
 const SESSION_PREFIX = 'session:'; // session:{sha256(token)} → SessionRow (pre-slice: the bare accountId)
 const SESSION_INDEX_PREFIX = 'sessions-of:'; // sessions-of:{accountId}:{sha256(token)} → issuedAt
-const ECHECS_PREFIX = 'echecs:'; // echecs:{sha256(lowercased email)} → LoginFailures
+const ECHECS_PREFIX = 'echecs:'; // echecs:{sha256(lowercased email)}:{sha256(caller)} → LoginFailures
 const AUDIT_PREFIX = 'audit:'; // audit:{accountId}:{isoAt} → canon change row
 
 /**
@@ -77,12 +82,14 @@ const AUDIT_PREFIX = 'audit:'; // audit:{accountId}:{isoAt} → canon change row
  * prefix read of a few keys, never a scan of the whole book.
  *
  * `LOGIN_FAIL_*` — the login door counts refusals per email hash, existing or
- * not (so the counter is not an email oracle either), and answers the SAME
- * 429 once the count is reached inside the window, BEFORE the PBKDF2 work:
- * a flood is refused cheaply, on the singleton every reseller shares. The
- * count resets on a successful login and after the window. An IP-level
- * limit belongs at the edge (the founder's dashboard), not in this object,
- * which never sees an address.
+ * not (so the counter is not an email oracle either), AND per caller address
+ * (COMPTES-PORTE-1: the router hands the book the caller's key), and answers
+ * the SAME 429 once the count is reached inside the window, BEFORE the PBKDF2
+ * work: a flood is refused cheaply, on the singleton every reseller shares.
+ * Counted per email and caller together, one caller still gets ten guesses at
+ * her password, and his failures never refuse her right password from her
+ * own address. The count resets on a successful login from that address and
+ * after the window. The router's per-address login budget stands in front.
  */
 export const SESSION_IDLE_MS = 90 * 24 * 60 * 60 * 1000;
 /** `lastSeenAt` is rewritten at most this often — one storage write per hour
@@ -483,7 +490,9 @@ export class ResellerAccountsDO {
       // wrong tries both read nine and both wrote ten; the limit was « about
       // ten ». Now it is ten.
       const emailHash = await sha256Hex(email);
-      const cleEchecs = `${ECHECS_PREFIX}${emailHash}`;
+      // COMPTES-PORTE-1 — per email AND caller: both hashes are taken before
+      // the count is read, so only storage awaits sit between read and write.
+      const cleEchecs = `${ECHECS_PREFIX}${emailHash}:${await sha256Hex(request.headers.get(ENTETE_APPELANT) ?? CLE_SANS_ADRESSE)}`;
       const nowMs = Date.now();
       const echecs = await this.state.storage.get<LoginFailures>(cleEchecs);
       const dansLaFenetre = echecs !== undefined && nowMs - Date.parse(echecs.depuis) < LOGIN_FAIL_WINDOW_MS;
