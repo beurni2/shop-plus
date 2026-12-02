@@ -249,6 +249,19 @@ const CODE_REMISE_KEY = 'code-remise';
  */
 const CUSTODY_ARM_KEY = 'custody-arm-outbox';
 /**
+ * HER DOOR WAKES THE ARM WIRE. While custody has not yet taken her code, the
+ * arm row may sit on a long rung of the backoff (up to an hour) — and she is
+ * the one person whose wait it decides. So her own read of her code door (the
+ * buyer token) or of her gift (the gift-list door, behind the creator's key)
+ * wakes the alarm at once, at most once a minute per order: the pace of
+ * Séra logistics' own reviver (« throttled to once a minute per course ») and
+ * the base of Shop+'s own backoff ladder (`outboxBackoffMs`, 60 s · 2ⁿ). The
+ * last wake is kept in storage, so no read inside the minute — on this
+ * instance or a fresh one — wakes it again. A stranger's read wakes nothing.
+ */
+const REVEIL_ARM_PAS_MS = 60_000;
+const REVEIL_ARM_KEY = 'custody-arm-reveil-at';
+/**
  * PORTE-CUSTODY part B — the FIFTH wire: FORWARD THE DOOR LEG'S PROVIDER
  * TRUTH to custody, at-least-once, over the SAME road the arm wire rides
  * (the CUSTODY service binding + `SHOP_ARM_SECRET`), at custody's
@@ -1581,6 +1594,12 @@ export class OrderDO {
           etat === 'refunded' ||
           etat === 'cancelled' ||
           (remboursement !== null && (remboursement.etat === 'fait' || remboursement.etat === 'rien')));
+      // A message to Séra that did not get through joins his « À vérifier »
+      // AFTER `termine` is decided: it tells him about a wire, never brings
+      // back a finished order's contact.
+      const lignesSera = await this.messagesSeraNonPasses(log);
+      const aVerifierAffiche =
+        lignesSera.length === 0 ? aVerifier : { elements: [...(aVerifier?.elements ?? []), ...lignesSera], coupees: aVerifier?.coupees ?? 0 };
       return Response.json({
         ok: true,
         exists: true,
@@ -1593,7 +1612,7 @@ export class OrderDO {
         productVersionId: origin.fulfillment?.productVersionId ?? '',
         zoneTo: origin.fulfillment?.zoneTo ?? '',
         remboursement,
-        aVerifier,
+        aVerifier: aVerifierAffiche,
       });
     }
 
@@ -2058,6 +2077,7 @@ export class OrderDO {
       // required in the verdict.
       const compared = await timingSafeEqual(jeton, stored ?? 'jeton-absent-decoy');
       const jetonOk = stored !== undefined && jeton !== '' && compared;
+      if (jetonOk) await this.reveilArmParSaPorte();
       if (!jetonOk || code === undefined || transit.arrivedAt === undefined || !doorSettled) {
         return Response.json({ ok: false }, { status: 404 });
       }
@@ -2138,6 +2158,7 @@ export class OrderDO {
       if (listeRef === '' || origin === undefined || origin.listeRef !== listeRef) {
         return Response.json({ ok: false }, { status: 404 });
       }
+      await this.reveilArmParSaPorte();
       const quote = parseStoredQuote(origin.quoteBytes);
       if (quote === undefined) return Response.json({ ok: false }, { status: 404 });
       const log = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? [];
@@ -3665,6 +3686,16 @@ export class OrderDO {
    * Custody HASHES the secret at its door (`digestSecret`) and stores only
    * the sha256; the plaintext dies with the request on that side.
    */
+  /** Her door read: the arm row still waiting wakes the alarm now, at most once per {@link REVEIL_ARM_PAS_MS}. */
+  private async reveilArmParSaPorte(): Promise<void> {
+    if ((await this.state.storage.get<{ status?: string }>(CUSTODY_ARM_KEY))?.status !== 'pending') return;
+    const maintenant = Date.now();
+    const dernier = await this.state.storage.get<number>(REVEIL_ARM_KEY);
+    if (dernier !== undefined && maintenant - dernier < REVEIL_ARM_PAS_MS) return;
+    await this.state.storage.put(REVEIL_ARM_KEY, maintenant);
+    await this.state.storage.setAlarm(maintenant).catch((e) => this.rearmeEchoue(e));
+  }
+
   /** P6 — is any custody row (the arm, a door reference, the door signal) still waiting? */
   private async custodyRowPending(): Promise<boolean> {
     const arm = await this.state.storage.get<{ status?: string }>(CUSTODY_ARM_KEY);
@@ -4408,6 +4439,48 @@ export class OrderDO {
     // A stuck mark the cap clipped is counted in `dropped` AND shown again from its own key: count it once.
     const coupees = Math.max(0, (held?.dropped ?? 0) - remontees);
     return elements.length === 0 && coupees === 0 ? null : { elements, coupees };
+  }
+
+  /**
+   * The two messages to Séra this order waits on, still not delivered past the
+   * stuck window, as « À vérifier » lines: which message, and since when.
+   * Each is counted from the moment Séra can take it:
+   *   · the funding fact (Séra's intake) from the order's confirmation — this
+   *     object's own serverTime of the confirm input, when the message was
+   *     written;
+   *   · her code (custody's arm door) from the rider's departure, the course
+   *     fact this object holds (`TransitRecord.departedAt`). Séra opens
+   *     custody's file when it assigns the rider, and until then custody
+   *     answers `order_not_open` and the row rightly waits; by the departure
+   *     the file is open. No departure recorded, no line.
+   * Read from the rows themselves on every read, so a line shows on his first
+   * read past its window and is gone once its row is delivered. A wire not
+   * configured on this Worker attempts nothing, so its row is not a message
+   * that failed to get through and shows nothing here.
+   */
+  private async messagesSeraNonPasses(log: readonly OrderInput[]): Promise<{ classe: string; le: string | null }[]> {
+    const maintenant = Date.now();
+    const ttl = this.stuckTtlMs();
+    const lignes: { classe: string; le: string | null }[] = [];
+    let confirme: string | undefined;
+    for (const entry of log) {
+      if (entry.kind === 'confirm') {
+        confirme = entry.serverTime;
+        break;
+      }
+    }
+    const financement = await this.state.storage.get<{ status?: string }>(SERA_OUTBOX_KEY);
+    const intakeConfiguree = (this.env.SERA_INTAKE_BASE ?? '').replace(/\/+$/, '') !== '' && (this.env.SERA_INTAKE_SECRET ?? '') !== '';
+    if (confirme !== undefined && maintenant >= Date.parse(confirme) + ttl && financement?.status === 'pending' && intakeConfiguree) {
+      lignes.push({ classe: 'stuck_financement_sera', le: isoOuNull(confirme) });
+    }
+    const depart = (await this.state.storage.get<TransitRecord>(TRANSIT_KEY))?.departedAt;
+    const arm = await this.state.storage.get<{ status?: string }>(CUSTODY_ARM_KEY);
+    const gardeConfiguree = this.env.CUSTODY !== undefined && (this.env.SHOP_ARM_SECRET ?? '') !== '';
+    if (depart !== undefined && maintenant >= Date.parse(depart) + ttl && arm?.status === 'pending' && gardeConfiguree) {
+      lignes.push({ classe: 'stuck_code_sera', le: isoOuNull(depart) });
+    }
+    return lignes;
   }
 
   /**

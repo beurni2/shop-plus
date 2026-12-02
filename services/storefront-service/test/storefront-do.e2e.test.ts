@@ -21,6 +21,9 @@ const SCRIPT = 'dist/worker/storefront-worker.mjs';
 const persist = mkdtempSync(join(tmpdir(), 'storefront-do-'));
 const T0 = '2026-07-14T08:00:00.000Z';
 const T1 = '2026-07-14T09:00:00.000Z';
+/** This service's own media origin, as the deployed [vars] value carries it: the shop takes only addresses minted under it. */
+const MEDIA_PUBLIC_BASE = 'https://storefront-service.example.workers.dev';
+const propre = (id: string, kind: 'cover' | 'avatar' | 'voice', leaf: string): string => `${MEDIA_PUBLIC_BASE}/media/storefronts/${id}/${kind}/${leaf}`;
 
 const SELLER_001 = {
   commandId: 'cmd-seller001-create',
@@ -40,6 +43,7 @@ function makeMf(): Miniflare {
     scriptPath: SCRIPT,
     durableObjects: { STOREFRONT: 'StorefrontDO' },
     durableObjectsPersist: persist,
+    bindings: { MEDIA_PUBLIC_BASE },
   });
 }
 let mf = makeMf();
@@ -499,8 +503,8 @@ describe('StorefrontDO — ENTETES-C: photo focus is durable and a new photo sta
     // hide behind a 404 further down.
     const cmd = { ...SELLER_001, commandId: 'c-focus', id: 'sf-focus', shortCode: 'SELLER-0025' };
     expect((await create(cmd)).body.status).toBe('created');
-    expect((await media('sf-focus', 'cover', 'https://media.example/sf-focus/cover-1.jpg')).status).toBe(200);
-    expect((await media('sf-focus', 'avatar', 'https://media.example/sf-focus/avatar-1.jpg')).status).toBe(200);
+    expect((await media('sf-focus', 'cover', propre('sf-focus', 'cover', 'cover-1.jpg'))).status).toBe(200);
+    expect((await media('sf-focus', 'avatar', propre('sf-focus', 'avatar', 'avatar-1.jpg'))).status).toBe(200);
 
     const save = await identity('sf-focus', { coverFocus: { x: 10, y: 90 }, avatarFocus: { x: 40, y: 20 } });
     expect(save.status).toBe(200);
@@ -510,8 +514,8 @@ describe('StorefrontDO — ENTETES-C: photo focus is durable and a new photo sta
     const read = await readSlug('seller-0025');
     expect(read.code).toBe(200);
     const view = read.view as StorefrontView;
-    expect(view.cover).toEqual({ status: 'live', url: 'https://media.example/sf-focus/cover-1.jpg', focus: { x: 10, y: 90 } });
-    expect(view.avatar).toEqual({ mode: 'photo', url: 'https://media.example/sf-focus/avatar-1.jpg', focus: { x: 40, y: 20 } });
+    expect(view.cover).toEqual({ status: 'live', url: propre('sf-focus', 'cover', 'cover-1.jpg'), focus: { x: 10, y: 90 } });
+    expect(view.avatar).toEqual({ mode: 'photo', url: propre('sf-focus', 'avatar', 'avatar-1.jpg'), focus: { x: 40, y: 20 } });
     // …and the view grew NO new top-level field for it (the SP-I03 allowlist is unchanged)
     expect(Object.keys(view).some((k) => /focus/i.test(k))).toBe(false);
 
@@ -523,9 +527,9 @@ describe('StorefrontDO — ENTETES-C: photo focus is durable and a new photo sta
 
     // A NEW cover upload starts UNFRAMED — proven on the READ path — while the
     // avatar keeps the framing she chose for the portrait she still has.
-    expect((await media('sf-focus', 'cover', 'https://media.example/sf-focus/cover-2.jpg')).status).toBe(200);
+    expect((await media('sf-focus', 'cover', propre('sf-focus', 'cover', 'cover-2.jpg'))).status).toBe(200);
     const fresh = (await readSlug('seller-0025')).view as StorefrontView;
-    expect(fresh.cover.url).toBe('https://media.example/sf-focus/cover-2.jpg');
+    expect(fresh.cover.url).toBe(propre('sf-focus', 'cover', 'cover-2.jpg'));
     expect(fresh.cover.focus).toBeUndefined(); // stale framing never crops a new photo
     expect(fresh.avatar.focus).toEqual({ x: 40, y: 20 }); // the other kind survives
   });
@@ -538,7 +542,7 @@ describe('StorefrontDO — ENTETES-C: photo focus is durable and a new photo sta
     expect(noPhoto.status).toBe(422);
     expect((await noPhoto.json()) as object).toEqual({ status: 'refused', reason: 'no_photo_to_frame' });
     // a real photo, then a malformed pair → bad_focus, and the store is untouched
-    await media('sf-focus-r', 'cover', 'https://media.example/sf-focus-r/cover.jpg');
+    await media('sf-focus-r', 'cover', propre('sf-focus-r', 'cover', 'cover.jpg'));
     const bad = await identity('sf-focus-r', { coverFocus: { x: 1.5, y: 2 } });
     expect(bad.status).toBe(422);
     expect((await bad.json()) as object).toEqual({ status: 'refused', reason: 'bad_focus' });
@@ -572,7 +576,7 @@ describe('VOIX-SUPPRIMER-1 — the remove route on the REAL worker, over HTTP', 
 
   it('set → remove → the note is GONE from the answer AND from a fresh read; asking again is no_note', async () => {
     expect((await create(VS)).body.status).toBe('created');
-    const set = await voix('sf-vs-0001', { pid: 'pv-vs-1', url: 'https://m/vs.m4a', durationMs: 8_000, at: T0 });
+    const set = await voix('sf-vs-0001', { pid: 'pv-vs-1', url: propre('sf-vs-0001', 'voice', 'pv-vs-1-a.m4a'), durationMs: 8_000, at: T0 });
     expect(set.status).toBe(200);
 
     const rem = await retirer('sf-vs-0001', { pid: 'pv-vs-1', at: '2026-08-12T13:00:00.000Z' });
@@ -676,9 +680,9 @@ describe('DURCISSEMENT-SERVICE-1 (F-65) — a client at = 2099 never becomes the
     };
     // each road is a real change so `updatedAt` MOVES — to the router's instant, never 2099
     expect((await poste('items', { pid: 'pv-f65b', at: FUTUR })).status).toBe(200);
-    expect((await poste('media', { kind: 'cover', url: 'https://m/f65b.jpg', at: FUTUR })).status).toBe(200);
+    expect((await poste('media', { kind: 'cover', url: propre('sf-f65b', 'cover', 'f65b.jpg'), at: FUTUR })).status).toBe(200);
     await luApres('updatedAt at media');
-    expect((await poste('voice', { pid: 'pv-f65b', url: 'https://m/f65b.m4a', durationMs: 8_000, at: FUTUR })).status).toBe(200);
+    expect((await poste('voice', { pid: 'pv-f65b', url: propre('sf-f65b', 'voice', 'pv-f65b-a.m4a'), durationMs: 8_000, at: FUTUR })).status).toBe(200);
     await luApres('updatedAt at voice');
     expect((await poste('voice/remove', { pid: 'pv-f65b', at: FUTUR })).status).toBe(200);
     await luApres('updatedAt at voice/remove');

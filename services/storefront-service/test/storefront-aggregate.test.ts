@@ -17,6 +17,9 @@ import {
 const T0 = '2026-07-14T08:00:00.000Z';
 const T1 = '2026-07-14T09:00:00.000Z';
 const T2 = '2026-07-14T10:00:00.000Z';
+/** This service's own media origin: the decisions take only addresses under it, as the upload road mints them. */
+const MEDIA_BASE = 'https://storefront-service.example.workers.dev';
+const MEDIA = `${MEDIA_BASE}/media/storefronts/sf-seller-0001`;
 
 // SELLER #001 — the founder's store, created THROUGH the command (not seeded).
 // name/zone/category are the command's onboarding INPUT (founder-supplied in
@@ -150,8 +153,8 @@ describe('VOIX-SUPPRIMER-1 — decideRemoveVoiceNote, the act that makes « Supp
   const avecNotes = async () => {
     const { decideCreate, decideSetVoiceNote } = await import('../src/storefront-core.js');
     const base = decideCreate(undefined, SELLER_001).next!;
-    const un = decideSetVoiceNote(base, 'pv-1', 'https://m/a.m4a', 8_000, T3).next!;
-    return decideSetVoiceNote(un, 'pv-2', 'https://m/b.m4a', 5_000, T3).next!;
+    const un = decideSetVoiceNote(base, 'pv-1', `${MEDIA}/voice/pv-1-a.m4a`, 8_000, T3, MEDIA_BASE).next!;
+    return decideSetVoiceNote(un, 'pv-2', `${MEDIA}/voice/pv-2-b.m4a`, 5_000, T3, MEDIA_BASE).next!;
   };
 
   it('REMOVES exactly the named note: the key is GONE from the record, the neighbour survives, updatedAt moves', async () => {
@@ -162,7 +165,7 @@ describe('VOIX-SUPPRIMER-1 — decideRemoveVoiceNote, the act that makes « Supp
     // The key must be ABSENT, not set to undefined — a serialised { pv-1: undefined }
     // is a row the phone-side merge would adopt as malformed rather than gone.
     expect(Object.hasOwn(decision.storefront.productNotes, 'pv-1')).toBe(false);
-    expect(decision.storefront.productNotes['pv-2']?.url).toBe('https://m/b.m4a');
+    expect(decision.storefront.productNotes['pv-2']?.url).toBe(`${MEDIA}/voice/pv-2-b.m4a`);
     expect(decision.storefront.updatedAt).toBe('2026-08-12T13:00:00.000Z');
     expect(next?.storefront.productNotes).toEqual(decision.storefront.productNotes);
   });
@@ -451,11 +454,12 @@ describe('PERSONNALISER-MEDIA — decideSetMedia, the URL the SERVICE owns', () 
     return decideCreate(undefined, SELLER_001).next!;
   };
   const T4 = '2026-07-28T09:00:00.000Z';
-  const URL_OK = 'https://storefront-service.example.workers.dev/media/storefronts/sf-1/cover/a.jpg';
+  const URL_OK = `${MEDIA}/cover/a.jpg`;
+  const AVATAR_OK = `${MEDIA}/avatar/a.jpg`;
 
   it('A COVER URL LANDS ON THE STOREFRONT, with the status the buyer reads', async () => {
     const { decideSetMedia } = await import('../src/storefront-core.js');
-    const { decision, next } = decideSetMedia(await entry(), 'cover', URL_OK, T4);
+    const { decision, next } = decideSetMedia(await entry(), 'cover', URL_OK, T4, MEDIA_BASE);
     if (decision.status !== 'set') throw new Error(`expected set, got ${decision.status}`);
     expect(decision.storefront.cover).toEqual({ status: 'live', url: URL_OK });
     expect(decision.storefront.updatedAt).toBe(T4);
@@ -465,17 +469,17 @@ describe('PERSONNALISER-MEDIA — decideSetMedia, the URL the SERVICE owns', () 
 
   it('AN AVATAR URL FLIPS THE MODE TO photo AND CARRIES THE URL (branch was untested)', async () => {
     const { decideSetMedia } = await import('../src/storefront-core.js');
-    const { decision, next } = decideSetMedia(await entry(), 'avatar', URL_OK, T4);
+    const { decision, next } = decideSetMedia(await entry(), 'avatar', AVATAR_OK, T4, MEDIA_BASE);
     if (decision.status !== 'set') throw new Error(`expected set, got ${decision.status}`);
-    expect(decision.storefront.avatar).toEqual({ mode: 'photo', url: URL_OK });
-    expect(next!.storefront.avatar.url).toBe(URL_OK);
+    expect(decision.storefront.avatar).toEqual({ mode: 'photo', url: AVATAR_OK });
+    expect(next!.storefront.avatar.url).toBe(AVATAR_OK);
     // …and setting the avatar must not disturb the cover
     expect(decision.storefront.cover.status).toBe('none');
   });
 
   it('AN ABSENT STOREFRONT IS SURFACED, never a phantom write (branch was untested)', async () => {
     const { decideSetMedia } = await import('../src/storefront-core.js');
-    const { decision, next } = decideSetMedia(undefined, 'cover', URL_OK, T4);
+    const { decision, next } = decideSetMedia(undefined, 'cover', URL_OK, T4, MEDIA_BASE);
     expect(decision.status).toBe('absent');
     expect(next).toBeUndefined();
   });
@@ -484,14 +488,18 @@ describe('PERSONNALISER-MEDIA — decideSetMedia, the URL the SERVICE owns', () 
     const { decideSetMedia } = await import('../src/storefront-core.js');
     // this is EXACTLY what shipped: MEDIA_PUBLIC_BASE was "" so the minted url was
     // `/media/{key}`. The e2e compared two equally-relative strings and stayed green.
-    for (const bad of ['/media/storefronts/sf-1/cover/a.jpg', 'media/x.jpg', 'ftp://h/x.jpg', '//h/x.jpg']) {
-      const { decision, next } = decideSetMedia(await entry(), 'cover', bad, T4);
+    for (const bad of ['/media/storefronts/sf-seller-0001/cover/a.jpg', 'media/x.jpg', 'ftp://h/x.jpg', '//h/x.jpg']) {
+      const { decision, next } = decideSetMedia(await entry(), 'cover', bad, T4, MEDIA_BASE);
       if (decision.status !== 'refused') throw new Error(`expected refused for ${bad}, got ${decision.status}`);
       expect(decision.reason).toBe('url_not_absolute');
       expect(next).toBeUndefined();
     }
-    // http and https both pass — the check is "a client can fetch this", not a host allowlist
-    expect(decideSetMedia(await entry(), 'cover', 'http://h/x.jpg', T4).decision.status).toBe('set');
+    // An absolute address is not enough: the shop takes only what this service
+    // minted for it (MEDIA-1), so an address from any other host is refused by
+    // name and stores nothing.
+    const ailleurs = decideSetMedia(await entry(), 'cover', 'http://h/x.jpg', T4, MEDIA_BASE);
+    expect(ailleurs.decision).toEqual({ status: 'refused', reason: 'url_not_own' });
+    expect(ailleurs.next).toBeUndefined();
   });
 });
 
@@ -507,15 +515,15 @@ describe('PERSONNALISER-MEDIA — decideSetMedia, the URL the SERVICE owns', () 
 describe('ENTETES-C — decideSaveIdentity: coverFocus / avatarFocus tri-state', () => {
   const T3 = '2026-07-28T12:00:00.000Z';
   const T4 = '2026-07-28T13:00:00.000Z';
-  const COVER_URL = 'https://media.example/storefronts/sf-seller-0001/cover/a.jpg';
-  const AVATAR_URL = 'https://media.example/storefronts/sf-seller-0001/avatar/b.jpg';
+  const COVER_URL = `${MEDIA}/cover/a.jpg`;
+  const AVATAR_URL = `${MEDIA}/avatar/b.jpg`;
   /** An entry whose cover AND avatar hold real photos (set through the REAL
    *  media decision, never hand-built state). */
   const photoEntry = async () => {
     const { decideCreate, decideSetMedia } = await import('../src/storefront-core.js');
     const created = decideCreate(undefined, SELLER_001).next!;
-    const withCover = decideSetMedia(created, 'cover', COVER_URL, T3).next!;
-    return decideSetMedia(withCover, 'avatar', AVATAR_URL, T3).next!;
+    const withCover = decideSetMedia(created, 'cover', COVER_URL, T3, MEDIA_BASE).next!;
+    return decideSetMedia(withCover, 'avatar', AVATAR_URL, T3, MEDIA_BASE).next!;
   };
 
   it('SET → saved, the pair lands INSIDE cover, updatedAt moves, and it is what gets persisted', async () => {
@@ -612,13 +620,13 @@ describe('ENTETES-C — decideSaveIdentity: coverFocus / avatarFocus tri-state',
       { coverFocus: { x: 10, y: 90 }, avatarFocus: { x: 40, y: 20 } },
       T3,
     ).next!;
-    const { decision } = decideSetMedia(framedBoth, 'cover', 'https://media.example/new/cover.jpg', T4);
+    const { decision } = decideSetMedia(framedBoth, 'cover', `${MEDIA}/cover/new.jpg`, T4, MEDIA_BASE);
     if (decision.status !== 'set') throw new Error(`expected set, got ${decision.status}`);
     expect('focus' in decision.storefront.cover).toBe(false); // stale framing never crops a new photo
-    expect(decision.storefront.cover.url).toBe('https://media.example/new/cover.jpg');
+    expect(decision.storefront.cover.url).toBe(`${MEDIA}/cover/new.jpg`);
     expect(decision.storefront.avatar.focus).toEqual({ x: 40, y: 20 }); // the other kind survives
     // …and symmetrically for a new PORTRAIT
-    const { decision: av } = decideSetMedia(framedBoth, 'avatar', 'https://media.example/new/avatar.jpg', T4);
+    const { decision: av } = decideSetMedia(framedBoth, 'avatar', `${MEDIA}/avatar/new.jpg`, T4, MEDIA_BASE);
     if (av.status !== 'set') throw new Error(`expected set, got ${av.status}`);
     expect('focus' in av.storefront.avatar).toBe(false);
     expect(av.storefront.cover.focus).toEqual({ x: 10, y: 90 });

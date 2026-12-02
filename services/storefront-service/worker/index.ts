@@ -2322,6 +2322,12 @@ async function repondre(request: Request, env: Env): Promise<Response> {
         if (refused) return refused;
       }
     } else {
+      // Her cover, avatar and voice notes are addresses only the upload road
+      // writes, from bytes it stored (`POST /media/upload`, which reaches the
+      // shop through the internal router, never this door). No session may hand
+      // the shop an address of its own choosing — hers included — and the
+      // answer is the same mute one any shop that is not hers gets.
+      if (request.method === 'POST' && /^\/storefronts\/[^/]+\/(?:media|voice)$/.test(pathname)) return pasLaSienne();
       const refus = await refuserHorsPropriete(appelante, request, pathname, env);
       if (refus !== null) return refus;
     }
@@ -2718,7 +2724,22 @@ async function refuserHorsPropriete(
     // The listing's payee is HER — SP-I01 locks every order's resellerId from
     // this artifact, so a listing naming anyone else would route her sales away.
     if (cmd.resellerId !== appelante.accountId) return Response.json({ error: 'not_owner' }, { status: 403 });
-    if (!(await saBoutique(env, appelante.accountId, cmd.storefrontId))) return pasLaSienne();
+    if (!(await saBoutique(env, appelante.accountId, cmd.storefrontId))) {
+      // « No boutique, no publication » (founder ruling 2026-08-11) names HER
+      // next step: when the shop she names is her OWN id — `sf-{the digits of
+      // her rs- id}`, the only id she can ever create — and it is not there
+      // yet, she is told to create it first. Decided from the session alone,
+      // so it tells nobody anything about a shop that is not hers; every
+      // other id, and her own on anything but a definite not-found, stays mute.
+      const chiffres = /^rs-(\d{4})$/.exec(appelante.accountId)?.[1];
+      if (chiffres !== undefined && cmd.storefrontId === `sf-${chiffres}`) {
+        const sienne = await sfRouter
+          .fetch(new Request(`https://do/storefronts/${encodeURIComponent(cmd.storefrontId)}`), env)
+          .catch(() => undefined);
+        if (sienne?.status === 404) return Response.json({ error: 'storefront_absent' }, { status: 409 });
+      }
+      return pasLaSienne();
+    }
     // VERIFIER (a2a): a publish is also a REWRITE of whatever already lives under
     // `listingId` (version N+1, or the idempotent replay of its command). Ids are
     // derivable, so an existing listing must be hers — or the id is nobody's.

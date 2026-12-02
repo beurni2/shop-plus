@@ -69,8 +69,17 @@ interface IndexRow {
   name: string;
 }
 
+/** The one setting the shop reads: this service's own media origin, from the
+ * deploy's config — never from a request body. */
+interface StorefrontEnv {
+  readonly MEDIA_PUBLIC_BASE?: string;
+}
+
 export class StorefrontDO {
-  constructor(private readonly state: DurableObjectState) {}
+  constructor(
+    private readonly state: DurableObjectState,
+    private readonly env: StorefrontEnv,
+  ) {}
 
   async fetch(request: Request): Promise<Response> {
     if (estRestauration(request)) return restauration(request, this.state);
@@ -199,7 +208,7 @@ export class StorefrontDO {
         return Response.json({ error: 'malformed' }, { status: 400 });
       }
       const current = await this.state.storage.get<StorefrontEntry>(ENTRY_KEY);
-      const { decision, next } = decideSetMedia(current, body.kind, body.url, body.at ?? new Date().toISOString());
+      const { decision, next } = decideSetMedia(current, body.kind, body.url, body.at ?? new Date().toISOString(), this.env.MEDIA_PUBLIC_BASE);
       if (next) await this.state.storage.put(ENTRY_KEY, next);
       const mediaStatus = decision.status === 'absent' ? 404 : decision.status === 'refused' ? 422 : 200;
       return Response.json(decision, { status: mediaStatus });
@@ -225,6 +234,7 @@ export class StorefrontDO {
         body.url,
         body.durationMs,
         body.at ?? new Date().toISOString(),
+        this.env.MEDIA_PUBLIC_BASE,
       );
       if (next) await this.state.storage.put(ENTRY_KEY, next);
       const voiceStatus = decision.status === 'absent' ? 404 : decision.status === 'refused' ? 422 : 200;

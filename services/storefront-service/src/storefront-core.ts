@@ -558,7 +558,36 @@ export function decideSaveIdentity(
 export type SetMediaDecision =
   | { readonly status: 'set'; readonly storefront: Storefront }
   | { readonly status: 'absent' }
-  | { readonly status: 'refused'; readonly reason: 'url_not_absolute' };
+  | { readonly status: 'refused'; readonly reason: 'url_not_absolute' | 'url_not_own' };
+
+/**
+ * AN ADDRESS THIS SERVICE MINTED, FOR THIS SHOP AND THIS KIND — the one rule
+ * every write and every buyer read of her cover, avatar and voice notes keeps.
+ *
+ * The upload road stores bytes in R2 and names them
+ * `${MEDIA_PUBLIC_BASE}/media/${encodeURI(key)}` with the key
+ * `storefronts/{shop}/{kind}/{leaf}` (`R2MediaStore` + `mediaKey`), so an
+ * address is this service's own exactly when it starts with that prefix for
+ * this shop and this kind and ends in ONE plain segment: no further path (a
+ * backslash is a path separator to the URL parser), no dot segment (`%2e` is
+ * a dot to it too), no query, no fragment. So her shop holds, and serves, only
+ * addresses this service minted for it. With no base set nothing is minted
+ * absolute, so nothing is anyone's own.
+ */
+export function isOwnMediaUrl(
+  url: string,
+  mediaBase: string | undefined,
+  storefrontId: string,
+  kind: 'cover' | 'avatar' | 'voice',
+): boolean {
+  if (mediaBase === undefined || mediaBase === '') return false;
+  const prefix = `${mediaBase}/media/${encodeURI(`storefronts/${storefrontId}/${kind}/`)}`;
+  if (!url.startsWith(prefix)) return false;
+  const leaf = url.slice(prefix.length);
+  if (!/^[^/?#\\\s]+$/.test(leaf)) return false;
+  const point = leaf.replace(/%2e/gi, '.');
+  return point !== '.' && point !== '..';
+}
 
 /**
  * HER COVER / HER AVATAR — the URL is written BY THE SERVICE, never by the app.
@@ -587,10 +616,14 @@ export function decideSetMedia(
   kind: 'cover' | 'avatar',
   url: string,
   at: string,
+  mediaBase: string | undefined,
 ): { decision: SetMediaDecision; next?: StorefrontEntry } {
   if (!current) return { decision: { status: 'absent' } };
   if (!/^https?:\/\//.test(url)) {
     return { decision: { status: 'refused', reason: 'url_not_absolute' } };
+  }
+  if (!isOwnMediaUrl(url, mediaBase, current.storefront.id, kind)) {
+    return { decision: { status: 'refused', reason: 'url_not_own' } };
   }
   const sf = current.storefront;
   // ENTETES-C — a NEW photo starts UNFRAMED (the canon comment is the law: a
@@ -610,7 +643,7 @@ export function decideSetMedia(
 export type SetVoiceNoteDecision =
   | { readonly status: 'set'; readonly storefront: Storefront }
   | { readonly status: 'absent' }
-  | { readonly status: 'refused'; readonly reason: 'url_not_absolute' | 'pid_blank' | 'duration_invalid' };
+  | { readonly status: 'refused'; readonly reason: 'url_not_absolute' | 'url_not_own' | 'pid_blank' | 'duration_invalid' };
 
 /**
  * HER VOICE NOTE ON ONE PRODUCT — written BY THE SERVICE, never by the app.
@@ -655,11 +688,15 @@ export function decideSetVoiceNote(
   url: string,
   durationMs: number,
   at: string,
+  mediaBase: string | undefined,
 ): { decision: SetVoiceNoteDecision; next?: StorefrontEntry } {
   if (!current) return { decision: { status: 'absent' } };
   if (pid.trim() === '') return { decision: { status: 'refused', reason: 'pid_blank' } };
   if (!/^https?:\/\//.test(url)) {
     return { decision: { status: 'refused', reason: 'url_not_absolute' } };
+  }
+  if (!isOwnMediaUrl(url, mediaBase, current.storefront.id, 'voice')) {
+    return { decision: { status: 'refused', reason: 'url_not_own' } };
   }
   if (!Number.isInteger(durationMs) || durationMs < 0) {
     return { decision: { status: 'refused', reason: 'duration_invalid' } };

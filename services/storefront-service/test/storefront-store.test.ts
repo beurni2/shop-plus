@@ -85,17 +85,20 @@ describe('VOIX-PRODUIT — what reaches the buyer, and what never does', () => {
 
   it('ONLY a ready note WITH a real url crosses to the buyer', async () => {
     const sf = await base();
+    // An address this service minted for this shop's notes: the projection serves no other.
+    const MEDIA_BASE = 'https://storefront-service.example.workers.dev';
+    const note = `${MEDIA_BASE}/media/storefronts/sf-seller-0001/voice/good-a.m4a`;
     const view = toStorefrontView({
       ...sf,
       productNotes: {
-        good: { status: 'ready', url: 'https://m/a.m4a', durationMs: 7_400 },
+        good: { status: 'ready', url: note, durationMs: 7_400 },
         // In flight: bytes accepted, nothing playable. A row for this on her
         // screen would be a button that does nothing.
         enVol: { status: 'pending', durationMs: 0 },
       },
-    });
+    }, MEDIA_BASE);
     expect(Object.keys(view.productNotes)).toEqual(['good']);
-    expect(view.productNotes['good']).toEqual({ url: 'https://m/a.m4a', durationMs: 7_400 });
+    expect(view.productNotes['good']).toEqual({ url: note, durationMs: 7_400 });
   });
 
   it('READY WITHOUT A URL IS DROPPED — the status alone is not the test', async () => {

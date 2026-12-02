@@ -132,6 +132,8 @@ beforeEach(() => {
 
 afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
+  // PAS-DE-BOUTIQUE seats an admitted account behind the access gate.
+  delete process.env['EXPO_PUBLIC_ACCESS_GATE'];
   // The failure-road walks run on fake timers (a 10 s watchdog is not a wait
   // any suite should serve in real time); everyone after them gets real ones.
   vi.useRealTimers();
@@ -1266,24 +1268,55 @@ describe('PAS-DE-BOUTIQUE — « Ajouter » refused storefront_absent must not d
      * products (exactly the person who gets this refusal) had no path to the
      * mise-en-ligne screen at all.
      *
-     * CONTRACT-CERTIFIED: 409 {"error":"storefront_absent"} is the real
-     * Worker's answer, pinned in checkout-do.e2e.test.ts:1705 and
-     * combined-worker.e2e.test.ts:580.
+     * CONTRACT-CERTIFIED to the real Worker's answers, pinned on the Worker
+     * itself in services/storefront-service/test/boutique-absente.e2e.test.ts:
+     * with no session, 401; with her session and HER OWN shop id
+     * (`sf-{her account's digits}`) not created yet, 409 storefront_absent;
+     * any other id, the one mute 404 not_found. Her by-id shop read is that
+     * same mute 404 while the shop does not exist. So she is seeded here as
+     * an admitted account with its session, and the stand-in answers the
+     * sentence only to her session and her own id.
      */
+    process.env['EXPO_PUBLIC_ACCESS_GATE'] = 'on';
+    const SESSION = 'SPS-AAAA-BBBB-CCCC-DDDD';
+    const COMPTE = { accountId: 'rs-7777', name: 'Awa Traoré', state: 'active' } as const;
+    const SA_BOUTIQUE = 'sf-7777';
+    const { expoAccessCodeStore } = await import('../src/sales/code-store');
+    const { expoIdentityStore } = await import('../src/identity/expoStore');
+    await expoAccessCodeStore('reseller-compte.v1.txt').write(JSON.stringify(COMPTE));
+    await expoAccessCodeStore().write(SESSION);
+    await expoIdentityStore().write(JSON.stringify({ version: 1, digits: '7777' }));
     const svc = service({ offers: [PV_A], curated: [] });
-    const w = wire([
-      // She has NO shop: the id read is a clean 404 and the admin list is empty.
+    // The Worker's /listings answers, by who asks and for which shop. The call
+    // being answered is the wire's last record, which carries its header.
+    let w!: Wire;
+    const listings: Route = (path, body) => {
+      if (path !== '/listings') return null;
+      if (w.calls[w.calls.length - 1]?.auth !== `Bearer ${SESSION}`) return { status: 401, json: { error: 'unauthorized' } };
+      return body?.['storefrontId'] === SA_BOUTIQUE
+        ? { status: 409, json: { error: 'storefront_absent' } }
+        : { status: 404, json: { error: 'not_found' } };
+    };
+    w = wire([
+      listings,
+      (path) => (path === '/reseller/session' ? { status: 200, json: { ok: true, ...COMPTE } } : null),
+      (path) => (path === '/reseller/ventes' ? { status: 200, json: { ok: true, ventes: [], incomplet: false } } : null),
+      // She has NO shop: the id read is the gate's mute 404 and her list is empty.
       (path) => (/^\/storefronts\/[^/]+$/.test(path) ? { status: 404, json: { error: 'not_found' } } : null),
-      (path) => (path === '/listings' ? { status: 409, json: { error: 'storefront_absent' } } : null),
+      (path) => (path === '/storefronts' ? { status: 200, json: [] as never } : null),
       ...svc.routes,
     ]);
     const screen = await mountApp();
+    for (let i = 0; i < 12; i += 1) await screen.settle();
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
     await screen.press('Ajouter à ma vitrine');
     await screen.settle();
 
-    expect(w.calls.some((c) => c.path === '/listings'), 'the tap never reached the service').toBe(true);
+    const publie = w.calls.filter((c) => c.path === '/listings');
+    expect(publie.length, 'the tap never reached the service').toBeGreaterThan(0);
+    expect(publie.every((c) => c.body?.['storefrontId'] === SA_BOUTIQUE), `the publish named another shop: ${JSON.stringify(publie.map((c) => c.body?.['storefrontId']))}`).toBe(true);
+    expect(publie.every((c) => c.auth === `Bearer ${SESSION}`), 'the publish did not ride her session').toBe(true);
     // The tree survived, and the raw token is NOWHERE a reseller can read.
     expect(screen.texts().join(' '), 'a wire token is not a sentence (Law 6)').not.toContain('storefront_absent');
     expect(
