@@ -49,6 +49,7 @@ import {
 } from '../src/order-core.js';
 import { isGroupId } from '../src/payment-group-core.js';
 import { readSandboxBehavior, sandboxPaymentProvider, type ChargeOutcome } from '../src/payment-port.js';
+import { resolveProducerHold } from '../src/producer-hold.js';
 import { LISTE_REF } from '../src/wishlist-core.js';
 import { lireEligibilite } from './buyer-ladder-do.js';
 import { timingSafeEqual } from './auth.js';
@@ -2555,12 +2556,16 @@ export class OrderDO {
     const view = await this.projectForBuyer();
     if (view === undefined) return Response.json({ ok: false, reason: 'unknown_order' });
     const jetonExistant = await this.state.storage.get<string>(BUYER_REF_KEY);
-    const marker = await this.state.storage.get<{ groupAttemptId: string }>(GROUP_ATTEMPT_KEY);
+    const marker = await this.state.storage.get<{ groupAttemptId: string; reservationId?: string }>(GROUP_ATTEMPT_KEY);
+    // PAYER-TIENT-1 — and the ids the group asks Boutik+ for this order's unit under.
+    const produit = (await this.state.storage.get<StoredOrigin>(ORIGIN_KEY))?.fulfillment?.productVersionId;
     return Response.json({
       ok: true,
       view,
       ...(jetonExistant !== undefined ? { buyerRef: jetonExistant } : {}),
       ...(marker !== undefined ? { groupAttemptId: marker.groupAttemptId } : {}),
+      ...(marker?.reservationId !== undefined ? { reservationId: marker.reservationId } : {}),
+      ...(produit !== undefined ? { productVersionId: produit } : {}),
     });
   }
 
@@ -2957,52 +2962,72 @@ export class OrderDO {
     const logFrais = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? [];
     if (logFrais.length !== logLu.length) return grouped !== undefined ? this.repondreAuGroupe() : this.repondreCommeElleEst();
 
-    // THE ATTEMPT AND ITS PROVIDER KEY ARE DURABLE BEFORE THE PROVIDER IS CALLED.
-    // If this process dies mid-charge, both survive: the attempt can never be
-    // charged again, and the retry that follows reuses the SAME key rather than
-    // minting a second collection for one leg.
-    await this.state.storage.put(ORIGIN_KEY, stored);
-    // GARDE-PAIEMENT-1 (the recheck's race) — the receipt this create was
-    // AUTHORIZED on becomes the order's receipt at the same durable moment as
-    // the order itself. decideCreateOrder passed on `receipt` before the
-    // attribution-lock subrequest, whose open input gate could let a fresh
-    // hold's mirror interleave and win the pre-order monotone rule; whatever
-    // landed in that window, the order is born naming the holder that created
-    // it, and from here the holder-bound freeze above owns every later write.
-    if (receipt !== undefined) await this.state.storage.put(RECEIPT_KEY, receipt);
-    await this.state.storage.put(LOG_KEY, log);
-    await this.state.storage.put(ATTEMPTS_KEY, attempts);
-    if (grouped !== undefined) {
-      await this.state.storage.put(GROUP_ATTEMPT_KEY, {
-        groupAttemptId: grouped.groupAttemptId,
-        reservationId: decision.reservationId,
-      });
-    }
-    // RESERVATION-REGLE-1 — the order is `payment_pending` from this moment:
-    // the stuck-saga watch is armed with it, in the same durable act.
-    await this.armStuckWatch(now);
-    await this.state.storage.put(LEG_KEYS_KEY, { ...legKeys, [leg.legType]: providerKey });
-    // BC-1a — the dispatch contact rides the same durable moment as the order
-    // itself. Reached only by create()'s two MUTATING branches, so it is
-    // replaceable until the payment confirms and frozen after (see
-    // BuyerContact). An absent contact never erases a stored one: the retry
-    // that omits it (an old client) keeps what the buyer already gave.
-    if (contact !== null) await this.state.storage.put(CONTACT_KEY, contact);
-
     /**
      * VRAI-SUIVI — HER READ TOKEN, DURABLE BEFORE ANY ANSWER LEAVES. Minted
      * exactly once per order (the get-first makes the retry branch — and any
      * pre-slice order retrying now — reuse or backfill rather than rotate):
      * a token that rotated on a replayed create would strand the buyer whose
      * FIRST response was lost, which is the one buyer this token must reach.
-     * Committed here, on the same side of the provider call as the leg key,
-     * so the answer below can never carry a value storage does not hold.
+     * Committed in the one save below, on the same side of the provider call
+     * as the leg key, so the answer can never carry a value storage does not
+     * hold.
      */
-    let buyerRef = await this.state.storage.get<string>(BUYER_REF_KEY);
-    if (buyerRef === undefined) {
-      buyerRef = mintBuyerRef();
-      await this.state.storage.put(BUYER_REF_KEY, buyerRef);
-    }
+    const buyerRef = (await this.state.storage.get<string>(BUYER_REF_KEY)) ?? mintBuyerRef();
+    // RESERVATION-REGLE-1 — the stuck-saga watch's due time, and the alarm
+    // already set, read BEFORE the save so that arming it needs no await.
+    const alarmeExistante = await this.state.storage.getAlarm().catch(() => null);
+    const echeance = Date.parse(now) + this.stuckTtlMs() + 1;
+
+    /**
+     * ═══ PAYER-TIENT-1 — THE ORDER IS BORN IN ONE SAVE, ITS WATCH IN THE SAME TURN ═══
+     *
+     * Every fact the order needs before the provider is called is written by
+     * ONE `put`, and the stuck watch is set beside it with no await between:
+     * the runtime commits the two as one batch, so a request that stops
+     * anywhere leaves the order absent (her retry creates it) or whole —
+     * `payment_pending` with its attempt, its leg key, her token, her contact
+     * and its watch — and never between (a `quote_issued` order, or one
+     * waiting on a charge nobody will make, with nothing watching it).
+     *
+     *  · THE ATTEMPT AND ITS PROVIDER KEY ARE DURABLE BEFORE THE PROVIDER IS
+     *    CALLED. If this process dies mid-charge, both survive: the attempt
+     *    can never be charged again, and the retry that follows reuses the
+     *    SAME key rather than minting a second collection for one leg.
+     *  · GARDE-PAIEMENT-1 (the recheck's race) — the receipt this create was
+     *    AUTHORIZED on becomes the order's receipt at the same durable moment
+     *    as the order itself. decideCreateOrder passed on `receipt` before the
+     *    attribution-lock subrequest, whose open input gate could let a fresh
+     *    hold's mirror interleave and win the pre-order monotone rule;
+     *    whatever landed in that window, the order is born naming the holder
+     *    that created it, and from here the holder-bound freeze above owns
+     *    every later write.
+     *  · BC-1a — the dispatch contact rides the same durable moment as the
+     *    order itself. Reached only by create()'s two MUTATING branches, so it
+     *    is replaceable until the payment confirms and frozen after (see
+     *    BuyerContact). An absent contact never erases a stored one: the retry
+     *    that omits it (an old client) keeps what the buyer already gave.
+     *  · RESERVATION-REGLE-1 — the order is `payment_pending` from this
+     *    moment: the stuck-saga watch is armed with it, in the same durable
+     *    act (the nearer of the alarm already set and this order's due time).
+     */
+    const enregistre = this.state.storage.put({
+      [ORIGIN_KEY]: stored,
+      ...(receipt !== undefined ? { [RECEIPT_KEY]: receipt } : {}),
+      [LOG_KEY]: log,
+      [ATTEMPTS_KEY]: attempts,
+      ...(grouped !== undefined
+        ? { [GROUP_ATTEMPT_KEY]: { groupAttemptId: grouped.groupAttemptId, reservationId: decision.reservationId } }
+        : {}),
+      [LEG_KEYS_KEY]: { ...legKeys, [leg.legType]: providerKey },
+      ...(contact !== null ? { [CONTACT_KEY]: contact } : {}),
+      [BUYER_REF_KEY]: buyerRef,
+    });
+    const veille =
+      alarmeExistante === null || alarmeExistante > echeance
+        ? this.state.storage.setAlarm(echeance).catch((e) => this.rearmeEchoue(e))
+        : undefined;
+    await enregistre;
+    await veille;
 
     /**
      * ═══ THE ORDERING IS STRUCTURAL, NOT A COMMENT (verifier finding, round 2) ═══
@@ -3055,9 +3080,51 @@ export class OrderDO {
         }),
         buyerRef,
         groupAttemptId: grouped.groupAttemptId,
+        // PAYER-TIENT-1 — the group asks Boutik+ for this order's unit under
+        // these ids, after every order stands here and before its one charge.
+        reservationId: decision.reservationId,
+        ...(stored.fulfillment !== undefined ? { productVersionId: stored.fulfillment.productVersionId } : {}),
       };
       await this.state.storage.put(RESULTS_KEY, { ...results, [commandId]: groupAnswer });
       return Response.json(groupAnswer);
+    }
+
+    /**
+     * ═══ PAYER-TIENT-1 — THE UNIT IS ASKED WHEN HER PAYMENT STARTS ═══
+     * (founder card 2026-12-02, « Hold it when payment starts »)
+     *
+     * The order exists now, whole and watched, and nothing has been charged.
+     * Boutik+ is asked for ONE unit under the reservation id this attempt was
+     * authorized on and this order's id (the chain's ids: her confirmed sale
+     * converts exactly this hold, and a new reservation on the same order
+     * re-keys hers). An order with no product id (an origin older than
+     * ORDER-PAID-WIRE-1b) asks nothing. The producer's ANSWER binds and its
+     * SILENCE does not (RESERVATION-FOURNISSEUR-1 D2): refused ⇒ the attempt
+     * ends by name, `out_of_stock`, nothing charged, her slot and the unit's
+     * release queued beside the failure; held or unknown ⇒ the charge goes out.
+     *
+     * The ask is not storage, so what landed meanwhile is read before anything
+     * is chosen — her earlier charge's confirmation above all. An order no
+     * longer waiting on THIS attempt is answered as it stands, never with a
+     * refusal over money the provider took, and nothing is written for this
+     * attempt; a unit granted for it, or whose answer was lost, is given back
+     * by the same row a failed payment uses, because her confirmed sale may
+     * already have reached Boutik+ before the hold did. (The release message
+     * has one canon reason, `payment_failed`; Boutik+ releases by id.)
+     */
+    const produit = stored.fulfillment?.productVersionId;
+    const tenue =
+      produit !== undefined ? await resolveProducerHold(this.env).hold(produit, decision.reservationId, stored.orderId) : undefined;
+    const relu = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? log;
+    const attendue = rebuildOrderSpine(quote, stored, relu).journey;
+    if (attendue.state !== 'payment_pending' || attendue.chain.payment_attempt_id !== attemptId) {
+      if (tenue !== undefined && tenue.kind !== 'refused') {
+        await this.queueHoldRelease(stored, `hrel-${attemptId}`, decision.reservationId);
+      }
+      return this.repondreCommeElleEst();
+    }
+    if (tenue?.kind === 'refused') {
+      return this.endAttemptOnFault(quote, stored, relu, attemptId, 'out_of_stock', decision.reservationId);
     }
 
     const charge = await this.charge({

@@ -1,22 +1,26 @@
 /**
  * ═══ B5.1 (RESERVATION-FOURNISSEUR-1) — THE PRODUCER'S HOLD, the calling side ═══
  *
- * Founder ruling 2026-09-17: « private door ». When a buyer reserves, Shop+
- * asks Boutik+ to set ONE unit aside for her order over the SAME binding and
- * credential the confirmed-order wire already uses (`OFFER` +
- * `FULFILLMENT_WRITE_SECRET`), carrying Shop+'s OWN reservation id — the
- * chain's `reservation_id`, one id on both sides — and the order id the quote
- * will become, so Boutik+'s confirmed-order intake converts exactly this hold.
+ * Founder ruling 2026-09-17: « private door »; founder card 2026-12-02
+ * (PAYER-TIENT-1): « Hold it when payment starts ». When her ORDER starts her
+ * payment — the single order's create, or the panier's one payment — Shop+
+ * asks Boutik+ to set ONE unit aside for that order, before any charge, over
+ * the SAME binding and credential the confirmed-order wire already uses
+ * (`OFFER` + `FULFILLMENT_WRITE_SECRET`), carrying Shop+'s OWN reservation id
+ * — the chain's `reservation_id`, one id on both sides — and the order's id,
+ * so Boutik+'s confirmed-order intake converts exactly this hold. A reserve
+ * asks for nothing.
  *
  * THE LAW OF THE ANSWER, the same as the price ask's (PRODUIT-REFUSÉ-1):
  * the producer's ANSWER binds, its SILENCE does not.
  *   · `held` / `idempotent` — the unit is hers while she pays.
  *   · `refused` — the producer answered 409 `insufficient_stock`: someone
- *     else holds the last unit. The reserve refuses `out_of_stock` and frees
- *     the order slot it just took.
+ *     else holds the last unit. Her payment's attempt ends `out_of_stock`
+ *     before any charge; her slot, and any unit already set aside for her
+ *     panier, are given back.
  *   · `unknown` — unreachable, 5xx, 401 (the secret not yet set on one side),
  *     404 (a product the producer does not know — the price ask already
- *     judged that), non-JSON. The reserve proceeds as it always has: an
+ *     judged that), non-JSON. The payment proceeds as it always has: an
  *     outage never blocks a sale; the oversell risk it leaves is the one the
  *     system carried before this slice, recorded honestly on his board.
  *
@@ -72,7 +76,7 @@ export class BoundProducerHold implements ProducerHoldPort {
   async hold(productVersionId: string, reservationId: string, orderId: string): Promise<HoldOutcome> {
     const message = { productVersionId, reservationId, orderId };
     // MESSAGES-PARTAGES — checked against its canon shape where it leaves.
-    // Outside it, it is not sent: the reserve meets the silence it already
+    // Outside it, it is not sent: her payment meets the silence it already
     // meets, and the service's log says why, once, at error. No id is
     // written: a message refused for its shape may carry a malformed one.
     if (!StockHoldMessageV1Schema.safeParse(message).success) {

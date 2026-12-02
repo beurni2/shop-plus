@@ -4,6 +4,7 @@ import { PlatformEventSchema, QuoteSchema } from '@platform/contracts';
 import { decideBuyerRung } from '@shop-plus/commerce-core';
 import { orderIdForQuote, type BuyerOrderView } from '../src/order-core.js';
 import { readSandboxBehavior, sandboxPaymentProvider } from '../src/payment-port.js';
+import { resolveProducerHold } from '../src/producer-hold.js';
 import {
   colisIdFor,
   decideColis,
@@ -252,6 +253,9 @@ export interface PaymentGroupDOEnv {
   readonly MEDIA_WRITE_KEY?: string;
   /** SP6.3 — the §6.4 buyer ladder, read once the holder of every quote is proven (unbound ⇒ the door is refused). */
   readonly LADDER?: DurableObjectNamespace;
+  /** PAYER-TIENT-1 — Boutik+'s offer door, asked to hold each article's unit before the charge (unbound ⇒ the hold is skipped). */
+  readonly OFFER?: { fetch(request: Request): Promise<Response> };
+  readonly FULFILLMENT_WRITE_SECRET?: string;
 }
 
 const SANDBOX_NOTICE_CUTS_KEY = 'sandbox-notice-cuts';
@@ -528,6 +532,7 @@ export class PaymentGroupDO {
       parts: group.parts.map((p) => ({ orderId: p.orderId, amount: p.amount })),
     };
     const commandes: { orderId: string; view: BuyerOrderView; buyerRef: string }[] = [];
+    const aTenir: { quoteId: string; orderId: string; reservationId: string; productVersionId: string }[] = [];
     for (const part of group.parts) {
       const q = args.quotes.find((x) => x.quoteId === part.quoteId);
       const colis = colisDe(group, part.orderId);
@@ -546,7 +551,15 @@ export class PaymentGroupDO {
         ...(colis !== undefined ? { colis } : {}),
       });
       const c = created.json as
-        | { ok?: boolean; reason?: string; view?: BuyerOrderView; buyerRef?: string; groupAttemptId?: string }
+        | {
+            ok?: boolean;
+            reason?: string;
+            view?: BuyerOrderView;
+            buyerRef?: string;
+            groupAttemptId?: string;
+            reservationId?: string;
+            productVersionId?: string;
+          }
         | null;
       if (c === null || c.ok !== true || c.view === undefined || typeof c.buyerRef !== 'string') {
         await this.endAttempt(nextAttempts, attempt, 'group_incomplete');
@@ -559,6 +572,29 @@ export class PaymentGroupDO {
         return refusal('paiement_occupe', { quoteId: part.quoteId });
       }
       commandes.push({ orderId: part.orderId, view: c.view, buyerRef: c.buyerRef });
+      if (typeof c.reservationId === 'string' && typeof c.productVersionId === 'string') {
+        aTenir.push({
+          quoteId: part.quoteId,
+          orderId: part.orderId,
+          reservationId: c.reservationId,
+          productVersionId: c.productVersionId,
+        });
+      }
+    }
+
+    // 3b. PAYER-TIENT-1 — SP6: « Every article is held before the charge, and
+    // an article that cannot be held is named to her before anything is
+    // paid. » Every order exists and waits (with its watch) before Boutik+ is
+    // asked, each under its own reservation id and order id. A refusal ends
+    // the attempt before the provider is asked: every order fails through the
+    // notice, and each gives back its slot and its unit. Silence is not a
+    // refusal (the producer-hold port fails open).
+    for (const t of aTenir) {
+      const tenue = await resolveProducerHold(this.env).hold(t.productVersionId, t.reservationId, t.orderId);
+      if (tenue.kind === 'refused') {
+        await this.endAttempt(nextAttempts, attempt, 'group_incomplete');
+        return refusal('out_of_stock', { quoteId: t.quoteId });
+      }
     }
 
     // 4. DURABLE AS `charging` BEFORE THE PROVIDER IS CALLED.

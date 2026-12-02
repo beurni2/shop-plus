@@ -35,7 +35,6 @@ import { CORRELATION_HEADER, CORRELATION_ID_MAX, correlationIdFrom, createLogger
 import { SUPPLY_COLLECTION_ROUTE, SUPPLY_DIAGNOSTIC_ROUTE } from '../src/supply-collection.js';
 import { signPrice } from '../src/publish-price.js';
 import { resolveSupplySource } from '../src/supply-source.js';
-import { resolveProducerHold } from '../src/producer-hold.js';
 import { resolveColisGrouping } from '../src/colis-source.js';
 import { orderIdForQuote } from '../src/order-core.js';
 import type { R2BucketLike } from '../src/media/media-store.js';
@@ -849,10 +848,6 @@ async function repondre(request: Request, env: Env): Promise<Response> {
         // `AbsentSupplySource`, and the certified mock is reachable from
         // neither.
         SUPPLY: resolveSupplySource(env),
-        // B5.1 (RESERVATION-FOURNISSEUR-1) — the producer's hold port, over the
-        // confirmed-order wire's own binding and credential: `OFFER` bound ⇒
-        // the real client, absent ⇒ `AbsentProducerHold` (holds nothing).
-        HOLD: resolveProducerHold(env),
         // COLIS-FOURNISSEUR-1 — Boutik+'s grouping door, over the supply
         // read's own binding and credential: absent ⇒ every article alone.
         COLIS: resolveColisGrouping(env),

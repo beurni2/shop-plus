@@ -6,10 +6,12 @@ import { offerDouble, porteRegle, regleWorker, safeJson, type PorteBoutik } from
 /**
  * ═══ B5.1 (RESERVATION-FOURNISSEUR-1) — THE CALLING SIDE, on the REAL Worker ═══
  *
- * Founder ruling 2026-09-17: « private door ». When a buyer reserves, this
- * Worker asks Boutik+ for ONE unit under the same reservation id, over the
- * confirmed-order wire's own binding and credential; a payment that fails
- * gives the unit back through a durable row on the order's alarm.
+ * Founder ruling 2026-09-17: « private door »; founder card 2026-12-02
+ * (PAYER-TIENT-1): « Hold it when payment starts ». When a buyer's ORDER
+ * starts her payment, this Worker asks Boutik+ for ONE unit under the
+ * reservation id she holds, over the confirmed-order wire's own binding and
+ * credential, before any charge; a reserve asks for nothing. A payment that
+ * fails gives the unit back through a durable row on the order's alarm.
  *
  * THE DOUBLE IS CONTRACT-CERTIFIED to the real door
  * (`boutik-plus/services/offer-service/test/stock-hold.e2e.test.ts`): every
@@ -42,11 +44,13 @@ afterAll(async () => {
   await mf.dispose();
   rmSync(persist, { recursive: true, force: true });
 });
-const { audit, jusqua, creerCommande, reserver } = porteRegle(mf);
+const { audit, jusqua, creerCommande, reserver, retenter } = porteRegle(mf);
 
 const calls = () => porte.holdCalls ?? [];
 const holdsOf = () => calls().filter((c) => c.road === 'hold');
 const releasesOf = () => calls().filter((c) => c.road === 'release');
+/** Her order's unit release has been tried at least once, so it never lands inside the next case's count. */
+const releaseEssayee = (orderId: string) => jusqua(orderId, (x) => x.holdRelease == null || x.holdRelease.attempts >= 1);
 
 /** A shop + listing + quote, WITHOUT reserving — for the refusal cases. */
 async function quoteSeule(n: string): Promise<{ quoteId: string; holderRef: string }> {
@@ -84,67 +88,87 @@ async function quoteSeule(n: string): Promise<{ quoteId: string; holderRef: stri
   return { quoteId: quote.quoteId, holderRef: `holder-rf-${n}` };
 }
 
-describe('RESERVATION-FOURNISSEUR-1 — the reserve holds the unit on Boutik+', () => {
-  it('a reserve knocks the hold door with the intake credential, the product, ITS OWN reservation id and the order id the quote will become', async () => {
+describe('RESERVATION-FOURNISSEUR-1 — her order holds the unit on Boutik+', () => {
+  it('a reserve knocks nothing; her ORDER knocks the hold door with the intake credential, the product, the reservation id she holds and the order id', async () => {
     const { quoteId, holderRef } = await quoteSeule('0001');
+    const avant = holdsOf().length;
     const r = await reserver(quoteId, holderRef, 'cmd-rf-01');
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(r.body.status).toBe('reserved');
-    const knocks = holdsOf();
+    expect(holdsOf().length - avant, 'the reserve knocks nothing').toBe(0);
+    const c = await retenter(quoteId, holderRef, 'cmd-rf-01-order');
+    expect(c.status, JSON.stringify(c.body)).toBe(200);
+    const knocks = holdsOf().slice(avant);
     expect(knocks).toHaveLength(1);
     expect(knocks[0]!.auth).toBe(`Bearer ${INTAKE_SECRET}`);
     expect(knocks[0]!.body).toEqual({ productVersionId: PV, reservationId: r.body.reservationId, orderId: `ord-${quoteId}` });
-    // the producer now holds it
-    expect(porte.holds!.get(`${PV}|${r.body.reservationId}`)).toBe(`ord-${quoteId}`);
-    // a replay of the SAME reserve command asks again and moves nothing (idempotent both sides)
-    const again = await reserver(quoteId, holderRef, 'cmd-rf-01');
+    // The producer HELD it: the release this order's timed-out charge earns
+    // (PAYMENT_SANDBOX_BEHAVIOR) finds the unit and gives it back — `released`,
+    // never `idempotent`.
+    const a = await jusqua(`ord-${quoteId}`, (x) => x.holdRelease?.status === 'delivered');
+    expect(a.holdRelease).toMatchObject({ reservationId: r.body.reservationId, answer: { status: 'released', httpStatus: 200 } });
+    // a replay of the SAME order command answers the same order and knocks nothing more
+    const again = await retenter(quoteId, holderRef, 'cmd-rf-01-order');
     expect(again.status).toBe(200);
-    expect(again.body.reservationId).toBe(r.body.reservationId);
-    expect(holdsOf()).toHaveLength(2);
-    expect(porte.holds!.size).toBe(1);
+    expect(holdsOf().length - avant).toBe(1);
   });
 
-  it('the producer REFUSES (nobody’s unit left) ⇒ 422 out_of_stock, and the slot just taken is FREED — a later reserve on the same quote succeeds', async () => {
+  it('the producer REFUSES at her order (nobody’s unit left) ⇒ 422 out_of_stock, nothing charged, and the slot she held is FREED — a later reserve on the same quote succeeds', async () => {
     const { quoteId, holderRef } = await quoteSeule('0002');
+    const orderId = `ord-${quoteId}`;
+    const r = await reserver(quoteId, holderRef, 'cmd-rf-02a');
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const tenus = porte.holds!.size;
     porte.stock!.set(PV, 0);
     try {
-      const r = await reserver(quoteId, holderRef, 'cmd-rf-02a');
-      expect(r.status, JSON.stringify(r.body)).toBe(422);
-      expect(r.body.error).toBe('out_of_stock');
-      expect(porte.holds!.size, 'nothing held on the producer').toBe(1);
+      const c = await retenter(quoteId, holderRef, 'cmd-rf-02-order');
+      expect(c.status, JSON.stringify(c.body)).toBe(422);
+      expect(c.body['error']).toBe('out_of_stock');
+      expect(porte.holds!.size, 'nothing held on the producer').toBe(tenus);
+      const a = (await audit(orderId)) as Awaited<ReturnType<typeof audit>> & { attempts?: { outcome: string; collectRef?: string }[] };
+      expect(a.state).toBe('payment_failed');
+      expect(a.attempts?.map((x) => [x.outcome, x.collectRef]), 'never sent to the provider').toEqual([['pending', undefined]]);
     } finally {
       porte.stock!.set(PV, 5);
+      await releaseEssayee(orderId);
     }
     // THE SLOT WAS RELEASED: a fresh command on the same quote reserves anew.
     // Had the slot stayed held, the vault would answer 409 already_reserved.
+    const libere = await jusqua(orderId, (x) => x.release?.status === 'delivered');
+    expect(libere.release).toMatchObject({ status: 'delivered', reservationId: r.body.reservationId });
     const back = await reserver(quoteId, holderRef, 'cmd-rf-02b');
     expect(back.status, JSON.stringify(back.body)).toBe(200);
     expect(back.body.status).toBe('reserved');
-    expect(porte.holds!.size).toBe(2);
+    expect(porte.holds!.size, 'and that reserve holds nothing either').toBe(tenus);
   });
 
-  it('the producer’s SILENCE (an outage on the hold door) never blocks a reserve — it stands as before this slice', async () => {
+  it('the producer’s SILENCE at her order (an outage on the hold door) never blocks the sale — the charge goes out as before', async () => {
     const { quoteId, holderRef } = await quoteSeule('0003');
+    const r = await reserver(quoteId, holderRef, 'cmd-rf-03');
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const avant = holdsOf().length;
     porte.holdOutage = true;
     try {
-      const r = await reserver(quoteId, holderRef, 'cmd-rf-03');
-      expect(r.status, JSON.stringify(r.body)).toBe(200);
-      expect(r.body.status).toBe('reserved');
+      const c = await retenter(quoteId, holderRef, 'cmd-rf-03-order');
+      expect(c.status, JSON.stringify(c.body)).toBe(200);
     } finally {
       porte.holdOutage = false;
+      await releaseEssayee(`ord-${quoteId}`);
     }
-    expect(holdsOf().at(-1)!.body['reservationId'], 'the door was knocked').toBeDefined();
+    expect(holdsOf().slice(avant).map((h) => h.body['reservationId']), 'her order knocked, and met silence').toEqual([r.body.reservationId]);
+    const a = (await audit(`ord-${quoteId}`)) as Awaited<ReturnType<typeof audit>> & { attempts?: { outcome: string }[] };
+    expect(a.attempts?.map((x) => x.outcome), 'the provider was asked (its first charge times out in this file)').toEqual(['timeout']);
   });
 
   it('a PAYMENT FAILURE gives the unit back: the order’s ninth wire delivers the release, naming the hold, with the credential; the producer no longer holds it', async () => {
     const before = releasesOf().length;
     const c = await creerCommande('0004');
     expect(c.state, 'the first charge times out (PAYMENT_SANDBOX_BEHAVIOR)').toBe('payment_failed');
-    // Held at reserve: the producer was ASKED to hold this reservation. Its
+    // Held at her order: the producer was ASKED to hold this reservation. Its
     // live map is not read here — the release wire may already have run on a
     // slow runner (ci 696 went red on exactly that race), and the release
     // itself is asserted below.
-    expect(holdsOf().some((h) => h.body['reservationId'] === c.firstReservationId), 'held at reserve').toBe(true);
+    expect(holdsOf().some((h) => h.body['reservationId'] === c.firstReservationId), 'held at her order').toBe(true);
     const a = await jusqua(c.orderId, (x) => x.holdRelease?.status === 'delivered');
     expect(a.holdRelease).toMatchObject({
       status: 'delivered',

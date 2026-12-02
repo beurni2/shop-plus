@@ -683,7 +683,7 @@ describe('MESSAGES-PARTAGES — the stock hold and its release to Boutik+ parse 
     return c;
   });
 
-  it('the stock hold (StockHoldMessageV1): what reached Boutik+ at the reserve parses', async () => {
+  it('the stock hold (StockHoldMessageV1): what reached Boutik+ at her order parses', async () => {
     const c = await echouee();
     const hold = (porte.holdCalls ?? []).find((h) => h.road === 'hold' && h.body['orderId'] === c.orderId);
     tientSaForme(StockHoldMessageV1Schema, hold?.body, 'stock hold');
