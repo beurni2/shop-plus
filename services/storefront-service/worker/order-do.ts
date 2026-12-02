@@ -4442,17 +4442,26 @@ export class OrderDO {
   }
 
   /**
-   * The two messages to Séra this order waits on — its funding fact (Séra's
-   * intake) and her code (custody's arm door) — still not delivered past the
-   * stuck window, as « À vérifier » lines: which message, and since when. `le`
-   * is the order's confirmation instant (this object's own serverTime of the
-   * confirm input), the moment both messages were written; it is not when a
-   * try failed. Read from the rows themselves on every read, so a line shows
-   * on his first read past the window and is gone once its row is delivered.
-   * A wire not configured on this Worker attempts nothing, so its row is not a
-   * message that failed to get through and shows nothing here.
+   * The two messages to Séra this order waits on, still not delivered past the
+   * stuck window, as « À vérifier » lines: which message, and since when.
+   * Each is counted from the moment Séra can take it:
+   *   · the funding fact (Séra's intake) from the order's confirmation — this
+   *     object's own serverTime of the confirm input, when the message was
+   *     written;
+   *   · her code (custody's arm door) from the rider's departure, the course
+   *     fact this object holds (`TransitRecord.departedAt`). Séra opens
+   *     custody's file when it assigns the rider, and until then custody
+   *     answers `order_not_open` and the row rightly waits; by the departure
+   *     the file is open. No departure recorded, no line.
+   * Read from the rows themselves on every read, so a line shows on his first
+   * read past its window and is gone once its row is delivered. A wire not
+   * configured on this Worker attempts nothing, so its row is not a message
+   * that failed to get through and shows nothing here.
    */
   private async messagesSeraNonPasses(log: readonly OrderInput[]): Promise<{ classe: string; le: string | null }[]> {
+    const maintenant = Date.now();
+    const ttl = this.stuckTtlMs();
+    const lignes: { classe: string; le: string | null }[] = [];
     let confirme: string | undefined;
     for (const entry of log) {
       if (entry.kind === 'confirm') {
@@ -4460,14 +4469,17 @@ export class OrderDO {
         break;
       }
     }
-    if (confirme === undefined || Date.now() < Date.parse(confirme) + this.stuckTtlMs()) return [];
-    const lignes: { classe: string; le: string | null }[] = [];
     const financement = await this.state.storage.get<{ status?: string }>(SERA_OUTBOX_KEY);
     const intakeConfiguree = (this.env.SERA_INTAKE_BASE ?? '').replace(/\/+$/, '') !== '' && (this.env.SERA_INTAKE_SECRET ?? '') !== '';
-    if (financement?.status === 'pending' && intakeConfiguree) lignes.push({ classe: 'stuck_financement_sera', le: isoOuNull(confirme) });
+    if (confirme !== undefined && maintenant >= Date.parse(confirme) + ttl && financement?.status === 'pending' && intakeConfiguree) {
+      lignes.push({ classe: 'stuck_financement_sera', le: isoOuNull(confirme) });
+    }
+    const depart = (await this.state.storage.get<TransitRecord>(TRANSIT_KEY))?.departedAt;
     const arm = await this.state.storage.get<{ status?: string }>(CUSTODY_ARM_KEY);
     const gardeConfiguree = this.env.CUSTODY !== undefined && (this.env.SHOP_ARM_SECRET ?? '') !== '';
-    if (arm?.status === 'pending' && gardeConfiguree) lignes.push({ classe: 'stuck_code_sera', le: isoOuNull(confirme) });
+    if (depart !== undefined && maintenant >= Date.parse(depart) + ttl && arm?.status === 'pending' && gardeConfiguree) {
+      lignes.push({ classe: 'stuck_code_sera', le: isoOuNull(depart) });
+    }
     return lignes;
   }
 

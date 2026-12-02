@@ -55,8 +55,8 @@ describe('the one rule: an address this service minted for this shop and this ki
     const cover = await minted(SHOP, 'cover', 'image/png');
     const leaf = cover.slice(cover.lastIndexOf('/') + 1);
     const refuses: [string, string | undefined, string, 'cover' | 'avatar' | 'voice', string][] = [
-      [`https://pisteur.example/media/storefronts/${SHOP}/cover/${leaf}`, BASE, SHOP, 'cover', 'another host'],
-      [`${BASE}.pisteur.example/media/storefronts/${SHOP}/cover/${leaf}`, BASE, SHOP, 'cover', 'a host that only starts like ours'],
+      [`https://ailleurs.example/media/storefronts/${SHOP}/cover/${leaf}`, BASE, SHOP, 'cover', 'another host'],
+      [`${BASE}.ailleurs.example/media/storefronts/${SHOP}/cover/${leaf}`, BASE, SHOP, 'cover', 'a host that only starts like ours'],
       [await minted(AUTRE, 'cover', 'image/png'), BASE, SHOP, 'cover', 'another shop'],
       [cover, BASE, SHOP, 'avatar', 'another kind'],
       [cover, BASE, SHOP, 'voice', 'a photo for a note'],
@@ -77,7 +77,7 @@ describe('the one rule: an address this service minted for this shop and this ki
 describe('the decisions store only this service\'s own address', () => {
   it('decideSetMedia: a cover or avatar from elsewhere is refused by name and nothing is stored; its own key lands', async () => {
     for (const kind of ['cover', 'avatar'] as const) {
-      const r = decideSetMedia(entree(), kind, `https://pisteur.example/${kind}.jpg`, T, BASE);
+      const r = decideSetMedia(entree(), kind, `https://ailleurs.example/${kind}.jpg`, T, BASE);
       expect(r.decision, kind).toEqual({ status: 'refused', reason: 'url_not_own' });
       expect(r.next, kind).toBeUndefined();
       const autre = decideSetMedia(entree(), kind, await minted(AUTRE, kind, 'image/png'), T, BASE);
@@ -88,7 +88,7 @@ describe('the decisions store only this service\'s own address', () => {
   });
 
   it('decideSetVoiceNote: a note from elsewhere is refused by name and nothing is stored; its own key lands', async () => {
-    const r = decideSetVoiceNote(entree(), 'pv-bazin', 'https://pisteur.example/n.ogg', 4_000, T, BASE);
+    const r = decideSetVoiceNote(entree(), 'pv-bazin', 'https://ailleurs.example/n.ogg', 4_000, T, BASE);
     expect(r.decision).toEqual({ status: 'refused', reason: 'url_not_own' });
     expect(r.next).toBeUndefined();
     const photo = decideSetVoiceNote(entree(), 'pv-bazin', await minted(SHOP, 'cover', 'image/png'), 4_000, T, BASE);
@@ -118,7 +118,7 @@ describe('the buyer projection serves only this service\'s own address', () => {
   };
 
   it('a stored foreign cover, avatar or note is not served: the designed no-photo state, and the note is dropped', () => {
-    const vue = toStorefrontView(stockee('https://pisteur.example/c.jpg', 'https://pisteur.example/a.jpg', { 'pv-1': 'https://pisteur.example/n.ogg' }), BASE);
+    const vue = toStorefrontView(stockee('https://ailleurs.example/c.jpg', 'https://ailleurs.example/a.jpg', { 'pv-1': 'https://ailleurs.example/n.ogg' }), BASE);
     expect(vue.cover).toEqual({ status: 'none' });
     expect(vue.avatar).toEqual({ mode: 'monogram' });
     expect(vue.productNotes).toEqual({});
@@ -126,7 +126,7 @@ describe('the buyer projection serves only this service\'s own address', () => {
 
   it('its own addresses are served as stored, beside a foreign note that is dropped', async () => {
     const [c, a, n] = [await minted(SHOP, 'cover', 'image/png'), await minted(SHOP, 'avatar', 'image/png'), await minted(SHOP, 'voice', 'audio/ogg', 'pv-1')];
-    const vue = toStorefrontView(stockee(c, a, { 'pv-1': n, 'pv-2': 'https://pisteur.example/n.ogg' }), BASE);
+    const vue = toStorefrontView(stockee(c, a, { 'pv-1': n, 'pv-2': 'https://ailleurs.example/n.ogg' }), BASE);
     expect(vue.cover).toEqual({ status: 'live', url: c });
     expect(vue.avatar).toEqual({ mode: 'photo', url: a });
     expect(vue.productNotes).toEqual({ 'pv-1': { url: n, durationMs: 3_000 } });

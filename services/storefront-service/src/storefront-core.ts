@@ -570,9 +570,9 @@ export type SetMediaDecision =
  * address is this service's own exactly when it starts with that prefix for
  * this shop and this kind and ends in ONE plain segment: no further path (a
  * backslash is a path separator to the URL parser), no dot segment (`%2e` is
- * a dot to it too), no query, no fragment. Any other host would be told every
- * time a buyer opens her shop. With no base set nothing is minted absolute, so
- * nothing is anyone's own.
+ * a dot to it too), no query, no fragment. So her shop holds, and serves, only
+ * addresses this service minted for it. With no base set nothing is minted
+ * absolute, so nothing is anyone's own.
  */
 export function isOwnMediaUrl(
   url: string,

@@ -10,21 +10,21 @@ import { OPS_SECRET, boutiqueDe, seance, type Boutique, type Seance } from './se
  * ═══ HER SHOP'S PICTURES AND VOICE COME ONLY FROM SHOP+'S OWN STORE ═══
  *
  * JOURNAL MEDIA-1: « the SERVICE writes the media URL onto her storefront …
- * so the app can never author a media address ». A buyer's phone fetches
- * every cover, avatar and voice note `/s/{slug}` names, so each one must be
- * an address this service minted, for THIS shop and THIS kind, after its own
- * size and format checks — never one a person typed.
+ * so the app can never author a media address ». Every cover, avatar and
+ * voice note `/s/{slug}` names is an address this service minted, for THIS
+ * shop and THIS kind, after its own size and format checks — never one a
+ * person typed.
  *
  * The real combined Worker under Miniflare, with the R2 bucket the upload
  * stores into and this service's own media origin (MEDIA_PUBLIC_BASE, the
  * deployed [vars] value's shape). Every outcome is asked of the shop's own
  * record, of R2 and of the buyer's read, never of an answer alone:
  *
- *   · from outside the service, her own session cannot post a media or voice
+ *   · through the public door, her own session cannot post a media or voice
  *     address at all: the same mute 404 a shop that is not hers answers;
  *   · the shop's decision takes only this service's own key for that shop
  *     and kind, whatever road reaches it;
- *   · a foreign address already sitting in a stored shop (written into the
+ *   · another host's address already sitting in a stored shop (written into the
  *     stopped store by this test) is not served: the shop shows its designed
  *     no-photo state;
  *   · the upload road still puts her cover and her note on her page, served
@@ -37,8 +37,8 @@ const T0 = '2026-12-02T08:00:00.000Z';
 const BASE = 'https://storefront-service.example.workers.dev';
 /** A host that is not this service, of the same length, for the stopped-store rewrite. */
 const HOTE_PROPRE = 'storefront-service.example.workers.dev';
-const HOTE_ETRANGER = 'pisteur-des-photos.example.workers.net';
-const ETRANGER = 'https://pisteur-des-photos.example.workers.net';
+const HOTE_ETRANGER = 'un-autre-hebergeur.example.workers.net';
+const ETRANGER = 'https://un-autre-hebergeur.example.workers.net';
 const PID = 'pv-mp-1';
 
 const dossiers: string[] = [];
@@ -205,7 +205,7 @@ describe('her shop\'s pictures and voice are addresses only Shop+ writes', () =>
     expect(await cles(), 'R2 holds nothing new').toEqual(r2Avant);
     const vue = await page(B);
     expect(vue.status).toBe(200);
-    expect(vue.text).not.toContain('pisteur');
+    expect(vue.text).not.toContain(HOTE_ETRANGER);
     expect(vue.text).not.toContain('faite-a-la-main');
   });
 
@@ -278,7 +278,7 @@ describe('her shop\'s pictures and voice are addresses only Shop+ writes', () =>
     expect(lu, 'setup: the stored shop now names another host').toContain(ETRANGER);
     const vue = await page(B);
     expect(vue.status).toBe(200);
-    expect(vue.text, 'no buyer phone is sent to another host').not.toContain(HOTE_ETRANGER);
+    expect(vue.text, 'her page names only addresses Shop+ minted').not.toContain(HOTE_ETRANGER);
     const v = vue.json as { cover: unknown; avatar: unknown; productNotes: Record<string, unknown> };
     expect(v.cover).toEqual({ status: 'none' });
     expect(v.avatar).toEqual({ mode: 'monogram' });

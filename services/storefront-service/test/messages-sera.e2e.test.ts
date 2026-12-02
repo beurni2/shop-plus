@@ -24,9 +24,12 @@ import { OPS_SECRET, cleC, seance, boutiqueDe } from './seance';
  *      nothing, and neither door's answer changes.
  *   2. Past the window Shop+ already gives a message to another app
  *      (STUCK_SAGA_TTL_MS), each of the two still not delivered shows on the
- *      founder's dispatch row: which message, and since when (the order's
- *      confirmation). Under the window nothing; once delivered nothing; and
- *      the line changes nothing about who sees the buyer's contact.
+ *      founder's dispatch row: which message, and since when — the funding
+ *      message from the order's confirmation, her code from the rider's
+ *      departure (custody opens her file when Séra assigns the rider, so
+ *      before that her code waiting is no fault). Under the window nothing;
+ *      once delivered nothing; and the line changes nothing about who sees
+ *      the buyer's contact.
  *
  * The real combined Worker under Miniflare. Every outcome is asked of the
  * order's own record (`/entry/outbox`), of what custody actually received,
@@ -154,10 +157,13 @@ async function offer(request: Request): Promise<Response> {
 
 const dossiersMonde: string[] = [];
 let mf!: Miniflare;
+/** The store the running world persists to — a restart re-opens it. */
+let persistCourant = '';
 
-function monde(extra: Record<string, string>): Miniflare {
-  const persist = mkdtempSync(join(tmpdir(), 'messages-sera-'));
-  dossiersMonde.push(persist);
+function monde(extra: Record<string, string>, reprendre?: string): Miniflare {
+  const persist = reprendre ?? mkdtempSync(join(tmpdir(), 'messages-sera-'));
+  if (reprendre === undefined) dossiersMonde.push(persist);
+  persistCourant = persist;
   return new Miniflare({
     modules: true,
     scriptPath: SCRIPT,
@@ -363,10 +369,13 @@ describe('her code reaches custody while she waits at her door', () => {
     const une = await jusqua(() => actes(c.orderId).length, (n) => n >= n0 + 1, 5_000);
     expect(une, 'her read did not try custody').toBe(n0 + 1);
 
+    // Shop+ restarts between her two reads: the minute is kept in the order's own store.
+    await mf.dispose();
+    mf = monde({}, persistCourant);
     const encore = await porte(c.orderId, c.jeton);
     expect(encore.text, 'the read that woke nothing answers the very bytes of the read that woke').toBe(lue.text);
     await pause(2_500);
-    expect(actes(c.orderId).length, 'a second read inside the minute tried custody again').toBe(n0 + 1);
+    expect(actes(c.orderId).length, 'a second read inside the minute, after a restart, tried custody again').toBe(n0 + 1);
     expect((await boite(c.orderId)).custodyArm, 'the row still waits, one try more than before').toMatchObject({ status: 'pending', attempts: n0 + 1 });
   }, 60_000);
 
@@ -452,33 +461,55 @@ describe('the founder sees a message to Séra that did not get through', () => {
     await mf.dispose();
   });
 
-  it('under the window nothing; past it, the funding message and the code each show with the order\'s confirmation as « since »; once delivered, nothing', async () => {
+  it('under the window nothing; past it, the funding message since the order\'s confirmation, and her code since the rider\'s departure; once delivered, nothing', async () => {
     const c = await commandePayee('61', { intakeHors: true });
     await essais(c.orderId, 1);
     const tot = await ligneDispatch(c.orderId);
     expect(tot, 'setup: the order is on his board').toBeDefined();
     expect(classes(tot).filter((k) => NOUVELLES.includes(k)), 'nothing under the window').toEqual([]);
 
-    const tard = await jusqua(() => ligneDispatch(c.orderId), (l) => classes(l).length >= 2, FENETRE_MS + 8_000);
+    // Past the window from the confirmation: the funding message. No rider has left yet.
+    const paye = await jusqua(() => ligneDispatch(c.orderId), (l) => classes(l).includes('stuck_financement_sera'), FENETRE_MS + 8_000);
+    expect(classes(paye).filter((k) => NOUVELLES.includes(k)), 'before the departure, her code waiting is no line').toEqual(['stuck_financement_sera']);
+
+    // The rider leaves: custody holds her file now, and is down.
+    ouvrir(c.orderId);
+    enPanne.add(c.orderId);
+    const depart = new Date().toISOString();
+    expect((await sera('/fulfillment/transit', { orderId: c.orderId, stage: 'en_route', asOf: depart })).status).toBe(200);
+    await essais(c.orderId, 2);
+    expect(classes(await ligneDispatch(c.orderId)).filter((k) => NOUVELLES.includes(k)), 'under the window since the departure, her code is no line').toEqual(['stuck_financement_sera']);
+
+    const tard = await jusqua(() => ligneDispatch(c.orderId), (l) => classes(l).includes('stuck_code_sera'), FENETRE_MS + 8_000);
     expect(classes(tard)).toEqual(NOUVELLES);
-    for (const e of tard!.aVerifier!.elements) {
-      expect(e.le, e.classe).toMatch(ISO);
-      const t = Date.parse(e.le!);
-      expect(t, `${e.classe}: since the order's confirmation`).toBeGreaterThanOrEqual(c.avantConfirme);
-      expect(t, `${e.classe}: since the order's confirmation`).toBeLessThanOrEqual(c.apresConfirme);
-    }
+    const [financement, codeLigne] = tard!.aVerifier!.elements;
+    expect(financement!.le).toMatch(ISO);
+    expect(Date.parse(financement!.le!), 'the funding message: since the order\'s confirmation').toBeGreaterThanOrEqual(c.avantConfirme);
+    expect(Date.parse(financement!.le!), 'the funding message: since the order\'s confirmation').toBeLessThanOrEqual(c.apresConfirme);
+    expect(codeLigne!.le, 'her code: since the rider\'s departure').toBe(depart);
     // Which message and since when, and nothing else: no amount, no person, no code.
     expect(Object.keys(tard!.aVerifier!).sort()).toEqual(['coupees', 'elements']);
     for (const e of tard!.aVerifier!.elements) expect(Object.keys(e).sort()).toEqual(['classe', 'le']);
 
-    // Séra's intake answers again and custody opens her file; the rider's
-    // departure wakes the order, and both messages go through.
+    // Séra's intake answers again and custody is back; the rider's arrival
+    // wakes the order, and both messages go through.
     intakeEnPanne.delete(c.orderId);
-    ouvrir(c.orderId);
-    expect((await sera('/fulfillment/transit', { orderId: c.orderId, stage: 'en_route', asOf: '2026-12-02T09:00:00.000Z' })).status).toBe(200);
+    enPanne.delete(c.orderId);
+    expect((await sera('/fulfillment/transit', { orderId: c.orderId, stage: 'arrivee', asOf: new Date().toISOString() })).status).toBe(200);
     const b = await jusqua(() => boite(c.orderId), (x) => x.custodyArm?.status === 'delivered' && x.seraOutbox?.status === 'delivered', 8_000);
     expect([b.seraOutbox?.status, b.custodyArm?.status], 'setup: both messages delivered').toEqual(['delivered', 'delivered']);
     expect(classes(await ligneDispatch(c.orderId)).filter((k) => NOUVELLES.includes(k)), 'once delivered, nothing').toEqual([]);
+  }, 60_000);
+
+  it('control · paid and confirmed past the window, never departed, custody still refusing with order_not_open: no line for her code; the funding line still shows', async () => {
+    const c = await commandePayee('64', { intakeHors: true });
+    await essais(c.orderId, 1);
+    const tard = await jusqua(() => ligneDispatch(c.orderId), (l) => classes(l).includes('stuck_financement_sera'), FENETRE_MS + 8_000);
+    expect(classes(tard).filter((k) => NOUVELLES.includes(k))).toEqual(['stuck_financement_sera']);
+    expect((await boite(c.orderId)).custodyArm?.status, 'setup: her code still waits').toBe('pending');
+    const refus = actes(c.orderId).map((a) => a.status);
+    expect(refus.length, 'setup: custody was asked').toBeGreaterThan(0);
+    expect(refus.every((st) => st === 409), 'setup: custody answered order_not_open each time').toBe(true);
   }, 60_000);
 
   it('control · an order whose two messages went through shows nothing past the window', async () => {
@@ -520,6 +551,8 @@ describe('a message this Worker is not set up to send is not one that failed', (
   it('control · both rows waiting past the window, nothing ever sent, and no line on his row', async () => {
     const c = await commandePayee('71', { dossierOuvert: true });
     await essais(c.orderId, 1);
+    // The rider has left, so past the window both lines would be due on a configured Worker.
+    expect((await sera('/fulfillment/transit', { orderId: c.orderId, stage: 'en_route', asOf: new Date().toISOString() })).status).toBe(200);
     await pause(FENETRE_MS + 500);
     const b = await boite(c.orderId);
     expect([b.seraOutbox?.status, b.custodyArm?.status], 'setup: both rows still waiting').toEqual(['pending', 'pending']);

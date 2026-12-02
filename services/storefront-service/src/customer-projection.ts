@@ -256,11 +256,11 @@ export interface StorefrontView {
 }
 
 /**
- * `mediaBase` is this service's own media origin (`MEDIA_PUBLIC_BASE`). Her
- * cover, avatar and notes are served only at an address this service minted
- * for this shop and kind ({@link isOwnMediaUrl}); anything else a stored shop
- * may still hold falls to the designed state — no photo, the monogram, no
- * note — because a buyer's phone fetches whatever address it is given.
+ * `mediaBase` is this service's own media origin (`MEDIA_PUBLIC_BASE`). The
+ * shop serves only addresses this service minted for it: her cover, avatar
+ * and notes at an address minted for this shop and kind ({@link isOwnMediaUrl}),
+ * and anything else a stored shop may still hold as the designed state — no
+ * photo, the monogram, no note.
  */
 export function toStorefrontView(sf: Storefront, mediaBase?: string): StorefrontView {
   const propre = (url: string | undefined, kind: 'cover' | 'avatar' | 'voice'): boolean =>
