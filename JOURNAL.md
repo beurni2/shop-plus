@@ -1,6 +1,30 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-01 · PORTE-FIL-1 — her door payment reaches Séra once, waits until Séra can take it, and stops when the parcel's road has ended · lane P24 · released with batch 13
+
+**Founder.** Batch 14 « Ok, you can start working for the next batch » (2026-12-01 17:04 UTC); « Go » on the batch 14 report (2026-12-02 01:42 UTC). Released together with batch 13's Shop+ work in one storefront deploy, after Séra's batch 14 went live (2026-12-02 03:15-03:18 UTC), so the door wire meets the Séra it was proven against.
+
+**Spec.** Law #2 « Provider webhooks are the only payment truth »; Law #3 « custody transfers only after provider-confirmed payment of every due leg »; docs/Sera-Build-Spec.md SE-I04 (l.36) « Every package has exactly one current custodian; task status alone MUST NOT be custody truth ».
+
+**What changed (P24, `1d4d6b5`).**
+- *A door payment that lands after the parcel's road has ended* (parcel lost, supplier refusal, or a refused course Séra holds no code for) writes its custody signal already stopped, under that ending, in the same write as the payment. Séra is not asked; her refund lines are unchanged. The ending rule is the one the custody rows already follow, shared.
+- *Only Séra's three named answers end the signal* (producer actor mismatch, invalid signal, course settled), as an allow-list. Every other answer keeps it waiting on the shared backoff: not yet awaited, no file for her yet, a file Séra holds aside. It lands once Séra can take it.
+- *When Séra takes her code after a course refusal stopped the door rows*, those rows, and only those, wait again in the same write, unless the parcel was declared lost.
+- *Reseller app.* The « Mes gains » count-up cancels the frame it last asked for when the screen goes.
+
+**What did not change.** No money rule, no amount, no refund decision, no new message shape or field, no migration.
+
+**Evidence.** porte-custody and garde-route cases on the certified custody stand-ins (a new certification for a file held aside; the garde-route stand-in answers a course refused home by name, as Séra's custody does), one crossing on the real Séra custody and logistics Workers and Boutik+'s offer Worker, and one screen walk; each red before the change, green after; six mutations red then restored. Builder: porte-custody + garde-route 50/50, full storefront 1 277 with the neighbours beside, typecheck 0. Coordinator board on `1d4d6b5`: every gate green except the two known fallback-font walks (cliente.spec :474 and :909, green on GitHub). Crossings against Séra's batch 14 head: 55/55.
+
+**Verifier (ONE pass, fresh context, handled once, not re-inspected).** 0 blocker, 2 major, 1 minor, 3 notes. Fixed: the course-refused ending pinned at arming (plus its boundary case); Séra's 409 answers read through an allow-list (integrity states and a reused command id stay waiting), with the stand-in's knob certified; the garde-route stand-in answers « course settled » for refused orders, two cases made exact; one test title. Journalled below; one note was closed by Séra's batch 14 (a refusal at pickup is settled).
+
+**Still open.**
+- The door-reference wire still ends on any refusal it does not name; it gets the same allow-list in a later slice.
+- Rows ended under the earlier « order not open » rule are not re-armed (no backfill).
+
+---
+
 ## 2026-12-01 · PAIEMENT-GARDE-1 + ANNULE-ENLEVEMENT-1 — payment news that lands while the provider is asked is kept, and a charge that may have taken money is always watched; a parcel refused at pickup is told to Séra as cancelled · lanes P22, P23 + coordinator · on the branch, NOT merged, NOT deployed
 
 **Founder.** Batch 13 « You can start working on the next batch » (2026-12-01 10:59 UTC). No card in this repo's scope. Batch 11's « Only after your go » reading holds: this work stays on this machine until he answers the report.
