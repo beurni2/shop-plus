@@ -2760,15 +2760,17 @@ async function refuserHorsPropriete(
     // The listing's payee is HER — SP-I01 locks every order's resellerId from
     // this artifact, so a listing naming anyone else would route her sales away.
     if (cmd.resellerId !== appelante.accountId) return Response.json({ error: 'not_owner' }, { status: 403 });
+    // A command with no product is the publish's own `malformed`, answered
+    // here, before any shop or listing is read, so the answer is the same
+    // whatever lives under the id it names.
+    if (typeof cmd.productVersionId !== 'string' || cmd.productVersionId === '') {
+      return Response.json({ error: 'malformed' }, { status: 400 });
+    }
     // COMPTES-PORTE-1 — a listing's id is `lst-{the shop}-{the product}`, the
     // one id her app derives (`listingIdFor`). Any other id could be the one
     // another reseller's app derives for her own shop tomorrow, so it is
-    // refused from the command alone, before anything is read. A command with
-    // no product is the publish's own `malformed`.
-    if (
-      typeof cmd.productVersionId === 'string' && cmd.productVersionId !== '' &&
-      cmd.listingId !== `lst-${cmd.storefrontId}-${cmd.productVersionId}`
-    ) {
+    // refused from the command alone, before anything is read.
+    if (cmd.listingId !== `lst-${cmd.storefrontId}-${cmd.productVersionId}`) {
       return Response.json({ error: 'not_owner' }, { status: 403 });
     }
     if (!(await saBoutique(env, appelante.accountId, cmd.storefrontId))) {

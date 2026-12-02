@@ -187,3 +187,41 @@ describe('a listing id is her own shop\'s: `lst-{her shop}-{the product}`, and n
     expect(await pointeur(SF_C, PV)).toBeNull();
   });
 });
+
+describe('a publish is judged on the command first: no product, or an id that is not hers, is refused before any shop or listing is read', () => {
+  it('no product, her own shop, the id a rival\'s listing already lives under: 400 malformed — the same bytes as for an id nobody holds; nothing written', async () => {
+    const PV_B = 'pv-as-b1';
+    const sienneDeB = `lst-${SF_B}-${PV_B}`;
+    const pose = await publier(B, { commandId: `publish-${sienneDeB}`, listingId: sienneDeB, storefrontId: SF_B, productVersionId: PV_B });
+    expect(pose.status, pose.text).toBe(200);
+    const avant = await livre(sienneDeB);
+    expect(safeJson(avant ?? '')['resellerId'], 'control: the rival\'s listing exists').toBe(B.accountId);
+
+    const personne = `lst-${SF_B}-pv-as-personne`;
+    expect(await livre(personne), 'control: nobody holds this id').toBeNull();
+    for (const sansProduit of [undefined, '']) {
+      const surLaSienne = await publier(A, { commandId: 'cmd-as-sans-produit-1', listingId: sienneDeB, storefrontId: SF_A, productVersionId: sansProduit });
+      const surPersonne = await publier(A, { commandId: 'cmd-as-sans-produit-2', listingId: personne, storefrontId: SF_A, productVersionId: sansProduit });
+      expect(surLaSienne.status, `${String(sansProduit)}: ${surLaSienne.text}`).toBe(400);
+      expect(surLaSienne.json).toEqual({ error: 'malformed' });
+      expect(surPersonne.status).toBe(400);
+      expect(surLaSienne.text, 'the answer is the same whether a listing lives under the id or not').toBe(surPersonne.text);
+    }
+    expect(await livre(sienneDeB), 'the rival\'s listing is byte-identical').toBe(avant);
+    expect(await livre(personne)).toBeNull();
+  });
+
+  it('an id that is not derived, naming a rival\'s shop or a shop that does not exist: 403 not_owner either way, nothing written anywhere', async () => {
+    const PV3 = 'pv-as-3';
+    const avantB = (await appel(`/storefronts/${SF_B}`, { headers: B.bearer })).json['curatedItems'];
+    for (const [nom, storefrontId] of [['a rival\'s shop', SF_B], ['a shop that does not exist', 'sf-personne']] as const) {
+      const faux = 'lst-de-mon-choix-3';
+      const r = await publier(A, { commandId: `cmd-as-ailleurs-${storefrontId}`, listingId: faux, storefrontId, productVersionId: PV3 });
+      expect(r.status, `${nom}: ${r.text}`).toBe(403);
+      expect(r.json, nom).toEqual({ error: 'not_owner' });
+      expect(await livre(faux), `${nom}: nothing was written`).toBeNull();
+      expect(await pointeur(storefrontId, PV3), `${nom}: no pointer`).toBeNull();
+    }
+    expect((await appel(`/storefronts/${SF_B}`, { headers: B.bearer })).json['curatedItems'], 'the rival\'s shop is unchanged').toEqual(avantB);
+  });
+});

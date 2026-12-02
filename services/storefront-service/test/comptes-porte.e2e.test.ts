@@ -272,3 +272,35 @@ describe('her number starts clean: older counts and every address\'s count go wi
     }
   });
 });
+
+describe('the caller a login is counted under is the edge\'s address, never a header the client sends', () => {
+  const sesEchecs = async (path: string, corps: Record<string, unknown>): Promise<void> => {
+    for (let i = 1; i <= 10; i += 1) {
+      const r = await poste(path, corps, { 'X-Appelant': Y }, X);
+      expect(r.status, `wrong try ${i} of 10 from ${X} naming ${Y}: ${r.text}`).toBe(401);
+    }
+  };
+
+  it('the buyer\'s login: ten failures from X that name Y as the caller, then her right password from Y: 200, and the session reads her profile', async () => {
+    const { phone } = await cliente();
+    await sesEchecs('/buyer/login', { phone, password: FAUX });
+    const elle = await poste('/buyer/login', { phone, password: MOT }, {}, Y);
+    expect(elle.status, elle.text).toBe(200);
+    expect(await ouvre(String(elle.json['session']))).toBe(true);
+    // control: the ten were counted — under X, the address they came from
+    expect((await poste('/buyer/login', { phone, password: MOT }, {}, X)).status).toBe(429);
+  });
+
+  it('the reseller\'s login: ten failures from X that name Y as the caller, then her right password from Y: 200, and the book resolves the session', async () => {
+    const email = `porte-appelant@example.bf`;
+    const r = await poste('/reseller/signup', { name: 'Awa Porte Appelant', email, phone: '+226 71 00 99 00', password: MOT });
+    expect(r.status, r.text).toBe(200);
+    await sesEchecs('/reseller/login', { email, password: FAUX });
+    const elle = await poste('/reseller/login', { email, password: MOT }, {}, Y);
+    expect(elle.status, elle.text).toBe(200);
+    const s = await poste('/reseller/session', {}, bearer(String(elle.json['session'])), Y);
+    expect(s.json['ok']).toBe(true);
+    // control: the ten were counted — under X, the address they came from
+    expect((await poste('/reseller/login', { email, password: MOT }, {}, X)).status).toBe(429);
+  });
+});

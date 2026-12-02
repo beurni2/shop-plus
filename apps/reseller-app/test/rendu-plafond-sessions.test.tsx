@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountApp, wire, wiredEnv, type Route, type Wire } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
+import { MAX_FAUTES } from '../src/offline/queue';
 
 /**
  * ═══ RENDU-RÉEL — WHEN HER ADDRESS HAS ASKED TOO MUCH IN ONE MINUTE ═══
@@ -12,18 +13,26 @@ import { resetFiles } from './doubles/expo-file-system';
  * ceiling can meet:
  *   · « Ajouter à ma vitrine » answered by the ceiling: the add is KEPT on her
  *     phone and waits, never told as refused; a kept add that meets the
- *     ceiling again stays waiting, never « N’a pas pu partir »; once the minute
- *     passes, « Envoyer maintenant » sends it and her shop shows it;
+ *     ceiling again — more times than the outbox tolerates service faults —
+ *     stays waiting and counts nothing, never « N’a pas pu partir »; once the
+ *     minute passes, « Envoyer maintenant » sends it and her shop shows it;
  *   · « Ouvrir » (admission), « Vérifier à nouveau » (the pause screen) and
  *     « Enregistrer » (her information) answered by the ceiling: she reads the
  *     one-minute sentence, the tree survives, the button stays pressable, and
- *     once the minute passes the same button takes her to the next step.
+ *     once the minute passes the same button takes her to the next step;
+ *   · « Profil » read under the ceiling: the card says the one-minute
+ *     sentence, never « Pas de réseau », and its « Vérifier à nouveau » reaches
+ *     her profile once the minute passes.
  *
  * THE FAKES' BOUNDS, certified to the real Worker (storefront-service
  * `plafond-sessions.e2e`): a guarded write past the ceiling answers
  * `429 {error:'too_many_requests'}`; an account door past it answers
  * `429 {ok:false, reason:'too_many_requests'}`; nothing is written behind a
- * refusal. The fake sends no `Retry-After` header (the app reads none).
+ * refusal. The fake sends no `Retry-After` header (the app reads none). Her
+ * vitrine's book (`vitrine` below: a first publish answers `published` and
+ * lands in `curatedItems`) keeps the real Worker's bounds, certified by
+ * storefront-service `file-attente.e2e`; the walks ask that book for the
+ * outcome, never the screen alone.
  *
  * NEVER CLAIMED: anything about appearance — see `test/doubles/react-native.tsx`.
  */
@@ -133,7 +142,7 @@ describe('« Ajouter à ma vitrine » meets the ceiling: kept, waiting, and sent
     screen.unmount();
   }, 20_000);
 
-  it('a kept add whose send meets the ceiling stays waiting — not « N’a pas pu partir » — and goes once the minute passes', async () => {
+  it('a kept add whose send meets the ceiling more times than the outbox tolerates faults stays waiting, counted nothing — not « N’a pas pu partir » — and goes once the minute passes', async () => {
     const p = plafond();
     const svc = vitrine(p);
     const w = wire(svc.routes);
@@ -152,23 +161,31 @@ describe('« Ajouter à ma vitrine » meets the ceiling: kept, waiting, and sent
     await laisserPasser(screen);
     expect(screen.shows('En attente d’envoi')).toBe(true);
 
-    // the network is back, but her address has asked too much this minute — twice
+    // the network is back, but her address has asked too much this minute —
+    // more times than the outbox lets a service fault fail an intent
     reseau.mort = false;
     p.actif = true;
-    for (let i = 1; i <= 2; i += 1) {
+    const { fichierBrut } = await import('./doubles/expo-file-system');
+    const rencontres = MAX_FAUTES + 1;
+    for (let i = 1; i <= rencontres; i += 1) {
       await screen.press('Envoyer maintenant');
       await laisserPasser(screen);
       expect(p.refus, `send ${i} reached the door and met the ceiling`).toHaveLength(i);
       expect(screen.shows('N’a pas pu partir'), `send ${i}: a ceiling is not a failure; on screen: ${JSON.stringify(screen.texts())}`).toBe(false);
       expect(screen.shows('En attente d’envoi'), `send ${i}: still waiting`).toBe(true);
       expect(screen.canPress('Envoyer maintenant'), `send ${i}: the act stays`).toBe(true);
+      // THE OUTBOX ITSELF: her add is still there, waiting, and the ceiling counted nothing against it.
+      const garde = JSON.parse(fichierBrut('file:///rendu/file-attente.v1.json') ?? '{}') as { entries?: { pid: string; status: string; attempts: number }[] };
+      expect(garde.entries?.map((e) => [e.pid, e.status, e.attempts]), `send ${i}: the outbox`).toEqual([[PV_A, 'pending', 0]]);
     }
     expect(svc.curated).toEqual([]);
 
     p.actif = false;
     await screen.press('Envoyer maintenant');
     await laisserPasser(screen);
-    expect(w.calls.filter((c) => c.path === '/listings').length).toBe(3);
+    const envois = w.calls.filter((c) => c.path === '/listings');
+    expect(envois.length, 'every meeting, then the send after the minute (the dead-network tap never left the phone)').toBe(rencontres + 1);
+    expect(envois.at(-1)?.body?.['productVersionId'], 'the send after the minute is her add').toBe(PV_A);
     expect(svc.curated).toEqual([PV_A]);
     expect(screen.shows('Envoyé. Votre vitrine est à jour.')).toBe(true);
     expect(screen.shows('En attente d’envoi')).toBe(false);
@@ -302,6 +319,38 @@ describe('her account doors meet the ceiling: the one-minute sentence, the butto
     const sauves = w.calls.filter((c) => c.path === '/reseller/profile' && c.body !== null && Object.keys(c.body).length > 0);
     expect(sauves.at(-1)?.body?.['name']).toBe('Awa Ouédraogo');
     expect(screen.shows('Mon profil'), 'back on the hub').toBe(true);
+    screen.unmount();
+  });
+
+  it('« Profil » read under the ceiling: the card says the one-minute sentence, never « Pas de réseau »; its « Vérifier à nouveau » reaches her profile after the minute', async () => {
+    await seed('active');
+    const p = plafond();
+    p.actif = true;
+    wire([
+      ...routesDeBase,
+      (path) => (path === '/reseller/session' ? { status: 200, json: { ok: true, accountId: 'rs-7777', name: 'Awa Traoré', state: 'active' } } : null),
+      (path) => {
+        if (path !== '/reseller/profile') return null;
+        if (p.actif) {
+          p.refus.push(path);
+          return REFUS_COMPTE;
+        }
+        return { status: 200, json: { ok: true, accountId: 'rs-7777', name: 'Awa Traoré', email: 'awa@example.bf', phone: '70 11 22 33', state: 'active' } };
+      },
+    ]);
+    const screen = await mountApp();
+    await screen.press('Profil');
+    await attendre(screen, TROP_VITE);
+    expect(p.refus.length, 'the read reached the door and met the ceiling').toBeGreaterThan(0);
+    expect(screen.shows('Pas de réseau. Réessayez dès que ça revient.'), 'a ceiling is not a dead network').toBe(false);
+    expect(screen.shows('Mon profil'), 'the tree survived; she is on her profile').toBe(true);
+    expect(screen.canPress('Vérifier à nouveau'), 'the card keeps its retry').toBe(true);
+
+    p.actif = false;
+    await screen.press('Vérifier à nouveau');
+    for (let i = 0; i < 8 && !screen.canPress('Mes informations'); i += 1) await screen.settle();
+    expect(screen.canPress('Mes informations'), `after the minute her profile is read: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(TROP_VITE), 'the sentence is gone with the ceiling').toBe(false);
     screen.unmount();
   });
 });

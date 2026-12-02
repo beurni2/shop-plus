@@ -861,3 +861,14 @@ describe('RAISON-NOMMEE-1 — the create/publish roads keep the Worker\'s named 
     }
   });
 });
+
+describe('COMPTES-PORTE-1 — what a replayed send under the per-address ceiling comes to', () => {
+  it('verdictReplay: the ceiling\'s named 429 stops the pass and counts nothing, like the network; a bare 429 still counts one fault', async () => {
+    const { verdictReplay, raisonReseau } = await import('../src/vitrine/service');
+    expect(verdictReplay('too_many_requests')).toEqual({ kind: 'unreachable' });
+    expect(verdictReplay('offline')).toEqual({ kind: 'unreachable' });
+    expect(verdictReplay('http_429')).toEqual({ kind: 'fault', reason: 'http_429' });
+    // …and it still earns « réessayez » on the toast roads.
+    expect(raisonReseau('too_many_requests')).toBe(true);
+  });
+});

@@ -110,7 +110,10 @@ export function raisonReseau(reason: string): boolean {
  */
 export function verdictReplay(reason: string): Verdict {
   if (estSessionRefusee(reason)) return { kind: 'session' };
-  if (TRANSIENT_REASONS.has(reason)) return { kind: 'unreachable' };
+  // COMPTES-PORTE-1 — the per-address ceiling lifts within the minute and
+  // says nothing about her intent: like the network, it stops the pass and
+  // counts nothing, so meeting it any number of times never fails a kept add.
+  if (TRANSIENT_REASONS.has(reason) || reason === 'too_many_requests') return { kind: 'unreachable' };
   if (raisonReseau(reason) || reason === 'supply_unavailable') return { kind: 'fault', reason };
   return { kind: 'refused', reason };
 }
