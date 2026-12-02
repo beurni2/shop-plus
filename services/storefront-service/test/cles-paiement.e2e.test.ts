@@ -205,9 +205,12 @@ async function classe(mf: Miniflare, valeur: string | null, cid?: string): Promi
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (valeur !== null) headers['Authorization'] = `Bearer ${valeur}`;
   const avec = (suffixe: string) => (cid === undefined ? headers : { ...headers, 'x-correlation-id': `${cid}-${suffixe}` });
+  // Each answer is read before the next request: Miniflare hands back a copy of
+  // undici's answer, and a garbage collection while it waits unread cancels its body.
   const a = await mf.dispatchFetch('http://c/fulfillment/progress', { method: 'POST', headers: avec('p'), body: JSON.stringify(PRET) });
+  const progres = `${a.status} ${await a.text()}`;
   const b = await mf.dispatchFetch('http://c/fulfillment/transit', { method: 'POST', headers: avec('t'), body: JSON.stringify(TRANSIT) });
-  const paire = `${a.status} ${await a.text()} | ${b.status} ${await b.text()}`;
+  const paire = `${progres} | ${b.status} ${await b.text()}`;
   if (paire === `${PASSE_PROGRES} | ${PASSE_PROGRES}`) return 'either';
   if (paire === `${PASSE_PROGRES} | ${MAUVAIS}`) return 'boutik';
   if (paire === `${MAUVAIS} | ${PASSE_PROGRES}`) return 'sera';
