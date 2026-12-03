@@ -24,8 +24,17 @@
  */
 
 import { estRestauration, restauration } from './restauration.js';
+import { journalService, nomErreur } from './order-do.js';
 
 export const DISPATCH_INDEX_NAME = 'dispatch-orders';
+/**
+ * DISPATCH-PAGES-1 — the dispatch/gains page size AND its hard ceiling. One
+ * request spends 1 subrequest on the index list plus one per row; the platform
+ * budget is 50 per request on the plan this deploys to, so 40 rows leaves real
+ * margin for the CORS answer and any retry the runtime makes. A caller may ask
+ * for LESS, never more — a bigger page is the exact 500 this slice removes.
+ */
+export const PAGE_DISPATCH = 40;
 const ROW_PREFIX = 'dispatch:';
 /**
  * LISTES-PAGES-1 — the same row again, under a key in the list's own order:
@@ -51,6 +60,25 @@ interface RecuRangement {
   /** The last id key indexed; the next batch starts after it. */
   readonly curseur?: string;
   readonly lignes: number;
+  readonly fin?: string;
+}
+
+/**
+ * ADRESSE-30-JOURS — THE WALK THAT WAKES EVERY ORDER ONCE. An order stored
+ * before her details had an end on record has no alarm of its own once it is
+ * over, and nothing else would ever wake it. So the index walks its own book,
+ * oldest first, PAGE_DISPATCH orders per wake (one subrequest each, the same
+ * bound the founder's pages spend), and asks each order to arm its own erase
+ * alarm. The record says where it stands: the last date key reached, how many
+ * orders, in how many wakes, and when it reached the end of the book — after
+ * which it never runs again (an order added since arms itself when it ends).
+ */
+const MARCHE = 'reveil-adresses';
+
+interface Marche {
+  readonly curseur?: string;
+  readonly lignes: number;
+  readonly passages: number;
   readonly fin?: string;
 }
 
@@ -100,13 +128,20 @@ export class DispatchIndexDO {
   /** The rows stored by id only are indexed on this instance's first request that is not a restore call. */
   private range = false;
 
-  constructor(private readonly state: DurableObjectState) {}
+  constructor(
+    private readonly state: DurableObjectState,
+    private readonly env: { readonly ORDER?: DurableObjectNamespace } = {},
+  ) {}
 
   async fetch(request: Request): Promise<Response> {
     if (estRestauration(request)) return restauration(request, this.state);
     if (!this.range) {
       await this.state.blockConcurrencyWhile(async () => {
         await rangerUneFois(this.state.storage);
+        // ADRESSE-30-JOURS — the walk starts here, on every instance, until it has reached the end of the book.
+        if ((await this.state.storage.get<Marche>(MARCHE))?.fin === undefined && (await this.state.storage.getAlarm()) === null) {
+          await this.state.storage.setAlarm(Date.now()).catch((e) => this.rearmeEchoue(e));
+        }
         this.range = true;
       });
     }
@@ -188,5 +223,43 @@ export class DispatchIndexDO {
     }
 
     return Response.json({ error: 'not_found' }, { status: 404 });
+  }
+
+  /** The walk's first arm that failed is said once, by name; the next instance's first request arms it again. */
+  private rearmeEchoue(e: unknown): void {
+    journalService().error('alarm_rearm_failed', { index: DISPATCH_INDEX_NAME, error: nomErreur(e) });
+  }
+
+  /**
+   * ADRESSE-30-JOURS — one step of the walk (see MARCHE): the next
+   * PAGE_DISPATCH orders after the cursor, each asked to arm its own erase
+   * alarm. An order that cannot be asked, or answers anything but a 2xx, fails
+   * the wake before the cursor moves, so the platform's retry of the alarm
+   * asks this step again; asking an order twice arms the same alarm. Its last
+   * act, the next step's arm, throws the same way: the retry is the platform's.
+   */
+  async alarm(): Promise<void> {
+    const ns = this.env.ORDER;
+    const marche = (await this.state.storage.get<Marche>(MARCHE)) ?? { lignes: 0, passages: 0 };
+    if (ns === undefined || marche.fin !== undefined) return;
+    const lot = await this.state.storage.list<DispatchRow>({
+      prefix: DATE_PREFIX,
+      limit: PAGE_DISPATCH,
+      ...(marche.curseur !== undefined ? { startAfter: marche.curseur } : {}),
+    });
+    for (const r of lot.values()) {
+      const res = await ns.get(ns.idFromName(r.orderId)).fetch(new Request('https://do/entry/adresse-reveil', { method: 'POST' }));
+      if (!res.ok) throw new Error(`adresse_reveil_${res.status}`);
+    }
+    const cles = [...lot.keys()];
+    const curseur = cles.length > 0 ? cles[cles.length - 1] : marche.curseur;
+    const fini = cles.length < PAGE_DISPATCH;
+    await this.state.storage.put(MARCHE, {
+      ...(curseur !== undefined ? { curseur } : {}),
+      lignes: marche.lignes + cles.length,
+      passages: marche.passages + 1,
+      ...(fini ? { fin: new Date().toISOString() } : {}),
+    } satisfies Marche);
+    if (!fini) await this.state.storage.setAlarm(Date.now());
   }
 }

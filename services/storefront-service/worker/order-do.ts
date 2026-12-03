@@ -707,6 +707,51 @@ export interface BuyerContact {
 const CONTACT_KEY = 'buyer-contact';
 
 /**
+ * ═══ ADRESSE-30-JOURS — HER DETAILS LEAVE 30 DAYS AFTER HER ORDER ENDS ═══
+ * (founder's ruling 2026-12-03: « 30 days after it ends »)
+ *
+ * Her phone, landmark, exact point and voice note ref are erased from this
+ * order 30 days after it ENDS. Her quartier stays, with the ids, the times,
+ * the journey, the ledger, the refund and the attribution. The end is read
+ * from stored facts only (`finDeCommande`):
+ *   · delivered — Séra's delivered signal's own instant;
+ *   · refunded, or her refund done — the provider's latest refund confirmation;
+ *   · her refund decided with nothing due — the instant it was decided;
+ *   · cancelled — the cancel's instant;
+ *   · a payment that failed — the later of its quote's end and the failure:
+ *     past its quote's life no retry is accepted, so it can never be paid.
+ * An alert he was given moves the end to the alert's own instant. Nothing
+ * ends while a refund is open or blocked, or a charge may still have taken
+ * her money. The end is recorded under ADRESSE_FIN_KEY and moved only by a
+ * later fact, never by the clock; the erase writes `effaceLe` beside it.
+ */
+const ADRESSE_FIN_KEY = 'adresse-fin';
+const DELAI_ADRESSE_MS = 30 * 24 * 60 * 60 * 1000;
+
+interface AdresseFin {
+  readonly fin: string;
+  readonly effaceLe?: string;
+}
+
+/** Her contact as this order stores it: whole, or — once erased — her quartier alone. */
+type ContactStocke = BuyerContact | { readonly quartier: string };
+
+/**
+ * The voice note's ref, written in the same write that erases her order's
+ * copy, so the recording itself can be erased where it is kept; this row holds
+ * that ref and nothing else of hers. A gift-list order writes none: its note
+ * is the list's own, kept and erased with the list.
+ */
+const NOTE_A_EFFACER_KEY = 'note-vocale-a-effacer';
+
+/** A stored instant that reads, in epoch milliseconds; anything else is no instant. */
+function instantLu(t: unknown): number | undefined {
+  if (typeof t !== 'string') return undefined;
+  const ms = Date.parse(t);
+  return Number.isNaN(ms) ? undefined : ms;
+}
+
+/**
  * READINESS-RETURN-1c — BOUTIK+'S PREPARATION FACTS, as this order received
  * them. Stored under their OWN key, never merged into the frozen quote bytes
  * and never into the order's own journey: this is another domain's news about
@@ -1603,21 +1648,23 @@ export class OrderDO {
         return Response.json({ ok: false, reason: 'stored_quote_unreadable' }, { status: 422 });
       }
       const spine = rebuildOrderSpine(quote, origin, log);
-      const contact = await this.state.storage.get<BuyerContact>(CONTACT_KEY);
+      const contact = await this.state.storage.get<ContactStocke>(CONTACT_KEY);
       const { remboursement, paiementPorteOuvert } = await this.remboursementAvecPorte(spine, origin.orderId);
       const aVerifier = await this.aVerifierPourOperateur();
       // PAIEMENT-GARDE-1 — a charge that may have taken her money, still unconfirmed.
       const chargeOuverte = paiementPorteOuvert || (await this.chargesOuvertes(spine, origin.orderId)).length > 0;
       /**
        * VIE-PRIVEE-ACHETEUSE — A FINISHED ORDER SHOWS NO CONTACT (founder's
-       * strictest default on the open consent/retention decision; nothing is
-       * deleted — how long anything is KEPT is his ⏳). Held back only when
-       * nothing can still need her: nothing for him to check, no refund open
+       * strictest default on the open consent/retention decision; her details
+       * are erased 30 days after the order ends — ADRESSE-30-JOURS). Held back
+       * only when nothing can still need her: nothing for him to check, no refund open
        * or blocked, no payment that may have taken her money still waiting
        * for the provider's word (PAIEMENT-GARDE-1), and the order is over — delivered, refunded, its refund
        * done or owed nothing, or cancelled before payment. A failed payment
-       * can still be retried, so it keeps her contact. Decided on every read
-       * from the stored facts: a late alert brings the contact back.
+       * can be retried while its quote lives, so it keeps her contact until
+       * then; past its quote's life it can never be paid (ADRESSE-30-JOURS).
+       * Decided on every read from the stored facts: a late alert brings the
+       * contact back — unless it was erased, which nothing brings back.
        */
       const remboursementClos = remboursement === null || remboursement.etat === 'fait' || remboursement.etat === 'rien';
       const etat = spine.journey.state;
@@ -1628,7 +1675,9 @@ export class OrderDO {
         (spine.ledger.obligationsFor(origin.orderId).length > 0 ||
           etat === 'refunded' ||
           etat === 'cancelled' ||
-          (remboursement !== null && (remboursement.etat === 'fait' || remboursement.etat === 'rien')));
+          (remboursement !== null && (remboursement.etat === 'fait' || remboursement.etat === 'rien')) ||
+          (etat === 'payment_failed' && new Date().toISOString() > quote.expiry));
+      const masque = termine || (await this.state.storage.get<AdresseFin>(ADRESSE_FIN_KEY))?.effaceLe !== undefined;
       // A message to Séra that did not get through joins his « À vérifier »
       // AFTER `termine` is decided: it tells him about a wire, never brings
       // back a finished order's contact.
@@ -1641,9 +1690,9 @@ export class OrderDO {
         orderId: origin.orderId,
         state: etat,
         createdAt: origin.createdAt,
-        contact: termine ? null : (contact ?? null),
+        contact: masque ? null : (contact ?? null),
         // Present ONLY when the contact was held back, so the row's other forms stay what they were.
-        ...(termine && contact !== undefined ? { contactMasque: true } : {}),
+        ...(masque && contact !== undefined ? { contactMasque: true } : {}),
         productVersionId: origin.fulfillment?.productVersionId ?? '',
         zoneTo: origin.fulfillment?.zoneTo ?? '',
         remboursement,
@@ -1660,8 +1709,28 @@ export class OrderDO {
     if (request.method === 'GET' && pathname === '/entry/telephone-echelle') {
       const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
       if (origin === undefined) return Response.json({ ok: true, exists: false });
-      const contact = await this.state.storage.get<BuyerContact>(CONTACT_KEY);
-      return Response.json({ ok: true, exists: true, phone: contact?.phone ?? null });
+      const contact = await this.state.storage.get<ContactStocke>(CONTACT_KEY);
+      return Response.json({ ok: true, exists: true, phone: contact !== undefined && 'phone' in contact ? contact.phone : null });
+    }
+
+    /**
+     * ADRESSE-30-JOURS — the dispatch index's walk wakes an order that may
+     * have ended before its end was recorded: its own erase alarm is armed at
+     * its due (the nearer alarm wins). Writes nothing. INTERNAL ONLY: no
+     * router path reaches it. Every order answers 200 — one with no state, or
+     * nothing left to erase, included — so a quiet order never stalls the
+     * walk; a fault reading this order is answered 500, by name, and the walk
+     * asks again before it moves on.
+     */
+    if (request.method === 'POST' && pathname === '/entry/adresse-reveil') {
+      try {
+        await this.armerEffacement();
+      } catch (e) {
+        const orderId = (await this.state.storage.get<StoredOrigin>(ORIGIN_KEY).catch(() => undefined))?.orderId;
+        journalService(orderId).error('adresse_reveil_failed', { ...idJournal(orderId), error: nomErreur(e) });
+        return Response.json({ ok: false, reason: 'adresse_reveil_failed' }, { status: 500 });
+      }
+      return Response.json({ ok: true });
     }
 
     /**
@@ -1826,7 +1895,7 @@ export class OrderDO {
         if (
           (strandedLivraison?.status === 'pending' || strandedRemise?.status === 'pending' ||
             strandedPorte?.status === 'pending') &&
-          (await this.state.storage.getAlarm()) === null
+          (await this.alarmeARamener())
         ) {
           await this.state.storage.setAlarm(Date.now()).catch((e) => this.rearmeEchoue(e));
         }
@@ -1912,7 +1981,7 @@ export class OrderDO {
         // REMBOURSEMENT-1 — a redelivery also opens a refund a lost write never
         // opened, and the alarm must then run for IT even when the relay is done.
         await this.ouvrirRemboursement(event);
-        if ((existing.status === 'pending' || (await this.remboursementADemander())) && (await this.state.storage.getAlarm()) === null) {
+        if ((existing.status === 'pending' || (await this.remboursementADemander())) && (await this.alarmeARamener())) {
           await this.state.storage.setAlarm(Date.now()).catch((e) => this.rearmeEchoue(e));
         }
         return Response.json({ ok: true, status: 'duplicate' });
@@ -3639,9 +3708,21 @@ export class OrderDO {
     const refundDueAt = await this.watchStuckRefund();
     // PAIEMENT-GARDE-1 — the open-charge watch, after this tick's wires.
     const chargeDueAt = await this.watchStuckCharge();
+    // ADRESSE-30-JOURS — her details, last: every wire and watch above has had
+    // this wake's try before her details are erased. A fault here is said by
+    // name and tried again on the first rung, never left to stop the re-arm below.
+    let adresseDueAt: number | undefined;
+    try {
+      adresseDueAt = await this.veillerAdresse();
+    } catch (e) {
+      const orderId = (await this.state.storage.get<StoredOrigin>(ORIGIN_KEY).catch(() => undefined))?.orderId;
+      journalService(orderId).error('adresse_erase_failed', { ...idJournal(orderId), error: nomErreur(e) });
+      adresseDueAt = Date.now() + outboxBackoffMs(1);
+    }
     const stillPending = Math.max(boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending);
-    // ONE alarm, five wants: the outbox backoff and the four watches' due
-    // times (stuck payment, supplier notification, stuck refund, open charge). The nearest
+    // ONE alarm, six wants: the outbox backoff, the four watches' due
+    // times (stuck payment, supplier notification, stuck refund, open charge)
+    // and her details' erase. The nearest
     // wins; the others are re-derived when the alarm fires (setAlarm
     // overwrites, it never merges). REVEIL-1 — a wake a request booked while
     // this run was going is kept when it is nearer than ours.
@@ -3651,6 +3732,7 @@ export class OrderDO {
     if (supplierDueAt !== undefined) wants.push(supplierDueAt);
     if (refundDueAt !== undefined) wants.push(refundDueAt);
     if (chargeDueAt !== undefined) wants.push(chargeDueAt);
+    if (adresseDueAt !== undefined) wants.push(adresseDueAt);
     if (wants.length > 0) {
       const due = Math.min(...wants);
       const existing = await this.state.storage.getAlarm().catch(() => null);
@@ -3666,6 +3748,15 @@ export class OrderDO {
   private async nonLivre(outbox: string, attempts: number, panne: Panne): Promise<void> {
     const orderId = (await this.state.storage.get<StoredOrigin>(ORIGIN_KEY).catch(() => undefined))?.orderId;
     journalService(orderId)[niveauPanne(panne)]('outbox_undelivered', { outbox, ...idJournal(orderId), attempts, ...panne });
+  }
+
+  /**
+   * A repair finding work waiting brings the alarm to now when none is set, or
+   * when the one set is later — the erase's, 30 days out, must not hold a wire.
+   */
+  private async alarmeARamener(): Promise<boolean> {
+    const existing = await this.state.storage.getAlarm();
+    return existing === null || existing > Date.now();
   }
 
   /** A re-arm that failed is said once, by name; the next alarm any wire arms still carries the row. */
@@ -4803,6 +4894,118 @@ export class OrderDO {
     });
   }
 
+  /**
+   * ADRESSE-30-JOURS — the instant this order ended, read from its stored
+   * facts (see ADRESSE_FIN_KEY), or undefined while it is not over or
+   * something keeps it open. Never the clock.
+   */
+  private async finDeCommande(): Promise<number | undefined> {
+    const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
+    const quote = origin === undefined ? undefined : parseStoredQuote(origin.quoteBytes);
+    if (origin === undefined || quote === undefined) return undefined;
+    const log = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? [];
+    const spine = rebuildOrderSpine(quote, origin, log);
+    const etat = spine.journey.state;
+    const propre = await this.remboursementPourOperateur(spine, origin.orderId);
+    const livree = spine.ledger.obligationsFor(origin.orderId).length > 0;
+    const rendu = etat === 'refunded' || propre?.etat === 'fait';
+    const serverTime = (event: unknown): unknown => (event as { envelope?: { serverTime?: unknown } } | null)?.envelope?.serverTime;
+    const faits: unknown[] = [];
+    for (const e of log) {
+      if (e.kind === 'eligibility' && livree) faits.push(serverTime(e.event));
+      else if (e.kind === 'refund_provider' && rendu) faits.push(serverTime(e.event));
+      else if (e.kind === 'advance' && e.to === 'cancelled' && etat === 'cancelled') faits.push(e.serverTime);
+      else if (e.kind === 'fail' && etat === 'payment_failed') faits.push(e.serverTime);
+    }
+    if (etat === 'payment_failed') faits.push(quote.expiry);
+    if (propre?.etat === 'rien') faits.push((await this.state.storage.get<RemboursementStocke>(REFUND_KEY))?.ouvertLe);
+    const instants = faits.map(instantLu).filter((t): t is number => t !== undefined);
+    if (instants.length === 0) return undefined;
+
+    // The money holds: a refund open or blocked, a charge that may have taken her money.
+    const { remboursement, paiementPorteOuvert } = await this.remboursementAvecPorte(spine, origin.orderId);
+    if (remboursement !== null && remboursement.etat !== 'fait' && remboursement.etat !== 'rien') return undefined;
+    if (paiementPorteOuvert || (await this.chargesOuvertes(spine, origin.orderId)).length > 0) return undefined;
+
+    // An alert he was given ends the order no earlier than its own instant, nor than the day it was saved.
+    const alertes = await this.state.storage.get<{ alerts: PlatformEvent[]; enregistreLe?: string }>(RECON_ALERTS_KEY);
+    const marques: unknown[] = [
+      ...(alertes?.alerts ?? []).map((a) => a.envelope.serverTime),
+      alertes?.enregistreLe,
+      (await this.state.storage.get<{ emittedAt?: unknown }>(STUCK_SAGA_KEY))?.emittedAt,
+      (await this.state.storage.get<{ emittedAt?: unknown }>(STUCK_SUPPLIER_KEY))?.emittedAt,
+      ...Object.values((await this.state.storage.get<Record<string, MarqueChargeOuverte>>(STUCK_CHARGE_KEY)) ?? {}).map((m) => m.emittedAt),
+    ];
+    for (const t of marques.map(instantLu)) if (t !== undefined) instants.push(t);
+    return Math.max(...instants);
+  }
+
+  /**
+   * The end this order holds to: the one its facts give now, or the one on
+   * record when that is later (a later fact moves it, never an earlier
+   * reading). Undefined once erased, or while the order is not over.
+   */
+  private async finRetenue(): Promise<{ fin: string; tenue: AdresseFin | undefined } | undefined> {
+    const tenue = await this.state.storage.get<AdresseFin>(ADRESSE_FIN_KEY);
+    if (tenue?.effaceLe !== undefined) return undefined;
+    const lue = await this.finDeCommande();
+    if (lue === undefined) return undefined;
+    const fin = tenue !== undefined && (instantLu(tenue.fin) ?? -Infinity) >= lue ? tenue.fin : new Date(lue).toISOString();
+    return { fin, tenue };
+  }
+
+  /**
+   * ADRESSE-30-JOURS — the alarm's last step: records the end, erases her
+   * details once 30 days have passed since it, and returns the erase's due
+   * time while it is still ahead.
+   */
+  private async veillerAdresse(): Promise<number | undefined> {
+    const retenue = await this.finRetenue();
+    if (retenue === undefined) return undefined;
+    const du = Date.parse(retenue.fin) + DELAI_ADRESSE_MS;
+    if (Date.now() < du) {
+      if (retenue.tenue?.fin !== retenue.fin) await this.state.storage.put(ADRESSE_FIN_KEY, { fin: retenue.fin } satisfies AdresseFin);
+      return du;
+    }
+    await this.effacerAdresse(retenue.fin);
+    return undefined;
+  }
+
+  /**
+   * Arm this order's own alarm at its erase's due, when it has ended (the
+   * nearer alarm wins). Any fault is its caller's: the wake door answers it,
+   * the refund road logs it.
+   */
+  private async armerEffacement(): Promise<void> {
+    const retenue = await this.finRetenue();
+    if (retenue === undefined) return;
+    const du = Date.parse(retenue.fin) + DELAI_ADRESSE_MS;
+    const existing = await this.state.storage.getAlarm();
+    if (existing === null || existing > du) await this.state.storage.setAlarm(du);
+  }
+
+  /**
+   * THE ERASE, ONE WRITE: her contact keeps its quartier alone, the end
+   * record says when it was erased, her keyed door number goes, and — when she
+   * recorded a note that is hers and not a gift list's — one row asks for the
+   * recording itself to be erased.
+   */
+  private async effacerAdresse(fin: string): Promise<void> {
+    const contact = await this.state.storage.get<ContactStocke>(CONTACT_KEY);
+    const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
+    const lot: Record<string, unknown> = {
+      [ADRESSE_FIN_KEY]: { fin, effaceLe: new Date().toISOString() } satisfies AdresseFin,
+    };
+    if (contact !== undefined) lot[CONTACT_KEY] = { quartier: contact.quartier };
+    if (contact !== undefined && 'audioRef' in contact && contact.audioRef !== undefined && origin?.listeRef === undefined) {
+      lot[NOTE_A_EFFACER_KEY] = { status: 'pending', attempts: 0, ref: contact.audioRef };
+    }
+    await this.state.storage.transaction(async (txn) => {
+      await txn.put(lot);
+      await txn.delete(PORTE_TELEPHONE_KEY);
+    });
+  }
+
   private async sinkReconAlerts(alerts: readonly PlatformEvent[]): Promise<void> {
     if (alerts.length === 0) return;
     const held =
@@ -4824,7 +5027,8 @@ export class OrderDO {
       next.push(alert);
     }
     if (next.length !== held.alerts.length || dropped !== held.dropped) {
-      await this.state.storage.put(RECON_ALERTS_KEY, { alerts: next, dropped });
+      // ADRESSE-30-JOURS — when he was told, which can be long after the fact the alert names.
+      await this.state.storage.put(RECON_ALERTS_KEY, { alerts: next, dropped, enregistreLe: new Date().toISOString() });
     }
   }
 
@@ -4940,7 +5144,7 @@ export class OrderDO {
         (stranded?.status === 'pending' || strandedSera?.status === 'pending' ||
           strandedLivraison?.status === 'pending' || strandedRemise?.status === 'pending' ||
           strandedPorte?.status === 'pending' || strandedOffert?.status === 'pending') &&
-        (await this.state.storage.getAlarm()) === null
+        (await this.alarmeARamener())
       ) {
         await this.state.storage.setAlarm(Date.now()).catch((e) => this.rearmeEchoue(e));
       }
@@ -5150,7 +5354,9 @@ export class OrderDO {
       sien = undefined;
     }
     if (sien === undefined) return undefined;
-    const contact = await this.state.storage.get<BuyerContact>(CONTACT_KEY);
+    const contact = await this.state.storage.get<ContactStocke>(CONTACT_KEY);
+    // ADRESSE-30-JOURS — her number erased: nothing is decided on missing data; the order stays undecided.
+    if (contact !== undefined && !('phone' in contact)) return undefined;
     const identity: RelatedPartyDecision['signals']['identity'] =
       contact !== undefined && sien !== '' && memeNumero(contact.phone, sien) ? ['phone'] : [];
     return decideRelatedParty({
@@ -5864,6 +6070,9 @@ export class OrderDO {
     }
     if (outcome.duplicate) return Response.json({ ok: true, status: 'duplicate', state: spine.journey.state });
     await this.state.storage.put(LOG_KEY, [...log, input]);
+    // ADRESSE-30-JOURS — her refund done may be the order's end: its erase is armed from it.
+    // The refund is recorded either way, so a fault arming it never unsays « applied ».
+    await this.armerEffacement().catch((e) => this.rearmeEchoue(e));
     return Response.json({ ok: true, status: 'applied', state: spine.journey.state });
   }
 }
