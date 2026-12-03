@@ -58,11 +58,23 @@ describe('RF-1b — her screen may only claim what Shop+ can prove', () => {
     expect(vue.ventes[0]!.netFcfa).toBe(2_800);
   });
 
-  it('NO unproven state is ever produced: preparation, route, door and delivery are absent from every output', () => {
+  it('NO unproven state is ever produced: preparation, route, door and delivery are absent from every output — delivery appears only for a row Séra validated', () => {
     const vue = vueDesVentes([row(), row({ orderId: 'ord-2' })], false);
     const bytes = JSON.stringify(vue);
     for (const invented of ['preparation', 'en_route', 'porte', 'livree', 'probleme']) {
       expect(bytes.includes(invented), `invented a state it cannot prove: ${invented}`).toBe(false);
+    }
+
+    const avecLivree = vueDesVentes([row(), row({ orderId: 'ord-2', livree: true })], false);
+    if (avecLivree.kind !== 'ready') throw new Error('expected ready');
+    const livree = avecLivree.ventes.find((v) => v.orderId === 'ord-2');
+    expect(livree?.etatKey, 'the row Séra validated reads delivered').toBe('ventes.etat_livree');
+    const autres = JSON.stringify({ ...avecLivree, ventes: avecLivree.ventes.filter((v) => v.orderId !== 'ord-2') });
+    for (const invented of ['preparation', 'en_route', 'porte', 'livree', 'probleme']) {
+      expect(autres.includes(invented), `invented a state it cannot prove: ${invented}`).toBe(false);
+    }
+    for (const invented of ['preparation', 'en_route', 'porte', 'probleme']) {
+      expect(JSON.stringify(livree).includes(invented), `the delivered row invented: ${invented}`).toBe(false);
     }
   });
 
@@ -317,7 +329,7 @@ describe('READINESS-RETURN-1c — her follow-up continues past payée, and stops
     expect(vue.ventes[0]!.etatKey).toBe('ventes.etat_prete');
   });
 
-  it('THE WIRE STILL STOPS AT READINESS: no delivery state is reachable from any input', () => {
+  it('THE WIRE STOPS AT READINESS UNTIL SÉRA VALIDATES: no route, door or problem state from any input, and delivery only for a row Séra validated', () => {
     const vue = vueDesVentes(
       [row({ acceptedAt: '2026-08-02T09:00:00.000Z', readyAt: '2026-08-02T10:30:00.000Z' })],
       false,
@@ -325,6 +337,17 @@ describe('READINESS-RETURN-1c — her follow-up continues past payée, and stops
     const bytes = JSON.stringify(vue);
     for (const invented of ['en_route', 'porte', 'livree', 'probleme', 'courier', 'custody']) {
       expect(bytes.includes(invented), `invented a state Séra alone could prove: ${invented}`).toBe(false);
+    }
+
+    const validee = vueDesVentes(
+      [row({ acceptedAt: '2026-08-02T09:00:00.000Z', readyAt: '2026-08-02T10:30:00.000Z', livree: true })],
+      false,
+    );
+    if (validee.kind !== 'ready') throw new Error('expected ready');
+    expect(validee.ventes[0]!.etatKey, 'Séra validated the delivery: that is the furthest fact').toBe('ventes.etat_livree');
+    const octets = JSON.stringify(validee);
+    for (const invented of ['en_route', 'porte', 'probleme', 'courier', 'custody']) {
+      expect(octets.includes(invented), `invented a state Séra alone could prove: ${invented}`).toBe(false);
     }
   });
 

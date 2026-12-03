@@ -199,6 +199,18 @@ interface RemboursementStocke {
   lignes: LigneRemboursementStockee[];
 }
 /**
+ * The order ended before acceptance: its refund record exists — a refusal of
+ * any form, the supplier's or the founder's rejection, a lost parcel — even
+ * when nothing is due back and the order state stays `confirmed` for ever. A
+ * refusal that came after the delivery was accepted ended nothing: the
+ * acceptance rule the refund decision applies (obligations exist ⇒ accepted),
+ * checked here too because an unreadable refusal is recorded without it. ONE
+ * rule for her sales read and for the founder's gains read.
+ */
+function finieAvantAcceptation(remboursement: RemboursementStocke | undefined, obligations: number): boolean {
+  return remboursement !== undefined && remboursement.decision !== 'livraison_acceptee' && obligations === 0;
+}
+/**
  * LISTE-ENVIES-1 (founder order 2026-08-25) — the SEVENTH wire: TELL THE
  * LISTE ITS WISH WAS GRANTED. When an order that named a `listeRef` at birth
  * reaches its provider-confirmed transition, this row carries {pid, orderId}
@@ -1712,6 +1724,7 @@ export class OrderDO {
       const obligations = spine.ledger
         .obligationsFor(origin.orderId)
         .map((o) => ({ party: o.party, amount: o.amount, state: o.state }));
+      const remboursement = await this.state.storage.get<RemboursementStocke>(REFUND_KEY);
       return Response.json({
         ok: true,
         exists: true,
@@ -1723,6 +1736,15 @@ export class OrderDO {
         split,
         livree: obligations.length > 0,
         obligations,
+        // INTERNAL — read and removed by `/checkout/gains`, never served. A
+        // gain only when every leg the payment mode owes is provider-confirmed
+        // (SP-I13: `confirmed` funds the checkout leg; a door order's product
+        // leg is paid only on the provider's door confirmation) and nothing
+        // on record ended the order before acceptance.
+        dansGains:
+          spine.journey.state === 'confirmed' &&
+          (spine.doorLegState === 'none' || spine.doorLegState === 'paid') &&
+          !finieAvantAcceptation(remboursement, obligations.length),
       });
     }
 
@@ -2246,16 +2268,9 @@ export class OrderDO {
         // exist): her sales read re-marks it in her book, so a delivery
         // validated before the count existed is counted too.
         ...(spine.ledger.obligationsFor(origin.orderId).length > 0 ? { livree: true } : {}),
-        // The order ended before delivery (Séra or the supplier refused it):
-        // the refund record says so even when nothing is due back, where the
-        // order state stays `confirmed` for ever. Her earning is gone, and her
-        // « Mes gains » must not keep it on « Locked ». A refusal that came
-        // after the delivery was accepted ended nothing — the same acceptance
-        // rule the refund decision applies (obligations exist ⇒ accepted),
-        // checked here too because an unreadable refusal is recorded without it.
-        ...(remboursement !== undefined &&
-        remboursement.decision !== 'livraison_acceptee' &&
-        spine.ledger.obligationsFor(origin.orderId).length === 0
+        // The order ended before delivery: her earning is gone, and her
+        // « Mes gains » must not keep it on « Locked ».
+        ...(finieAvantAcceptation(remboursement, spine.ledger.obligationsFor(origin.orderId).length)
           ? { refusee: true }
           : {}),
         /**

@@ -58,7 +58,7 @@ describe('RF-1c — every state her screen can reach is honest and nameable', ()
     for (const k of withNotices.noticeKeys) expect(catalogKeys.has(k), k).toBe(true);
   });
 
-  it('NO DELIVERY STATE is reachable from ANY input — the screen cannot express Séra', () => {
+  it('NO DELIVERY STATE is reachable from ANY input but a row Séra validated — and that row says only « delivered »', () => {
     const bytes = ALL_STATES.map((v) => JSON.stringify(ecranDesVentes(v))).join('\n')
       + JSON.stringify(ecranDesVentes({ kind: 'empty', incomplet: true, nonConfirmees: 3 }))
       + JSON.stringify(
@@ -74,6 +74,17 @@ describe('RF-1c — every state her screen can reach is honest and nameable', ()
     // teach the next reader to weaken the scan.
     for (const invented of ['en_route', 'etat_porte', 'livree', 'probleme', 'courier', 'custody']) {
       expect(bytes.includes(invented), `the screen can express a state nobody proved: ${invented}`).toBe(false);
+    }
+
+    const avecLivree = ecranDesVentes(vueDesVentes([row(), row({ orderId: 'ord-2', livree: true })], false));
+    const livree = avecLivree.lignes.find((l) => l.orderId === 'ord-2');
+    expect(livree?.etatKey, 'the row Séra validated reads delivered').toBe('ventes.etat_livree');
+    const autres = JSON.stringify({ ...avecLivree, lignes: avecLivree.lignes.filter((l) => l.orderId !== 'ord-2') });
+    for (const invented of ['en_route', 'etat_porte', 'livree', 'probleme', 'courier', 'custody']) {
+      expect(autres.includes(invented), `the screen can express a state nobody proved: ${invented}`).toBe(false);
+    }
+    for (const invented of ['en_route', 'etat_porte', 'probleme', 'courier', 'custody']) {
+      expect(JSON.stringify(livree).includes(invented), `the delivered row invented: ${invented}`).toBe(false);
     }
   });
 

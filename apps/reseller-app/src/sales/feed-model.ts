@@ -24,6 +24,12 @@
  * makes readiness the PRECONDITION for a pickup being requested, so a
  * « prête » chip is emphatically not a delivery claim.
  *
+ * Séra's validated delivery now rides the wire too (`livree`: the order's
+ * settlement lines exist), so a delivered sale reads « livrée par Séra » —
+ * that fact and no softer one. « En route » and « à la porte » stay
+ * unreachable. A sale whose commission the order HELD (§6.5) is not a paid
+ * sale of hers: it leaves the list and is counted on its own line.
+ *
  * ═══ THE MONEY ═══
  * `netFcfa` is COPIED from the wire, which copied it from the frozen Quote.
  * Nothing here recomputes a franc (Ten Laws #1/#2), and no gross figure and no
@@ -32,7 +38,7 @@
  */
 
 import type { FeedVente } from './feed-service';
-import { finSansGain } from './gains-model';
+import { finSansGain, lienRetenu } from './gains-model';
 
 /** What she can be shown about one real sale. Note what is ABSENT and cannot
  *  be added by accident: no gross, no commission, no base, no buyer contact. */
@@ -68,7 +74,7 @@ export type FeedVue =
    *  code did not keep. Her screen must be able to tell « the server sent
    *  nothing » from « the server sent rows and none of them is a sale », the
    *  second being a wire bug that would otherwise be invisible. */
-  | ({ readonly kind: 'empty'; readonly incomplet: boolean; readonly nonConfirmees: number } & FinsSansGain)
+  | ({ readonly kind: 'empty'; readonly incomplet: boolean; readonly nonConfirmees: number } & FinsSansGain & VentesRetenues)
   | ({
       readonly kind: 'ready';
       readonly ventes: readonly VenteReelle[];
@@ -81,7 +87,7 @@ export type FeedVue =
        *  surfaced rather than silently dropped, because a silent drop is how a
        *  wire bug becomes invisible. */
       readonly nonConfirmees: number;
-    } & FinsSansGain);
+    } & FinsSansGain & VentesRetenues);
 
 /**
  * Sales that ended before delivery — refused, or refunded — are neither a paid
@@ -96,18 +102,30 @@ interface FinsSansGain {
 }
 
 /**
- * THE THREE STATES SHOP+ CAN NOW PROVE, in the order they occur. Two keys
- * already existed; `ventes.etat_prete` is new and lives in the i18n catalog
- * with its register tag like every other string (Ten Laws #6 — never inline).
- * None of the delivery keys is reachable from this module at all.
+ * Sales whose commission the order HELD (§6.5) and the founder has not
+ * cleared: no « PAYÉE » with a net (that net is not hers while held), counted
+ * on their own line that sends her to « Mes gains », where the hold and her
+ * way to contest it live. ABSENT when there is none.
+ */
+interface VentesRetenues {
+  readonly retenues?: number;
+}
+
+/**
+ * THE FOUR STATES SHOP+ CAN NOW PROVE, in the order they occur, each a key in
+ * the i18n catalog with its register tag (Ten Laws #6 — never inline). No
+ * route or door key is reachable from this module at all.
  */
 const ETAT_PAYEE_KEY = 'ventes.etat_payee';
 const ETAT_PREPARATION_KEY = 'ventes.etat_preparation';
 const ETAT_PRETE_KEY = 'ventes.etat_prete';
+export const ETAT_LIVREE_KEY = 'ventes.etat_livree';
 
-/** The furthest fact Boutik+ has proven, and nothing beyond it. Read newest
- *  first: readiness implies acceptance, so `readyAt` wins when both exist. */
+/** The furthest fact proven, and nothing beyond it. Read newest first: Séra's
+ *  validated delivery outranks Boutik+'s news, and readiness implies
+ *  acceptance, so `readyAt` wins over `acceptedAt`. */
 function etatKeyPour(r: FeedVente): string {
+  if (r.livree === true) return ETAT_LIVREE_KEY;
   if (r.readyAt !== undefined) return ETAT_PRETE_KEY;
   if (r.acceptedAt !== undefined) return ETAT_PREPARATION_KEY;
   return ETAT_PAYEE_KEY;
@@ -127,10 +145,18 @@ function etatKeyPour(r: FeedVente): string {
 export function vueDesVentes(rows: readonly FeedVente[], incomplet: boolean): FeedVue {
   const refusees = rows.filter((r) => finSansGain(r) === 'refusee').length;
   const remboursees = rows.filter((r) => finSansGain(r) === 'remboursee').length;
-  const fins: FinsSansGain = { ...(refusees > 0 ? { refusees } : {}), ...(remboursees > 0 ? { remboursees } : {}) };
   const vivantes = rows.filter((r) => finSansGain(r) === null);
-  const confirmees = vivantes.filter((r) => r.state === 'confirmed');
-  const nonConfirmees = vivantes.length - confirmees.length;
+  // Held is read only among sales that did not end: an ended sale is said
+  // once, as ended — the order « Mes gains » reads them in.
+  const retenues = vivantes.filter((r) => lienRetenu(r)).length;
+  const fins: FinsSansGain & VentesRetenues = {
+    ...(refusees > 0 ? { refusees } : {}),
+    ...(remboursees > 0 ? { remboursees } : {}),
+    ...(retenues > 0 ? { retenues } : {}),
+  };
+  const comptees = vivantes.filter((r) => !lienRetenu(r));
+  const confirmees = comptees.filter((r) => r.state === 'confirmed');
+  const nonConfirmees = comptees.length - confirmees.length;
   if (confirmees.length === 0) return { kind: 'empty', incomplet, nonConfirmees, ...fins };
   const ventes = [...confirmees]
     .sort((a, b) => (a.createdAt === b.createdAt ? 0 : a.createdAt < b.createdAt ? 1 : -1))

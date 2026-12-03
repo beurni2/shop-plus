@@ -270,6 +270,12 @@
   "screenClass": "label"
  },
  {
+  "key": "ventes.etat_livree",
+  "fr": "LIVRÉE PAR SÉRA",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
   "key": "ventes.net_ligne",
   "fr": "+ {amount} net",
   "register": "money",
@@ -2900,6 +2906,18 @@
  {
   "key": "ventes.remboursees_plusieurs",
   "fr": "Des ventes remboursées à la cliente : pas de gain sur ces ventes.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.retenue_une",
+  "fr": "1 vente liée à une vérification : son gain n'est pas compté ici. Voyez « Mes gains ».",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.retenues_plusieurs",
+  "fr": "Des ventes liées à une vérification : leurs gains ne sont pas comptés ici. Voyez « Mes gains ».",
   "register": "money",
   "screenClass": "status"
  },

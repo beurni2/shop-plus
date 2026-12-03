@@ -3673,8 +3673,8 @@ export default function App() {
             whose hardcoded rows carry `en_route`, `livrée` and `problème`,
             states no part of this platform can prove. She was reading a
             delivery story nobody had verified. Every state below comes from
-            `ecranDesVentes`, which is pure, exhaustively tested, and cannot
-            express a delivery fact at all. */}
+            `ecranDesVentes`, which is pure, exhaustively tested, and says
+            « livrée » only for a sale Séra validated. */}
         {screen === 'ventes' && (
           ventesReelles.ecran.kind === 'liste' ? (
             <FlatList
@@ -3710,7 +3710,7 @@ export default function App() {
                   </View>
                 </View>
               )}
-              ListFooterComponent={<Text style={styles.noteLine}>{t('ventes.reel_suite')}</Text>}
+              ListFooterComponent={ventesReelles.ecran.suiteSera ? <Text style={styles.noteLine}>{t('ventes.reel_suite')}</Text> : null}
             />
           ) : (
             <ScrollView style={styles.screenScroll} contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>

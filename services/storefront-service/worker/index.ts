@@ -2053,9 +2053,14 @@ async function repondre(request: Request, env: Env): Promise<Response> {
             new Request('https://do/entry/gains'),
           );
           const row = (await res.json().catch(() => null)) as
-            | { ok?: boolean; exists?: boolean; state?: string }
+            | { ok?: boolean; exists?: boolean; state?: string; dansGains?: boolean }
             | null;
-          if (row?.ok === true && row.exists === true && row.state === 'confirmed') gains.push(row);
+          // The order decides (`dansGains`: every due leg paid, nothing ended
+          // it); the field is the order's own and leaves with the row unserved.
+          if (row?.ok === true && row.exists === true && row.state === 'confirmed' && row.dansGains === true) {
+            const { dansGains: _interne, ...servi } = row;
+            gains.push(servi);
+          }
         }
         return withDispatchCors(Response.json({ ok: true, gains, ...suite }));
       }
