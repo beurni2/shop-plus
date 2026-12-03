@@ -248,9 +248,10 @@ export class HttpResellerFeed implements ResellerFeedPort {
 
   /**
    * RELATED-PARTY-1 — `POST /reseller/ventes/{orderId}/contester { texte }`,
-   * riding her session. 401 → unauthorized; a named refusal (the order's own:
-   * nothing to contest, already contested, already resolved, not hers, a bad
-   * sentence) → refused; anything else → unreachable. The text is the
+   * riding her session. 401 → unauthorized; her words already on the order
+   * (`already_contested`) → ok; any other named refusal (the order's own:
+   * nothing to contest, already resolved, not hers, a bad sentence) →
+   * refused; anything else → unreachable. The text is the
    * screen's to bound; the service bounds it again.
    */
   async contester(code: string, orderId: string, texte: string): Promise<ContestResult> {
@@ -264,7 +265,16 @@ export class HttpResellerFeed implements ResellerFeedPort {
         signal: controller.signal,
       });
       if (res.status === 401) return { ok: false, reason: 'unauthorized' };
-      if (res.status === 400 || res.status === 404 || res.status === 409) return { ok: false, reason: 'refused' };
+      // ECRANS-REVENDEUSE-1 — her words already on the order are on record: a
+      // retry after an answer lost on its way back meets them (her FIRST words
+      // stand), and that is the outcome of a first send that was answered.
+      // Only the order's own reason says so; any other 409 stays a refusal.
+      if (res.status === 409) {
+        const corps = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+        if (corps?.['ok'] === false && corps['reason'] === 'already_contested') return { ok: true };
+        return { ok: false, reason: 'refused' };
+      }
+      if (res.status === 400 || res.status === 404) return { ok: false, reason: 'refused' };
       if (!res.ok) return { ok: false, reason: 'unreachable' };
       return { ok: true };
     } catch {

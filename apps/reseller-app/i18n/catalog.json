@@ -3546,6 +3546,36 @@
   "screenClass": "status"
  },
  {
+  "key": "attente.annulation_pas_gardee",
+  "fr": "Votre téléphone n’a pas pu garder ce choix. La liste reste comme avant : réessayez.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "attente.marge_pas_gardee",
+  "fr": "Votre téléphone n’a pas pu garder cette marge. L’ajout attend toujours avec la marge d’avant.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "attente.envoye_pas_note",
+  "fr": "C’est parti. Votre téléphone n’a pas pu le noter, alors il le renverra : rien ne sera fait deux fois.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "attente.boutique_ancienne_attend",
+  "fr": "C’est enregistré. Votre téléphone garde encore d’anciens changements : ils repartiront tout seuls et remplaceront ceux-ci. Annulez-les dans Ma vitrine si vous n’en voulez plus.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "attente.retrait_encore",
+  "fr": "Votre téléphone garde encore le retrait de {nom} : il repartira tout seul et l’enlèvera de votre vitrine. Touchez « Annuler le retrait » si vous voulez le garder.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
   "key": "profil.rayons_titre",
   "fr": "Mes rayons",
   "register": "neutral",

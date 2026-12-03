@@ -49,7 +49,7 @@ export interface VentesReelles {
   /** Read her feed with the session the entrance just got. Persists it only once it opens. */
   readonly ouvrir: (code: string) => Promise<void>;
   readonly recharger: () => Promise<void>;
-  /** RELATED-PARTY-1 — her one sentence on one held sale; on success the feed is re-read so her words show. */
+  /** RELATED-PARTY-1 — her one sentence on one held sale; on success the feed is re-read so her words show, and after any other outcome it is re-read quietly. */
   readonly contester: (orderId: string, texte: string) => Promise<ContestResult>;
   /**
    * ACCESS-GATE-1 — does this device hold a session?
@@ -82,7 +82,7 @@ export function useVentesReelles(store: CodeStore, port: ResellerFeedPort | null
   const seq = useRef(0);
 
   const lire = useCallback(
-    async (theCode: string): Promise<void> => {
+    async (theCode: string, calme = false): Promise<void> => {
       if (port === null) {
         setVue({ kind: 'not_configured' });
         setGains({ kind: 'non_branche' });
@@ -90,11 +90,17 @@ export function useVentesReelles(store: CodeStore, port: ResellerFeedPort | null
       }
       seq.current += 1;
       const mine = seq.current;
-      setVue({ kind: 'loading' });
-      setGains({ kind: 'chargement' });
+      // A QUIET read never puts the screen into « chargement »: that shell has
+      // no rungs, so the card she is typing in would unmount with her words.
+      if (!calme) {
+        setVue({ kind: 'loading' });
+        setGains({ kind: 'chargement' });
+      }
       const res = await port.mesVentes(theCode);
       if (mine !== seq.current) return; // a newer read already answered
       if (!res.ok) {
+        // ...and a quiet read that failed changes nothing she sees.
+        if (calme) return;
         setRefuse(res.reason === 'unauthorized');
         setVue(res.reason === 'unauthorized' ? { kind: 'refused' } : { kind: 'unreachable' });
         setGains(res.reason === 'unauthorized' ? { kind: 'refus' } : { kind: 'hors_ligne' });
@@ -184,7 +190,11 @@ export function useVentesReelles(store: CodeStore, port: ResellerFeedPort | null
       const theCode = code.current;
       if (port === null || theCode === null) return { ok: false, reason: 'unauthorized' };
       const res = await port.contester(theCode, orderId, texte);
-      if (res.ok) await lire(theCode);
+      // ECRANS-REVENDEUSE-1 — a send whose answer was lost may still have
+      // reached the order, and a refusal may mean the order already moved on:
+      // after any non-success her sales are read again QUIETLY, so the row
+      // says what the order holds while her card and her words stay put.
+      await lire(theCode, !res.ok);
       return res;
     },
     [port, lire],
