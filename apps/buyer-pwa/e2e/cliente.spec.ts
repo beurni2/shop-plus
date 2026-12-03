@@ -1403,7 +1403,7 @@ test('chemin B complet — the code reveals ONLY after the operator confirms the
   expect(await page.locator('.cl-code-figure').innerText()).toBe(CODE);
 });
 
-test('chemin A — « Tout est bon » reveals C9 with NO door payment; refus keeps step 5 + banner', async ({ page }) => {
+test('chemin A — « Tout est bon » reveals C9 with NO door payment; a refusal is shown to the rider and « Retour » comes back', async ({ page }) => {
   // mode A: no owing band, no operator wait at the door.
   await page.goto('/?demo-cliente=C5');
   await page.locator('[data-action="choix-paiement"][data-mode="A"]').click();
@@ -1417,17 +1417,30 @@ test('chemin A — « Tout est bon » reveals C9 with NO door payment; refus kee
   await expect(page.locator('[data-role="code-revele"]')).toBeVisible();
   expect(await page.locator('.cl-code-figure').innerText()).toBe(CODE);
 
-  // the refusal path is as dignified: motif → « C'est noté » → C7, step 5 kept, banner on.
+  // the refusal path is as dignified: she picks what is wrong and is told to
+  // show it to the rider, who records it on his phone. Her phone sends
+  // nothing, so nothing says it was noted; « Retour » comes back to the
+  // inspection, « Tout est bon » still in reach.
   await page.goto('/?demo-cliente=C8');
   await page.locator('[data-action="porte-probleme"]').click();
   await page.locator('[data-action="motif"]').nth(1).click();
-  await page.locator('[data-action="confirmer-signalement"]').click();
-  await expect(page.locator('[data-screen="C7"]')).toBeVisible();
+  await expect(page.locator('[data-role="report-note"]')).toBeVisible();
+  await expect(page.locator('[data-action="confirmer-signalement"]')).toHaveCount(0);
+  expect(await page.locator('main.cl-root').innerText()).not.toContain('C’est noté');
+  await page.locator('[data-action="retour-inspection"]').click();
+  await expect(page.locator('[data-screen="C8"] [data-etat="inspection"]')).toBeVisible();
+  await expect(page.locator('[data-action="porte-bon"]')).toBeVisible();
+  await expect(page.locator('[data-action="porte-probleme"]')).toBeVisible();
+
+  // « Signaler un problème » on the tracking is information only: the banner
+  // shows, step 5 stays current, and « Je suis à la porte » stays.
+  await page.locator('[data-action="retour-c7"]').click();
+  for (let i = 0; i < 4; i += 1) await page.locator('[data-action="simuler"]').click();
+  await page.locator('[data-action="signaler-c7"]').click();
   await expect(page.locator('[data-role="problem-banner"]')).toBeVisible();
   // step 5 is the current step (« À votre porte » wears MAINTENANT).
   await expect(page.locator('.cl-tl-t-now')).toHaveText('À votre porte');
-  // problem set → no door CTA, no sim.
-  await expect(page.locator('[data-action="porte"]')).toHaveCount(0);
+  await expect(page.locator('[data-action="porte"]')).toBeVisible();
   await expect(page.locator('[data-action="simuler"]')).toHaveCount(0);
 });
 

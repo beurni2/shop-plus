@@ -47,12 +47,14 @@ describe('renderCadeau — the four screens', () => {
     expect((page.match(/cd-marque-faite/g) ?? []).length).toBe(2);
   });
 
-  it('introuvable is terminal (no retry for a link that names nothing); hors-ligne keeps its way out', () => {
+  it('introuvable and hors-ligne both keep their way out: « Actualiser » asks again', () => {
     const perdu = renderCadeau({ etape: 'introuvable' });
     expect(perdu).toContain('Nous ne trouvons pas cette commande.');
-    expect(perdu).not.toContain('data-action="cadeau-actualiser"');
+    expect(perdu).toContain('data-action="cadeau-actualiser"');
     const hl = renderCadeau({ etape: 'hors-ligne' });
-    expect(hl).toContain('Pas de connexion');
+    // a read that did not land is not a diagnosis of her network
+    expect(hl).toContain('Le suivi ne s’affiche pas pour le moment. Réessayez.');
+    expect(hl).not.toContain('Pas de connexion');
     expect(hl).toContain('data-action="cadeau-actualiser"');
   });
 });
@@ -81,5 +83,48 @@ describe('AUDIT-4 A-04 — the gift read asks /suivi and keeps only where the pa
     } finally {
       globalThis.fetch = avant;
     }
+  });
+});
+
+describe('httpSuiviCadeau — only the Worker’s own « unknown order » is « introuvable »', () => {
+  const avant = globalThis.fetch;
+  async function lire(reponse: () => Response): Promise<unknown> {
+    globalThis.fetch = (async () => reponse()) as typeof fetch;
+    try {
+      const { httpSuiviCadeau } = await import('../src/cliente/quote-port');
+      return await httpSuiviCadeau('https://svc.example')('ord-1');
+    } finally {
+      globalThis.fetch = avant;
+    }
+  }
+  const json = (status: number, body: unknown) => () =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  const page = (status: number) => () =>
+    new Response('<html><body>Votre forfait est épuisé.</body></html>', { status, headers: { 'Content-Type': 'text/html' } });
+
+  it('a 404 carrying the Worker’s {"error":"unknown_order"} → introuvable', async () => {
+    expect(await lire(json(404, { error: 'unknown_order' }))).toEqual({ status: 'introuvable' });
+  });
+
+  const PAS_LUES: Array<[string, () => Response]> = [
+    ['a 500', json(500, { error: 'internal' })],
+    ['a 503 page', page(503)],
+    ['a 429', json(429, { error: 'too_many_requests' })],
+    ['a 400', json(400, { error: 'bad_field', field: 'orderId' })],
+    ['a 404 that is not the Worker’s JSON (an operator page)', page(404)],
+    ['a 404 naming something else', json(404, { error: 'not_found' })],
+    ['a 200 operator page', page(200)],
+    ['a 200 JSON that is not the steps', json(200, { foo: 1 })],
+    ['a 200 with an empty state', json(200, { state: '' })],
+    ['a 200 null', json(200, null)],
+  ];
+  for (const [quoi, reponse] of PAS_LUES) {
+    it(`${quoi} → unreachable (« Actualiser »), never introuvable`, async () => {
+      expect(await lire(reponse)).toEqual({ status: 'unreachable' });
+    });
+  }
+
+  it('a fetch that rejects → unreachable', async () => {
+    expect(await lire(() => { throw new TypeError('Failed to fetch'); })).toEqual({ status: 'unreachable' });
   });
 });

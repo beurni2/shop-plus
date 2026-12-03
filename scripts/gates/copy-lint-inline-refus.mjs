@@ -230,6 +230,7 @@ const ECRANS = {
   'cl.c5.envoi_corps': M('money', C(['{X}'])), 'cl.c5.envoi_fin': M('money', L()), 'cl.c5.commande': M('neutral', L()),
   'cl.c5.bill_livraison': M('money', L()), 'cl.c5.bill_total': M('money', L()), 'cl.c5.reconcile_promesse': M('money', L()),
   'cl.c5.comment_payer': M('money', L()), 'cl.c5.b_indisponible': M('money', C()), 'cl.c5.citation': M('money', S()),
+  'cl.envoi.overline': M('money', L()), 'cl.envoi.titre': M('money', S()), 'cl.envoi.phrase': M('money', S()), 'cl.envoi.verifier': M('money', L()),
   // C6 — the confirmation
   'cl.c6.confirmee_titre': M('money', L()), 'cl.c6.paiement_confirme': M('money', C()), 'cl.c6.paiement_confirme_montant': M('money', C(['{X}'])),
   /**
@@ -253,6 +254,7 @@ const ECRANS = {
   // C8 — the door
   'cl.c8.titre': M('neutral', L()), 'cl.c8.report_titre': M('money', L()), 'cl.c8.report_sous': M('money', S()),
   'cl.c8.report_note': M('money', S()), 'cl.c8.report_cta': M('money', L()), 'cl.c8.porte_titre_1': M('money', L()),
+  'cl.c8.report_note_porte': M('money', S()),
   'cl.c8.porte_titre_2': M('money', L()), 'cl.c8.porte_sous': M('money', S()), 'cl.c8.ligne_variante': M('money', L(['{ligne}', '{variante}'])),
   'cl.c8.tout_bon': M('money', L()), 'cl.c8.un_probleme': M('money', L()), 'cl.c8.egalite': M('money', S()),
   // C9 — the code

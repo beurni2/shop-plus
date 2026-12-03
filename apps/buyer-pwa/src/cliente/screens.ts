@@ -1774,6 +1774,25 @@ export function refusVuePanier(reason: string, article: string | undefined): Ref
   };
 }
 
+/**
+ * ECRANS-CLIENTE-1 — HER « PAYER » LEFT, AND NO READABLE ANSWER CAME BACK.
+ * The order may exist and her phone may be asked to pay, so this card never
+ * says « Rien n'a été payé » and offers no road back to a new price: one
+ * action, the same attempt sent again, which the service answers as it stands.
+ */
+export function renderEnvoiCoupe(): string {
+  return [
+    '<div class="cl-screen" data-screen="ENVOI-COUPE">',
+    '<div class="cl-sub">',
+    `<div class="cl-sub-overline">${t('cl.envoi.overline')}</div>`,
+    `<div class="cl-sub-title">${t('cl.envoi.titre')}</div>`,
+    `<div class="cl-sub-body">${t('cl.envoi.phrase')}</div>`,
+    '</div>',
+    `<button class="cl-cta cl-cta-step" data-action="verifier-commande">${t('cl.envoi.verifier')}</button>`,
+    '</div>',
+  ].join('');
+}
+
 export function renderRefus(reason: string, article?: string): string {
   const v = refusVuePanier(reason, article);
   return [
@@ -2666,7 +2685,9 @@ export function referenceCourte(orderId: string): string {
 
 export function renderC7(s: C7State): string {
   const rembourse = s.remboursement !== undefined;
-  const atDoor = s.step >= 5 && !s.problem && s.step < 6 && s.porte !== false && !rembourse;
+  // The problem banner is information only: the rider records the problem
+  // at her door, so the door and her code stay in reach (ECRANS-CLIENTE-1).
+  const atDoor = s.step >= 5 && s.step < 6 && s.porte !== false && !rembourse;
   // THE SIMULATION EXISTS ONLY OFF THE REAL PATH. `!s.reel` is structural, not
   // a preference: `demo` defaults true on every mount that never says
   // otherwise, and that default put « Simuler » under a real buyer's thumb.
@@ -2716,7 +2737,7 @@ export function renderC7(s: C7State): string {
     // delivery (2026-08-13; it used to wait on the arrival fact, which locked
     // her out at the door whenever that fact lagged). The code itself remains
     // the remise route's to answer — C9 waits honestly until it does.
-    s.voirCode === true && !s.problem && !rembourse
+    s.voirCode === true && !rembourse
       ? `<button class="cl-cta cl-cta-door" data-action="voir-code">${SUIVI.voirCode}</button>`
       : '',
     // The automatic reads ran out — asking again is her choice, one request.
@@ -2804,8 +2825,11 @@ export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State)
       '</div>',
       s.reason
         ? [
-            `<div class="cl-report-note" data-role="report-note">${t('cl.c8.report_note')}</div>`,
-            `<button class="cl-report-cta" data-action="confirmer-signalement">${t('cl.c8.report_cta')}</button>`,
+            // Her phone records nothing: she shows the rider, who notes it. The
+            // money line is the one true for her mode — nothing more owed at
+            // the door, or her prepaid money coming back.
+            `<div class="cl-report-note" data-role="report-note">${s.pay === 'A' ? t('cl.c8.report_note') : t('cl.c8.report_note_porte')}</div>`,
+            `<button class="cl-report-cta" data-action="retour-inspection">${t('cl.c8.report_cta')}</button>`,
           ].join('')
         : '',
       '</div>',
