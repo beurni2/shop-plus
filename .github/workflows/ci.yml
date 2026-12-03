@@ -84,13 +84,16 @@ jobs:
           pnpm --filter "@sera/logistics-service^..." --filter "@sera/custody-service^..." build
           pnpm --filter @sera/logistics-service bundle:worker
           pnpm --filter @sera/custody-service bundle:worker
-      - name: Build boutik-plus's offer bundle
+      # The media bundle carries the private erase door a buyer's voice note
+      # leaves through, 30 days after her order ends.
+      - name: Build boutik-plus's offer and media bundles
         working-directory: ${{ github.workspace }}/../boutik-plus
         run: |
           set -euo pipefail
-          pnpm install --frozen-lockfile --filter @boutik/offer-service...
-          pnpm --filter "@boutik/offer-service^..." build
+          pnpm install --frozen-lockfile --filter @boutik/offer-service... --filter @boutik/media-service...
+          pnpm --filter "@boutik/offer-service^..." --filter "@boutik/media-service^..." build
           pnpm --filter @boutik/offer-service bundle:worker
+          pnpm --filter @boutik/media-service bundle:worker
       - run: pnpm build
       - name: Install Playwright chromium (buyer PWA harness)
         run: pnpm --filter @shop-plus/buyer-pwa exec playwright install --with-deps chromium
