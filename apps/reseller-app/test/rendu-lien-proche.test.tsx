@@ -39,6 +39,7 @@ const BASE_PHRASE = 'Le numéro de la cliente est le même que le vôtre.';
 const NOTEE = 'Contestation notée.';
 const REFUSEE = 'ce gain ne sera pas versé';
 const PAS_PARTIE = 'La contestation n’est pas partie.';
+const SANS_REPONSE = 'Pas de réponse pour le moment. Réessayez : si votre contestation est déjà arrivée, elle ne sera pas comptée deux fois.';
 const CHAMP = 'Dites-nous en une phrase pourquoi cette vente est normale.';
 
 const routesCommunes: Route[] = [
@@ -227,7 +228,8 @@ describe('RELATED-PARTY-1 — « Mes gains » when the order held her commission
     expect(screen.canPress('Envoyer'), 'the field opened with its one action (the placeholder is not a text node; the action is the proof)').toBe(true);
     await screen.type('Ma voisine.', CHAMP);
     await screen.press('Envoyer');
-    await attendre(screen, PAS_PARTIE);
+    await attendre(screen, SANS_REPONSE);
+    expect(screen.shows(PAS_PARTIE)).toBe(false);
     expect(screen.canPress('Envoyer'), 'she can send again').toBe(true);
     await screen.press('Envoyer');
     await attendre(screen, NOTEE);

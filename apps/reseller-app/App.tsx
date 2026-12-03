@@ -844,20 +844,22 @@ function LienProcheLigne({
   contester,
 }: {
   ligne: LigneRetenue;
-  contester: (orderId: string, texte: string) => Promise<{ ok: boolean }>;
+  contester: (orderId: string, texte: string) => Promise<{ ok: true } | { ok: false; reason: string }>;
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [texte, setTexte] = useState('');
   const [envoi, setEnvoi] = useState(false);
-  const [echec, setEchec] = useState(false);
+  const [echec, setEchec] = useState<'pas_partie' | 'sans_reponse' | null>(null);
   const envoyer = async (): Promise<void> => {
     const phrase = texte.trim();
     if (phrase === '' || envoi) return;
     setEnvoi(true);
-    setEchec(false);
+    setEchec(null);
     const res = await contester(ligne.orderId, phrase);
     setEnvoi(false);
-    if (!res.ok) setEchec(true);
+    // ECRANS-REVENDEUSE-1 — no answer is not « pas partie »: her words may
+    // have reached the order. Only an answer that refused says they did not.
+    if (!res.ok) setEchec(res.reason === 'unreachable' ? 'sans_reponse' : 'pas_partie');
   };
   return (
     <View style={styles.champ}>
@@ -881,7 +883,11 @@ function LienProcheLigne({
             editable={!envoi}
             multiline
           />
-          {echec && <Text style={styles.gainsCompte}>{t('gains.lien_proche_pas_partie')}</Text>}
+          {echec !== null && (
+            <Text style={styles.gainsCompte}>
+              {t(echec === 'sans_reponse' ? 'gains.lien_proche_sans_reponse' : 'gains.lien_proche_pas_partie')}
+            </Text>
+          )}
           <PrimaryButton label={t('gains.lien_proche_envoyer')} onPress={() => { void envoyer(); }} disabled={envoi} />
         </>
       )}
@@ -1503,8 +1509,11 @@ export default function App() {
         // emptied patch leaves the file.
         const fichier = fileAttente.current;
         const garde = fichier?.enAttente().find((e) => e.name === 'storefront.identity');
-        if (fichier !== null && fichier !== undefined && garde !== undefined) {
-          const reste = Object.fromEntries(Object.entries((garde.payload['patch'] ?? {}) as Record<string, unknown>).filter(([champ]) => !(champ in patch)));
+        const patchGarde = (garde?.payload['patch'] ?? {}) as Record<string, unknown>;
+        const reste = Object.fromEntries(Object.entries(patchGarde).filter(([champ]) => !(champ in patch)));
+        // ECRANS-REVENDEUSE-1 — a kept change that shares no field with this
+        // save is untouched by it: nothing to write, nothing more to say.
+        if (fichier !== null && fichier !== undefined && garde !== undefined && Object.keys(reste).length !== Object.keys(patchGarde).length) {
           try {
             if (Object.keys(reste).length === 0) await fichier.abandonner(PID_BOUTIQUE);
             else await fichier.deposer('storefront.identity', PID_BOUTIQUE, { patch: reste });
@@ -2520,10 +2529,13 @@ export default function App() {
   const annulerAttente = useCallback((pid: string) => {
     const file = fileAttente.current;
     if (file === null) return;
+    // ECRANS-REVENDEUSE-1 — its send already landed (the phone could not note
+    // it): « nothing was sent » would be false, so she is told it arrived.
+    const dejaParti = file.dejaParti(pid);
     void file.abandonner(pid).then(
       () => {
         rafraichirAttentes();
-        setToast(t('attente.annule'));
+        setToast(t(dejaParti ? 'attente.annule_deja_parti' : 'attente.annule'));
       },
       // ECRANS-REVENDEUSE-1 — the phone could not keep her choice: the list is
       // as it was, the entry and its way out still there.
@@ -2633,8 +2645,9 @@ export default function App() {
       }
       if (bilan.arret === 'session') void verifierSessionRef.current();
       // A send that landed but the phone could not note stays waiting and will
-      // go again — harmless, every send the wire carries is idempotent.
-      if (bilan.arret === 'stockage' && !pasNoteDit.current) {
+      // go again — harmless, every send the wire carries is idempotent. Any
+      // other outcome it could not note is silent: the card still waits, which is true.
+      if (bilan.arret === 'stockage' && bilan.nonNote === 'delivered' && !pasNoteDit.current) {
         pasNoteDit.current = true;
         setToast(t('attente.envoye_pas_note'));
       }

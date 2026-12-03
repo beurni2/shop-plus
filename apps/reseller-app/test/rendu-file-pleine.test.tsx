@@ -36,6 +36,7 @@ const MARGE_PAS_GARDEE = 'Votre téléphone n’a pas pu garder cette marge. L�
 const ENVOYE_PAS_NOTE = 'C’est parti. Votre téléphone n’a pas pu le noter, alors il le renverra : rien ne sera fait deux fois.';
 const ANCIENS_GARDES =
   'C’est enregistré. Votre téléphone garde encore d’anciens changements : ils repartiront tout seuls et remplaceront ceux-ci. Annulez-les dans Ma vitrine si vous n’en voulez plus.';
+const ANNULE_DEJA_PARTI = 'Retiré de la liste. Mais l’envoi était déjà arrivé : ce changement est fait.';
 const RETRAIT_ENCORE =
   'Votre téléphone garde encore le retrait de Bazin riche : il repartira tout seul et l’enlèvera de votre vitrine. Touchez « Annuler le retrait » si vous voulez le garder.';
 
@@ -400,6 +401,91 @@ describe('ECRANS-REVENDEUSE-1 R2 — no network AND a phone that cannot write: t
     expect(screen.shows('Enregistré — visible immédiatement'), 'the plain sentence never hides the older change: line 4 says both').toBe(false);
     expect(screen.shows(ANCIENS_GARDES), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('1 envoi attend sur votre téléphone'), 'the older change is shown, as the phone holds it').toBe(true);
+    screen.unmount();
+  }, 20_000);
+});
+
+describe('ECRANS-REVENDEUSE-1 — what her phone could not note is told as it is', () => {
+  it('« Annuler l’ajout » after a send that LANDED but her phone could not note: she is told it already arrived, never « Rien n’a été envoyé »', async () => {
+    const svc = service({ offers: [PV_A], curated: [] });
+    const w = wire(svc.routes);
+    const net = reseau();
+    const screen = await mountApp();
+    await ajoutGarde(screen, net);
+    net.mort = false;
+    await refuserEcritures();
+    await screen.press('Envoyer maintenant');
+    await laisserPasser(screen);
+    expect(svc.state.curated, 'setup: the send landed').toEqual([PV_A]);
+    expect(screen.shows('En attente d’envoi'), 'setup: not noted, so still waiting').toBe(true);
+
+    await refuserEcritures(0);
+    await screen.press('Annuler l’ajout');
+    await laisserPasser(screen);
+
+    await aucunRejetPerdu();
+    expect(screen.shows(ANNULE_DEJA_PARTI), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Annulé. Rien n’a été envoyé.'), 'never told nothing was sent').toBe(false);
+    expect(screen.shows('En attente d’envoi'), 'it left the list').toBe(false);
+    expect(w.calls.filter((c) => c.path === '/listings'), 'nothing sent again').toHaveLength(1);
+    screen.unmount();
+  }, 20_000);
+
+  it('the replay: a send the service REFUSED that her phone could not note is never told « C’est parti »; the card still waits, as the phone holds it', async () => {
+    const svc = service({ offers: [PV_A], curated: [], refuserMarge: true });
+    wire(svc.routes);
+    const net = reseau();
+    const screen = await mountApp();
+    await ajoutGarde(screen, net);
+    net.mort = false;
+    await refuserEcritures();
+    await screen.press('Envoyer maintenant');
+    await laisserPasser(screen);
+
+    await aucunRejetPerdu();
+    expect(svc.state.publishes, 'setup: the send left and was refused').toHaveLength(1);
+    expect(screen.shows(ENVOYE_PAS_NOTE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(false);
+    expect(screen.texts().some((x) => x.startsWith('C’est parti')), 'never « C’est parti » for a refusal').toBe(false);
+    expect(screen.shows('En attente d’envoi'), 'as the phone holds it').toBe(true);
+    expect(screen.shows('N’a pas pu partir'), 'never « failed » in memory alone').toBe(false);
+    screen.unmount();
+  }, 20_000);
+
+  it('a save that LANDED shares no field with the older kept change: nothing is written to her phone and nothing more is said', async () => {
+    const svc = service({ offers: [PV_A], curated: [PV_A] });
+    wire(svc.routes);
+    const net = reseau();
+    const screen = await mountApp();
+    await screen.press('Ma Vitrine');
+    await laisserPasser(screen);
+    await screen.press('Personnaliser ma boutique');
+    await laisserPasser(screen);
+    net.mort = true;
+    await screen.press('Identité');
+    await screen.settle();
+    await screen.type('Phrase P1', 'PHRASE D’ACCUEIL');
+    await screen.press('Enregistrer');
+    await laisserPasser(screen);
+    expect(screen.shows('1 envoi attend sur votre téléphone'), 'setup: P1 is kept').toBe(true);
+
+    net.mort = false;
+    await refuserEcritures();
+    const ecritures = async (): Promise<number> =>
+      (await appareil()).journalActes.filter((a) => a.acte === 'write' && a.cle.includes('file-attente')).length;
+    const avant = await ecritures();
+    await screen.press('Thème');
+    await laisserPasser(screen);
+    await screen.press('Royale');
+    await laisserPasser(screen);
+    await screen.press('Appliquer cet en-tête');
+    await laisserPasser(screen);
+
+    await aucunRejetPerdu();
+    await laisserPasser(screen);
+    expect(svc.state.identites.at(-1), 'the header style landed, alone').toEqual({ headerStyle: 'royale' });
+    expect(await ecritures(), 'nothing of the kept change was touched: no write').toBe(avant);
+    expect(screen.shows(ANCIENS_GARDES), `on screen: ${JSON.stringify(screen.texts())}`).toBe(false);
+    expect(screen.shows('En-tête Royale choisi'), 'her save is said').toBe(true);
     screen.unmount();
   }, 20_000);
 });

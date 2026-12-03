@@ -114,6 +114,8 @@ export interface Bilan {
   readonly refuses: number;
   readonly restants: number;
   readonly arret: Arret;
+  /** Only when `arret` is `stockage`: what the outcome the phone could not note was. */
+  readonly nonNote?: 'delivered' | 'refused' | 'fault';
 }
 
 interface Persisted {
@@ -140,6 +142,10 @@ export class FileAttente {
    * list her later tap already replaced. Sends to the network never wait here.
    */
   private chaine: Promise<void> = Promise.resolve();
+
+  /** Entries whose send LANDED but could not be noted — known to this session
+   *  only, and forgotten once the entry leaves the list or is replaced. */
+  private readonly partis = new Set<QueueEntry>();
 
   /** Open the outbox, RESTORING what was persisted (the reboot road). A corrupt
    *  or wrong-version blob opens EMPTY rather than crashing — the file is
@@ -194,6 +200,12 @@ export class FileAttente {
     const blob: Persisted = { version: SCHEMA_VERSION, entries: next };
     await this.store.write(JSON.stringify(blob));
     this.entries = next;
+    for (const e of this.partis) if (!next.includes(e)) this.partis.delete(e);
+  }
+
+  /** Did a send of this product's waiting entry already land, though the phone could not note it? */
+  dejaParti(pid: string): boolean {
+    return this.entries.some((e) => e.pid === pid && this.partis.has(e));
   }
 
   /**
@@ -251,8 +263,13 @@ export class FileAttente {
     let livres = 0;
     let refuses = 0;
     let arret: Arret = 'aucun';
+    let nonNote: Bilan['nonNote'];
     for (const entry of this.entries.slice()) {
       if (entry.status !== 'pending') continue;
+      // A change of hers still being written goes first: what she cancelled
+      // or replaced meanwhile is never sent.
+      await this.chaine;
+      if (!this.entries.includes(entry)) continue;
       const verdict = await envoyer(entry);
       // undefined: nothing changes · null: the entry leaves · else: it becomes this
       let suite: QueueEntry | null | undefined;
@@ -289,6 +306,8 @@ export class FileAttente {
           });
         } catch {
           arret = 'stockage';
+          nonNote = verdict.kind === 'delivered' ? 'delivered' : verdict.kind === 'refused' ? 'refused' : 'fault';
+          if (verdict.kind === 'delivered') this.partis.add(entry);
           break;
         }
       }
@@ -297,6 +316,6 @@ export class FileAttente {
       arret = arretIci;
       if (arret !== 'aucun') break;
     }
-    return { livres, refuses, restants: this.enAttente().length, arret };
+    return { livres, refuses, restants: this.enAttente().length, arret, ...(nonNote !== undefined ? { nonNote } : {}) };
   }
 }

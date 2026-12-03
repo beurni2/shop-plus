@@ -50,7 +50,7 @@ export function resetFiles(): void {
 }
 
 /**
- * P31 — A PHONE WHOSE STORAGE REFUSES WRITES (a full disk), and the app lives
+ * ECRANS-REVENDEUSE-1 — A PHONE WHOSE STORAGE REFUSES WRITES (a full disk), and the app lives
  * on. `refuserEcritures(n)` makes the next `n` `write` calls (every one, with
  * no `n`) do what the native write does when the disk is full: the file it
  * opened in truncate mode is left EMPTY, then the call throws an `Error`

@@ -15,10 +15,12 @@ import { porteContester, porteVentes, type Livre, type Monde } from './contestat
  * cut by a switch around the fake (a thrown fetch, as RN's client throws):
  *   · the first send reached the order and its answer was lost: her sales are
  *     read again, and the row says « Contestation notée »;
- *   · the read after it was lost too: « pas partie » stays with her sentence and
- *     « Envoyer »; her retry meets her own appeal and the screen says it is noted;
+ *   · the read after it was lost too: no answer is said as no answer (never
+ *     « pas partie »), with her sentence and « Envoyer »; her retry meets her
+ *     own appeal and the screen says it is noted;
  *   · the founder ruled before her tap: the row shows the ruling, never « pas partie »;
- *   · a send that never left: « pas partie », her sentence, « Envoyer » — as before.
+ *   · a send that never left: the same « no answer », her sentence, « Envoyer »;
+ *   · a REFUSAL whose re-read was lost still says « pas partie ».
  * The four questions: the tree survives each tap; « Envoyer » is there and
  * wired; a failed send leaves her a way to send again; she reaches the noted
  * state. WHAT IT MAY NEVER CLAIM: appearance — see `test/doubles/react-native.tsx`.
@@ -34,6 +36,7 @@ const COMPTE = { accountId: 'rs-7777', name: 'Awa Traoré', state: 'active' } as
 const NOTEE = 'Contestation notée.';
 const REFUSEE = 'ce gain ne sera pas versé';
 const PAS_PARTIE = 'La contestation n’est pas partie.';
+const SANS_REPONSE = 'Pas de réponse pour le moment. Réessayez : si votre contestation est déjà arrivée, elle ne sera pas comptée deux fois.';
 const BASE_PHRASE = 'Le numéro de la cliente est le même que le vôtre.';
 const CHAMP = 'Dites-nous en une phrase pourquoi cette vente est normale.';
 const MOTS = 'Ma cliente a commandé avec mon téléphone.';
@@ -171,7 +174,7 @@ describe('ECRANS-REVENDEUSE-1 — « Contester » says what the order holds, wha
     screen.unmount();
   }, 20_000);
 
-  it('R1b — the answer AND the read after it were lost: « pas partie » stays with her sentence; her retry meets her own appeal and the screen says it is noted; the order keeps ONE appeal, her first words', async () => {
+  it('R1b — the answer AND the read after it were lost: « pas de réponse », never « pas partie », with her sentence; her retry meets her own appeal and the screen says it is noted; the order keeps ONE appeal, her first words', async () => {
     const livre = livreTenu();
     let net!: ReturnType<typeof reseau>;
     const monde: Monde = { reponsePerdue: true, apresAppel: () => { net.mort = true; } };
@@ -184,7 +187,8 @@ describe('ECRANS-REVENDEUSE-1 — « Contester » says what the order holds, wha
 
     expect(livre.appels).toHaveLength(1);
     expect(lectures(net), 'her sales were asked again (the dead network ate the read)').toBe(avant + 1);
-    await attendre(screen, PAS_PARTIE);
+    await attendre(screen, SANS_REPONSE);
+    expect(screen.shows(PAS_PARTIE), 'an answer that never came back is not « pas partie »: it may have arrived').toBe(false);
     expect(champ(screen), 'her sentence is still in the field').toBe(MOTS);
     expect(screen.canPress('Envoyer'), 'a way to send again').toBe(true);
 
@@ -238,7 +242,7 @@ describe('ECRANS-REVENDEUSE-1 — « Contester » says what the order holds, wha
     screen.unmount();
   }, 20_000);
 
-  it('R1d (as before) — a send that never left: « pas partie », her sentence, « Envoyer »; the order holds nothing; once the network is back her send is noted', async () => {
+  it('R1d — a send with no answer at all: « pas de réponse », never « pas partie », her sentence, « Envoyer »; the order holds nothing; once the network is back her send is noted', async () => {
     const livre = livreTenu();
     const { screen, net } = await ouvrirSaContestation(livre);
     net.mort = true;
@@ -246,7 +250,8 @@ describe('ECRANS-REVENDEUSE-1 — « Contester » says what the order holds, wha
     await laisserPasser(screen);
 
     expect(livre.appels, 'nothing reached the order').toEqual([]);
-    await attendre(screen, PAS_PARTIE);
+    await attendre(screen, SANS_REPONSE);
+    expect(screen.shows(PAS_PARTIE), 'the phone cannot know it did not arrive: never « pas partie »').toBe(false);
     expect(champ(screen), 'her sentence is still in the field').toBe(MOTS);
     expect(screen.canPress('Envoyer')).toBe(true);
 
@@ -256,6 +261,52 @@ describe('ECRANS-REVENDEUSE-1 — « Contester » says what the order holds, wha
     expect(livre.appels).toEqual([{ orderId: 'ord-c-0007', texte: MOTS }]);
     await attendre(screen, NOTEE);
     expect(screen.shows(PAS_PARTIE)).toBe(false);
+    expect(screen.shows(SANS_REPONSE)).toBe(false);
+    screen.unmount();
+  }, 20_000);
+
+  it('R1e — a REFUSAL whose re-read was lost still says « pas partie », never « pas de réponse »; once the network is back the row shows why', async () => {
+    const livre = livreTenu();
+    await seedAdmise();
+    await moinsDeMouvement();
+    let net!: ReturnType<typeof reseau>;
+    const porte = porteContester(livre);
+    // the network dies right after the door's FIRST answer: her quiet re-read is lost
+    let coupe = false;
+    const puisCoupe: Route = (path, body, search) => {
+      const r = porte(path, body, search);
+      if (r !== null && !coupe) {
+        coupe = true;
+        net.mort = true;
+      }
+      return r;
+    };
+    wire([...routesCommunes, porteVentes(livre), puisCoupe]);
+    net = reseau();
+    const screen = await mountApp();
+    for (let i = 0; i < 10 && !screen.canPress('Gains'); i += 1) await screen.settle();
+    await screen.press('Gains');
+    await attendre(screen, BASE_PHRASE);
+    await screen.press('Contester');
+    await screen.settle();
+    await screen.type(MOTS, CHAMP);
+    livre.ventes[0]!.resolution = 'violation';
+    const avant = lectures(net);
+    await screen.press('Envoyer');
+    await laisserPasser(screen);
+
+    expect(livre.appels, 'the order took nothing').toEqual([]);
+    expect(lectures(net), 'her sales were asked again (the dead network ate the read)').toBe(avant + 1);
+    await attendre(screen, PAS_PARTIE);
+    expect(screen.shows(SANS_REPONSE), 'a refusal is an answer').toBe(false);
+    expect(champ(screen), 'her sentence is still in the field').toBe(MOTS);
+    expect(screen.canPress('Envoyer'), 'a way to send again').toBe(true);
+
+    net.mort = false;
+    await screen.press('Envoyer');
+    await laisserPasser(screen);
+    await attendre(screen, REFUSEE);
+    expect(screen.canPress('Envoyer')).toBe(false);
     screen.unmount();
   }, 20_000);
 });

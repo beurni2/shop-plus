@@ -2832,6 +2832,12 @@
   "screenClass": "status"
  },
  {
+  "key": "gains.lien_proche_sans_reponse",
+  "fr": "Pas de réponse pour le moment. Réessayez : si votre contestation est déjà arrivée, elle ne sera pas comptée deux fois.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
   "key": "gains.adjusted_titre",
   "fr": "Corrigé",
   "register": "money",
@@ -3506,6 +3512,12 @@
  {
   "key": "attente.annule",
   "fr": "Annulé. Rien n’a été envoyé.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "attente.annule_deja_parti",
+  "fr": "Retiré de la liste. Mais l’envoi était déjà arrivé : ce changement est fait.",
   "register": "neutral",
   "screenClass": "status"
  },
