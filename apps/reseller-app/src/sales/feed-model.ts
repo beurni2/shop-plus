@@ -74,7 +74,7 @@ export type FeedVue =
    *  code did not keep. Her screen must be able to tell « the server sent
    *  nothing » from « the server sent rows and none of them is a sale », the
    *  second being a wire bug that would otherwise be invisible. */
-  | ({ readonly kind: 'empty'; readonly incomplet: boolean; readonly nonConfirmees: number } & FinsSansGain & VentesRetenues)
+  | ({ readonly kind: 'empty'; readonly incomplet: boolean; readonly nonConfirmees: number } & FinsSansGain & VentesRetenues & Plafond)
   | ({
       readonly kind: 'ready';
       readonly ventes: readonly VenteReelle[];
@@ -87,7 +87,16 @@ export type FeedVue =
        *  surfaced rather than silently dropped, because a silent drop is how a
        *  wire bug becomes invisible. */
       readonly nonConfirmees: number;
-    } & FinsSansGain & VentesRetenues);
+    } & FinsSansGain & VentesRetenues & Plafond);
+
+/**
+ * LISTES-PAGES-1 — the read stopped at its ceiling with more sales after it:
+ * this is how many it holds, her most recent. Said as what it is, never as a
+ * read that failed. ABSENT when she holds all of them.
+ */
+interface Plafond {
+  readonly plafond?: number;
+}
 
 /**
  * Sales that ended before delivery — refused, or refunded — are neither a paid
@@ -140,9 +149,10 @@ function etatKeyPour(r: FeedVente): string {
  * of `false` would let a screen written as `vueDesVentes(res.ventes)` report a
  * partial feed as the whole truth, with no type error to catch it — the exact
  * lie B3 was fixed to prevent. Making it required moves that from a discipline
- * to a compile error.
+ * to a compile error. `plafond` is required for the same reason (`null` when
+ * the read holds all her sales).
  */
-export function vueDesVentes(rows: readonly FeedVente[], incomplet: boolean): FeedVue {
+export function vueDesVentes(rows: readonly FeedVente[], incomplet: boolean, plafond: number | null): FeedVue {
   const refusees = rows.filter((r) => finSansGain(r) === 'refusee').length;
   const remboursees = rows.filter((r) => finSansGain(r) === 'remboursee').length;
   const vivantes = rows.filter((r) => finSansGain(r) === null);
@@ -153,6 +163,7 @@ export function vueDesVentes(rows: readonly FeedVente[], incomplet: boolean): Fe
     ...(refusees > 0 ? { refusees } : {}),
     ...(remboursees > 0 ? { remboursees } : {}),
     ...(retenues > 0 ? { retenues } : {}),
+    ...(plafond !== null ? { plafond } : {}),
   };
   const comptees = vivantes.filter((r) => !lienRetenu(r));
   const confirmees = comptees.filter((r) => r.state === 'confirmed');

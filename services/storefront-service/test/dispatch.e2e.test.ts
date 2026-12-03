@@ -773,15 +773,19 @@ describe('RF-1a B2 — a row lost at confirmation time is repaired by the next w
 });
 
 /**
- * RF-1a B3 — TRUNCATION, proven with rows that are ALL READABLE.
+ * RF-1a B3 — A FEED LONGER THAN ONE PAGE, proven with rows that are ALL READABLE.
  *
  * The first attempt at this test registered 45 rows naming orders that did not
  * exist. Every row was unreadable, so `incomplet` was true for the WRONG
  * REASON and both truncation mutations stayed green — the test was itself the
  * failure mode it was written to catch. Here every row is a REAL confirmed
- * sale, so the ONLY possible source of incompleteness is the cap.
+ * sale, so the ONLY possible source of incompleteness is the page size.
+ *
+ * LISTES-PAGES-1 — the page now names the next one, and a reader that follows
+ * it reaches the third sale. The rule this test was written for is kept: a
+ * reader that does NOT ask for the next page is still told its list is not whole.
  */
-describe('RF-1a B3 — a feed longer than the fan-out cap is truncated and SAYS so', () => {
+describe('RF-1a B3 — a feed longer than one page never claims to be whole, and every page is reachable', () => {
   const persistT = mkdtempSync(join(tmpdir(), 'rf1a-trunc-'));
   const capped = new Miniflare({
     modules: true,
@@ -815,7 +819,7 @@ describe('RF-1a B3 — a feed longer than the fan-out cap is truncated and SAYS 
     },
   });
 
-  it('THREE real confirmed sales, a cap of two: she sees two and the answer declares itself partial', async () => {
+  it('THREE real confirmed sales, pages of two: the reader that does not page is told it is partial, the reader that pages reaches the third', async () => {
     const S = await seance(capped, 'cap');
     const B = boutiqueDe(S, 'CAP');
     const RID = S.accountId;
@@ -871,16 +875,31 @@ describe('RF-1a B3 — a feed longer than the fan-out cap is truncated and SAYS 
     }
 
     const code = S.session;
-    const res = await capped.dispatchFetch('http://c/reseller/ventes', {
-      headers: { Authorization: `Bearer ${code}` },
-    });
-    const body = (await res.json()) as { ventes: Record<string, unknown>[]; incomplet: boolean };
+    type Corps = { ventes: Record<string, unknown>[]; incomplet: boolean; next?: string };
+    const lire = async (query: string): Promise<Corps> =>
+      (await (await capped.dispatchFetch(`http://c/reseller/ventes${query}`, {
+        headers: { Authorization: `Bearer ${code}` },
+      })).json()) as Corps;
 
-    // Exactly the cap — and every row that DID come back is a real, readable sale
-    expect(body.ventes.length, 'the cap must bound the fan-out').toBe(2);
+    // A reader that does not page: exactly one page — and every row that DID come back is a real, readable sale
+    const body = await lire('');
+    expect(body.ventes.length, 'the page size must bound the fan-out').toBe(2);
     for (const v of body.ventes) expect(v['resellerNet']).toBe(2_500); // FRAIS-ZERO: net = C+M
-    // …and the truncation is DECLARED, not silently swallowed
-    expect(body.incomplet, 'a truncated feed must never claim to be complete').toBe(true);
+    // …and what it will not read is DECLARED, not silently swallowed
+    expect(body.incomplet, 'a page that is not the whole list must never claim to be complete').toBe(true);
+
+    // A reader that pages: two, then the third, each page whole, no sale twice
+    const p1 = await lire('?suite=1');
+    expect(p1.ventes.length).toBe(2);
+    expect(p1.incomplet).toBe(false);
+    expect(typeof p1.next).toBe('string');
+    const p2 = await lire(`?suite=1&cursor=${encodeURIComponent(p1.next!)}`);
+    expect(p2.ventes.length, 'the third sale is reached').toBe(1);
+    expect(p2.incomplet).toBe(false);
+    expect(p2.next).toBeUndefined();
+    const vues = [...p1.ventes, ...p2.ventes].map((v) => v['orderId']);
+    expect(new Set(vues).size).toBe(3);
+    for (const v of p2.ventes) expect(v['resellerNet']).toBe(2_500);
 
     await capped.dispose();
     rmSync(persistT, { recursive: true, force: true });

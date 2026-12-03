@@ -103,9 +103,9 @@ export function useVentesReelles(store: CodeStore, port: ResellerFeedPort | null
       code.current = theCode;
       setCodePresent(true);
       setRefuse(false);
-      setVue(vueDesVentes(res.ventes, res.incomplet));
+      setVue(vueDesVentes(res.ventes, res.incomplet, res.plafond ?? null));
       // The RAW rows — see `VentesReelles.gains` for why this cannot read `vue`.
-      setGains(vueDesGains(res.ventes, res.incomplet));
+      setGains(vueDesGains(res.ventes, res.incomplet, res.plafond ?? null));
     },
     [port],
   );

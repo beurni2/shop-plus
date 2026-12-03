@@ -45,7 +45,7 @@ const catalogue = JSON.parse(readFileSync(new URL('../i18n/catalog.json', import
 
 describe('« Mes ventes » — a held sale is set aside and said', () => {
   it('a held sale leaves the list and its total, and is counted on its own line', () => {
-    const vue = vueDesVentes([row(), retenue(), LIVREE], false);
+    const vue = vueDesVentes([row(), retenue(), LIVREE], false, null);
     if (vue.kind !== 'ready') throw new Error(`expected ready, got ${vue.kind}`);
     expect(vue.ventes.map((v) => v.orderId), 'newest first, the held sale absent').toEqual(['ord-l', 'ord-1']);
     expect(vue.retenues).toBe(1);
@@ -58,12 +58,12 @@ describe('« Mes ventes » — a held sale is set aside and said', () => {
   });
 
   it('two held sales → the plural line; none → no count and no line', () => {
-    const deux = vueDesVentes([row(), retenue(), retenue({ orderId: 'ord-r2' })], false);
+    const deux = vueDesVentes([row(), retenue(), retenue({ orderId: 'ord-r2' })], false, null);
     if (deux.kind !== 'ready') throw new Error(`expected ready, got ${deux.kind}`);
     expect(deux.retenues).toBe(2);
     expect(ecranDesVentes(deux).noticeKeys).toEqual(['ventes.retenues_plusieurs']);
 
-    const aucune = vueDesVentes([row(), LIVREE], false);
+    const aucune = vueDesVentes([row(), LIVREE], false, null);
     expect('retenues' in aucune, 'absent, never a zero standing in for nothing').toBe(false);
     expect(ecranDesVentes(aucune).noticeKeys).toEqual([]);
   });
@@ -77,6 +77,7 @@ describe('« Mes ventes » — a held sale is set aside and said', () => {
         retenue({ orderId: 'ord-levee', lienProche: { outcome: 'auto_void', signals: ['phone'], contestee: true, resolution: 'clear' } }),
       ],
       false,
+      null,
     );
     if (vue.kind !== 'ready') throw new Error(`expected ready, got ${vue.kind}`);
     expect(vue.ventes.map((v) => v.orderId)).toEqual(['ord-levee', 'ord-1']);
@@ -90,7 +91,7 @@ describe('« Mes ventes » — a held sale is set aside and said', () => {
       resellerNet: 2_500,
       lienProche: { outcome: 'auto_void', signals: ['phone'], contestee: true, resolution: 'violation' },
     });
-    const vue = vueDesVentes([row(), violation], false);
+    const vue = vueDesVentes([row(), violation], false, null);
     if (vue.kind !== 'ready') throw new Error(`expected ready, got ${vue.kind}`);
     expect(vue.retenues).toBe(1);
     const ecran = ecranDesVentes(vue);
@@ -99,7 +100,7 @@ describe('« Mes ventes » — a held sale is set aside and said', () => {
   });
 
   it('only held sales → the honest empty, with the held line still said', () => {
-    const vue = vueDesVentes([retenue()], false);
+    const vue = vueDesVentes([retenue()], false, null);
     expect(vue).toEqual({ kind: 'empty', incomplet: false, nonConfirmees: 0, retenues: 1 });
     const ecran = ecranDesVentes(vue);
     expect(ecran.kind).toBe('vide');
@@ -107,20 +108,20 @@ describe('« Mes ventes » — a held sale is set aside and said', () => {
   });
 
   it('a held sale is not a « non-sale »: it never counts as not confirmed', () => {
-    const vue = vueDesVentes([row(), retenue()], false);
+    const vue = vueDesVentes([row(), retenue()], false, null);
     if (vue.kind !== 'ready') throw new Error(`expected ready, got ${vue.kind}`);
     expect(vue.nonConfirmees).toBe(0);
   });
 
   it('a refunded sale is said once, as refunded, even when the order held its commission', () => {
-    const vue = vueDesVentes([row(), retenue({ state: 'refunded' })], false);
+    const vue = vueDesVentes([row(), retenue({ state: 'refunded' })], false, null);
     if (vue.kind !== 'ready') throw new Error(`expected ready, got ${vue.kind}`);
     expect(vue.remboursees).toBe(1);
     expect('retenues' in vue).toBe(false);
   });
 
   it('the lines keep their fixed order: unread, non-sales, refused, refunded, then held', () => {
-    const vue = vueDesVentes([row(), row({ orderId: 'ord-x', refusee: true }), retenue()], true);
+    const vue = vueDesVentes([row(), row({ orderId: 'ord-x', refusee: true }), retenue()], true, null);
     expect(ecranDesVentes(vue).noticeKeys).toEqual(['ventes.reel_incomplet', 'gains.refusees_une', 'ventes.retenue_une']);
   });
 });
@@ -128,7 +129,7 @@ describe('« Mes ventes » — a held sale is set aside and said', () => {
 describe('« Mes ventes » — a sale Séra delivered says so', () => {
   it('validated by Séra → « LIVRÉE PAR SÉRA », above readiness; otherwise the furthest Boutik+ fact', () => {
     const cle = (r: FeedVente): string => {
-      const vue = vueDesVentes([r], false);
+      const vue = vueDesVentes([r], false, null);
       if (vue.kind !== 'ready') throw new Error(`expected ready, got ${vue.kind}`);
       return vue.ventes[0]!.etatKey;
     };
@@ -140,12 +141,12 @@ describe('« Mes ventes » — a sale Séra delivered says so', () => {
   });
 
   it('the Séra line stands only while a listed sale is still on its way', () => {
-    const suite = (rows: FeedVente[]): boolean => ecranDesVentes(vueDesVentes(rows, false)).suiteSera;
+    const suite = (rows: FeedVente[]): boolean => ecranDesVentes(vueDesVentes(rows, false, null)).suiteSera;
     expect(suite([row(), LIVREE]), 'one sale still on its way').toBe(true);
     expect(suite([row()])).toBe(true);
     expect(suite([LIVREE, row({ orderId: 'ord-l2', livree: true })]), 'every listed sale delivered').toBe(false);
     expect(suite([LIVREE, retenue()]), 'the held sale is not listed; the listed one is delivered').toBe(false);
-    for (const vue of [{ kind: 'loading' } as const, { kind: 'unreachable' } as const, vueDesVentes([], false), vueDesVentes([retenue()], false)]) {
+    for (const vue of [{ kind: 'loading' } as const, { kind: 'unreachable' } as const, vueDesVentes([], false, null), vueDesVentes([retenue()], false, null)]) {
       expect(ecranDesVentes(vue).suiteSera, `${vue.kind}: no list, no line under it`).toBe(false);
     }
   });

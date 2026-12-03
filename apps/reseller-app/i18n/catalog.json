@@ -222,6 +222,12 @@
   "screenClass": "status"
  },
  {
+  "key": "ventes.plafond",
+  "fr": "Voici vos {n} ventes les plus récentes. Les plus anciennes ne sont pas dans cette liste.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
   "key": "ventes.reel_non_confirmees",
   "fr": "Des lignes reçues ne sont pas des ventes. Nous vérifions.",
   "register": "neutral",
@@ -2924,6 +2930,12 @@
  {
   "key": "gains.incomplet",
   "fr": "Nous n'avons pas pu tout lire. Cette liste n'est pas complète.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "gains.plafond",
+  "fr": "Ces montants comptent vos {n} ventes les plus récentes. Les plus anciennes ne sont pas comptées ici.",
   "register": "money",
   "screenClass": "status"
  },

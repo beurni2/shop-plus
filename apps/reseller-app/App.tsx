@@ -3689,7 +3689,7 @@ export default function App() {
                 ventesReelles.ecran.noticeKeys.length === 0 ? null : (
                   <Card style={styles.problemeEncart}>
                     {ventesReelles.ecran.noticeKeys.map((k) => (
-                      <Text key={k} style={styles.message}>{t(k)}</Text>
+                      <Text key={k} style={styles.message}>{ventesReelles.ecran.noticeParams[k] === undefined ? t(k) : tf(k, ventesReelles.ecran.noticeParams[k]!)}</Text>
                     ))}
                   </Card>
                 )
@@ -3720,7 +3720,7 @@ export default function App() {
                 {...(ventesReelles.ecran.hintKey === undefined ? {} : { hint: t(ventesReelles.ecran.hintKey) })}
               />
               {ventesReelles.ecran.noticeKeys.map((k) => (
-                <Text key={k} style={styles.noteLine}>{t(k)}</Text>
+                <Text key={k} style={styles.noteLine}>{ventesReelles.ecran.noticeParams[k] === undefined ? t(k) : tf(k, ventesReelles.ecran.noticeParams[k]!)}</Text>
               ))}
               {ventesReelles.ecran.kind === 'hors_ligne' && (
                 <SecondaryButton label={t('ventes.reel_chargement')} onPress={() => { void ventesReelles.recharger(); }} />

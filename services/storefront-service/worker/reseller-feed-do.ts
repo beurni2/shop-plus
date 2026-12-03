@@ -134,6 +134,74 @@ async function effacerAnciensCodes(storage: DurableObjectStorage): Promise<void>
   await storage.put(PURGE_RECEIPT, { at: new Date().toISOString(), erased });
 }
 
+/**
+ * LISTES-PAGES-1 — her rows again, under a key in her list's own order:
+ * `vente:{reseller}:{at}|{orderId}`. `at` is always a 24-character UTC
+ * instant and order ids are ASCII, so the stored key order IS her list's
+ * order (newest first read backwards: `at`, then `orderId`), and one page is
+ * one bounded read back from a cursor instead of a sort of every row of hers.
+ */
+const VENTE_PREFIX = 'vente:';
+/** The length of every `at` this book writes (`toISOString`, years 0000–9999). */
+const HORLOGE = 24;
+/** Her page when none is asked: the sales read's own fan-out bound. */
+const PAGE_VENTES = 40;
+/** The receipt of the one-time indexing of the rows stored before the time key existed. */
+const RECU_VENTES = 'rangement:ventes';
+/** 127 rows and the receipt: one put of 128 keys, the most one storage write accepts. */
+const LOT_RANGEMENT = 127;
+
+/**
+ * The time-ordered key of a row of hers (`qui` is her escaped id) — and, given
+ * a cursor's clock and id, the first key past it. A clock of another length
+ * names no stored row and compares the way the founder's index compares one:
+ * against the clocks themselves when shorter, past every row on its first 24
+ * characters when longer.
+ */
+function cleVente(qui: string, at: string, orderId: string): string {
+  const sienne = `${VENTE_PREFIX}${qui}:`;
+  if (at.length === HORLOGE) return `${sienne}${at}|${orderId}`;
+  return at.length < HORLOGE ? `${sienne}${at}` : `${sienne}${at.slice(0, HORLOGE)}}`;
+}
+
+interface RecuRangement {
+  /** The last `row:` key indexed; the next batch starts after it. */
+  readonly curseur?: string;
+  readonly lignes: number;
+  readonly fin?: string;
+}
+
+/**
+ * LISTES-PAGES-1 — index ONCE every row stored before the time key existed.
+ * Each batch writes its time keys and the receipt in one put, so a wake that
+ * stops between batches resumes after the last batch written, and a batch
+ * written twice writes the same keys with the same values.
+ */
+async function rangerVentesUneFois(storage: DurableObjectStorage): Promise<void> {
+  let recu = (await storage.get<RecuRangement>(RECU_VENTES)) ?? { lignes: 0 };
+  while (recu.fin === undefined) {
+    const lot = await storage.list<FeedRow>({
+      prefix: ROW_PREFIX,
+      limit: LOT_RANGEMENT,
+      ...(recu.curseur !== undefined ? { startAfter: recu.curseur } : {}),
+    });
+    const cles = [...lot.keys()];
+    const curseur = cles.length > 0 ? cles[cles.length - 1] : recu.curseur;
+    recu = {
+      lignes: recu.lignes + cles.length,
+      ...(curseur !== undefined ? { curseur } : {}),
+      ...(cles.length < LOT_RANGEMENT ? { fin: new Date().toISOString() } : {}),
+    };
+    const entrees: Record<string, unknown> = { [RECU_VENTES]: recu };
+    for (const [cle, r] of lot) {
+      // `row:{escaped reseller}:{order}` — the escaped id holds no `:`, so the first one is the boundary.
+      const corps = cle.slice(ROW_PREFIX.length);
+      entrees[cleVente(corps.slice(0, corps.indexOf(':')), r.at, r.orderId)] = { orderId: r.orderId, at: r.at } satisfies FeedRow;
+    }
+    await storage.put(entrees);
+  }
+}
+
 /** One confirmed sale, as the INDEX holds it: ids and a clock, nothing more.
  *  Every fact the reseller reads is fetched from the order's own object at
  *  read time, so this index can never serve a stale state or a stale franc. */
@@ -143,6 +211,9 @@ interface FeedRow {
 }
 
 export class ResellerFeedDO {
+  /** The rows stored before the time key are indexed on this instance's first request that is not a restore call. */
+  private range = false;
+
   constructor(
     private readonly state: DurableObjectState,
     private readonly env: ResellerFeedEnv,
@@ -208,6 +279,12 @@ export class ResellerFeedDO {
 
   async fetch(request: Request): Promise<Response> {
     if (estRestauration(request)) return restauration(request, this.state);
+    if (!this.range) {
+      await this.state.blockConcurrencyWhile(async () => {
+        await rangerVentesUneFois(this.state.storage);
+        this.range = true;
+      });
+    }
     const { pathname } = new URL(request.url);
 
     /** REGISTER a confirmed sale into ITS reseller's index. Written by the
@@ -233,7 +310,9 @@ export class ResellerFeedDO {
       const key = `${ROW_PREFIX}${encodeURIComponent(resellerId)}:${orderId}`;
       const existing = await this.state.storage.get<FeedRow>(key);
       if (existing !== undefined) return Response.json({ ok: true, status: 'already_registered' });
-      await this.state.storage.put(key, { orderId, at: new Date().toISOString() } satisfies FeedRow);
+      const row = { orderId, at: new Date().toISOString() } satisfies FeedRow;
+      // LISTES-PAGES-1 — the time key in the same write: the row is never on one key and missing from the other.
+      await this.state.storage.put({ [key]: row, [cleVente(encodeURIComponent(resellerId), row.at, orderId)]: row });
       return Response.json({ ok: true, status: 'registered' });
     }
 
@@ -244,18 +323,51 @@ export class ResellerFeedDO {
      * speaks), or the founder's key-C suivi read. INTERNAL ONLY — a DO fetch
      * is reachable solely from the composition root, exactly like /register;
      * no external path leads here. Newest first.
+     *
+     * LISTES-PAGES-1 — ONE PAGE, never her whole list: `limit` rows (40 when
+     * none is asked) after `cursor` (the `next` a previous page answered),
+     * read in her list's order from the time keys — `at` desc, then `orderId`
+     * desc — limit + 1 rows back from the cursor. The cursor is a COMPARISON
+     * (« clock|id », each URI-escaped), the rule the founder's index uses: a
+     * sale registered while she pages lands before it and nothing she is
+     * walking shifts. `X-Lignes-Lues` says how many rows the read returned.
      */
     if (request.method === 'POST' && pathname === '/rows') {
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       const resellerId = body?.['resellerId'];
-      if (typeof resellerId !== 'string' || resellerId === '' || resellerId.length > 128) {
+      const limit = body?.['limit'] ?? PAGE_VENTES;
+      const cursor = body?.['cursor'];
+      if (
+        typeof resellerId !== 'string' || resellerId === '' || resellerId.length > 128 ||
+        typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 ||
+        (cursor !== undefined && typeof cursor !== 'string')
+      ) {
         return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
       }
-      const rows = await this.state.storage.list<FeedRow>({ prefix: `${ROW_PREFIX}${encodeURIComponent(resellerId)}:` });
-      const orders = [...rows.values()]
-        .sort((a, b) => (a.at < b.at ? 1 : -1))
-        .map((r) => ({ orderId: r.orderId, at: r.at }));
-      return Response.json({ ok: true, resellerId, orders });
+      const qui = encodeURIComponent(resellerId);
+      let fin = `${VENTE_PREFIX}${qui};`;
+      if (cursor !== undefined) {
+        const sep = cursor.indexOf('|');
+        if (sep < 0) return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+        try {
+          fin = cleVente(qui, decodeURIComponent(cursor.slice(0, sep)), decodeURIComponent(cursor.slice(sep + 1)));
+        } catch {
+          return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+        }
+      }
+      const lus = await this.state.storage.list<FeedRow>({ start: `${VENTE_PREFIX}${qui}:`, end: fin, reverse: true, limit: limit + 1 });
+      const page = [...lus.values()].slice(0, limit);
+      const dernier = page[page.length - 1];
+      const next =
+        lus.size > limit && dernier !== undefined ? `${encodeURIComponent(dernier.at)}|${encodeURIComponent(dernier.orderId)}` : undefined;
+      const answer = Response.json({
+        ok: true,
+        resellerId,
+        orders: page.map((r) => ({ orderId: r.orderId, at: r.at })),
+        ...(next !== undefined ? { next } : {}),
+      });
+      answer.headers.set('X-Lignes-Lues', String(lus.size));
+      return answer;
     }
 
     /**

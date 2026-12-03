@@ -40,7 +40,8 @@ const ANCIENNE_ID = 'rs-0042';
  * the SAME persisted store the real Worker then opens. A stand-in object of
  * the same class name writes the two records the old `/code/mint` wrote (the
  * hash door and the founder-side pointer that kept the plaintext) and a sale
- * row — nothing else. A code that still opened the door would come back with
+ * row, with the time key the book's first wake gives every row written before
+ * it — nothing else. A code that still opened the door would come back with
  * that row, so an empty or refused answer cannot hide a live door.
  */
 async function laisserUnAncienCode(): Promise<void> {
@@ -64,6 +65,7 @@ async function laisserUnAncienCode(): Promise<void> {
       [`codehash:${sha256(ANCIEN)}`]: { resellerId: ANCIENNE_ID, mintedAt },
       [`resellercode:${ANCIENNE_ID}`]: { hash: sha256(ANCIEN), mintedAt, code: ANCIEN },
       [`row:${ANCIENNE_ID}:ord-cr-1`]: { orderId: 'ord-cr-1', at: mintedAt },
+      [`vente:${ANCIENNE_ID}:${mintedAt}|ord-cr-1`]: { orderId: 'ord-cr-1', at: mintedAt },
     }),
   });
   await avant.dispose();

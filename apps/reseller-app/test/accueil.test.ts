@@ -41,8 +41,8 @@ function vente(orderId: string, state: FeedState, net: number): FeedVente {
 /** The home screen as the app builds it, from raw rows. */
 function accueilDe(rows: readonly FeedVente[], incomplet = false) {
   return ecranAccueil(
-    ecranDesGains(vueDesGains(rows, incomplet)),
-    ecranDesVentes(vueDesVentes(rows, incomplet)),
+    ecranDesGains(vueDesGains(rows, incomplet, null)),
+    ecranDesVentes(vueDesVentes(rows, incomplet, null)),
   );
 }
 
@@ -79,7 +79,7 @@ describe('ACCUEIL-HONESTY-1 — a figure on the home screen means a real sale, o
     // …and that is not a coincidence of how someone typed a list: every rung
     // the LADDER marks dormant is absent, and every rung it marks live is
     // present. When `Eligible` becomes reachable, home grows a card on its own.
-    const echelle = ecranDesGains(vueDesGains([vente('ord-1', 'confirmed', 1_000)], false));
+    const echelle = ecranDesGains(vueDesGains([vente('ord-1', 'confirmed', 1_000)], false, null));
     const vivants = echelle.paliers.filter((p) => !p.enSommeil).map((p) => p.etat);
     const dormants = echelle.paliers.filter((p) => p.enSommeil).map((p) => p.etat);
     expect(vue.gains.cartes.map((c) => c.etat)).toEqual(vivants);
@@ -134,9 +134,9 @@ describe('ACCUEIL-HONESTY-1 — a figure on the home screen means a real sale, o
     const vue = accueilDe([vivante, refusee, remboursee]);
     expect(vue.apercu.map((l) => [l.orderId, l.netFcfa])).toEqual([['ord-ok', 3_000]]);
     // …and « Mes ventes » says each on its own line, never « nous vérifions ».
-    const liste = ecranDesVentes(vueDesVentes([vivante, refusee, remboursee], false));
+    const liste = ecranDesVentes(vueDesVentes([vivante, refusee, remboursee], false, null));
     expect(liste.noticeKeys).toEqual(['gains.refusees_une', 'gains.remboursees_une']);
-    const seules = ecranDesVentes(vueDesVentes([refusee, { ...refusee, orderId: 'ord-ref2' }, remboursee, { ...remboursee, orderId: 'ord-rem2' }], false));
+    const seules = ecranDesVentes(vueDesVentes([refusee, { ...refusee, orderId: 'ord-ref2' }, remboursee, { ...remboursee, orderId: 'ord-rem2' }], false, null));
     expect(seules.kind, 'nothing left to list').toBe('vide');
     expect(seules.noticeKeys).toEqual(['ventes.refusees_plusieurs', 'ventes.remboursees_plusieurs']);
     // CONTROL — a delivered sale that also carries a refusal fact stays a sale.
@@ -150,7 +150,7 @@ describe('ACCUEIL-HONESTY-1 — a figure on the home screen means a real sale, o
     if (vue.gains.kind !== 'chiffres') throw new Error(vue.gains.kind);
     for (const c of vue.gains.cartes) expect(c.netFcfa).toBe(0);
     // and it is not silently dropped from her world — « Mes gains » discloses it
-    expect(ecranDesGains(vueDesGains([vente('ord-ko', 'payment_failed', 7_000)], false)).noticeKeys)
+    expect(ecranDesGains(vueDesGains([vente('ord-ko', 'payment_failed', 7_000)], false, null)).noticeKeys)
       .toContain('gains.sans_obligation');
   });
 
@@ -221,7 +221,7 @@ describe('ACCUEIL-HONESTY-1 — a figure on the home screen means a real sale, o
     }
     // …and the rows are the SAME objects the ventes screen paints, so home can
     // never show a sale « Mes ventes » does not have.
-    expect(vue.apercu).toEqual(ecranDesVentes(vueDesVentes(rows, false)).lignes.slice(0, APERCU_MAX));
+    expect(vue.apercu).toEqual(ecranDesVentes(vueDesVentes(rows, false, null)).lignes.slice(0, APERCU_MAX));
   });
 
   it('no list ⇒ the FEED’s own sentence, so home and « Mes ventes » never describe one situation two ways', () => {
@@ -240,7 +240,7 @@ describe('ACCUEIL-HONESTY-1 — a figure on the home screen means a real sale, o
 
   it('an EMPTY feed still says the empty thing — « aucune vente », not a blank home', () => {
     const vue = accueilDe([]);
-    const feed = ecranDesVentes(vueDesVentes([], false));
+    const feed = ecranDesVentes(vueDesVentes([], false, null));
     expect(feed.kind).toBe('vide');
     expect(vue.apercuEtatKey).toBe('ventes.vide_titre');
     expect(vue.apercuHintKey).toBe('ventes.vide_hint');

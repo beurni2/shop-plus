@@ -35,7 +35,7 @@ const ALL_STATES: FeedVue[] = [
   { kind: 'refused' },
   { kind: 'unreachable' },
   { kind: 'empty', incomplet: false, nonConfirmees: 0 },
-  vueDesVentes([row()], false),
+  vueDesVentes([row()], false, null),
 ];
 
 describe('RF-1c — every state her screen can reach is honest and nameable', () => {
@@ -63,7 +63,7 @@ describe('RF-1c — every state her screen can reach is honest and nameable', ()
       + JSON.stringify(ecranDesVentes({ kind: 'empty', incomplet: true, nonConfirmees: 3 }))
       + JSON.stringify(
           ecranDesVentes(
-            vueDesVentes([row({ acceptedAt: '2026-08-02T09:00:00.000Z', readyAt: '2026-08-02T10:00:00.000Z' })], true),
+            vueDesVentes([row({ acceptedAt: '2026-08-02T09:00:00.000Z', readyAt: '2026-08-02T10:00:00.000Z' })], true, null),
           ),
         );
     // NOTE the deliberate absence of a bare « porte » term: the code-door
@@ -76,7 +76,7 @@ describe('RF-1c — every state her screen can reach is honest and nameable', ()
       expect(bytes.includes(invented), `the screen can express a state nobody proved: ${invented}`).toBe(false);
     }
 
-    const avecLivree = ecranDesVentes(vueDesVentes([row(), row({ orderId: 'ord-2', livree: true })], false));
+    const avecLivree = ecranDesVentes(vueDesVentes([row(), row({ orderId: 'ord-2', livree: true })], false, null));
     const livree = avecLivree.lignes.find((l) => l.orderId === 'ord-2');
     expect(livree?.etatKey, 'the row Séra validated reads delivered').toBe('ventes.etat_livree');
     const autres = JSON.stringify({ ...avecLivree, lignes: avecLivree.lignes.filter((l) => l.orderId !== 'ord-2') });
@@ -134,13 +134,13 @@ describe('RF-1c — every state her screen can reach is honest and nameable', ()
     expect(ecranDesVentes({ kind: 'empty', incomplet: true, nonConfirmees: 2 }).noticeKeys)
       .toEqual(['ventes.reel_incomplet', 'ventes.reel_non_confirmees']);
     // …and on a NON-EMPTY list too, which is where a short list would lie
-    const partial = ecranDesVentes(vueDesVentes([row()], true));
+    const partial = ecranDesVentes(vueDesVentes([row()], true, null));
     expect(partial.kind).toBe('liste');
     expect(partial.noticeKeys).toContain('ventes.reel_incomplet');
   });
 
   it('the list carries her NET and the proven chip — and no buyer identity at all', () => {
-    const e = ecranDesVentes(vueDesVentes([row({ acceptedAt: '2026-08-02T09:00:00.000Z' })], false));
+    const e = ecranDesVentes(vueDesVentes([row({ acceptedAt: '2026-08-02T09:00:00.000Z' })], false, null));
     if (e.kind !== 'liste') throw new Error('expected liste');
     expect(e.lignes[0]!.netFcfa).toBe(2_000);
     expect(e.lignes[0]!.etatKey).toBe('ventes.etat_preparation');
@@ -153,7 +153,7 @@ describe('RF-1c — every state her screen can reach is honest and nameable', ()
   });
 
   it('her total sums the rows on screen, never a recomputation', () => {
-    const e = ecranDesVentes(vueDesVentes([row({ resellerNet: 2_000 }), row({ orderId: 'b', resellerNet: 1_500 })], false));
+    const e = ecranDesVentes(vueDesVentes([row({ resellerNet: 2_000 }), row({ orderId: 'b', resellerNet: 1_500 })], false, null));
     if (e.kind !== 'liste') throw new Error('expected liste');
     expect(totalAffiche(e.lignes)).toBe(3_500);
   });

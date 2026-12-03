@@ -27,54 +27,89 @@ import { estRestauration, restauration } from './restauration.js';
 
 export const DISPATCH_INDEX_NAME = 'dispatch-orders';
 const ROW_PREFIX = 'dispatch:';
+/**
+ * LISTES-PAGES-1 — the same row again, under a key in the list's own order:
+ * `parDate:{firstSeenAt}|{orderId}`. `firstSeenAt` is always a 24-character
+ * UTC instant and order ids are ASCII, so the stored key order IS the total
+ * order (`firstSeenAt`, then `orderId`), and a page is one bounded read back
+ * from the cursor instead of a sort of every row the index has ever held.
+ */
+const DATE_PREFIX = 'parDate:';
+/** The length of every `firstSeenAt` this index writes (`toISOString`, years 0000–9999). */
+const HORLOGE = 24;
+/** The receipt of the one-time indexing of the rows stored by id only, before the date key existed. */
+const RECU_RANGEMENT = 'rangement:parDate';
+/** 127 rows and the receipt: one put of 128 keys, the most one storage write accepts. */
+const LOT_RANGEMENT = 127;
 
 interface DispatchRow {
   readonly orderId: string;
   readonly firstSeenAt: string;
 }
 
+interface RecuRangement {
+  /** The last id key indexed; the next batch starts after it. */
+  readonly curseur?: string;
+  readonly lignes: number;
+  readonly fin?: string;
+}
+
+const cleDate = (r: DispatchRow): string => `${DATE_PREFIX}${r.firstSeenAt}|${r.orderId}`;
+
 /**
- * DISPATCH-PAGES-1 — the page computation, PURE and exported so the one case
- * the e2e cannot manufacture — two rows registered on the SAME millisecond —
- * is deterministically provable: the DO mints `firstSeenAt` itself, so no
- * test driving the real object can force a clock collision, and it is exactly
- * under a collision that a tie-less sort would let the cursor repeat or skip
- * rows. The order is TOTAL (`firstSeenAt` desc, then `orderId` desc) and the
- * cursor is a COMPARISON against that order, never an index — a row
- * registered mid-walk lands before the cursor and no walked row ever shifts.
+ * The first key NOT on the page that follows `apres`: the rows strictly after
+ * it in the list's order are exactly the date keys below it. A clock of
+ * another length names no stored row; it compares the way the page function
+ * before this slice compared it (`firstSeenAt < seen`) — against the clocks
+ * themselves when shorter, against every row on its first 24 characters when longer.
  */
-export function paginerRegistre(
-  rows: readonly DispatchRow[],
-  limit: number | undefined,
-  apres: { seen: string; id: string } | undefined,
-): { orders: { orderId: string; firstSeenAt: string }[]; next?: string } {
-  const tri = [...rows].sort((a, b) =>
-    a.firstSeenAt === b.firstSeenAt
-      ? a.orderId < b.orderId ? 1 : -1
-      : a.firstSeenAt < b.firstSeenAt ? 1 : -1,
-  );
-  const debutIdx =
-    apres === undefined
-      ? 0
-      : tri.findIndex(
-          (r) => r.firstSeenAt < apres.seen || (r.firstSeenAt === apres.seen && r.orderId < apres.id),
-        );
-  const restant = debutIdx < 0 ? [] : tri.slice(debutIdx);
-  const page = limit === undefined ? restant : restant.slice(0, limit);
-  const orders = page.map((r) => ({ orderId: r.orderId, firstSeenAt: r.firstSeenAt }));
-  const dernier = page[page.length - 1];
-  const next =
-    limit !== undefined && dernier !== undefined && page.length < restant.length
-      ? `${encodeURIComponent(dernier.firstSeenAt)}|${encodeURIComponent(dernier.orderId)}`
-      : undefined;
-  return { orders, ...(next !== undefined ? { next } : {}) };
+function borneApres(apres: { seen: string; id: string }): string {
+  if (apres.seen.length === HORLOGE) return `${DATE_PREFIX}${apres.seen}|${apres.id}`;
+  if (apres.seen.length < HORLOGE) return `${DATE_PREFIX}${apres.seen}`;
+  return `${DATE_PREFIX}${apres.seen.slice(0, HORLOGE)}}`;
+}
+
+/**
+ * LISTES-PAGES-1 — index ONCE the rows stored by id only. Each batch writes
+ * its date keys and the receipt in one put, so a wake that stops between
+ * batches resumes after the last batch written, and a batch written twice
+ * writes the same keys with the same values.
+ */
+async function rangerUneFois(storage: DurableObjectStorage): Promise<void> {
+  let recu = (await storage.get<RecuRangement>(RECU_RANGEMENT)) ?? { lignes: 0 };
+  while (recu.fin === undefined) {
+    const lot = await storage.list<DispatchRow>({
+      prefix: ROW_PREFIX,
+      limit: LOT_RANGEMENT,
+      ...(recu.curseur !== undefined ? { startAfter: recu.curseur } : {}),
+    });
+    const cles = [...lot.keys()];
+    const curseur = cles.length > 0 ? cles[cles.length - 1] : recu.curseur;
+    recu = {
+      lignes: recu.lignes + cles.length,
+      ...(curseur !== undefined ? { curseur } : {}),
+      ...(cles.length < LOT_RANGEMENT ? { fin: new Date().toISOString() } : {}),
+    };
+    const entrees: Record<string, unknown> = { [RECU_RANGEMENT]: recu };
+    for (const r of lot.values()) entrees[cleDate(r)] = { orderId: r.orderId, firstSeenAt: r.firstSeenAt } satisfies DispatchRow;
+    await storage.put(entrees);
+  }
 }
 
 export class DispatchIndexDO {
+  /** The rows stored by id only are indexed on this instance's first request that is not a restore call. */
+  private range = false;
+
   constructor(private readonly state: DurableObjectState) {}
 
   async fetch(request: Request): Promise<Response> {
     if (estRestauration(request)) return restauration(request, this.state);
+    if (!this.range) {
+      await this.state.blockConcurrencyWhile(async () => {
+        await rangerUneFois(this.state.storage);
+        this.range = true;
+      });
+    }
     const { pathname } = new URL(request.url);
 
     if (request.method === 'POST' && pathname === '/register') {
@@ -86,7 +121,9 @@ export class DispatchIndexDO {
       const key = `${ROW_PREFIX}${orderId}`;
       const existing = await this.state.storage.get<DispatchRow>(key);
       if (existing !== undefined) return Response.json({ ok: true, status: 'already_registered' });
-      await this.state.storage.put(key, { orderId, firstSeenAt: new Date().toISOString() } satisfies DispatchRow);
+      const row = { orderId, firstSeenAt: new Date().toISOString() } satisfies DispatchRow;
+      // Both keys in one write: the row is never on one and missing from the other.
+      await this.state.storage.put({ [key]: row, [cleDate(row)]: row });
       return Response.json({ ok: true, status: 'registered' });
     }
 
@@ -97,9 +134,10 @@ export class DispatchIndexDO {
      * itself is one object's storage — listing it costs no subrequest — but
      * every caller of this list fans out ONE subrequest per row to the
      * order's own DO, and the platform caps subrequests per request. So a
-     * caller may ask for a page: `?limit=` rows after `?cursor=` (the `next`
-     * a previous page answered, echoed verbatim). NO limit = the whole list,
-     * byte-compatible with every caller that predates this.
+     * caller asks for a page: `?limit=` rows after `?cursor=` (the `next`
+     * a previous page answered, echoed verbatim). LISTES-PAGES-1: a read with
+     * NO limit is refused by name — it would be the whole book, and every
+     * caller asks for a page.
      *
      * THE ORDER IS TOTAL — `firstSeenAt` desc, then `orderId` desc — because
      * a cursor over a sort with ties is a cursor that can skip or repeat rows
@@ -107,16 +145,18 @@ export class DispatchIndexDO {
      * rows registered while the founder pages land BEFORE his cursor (newer)
      * and are simply absent from this sweep — no row he is walking ever
      * shifts, duplicates, or disappears.
+     *
+     * LISTES-PAGES-1 — the page is READ in that order from the date keys,
+     * limit + 1 rows back from the cursor, never sorted from every row; the
+     * answer and its `next` text are the ones the sort gave. `X-Lignes-Lues`
+     * says how many rows the read returned — on this internal answer only.
      */
     if (request.method === 'GET' && pathname === '/list') {
       const params = new URL(request.url).searchParams;
       const limitRaw = params.get('limit');
-      let limit: number | undefined;
-      if (limitRaw !== null) {
-        limit = Number(limitRaw);
-        if (!Number.isInteger(limit) || limit < 1) {
-          return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
-        }
+      const limit = limitRaw === null ? NaN : Number(limitRaw);
+      if (!Number.isInteger(limit) || limit < 1) {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
       }
       const cursorRaw = params.get('cursor');
       let apres: { seen: string; id: string } | undefined;
@@ -129,9 +169,22 @@ export class DispatchIndexDO {
           return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
         }
       }
-      const rows = await this.state.storage.list<DispatchRow>({ prefix: ROW_PREFIX });
-      const { orders, next } = paginerRegistre([...rows.values()], limit, apres);
-      return Response.json({ ok: true, orders, ...(next !== undefined ? { next } : {}) });
+      const lus = await this.state.storage.list<DispatchRow>({
+        start: DATE_PREFIX,
+        end: apres === undefined ? `${DATE_PREFIX.slice(0, -1)};` : borneApres(apres),
+        reverse: true,
+        limit: limit + 1,
+      });
+      const page = [...lus.values()].slice(0, limit);
+      const dernier = page[page.length - 1];
+      const next =
+        lus.size > limit && dernier !== undefined
+          ? `${encodeURIComponent(dernier.firstSeenAt)}|${encodeURIComponent(dernier.orderId)}`
+          : undefined;
+      const orders = page.map((r) => ({ orderId: r.orderId, firstSeenAt: r.firstSeenAt }));
+      const answer = Response.json({ ok: true, orders, ...(next !== undefined ? { next } : {}) });
+      answer.headers.set('X-Lignes-Lues', String(lus.size));
+      return answer;
     }
 
     return Response.json({ error: 'not_found' }, { status: 404 });

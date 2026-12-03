@@ -1569,7 +1569,7 @@ async function repondre(request: Request, env: Env): Promise<Response> {
        * 2026-09-30): the old `SP-` feed codes are retired, so anything that is
        * not an active session is the one uniform 401.
        */
-      type MineShape = { ok?: boolean; resellerId?: string; orders?: { orderId: string }[] } | null;
+      type MineShape = { ok?: boolean; resellerId?: string; orders?: { orderId: string }[]; next?: unknown } | null;
       const compte = await resoudreCompte(env, code);
       if (compte === undefined) return withResellerCors(unauthorized());
       if (compte.state === 'paused') {
@@ -1578,29 +1578,44 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       if (compte.state === 'pending_access') {
         return withResellerCors(Response.json({ ok: false, reason: 'access_required' }, { status: 403 }));
       }
+      /**
+       * LISTES-PAGES-1 — ONE PAGE of her list per request: her book answers
+       * at most the fan-out bound of rows after `?cursor=` (the `next` the
+       * previous page answered, echoed verbatim), and this page carries the
+       * `next` that reaches the one after it. A cursor her book cannot read
+       * is the caller's mistake, refused by name.
+       */
+      const params = new URL(request.url).searchParams;
+      const cursor = params.get('cursor');
       const rowsRes = await feed.fetch(
-        new Request('https://do/rows', { method: 'POST', body: JSON.stringify({ resellerId: compte.accountId }) }),
+        new Request('https://do/rows', {
+          method: 'POST',
+          body: JSON.stringify({ resellerId: compte.accountId, limit: feedFanoutMax(env), ...(cursor !== null ? { cursor } : {}) }),
+        }),
       );
+      if (rowsRes.status === 400 && cursor !== null) {
+        return withResellerCors(Response.json({ ok: false, reason: 'malformed' }, { status: 400 }));
+      }
       const mine = (await rowsRes.json().catch(() => null)) as MineShape;
       if (mine?.ok !== true || typeof mine.resellerId !== 'string' || !Array.isArray(mine.orders)) {
         return withResellerCors(unauthorized());
       }
+      const next = typeof mine.next === 'string' ? mine.next : undefined;
       /**
        * THE FAN-OUT, BOUNDED AND HONEST ABOUT WHAT IT COULD NOT READ
        * (verifier B3). The first cut looped over every row with a bare
        * `catch {}`, which meant a failed read became a SHORTER LIST OF HER
        * MONEY served as `200 ok` — she could not tell « you have no sales »
        * from « we could not read your sales ». Two changes: the loop is
-       * capped well under the platform's per-request subrequest ceiling, and
-       * anything not read is COUNTED and declared. A partial answer is
-       * allowed (one bad order must not blank her feed) but it is never
-       * allowed to look complete.
+       * capped well under the platform's per-request subrequest ceiling (one
+       * page), and anything not read is COUNTED and declared. A partial
+       * answer is allowed (one bad order must not blank her feed) but it is
+       * never allowed to look complete.
        */
-      const asked = mine.orders.slice(0, feedFanoutMax(env));
-      let illisibles = mine.orders.length - asked.length;
+      let illisibles = 0;
       const ventes: unknown[] = [];
       const livrees: string[] = [];
-      for (const row of asked) {
+      for (const row of mine.orders) {
         try {
           const res = await env.ORDER.get(env.ORDER.idFromName(row.orderId)).fetch(
             new Request(`https://do/entry/reseller/${encodeURIComponent(mine.resellerId)}`),
@@ -1624,9 +1639,19 @@ async function repondre(request: Request, env: Env): Promise<Response> {
           .fetch(new Request('https://do/livrees/marquer', { method: 'POST', body: JSON.stringify({ resellerId: mine.resellerId, orderIds: livrees.slice(0, 50) }) }))
           .catch(() => undefined);
       }
+      // `suite=1` is a reader that follows `next`: for it, `incomplet` names
+      // only a row of THIS page that could not be read. A reader that does
+      // not (an app installed before this) is told the list is not whole
+      // while more remain — the honesty it always had.
+      const suite = params.get('suite') === '1';
       // RF-1a (verifier M5) — an authenticated money-bearing answer is never
       // a cacheable one.
-      const answer = Response.json({ ok: true, ventes, incomplet: illisibles > 0 });
+      const answer = Response.json({
+        ok: true,
+        ventes,
+        incomplet: illisibles > 0 || (!suite && next !== undefined),
+        ...(next !== undefined ? { next } : {}),
+      });
       answer.headers.set('Cache-Control', 'private, no-store');
       return withResellerCors(answer);
     }
