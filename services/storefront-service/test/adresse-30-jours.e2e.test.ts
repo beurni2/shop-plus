@@ -263,6 +263,25 @@ function intakeHandler(req: IncomingMessage, res: ServerResponse): void {
   });
 }
 
+/* ─────────────────────────────── the capture ─────────────────────────────── */
+
+/** Every message the runtime wrote, verbatim, in order. */
+const recus: string[] = [];
+type Ligne = Record<string, unknown>;
+function lignes(): Ligne[] {
+  return recus.flatMap((m) => {
+    try {
+      const v = JSON.parse(m) as unknown;
+      return v !== null && typeof v === 'object' && !Array.isArray(v) ? [v as Ligne] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+/** The order's lines for the row that asks for her recording: one per try that did not end it. */
+const essaisNote = (orderId: string): Ligne[] =>
+  lignes().filter((l) => l['msg'] === 'outbox_undelivered' && l['outbox'] === NOTE && l['orderId'] === orderId);
+
 /* ─────────────────────────────── the worlds ─────────────────────────────── */
 
 let mf!: Miniflare;
@@ -296,6 +315,10 @@ function monter(persist: string, comptes = true, groupe = false, autres: Record<
       ...autres,
     },
     serviceBindings: { OFFER: offer, CUSTODY: custody, MEDIA: media },
+    structuredWorkerdLogs: true,
+    handleStructuredLogs: ({ message }) => {
+      recus.push(message);
+    },
   });
 }
 
@@ -505,6 +528,15 @@ const sauf = (m: Magasin, cles: readonly string[]): Magasin => Object.fromEntrie
 const enAttente = (m: Magasin): string[] =>
   Object.entries(m).filter(([, v]) => v !== null && typeof v === 'object' && (v as { status?: unknown }).status === 'pending').map(([k]) => k);
 const ERASED = [CONTACT, FIN, NOTE, PORTE];
+/**
+ * No link to Boutik+ media's erase is bound in these worlds: once its first
+ * try has run, the row for her recording waits, with its ref, and says why.
+ */
+function attendSansLien(row: unknown, ref: unknown, orderId: string, k?: string): void {
+  expect(row, k).toEqual({ status: 'pending', attempts: expect.any(Number), ref });
+  expect((row as { attempts: number }).attempts, k).toBeGreaterThanOrEqual(1);
+  expect(essaisNote(orderId)[0], k).toMatchObject({ level: 'error', msg: 'outbox_undelivered', outbox: NOTE, orderId, attempts: 1, reason: 'not_configured' });
+}
 
 /* ═════════════════════════════ WORLD 1 — one world, 62 days ═════════════════════════════ */
 
@@ -665,6 +697,7 @@ describe('a buyer’s phone, landmark, exact point and voice note leave the orde
     vu['p2telRO'] = await telephone(C['RO'].orderId);
     vu['rembourseRO'] = new Date().toISOString();
     await rembourser(C['RO'].orderId, vu['rembourseRO'] as string);
+    await jusqua(async () => essaisNote(C['L']!.orderId).length, (n) => n >= 1, 20_000);
     await pause(1000);
     await mf.dispose();
     Object.assign(S2, lireOrdres(W1, C));
@@ -715,7 +748,7 @@ describe('a buyer’s phone, landmark, exact point and voice note leave the orde
   it('E1 — 31 days after delivery her phone, landmark, exact point and voice note are gone from the order; one row asks for her recording; nothing else changed', () => {
     const ref = (S0['L']![CONTACT] as { audioRef: string }).audioRef;
     expect(S2['L']![CONTACT]).toEqual({ quartier: QUARTIER });
-    expect(S2['L']![NOTE]).toEqual({ status: 'pending', attempts: 0, ref });
+    attendSansLien(S2['L']![NOTE], ref, C['L']!.orderId);
     const fin = plusTot(vu['livreeL'] as string, 31 * JOUR);
     expect(S2['L']![FIN]).toEqual({ fin, effaceLe: expect.any(String) });
     expect(Date.parse((S2['L']![FIN] as { effaceLe: string }).effaceLe)).toBeGreaterThanOrEqual(Date.parse(fin) + 30 * JOUR);
@@ -893,6 +926,7 @@ describe('orders stored before this rule are reached through the index and erase
       (t) => t.every((p) => p === null),
       60_000,
     );
+    await jusqua(async () => Object.values(C).every((c) => essaisNote(c.orderId).length >= 1), Boolean, 60_000);
     await pause(1000);
     await mf.dispose();
     Object.assign(T1, lireOrdres(W2, C));
@@ -913,7 +947,7 @@ describe('orders stored before this rule are reached through the index and erase
     for (const [k, m] of Object.entries(T1)) {
       const ref = (T0[k]![CONTACT] as { audioRef: string }).audioRef;
       expect(m[CONTACT], k).toEqual({ quartier: QUARTIER });
-      expect(m[NOTE], k).toEqual({ status: 'pending', attempts: 0, ref });
+      attendSansLien(m[NOTE], ref, C[k]!.orderId, k);
       expect(sauf(m, ERASED), k).toEqual(sauf(plusTot(T0[k]!, 31 * JOUR), ERASED));
     }
   });
@@ -984,6 +1018,7 @@ describe('one payment for two articles: each order’s copy of her details is er
       (t) => t.every((p) => p === null),
       20_000,
     );
+    await jusqua(async () => ids.every((id) => essaisNote(id).length >= 1), Boolean, 20_000);
     await pause(500);
     await mf.dispose();
     for (const p of parts) T1[p.orderId] = lireTout(fichierDe(W3, 'OrderDO', p.hex));
@@ -1007,7 +1042,7 @@ describe('one payment for two articles: each order’s copy of her details is er
     const ref = (Object.values(T0)[0]![CONTACT] as { audioRef: string }).audioRef;
     for (const [k, m] of Object.entries(T1)) {
       expect(m[CONTACT], k).toEqual({ quartier: QUARTIER });
-      expect(m[NOTE], k).toEqual({ status: 'pending', attempts: 0, ref });
+      attendSansLien(m[NOTE], ref, k, k);
       expect(sauf(m, ERASED), k).toEqual(sauf(plusTot(T0[k]!, 31 * JOUR), ERASED));
     }
     expect(vu['appels']).toEqual(['POST /media/audio']);
@@ -1108,6 +1143,7 @@ describe('the walk moves on only past an order that answered: a fault is asked a
     sansCleNiAlarme(fichierOrdre('b'), FIN);
     monter(W4);
     vu['telB'] = await jusqua(async () => (await telephone(C['b']!.orderId)).json['phone'], (p) => p === null, 120_000);
+    await jusqua(async () => essaisNote(C['b']!.orderId).length >= 1, Boolean, 20_000);
     vu['reveilVide'] = await reveil(vide);
     vu['reveilA'] = await reveil(C['a']!.orderId);
     await pause(1000);
@@ -1139,7 +1175,7 @@ describe('the walk moves on only past an order that answered: a fault is asked a
     expect(vu['telB']).toBeNull();
     const vie3 = vu['vie3'] as { marche: unknown; alarmeIndex: unknown; b: Magasin; a: Magasin };
     expect(vie3.b[CONTACT]).toEqual({ quartier: QUARTIER });
-    expect(vie3.b[NOTE]).toEqual({ status: 'pending', attempts: 0, ref: vu['refB'] });
+    attendSansLien(vie3.b[NOTE], vu['refB'], C['b']!.orderId);
     expect(vie3.b[FIN]).toEqual({ fin: expect.any(String), effaceLe: expect.any(String) });
     const dates = vu['dates'] as string[];
     expect(dates).toHaveLength(3);

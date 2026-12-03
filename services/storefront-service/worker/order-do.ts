@@ -744,6 +744,18 @@ type ContactStocke = BuyerContact | { readonly quartier: string };
  */
 const NOTE_A_EFFACER_KEY = 'note-vocale-a-effacer';
 
+/**
+ * NOTE-VOCALE-EFFACEE-1 — that row's life: waiting; erased (media's 200 and
+ * nothing else); refused by media in media's own word; or left to another
+ * article of her payment that still holds the same ref, which asks for it
+ * when it ends in turn.
+ */
+type NoteAEffacer =
+  | { readonly status: 'pending'; readonly attempts: number; readonly ref: string }
+  | { readonly status: 'efface'; readonly attempts: number; readonly ref: string; readonly effaceLe: string }
+  | { readonly status: 'refusee'; readonly attempts: number; readonly ref: string; readonly refus: string }
+  | { readonly status: 'au_dernier'; readonly attempts: number; readonly ref: string; readonly tenuePar: string };
+
 /** A stored instant that reads, in epoch milliseconds; anything else is no instant. */
 function instantLu(t: unknown): number | undefined {
   if (typeof t !== 'string') return undefined;
@@ -1026,6 +1038,19 @@ export interface OrderDOEnv {
    */
   readonly MEDIA?: { fetch(request: Request): Promise<Response> };
   readonly MEDIA_WRITE_KEY?: string;
+  /**
+   * NOTE-VOCALE-EFFACEE-1 — the private link to Boutik+ media's
+   * `AudioEffacement` entrypoint, which erases a voice recording and nothing
+   * else. Who may call it is who binds it: no key. ABSENT ⇒ the row asking for
+   * her recording waits, said by name on each try, and drains once bound.
+   */
+  readonly MEDIA_EFFACEMENT?: { fetch(request: Request): Promise<Response> };
+  /**
+   * NOTE-VOCALE-EFFACEE-1 — the other orders of her payment, asked whether
+   * they still hold her recording's ref before it is erased. The Worker's own
+   * ORDER namespace, reachable here because the object receives the full env.
+   */
+  readonly ORDER?: DurableObjectNamespace;
 }
 
 /**
@@ -1731,6 +1756,21 @@ export class OrderDO {
         return Response.json({ ok: false, reason: 'adresse_reveil_failed' }, { status: 500 });
       }
       return Response.json({ ok: true });
+    }
+
+    /**
+     * NOTE-VOCALE-EFFACEE-1 — another order of her payment, before it asks
+     * media to erase her recording: « do you still hold this ref? ». Answered
+     * from this order's own contact, which keeps the ref until its own erase.
+     * Writes nothing. INTERNAL ONLY: no router path reaches it. An order with
+     * no state holds nothing. A fault reading the contact is the asker's
+     * « no answer », and the asker does not call media.
+     */
+    if (request.method === 'POST' && pathname === '/entry/note-tenue') {
+      const ref = ((await request.json().catch(() => null)) as { ref?: unknown } | null)?.ref;
+      const contact = await this.state.storage.get<ContactStocke>(CONTACT_KEY);
+      const tient = typeof ref === 'string' && contact !== undefined && 'audioRef' in contact && contact.audioRef === ref;
+      return Response.json({ ok: true, tient });
     }
 
     /**
@@ -3700,6 +3740,8 @@ export class OrderDO {
     const holdReleasePending = await this.flushHoldReleaseOutbox();
     // REMBOURSEMENT-1 adds the TENTH — her refund asked of the provider — likewise.
     const remboursementPending = await this.flushRemboursement();
+    // NOTE-VOCALE-EFFACEE-1 adds the ELEVENTH — her recording, erased at Boutik+ media — likewise.
+    const notePending = await this.flushNoteVocaleOutbox();
     const stuckDueAt = await this.watchStuckSaga();
     // RESERVATION-REGLE-2 — the supplier-notification watch, on the first
     // wire's row, after its flush has had this tick's try.
@@ -3719,7 +3761,7 @@ export class OrderDO {
       journalService(orderId).error('adresse_erase_failed', { ...idJournal(orderId), error: nomErreur(e) });
       adresseDueAt = Date.now() + outboxBackoffMs(1);
     }
-    const stillPending = Math.max(boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending);
+    const stillPending = Math.max(boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending);
     // ONE alarm, six wants: the outbox backoff, the four watches' due
     // times (stuck payment, supplier notification, stuck refund, open charge)
     // and her details' erase. The nearest
@@ -4967,8 +5009,8 @@ export class OrderDO {
       if (retenue.tenue?.fin !== retenue.fin) await this.state.storage.put(ADRESSE_FIN_KEY, { fin: retenue.fin } satisfies AdresseFin);
       return du;
     }
-    await this.effacerAdresse(retenue.fin);
-    return undefined;
+    // The row asking for her recording is tried on the very next wake, never 30 days on.
+    return (await this.effacerAdresse(retenue.fin)) ? Date.now() : undefined;
   }
 
   /**
@@ -4988,9 +5030,9 @@ export class OrderDO {
    * THE ERASE, ONE WRITE: her contact keeps its quartier alone, the end
    * record says when it was erased, her keyed door number goes, and — when she
    * recorded a note that is hers and not a gift list's — one row asks for the
-   * recording itself to be erased.
+   * recording itself to be erased. Says whether it wrote that row.
    */
-  private async effacerAdresse(fin: string): Promise<void> {
+  private async effacerAdresse(fin: string): Promise<boolean> {
     const contact = await this.state.storage.get<ContactStocke>(CONTACT_KEY);
     const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
     const lot: Record<string, unknown> = {
@@ -4998,12 +5040,93 @@ export class OrderDO {
     };
     if (contact !== undefined) lot[CONTACT_KEY] = { quartier: contact.quartier };
     if (contact !== undefined && 'audioRef' in contact && contact.audioRef !== undefined && origin?.listeRef === undefined) {
-      lot[NOTE_A_EFFACER_KEY] = { status: 'pending', attempts: 0, ref: contact.audioRef };
+      lot[NOTE_A_EFFACER_KEY] = { status: 'pending', attempts: 0, ref: contact.audioRef } satisfies NoteAEffacer;
     }
     await this.state.storage.transaction(async (txn) => {
       await txn.put(lot);
       await txn.delete(PORTE_TELEPHONE_KEY);
     });
+    return NOTE_A_EFFACER_KEY in lot;
+  }
+
+  /**
+   * NOTE-VOCALE-EFFACEE-1 — her recording, erased where it is kept: Boutik+
+   * media, through the private link. One try per wake, on the wires' shared
+   * backoff; returns the attempt count while it waits, else 0. Only the call
+   * to media is bounded in time; the asks to her other orders are not, like
+   * the dispatch index's wake call to each order, since each answers from its
+   * own store.
+   *
+   *  · the link not bound: it waits, said by name (`not_configured`), before
+   *    anything else is asked;
+   *  · her payment covered several articles, each keeping the same ref: every
+   *    other one is asked first. One that still holds it takes it over — it
+   *    asks when it ends — and media is not called. One that cannot answer
+   *    means media is not called this time: it waits, said by name;
+   *  · media's 200 alone marks it erased;
+   *  · a refusal media names ends the row and is said once, never asked
+   *    again: its 400's `error`, its 409's `reason` (EFFACEMENT-VOIX-1's
+   *    answers). A refusal with no word in it is not a refusal by name: it waits;
+   *  · anything else (media down, no answer, the time bound reached): it waits.
+   *
+   * Two articles ending at the same moment can never both leave it to the
+   * other: each asks only after its own erase is stored, and the other
+   * answers from its own store, before or after its erase, never between.
+   */
+  private async flushNoteVocaleOutbox(): Promise<number> {
+    const row = await this.state.storage.get<NoteAEffacer>(NOTE_A_EFFACER_KEY);
+    if (row === undefined || row.status !== 'pending') return 0;
+    const attempts = row.attempts + 1;
+    const attend = async (panne: Panne): Promise<number> => {
+      await this.state.storage.put(NOTE_A_EFFACER_KEY, { ...row, attempts } satisfies NoteAEffacer);
+      await this.nonLivre(NOTE_A_EFFACER_KEY, attempts, panne);
+      return attempts;
+    };
+    const media = this.env.MEDIA_EFFACEMENT;
+    if (media === undefined) return attend({ reason: 'not_configured' });
+
+    const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
+    for (const part of origin?.groupe?.parts ?? []) {
+      if (part.orderId === origin?.orderId) continue;
+      const ns = this.env.ORDER;
+      if (ns === undefined) return attend({ reason: 'not_configured' });
+      const res = await ns
+        .get(ns.idFromName(part.orderId))
+        .fetch(new Request('https://do/entry/note-tenue', { method: 'POST', body: JSON.stringify({ ref: row.ref }) }))
+        .catch(() => undefined);
+      const tient = res?.status === 200 ? ((await res.json().catch(() => null)) as { tient?: unknown } | null)?.tient : undefined;
+      if (typeof tient !== 'boolean') return attend(panneDe(res));
+      if (tient) {
+        await this.state.storage.put(NOTE_A_EFFACER_KEY, { status: 'au_dernier', attempts, ref: row.ref, tenuePar: part.orderId } satisfies NoteAEffacer);
+        return 0;
+      }
+    }
+
+    const res = await media
+      .fetch(
+        new Request('https://media/audio/efface', {
+          method: 'POST',
+          // One bounded attempt; the alarm's backoff owns the retry.
+          signal: AbortSignal.timeout(FLUSHER_TIMEOUT_MS),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ref: row.ref }),
+        }),
+      )
+      .catch(() => undefined);
+    if (res?.status === 200) {
+      await this.state.storage.put(NOTE_A_EFFACER_KEY, { status: 'efface', attempts, ref: row.ref, effaceLe: new Date().toISOString() } satisfies NoteAEffacer);
+      return 0;
+    }
+    if (res?.status === 400 || res?.status === 409) {
+      const corps = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      const refus = corps?.[res.status === 400 ? 'error' : 'reason'];
+      if (typeof refus === 'string' && refus !== '') {
+        await this.state.storage.put(NOTE_A_EFFACER_KEY, { status: 'refusee', attempts, ref: row.ref, refus } satisfies NoteAEffacer);
+        await this.nonLivre(NOTE_A_EFFACER_KEY, attempts, { reason: 'refused' });
+        return 0;
+      }
+    }
+    return attend(panneDe(res));
   }
 
   private async sinkReconAlerts(alerts: readonly PlatformEvent[]): Promise<void> {

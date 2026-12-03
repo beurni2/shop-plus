@@ -325,6 +325,20 @@ service = "offer-service"
 binding = "MEDIA"
 service = "media-service"
 
+# NOTE-VOCALE-EFFACEE-1 — the private link that erases a buyer's voice note at
+# Boutik+ media 30 days after her order ends (founder, 2026-12-03). It reaches
+# media's `AudioEffacement` entrypoint, which has no URL and erases voice notes
+# and nothing else: who may call it is who binds it, so there is no key to set.
+# The order's row asking for her recording waits, and is tried again, until
+# media erases the recording or refuses it by name, unless another order of her
+# payment still holds it. ⚠ DEPLOY ORDER: media-service, carrying
+# `AudioEffacement`, is deployed before the next `wrangler deploy` of this
+# Worker runs.
+[[services]]
+binding = "MEDIA_EFFACEMENT"
+service = "media-service"
+entrypoint = "AudioEffacement"
+
 # VRAI-SUIVI — the NEW Shop+ → custody road (founder rulings 2026-08-10): at
 # payment confirmation the OrderDO mints the buyer's private remise secret and
 # ARMS custody with it at POST /produce-shop/secrets/arm. A SERVICE BINDING for

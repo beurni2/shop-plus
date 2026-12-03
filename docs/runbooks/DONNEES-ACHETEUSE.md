@@ -41,15 +41,30 @@ Once that is settled, the 30 days count from the moment the order ended; a refun
 
 ## 2. Her voice recording
 
-The recording itself is kept by Boutik+ media, not by Shop+. When Shop+ erases its reference from an order, the order keeps one small row that holds the reference and nothing else of hers, so the recording can be erased where it is kept.
+The recording itself is kept by Boutik+ media, not by Shop+. When Shop+ erases its reference from an order, the order keeps one small row that holds the reference and nothing else of hers. Right after, the order asks Boutik+ media to erase the recording, through a private link between the two services: it has no web address and no key; only a service linked to it can use it, and Shop+'s is the only one linked; it erases voice recordings and nothing else.
 
-**An order made from a gift list:** the voice note belongs to the list, not to the order. The order's copy of the reference is erased; no row is written; the list keeps its note until the list is deleted.
+**What the row then says:**
+
+- **erased**: Boutik+ media answered that the recording is gone. Nothing else marks it erased.
+- **refused**: Boutik+ media refused, in its own word (for example, the reference names something that is not a voice recording). The row keeps that word, the service log says it once, and the order never asks again.
+- **left to another order of the same payment**: see below.
+- **waiting**: Boutik+ media could not be reached, did not answer in time or answered anything else, or the link is not set up. The row waits and is tried again, on the same schedule as the order's other messages to Boutik+ and Séra: soon at first, then less often, and at least once an hour, until it ends in one of the three ways above. Each try that fails writes one line in the service log, saying why.
+
+**One payment for several articles.** When she paid for several articles at once, each of those orders keeps the reference of the same recording. Before asking Boutik+ media, an order asks each of the others whether it still holds that reference:
+
+- one still holds it (it has not been erased yet): Boutik+ media is not asked, and the row says the recording is left to that order, which asks in turn when its own details are erased;
+- one cannot answer: Boutik+ media is not asked; the row waits and is tried again;
+- none holds it: the order asks Boutik+ media.
+
+The recording asked for is the one whose reference the order holds when her details on it are erased. It is erased once the last of those orders is erased, and never while one of them still keeps it. Two orders erased at the same moment can never both leave it to the other.
+
+**An order made from a gift list:** the voice note belongs to the list, not to the order, so the order leaves it to the list and erases nothing of it: only the order's copy of the reference is erased; no row is written and Boutik+ media is not asked.
 
 ## 3. What she keeps herself
 
 These are her own records. She deletes them when she wants; the 30 days do not apply:
 
-- **A gift list** she made: its address, phone and voice note stay until she deletes the list.
+- **A gift list** she made: it keeps its address, phone and voice note for as long as the list exists; the 30 days do not apply to it.
 - **Her buyer account**: her phone (her login), her name and her list of orders stay until she deletes her account.
 
 ## 4. What is kept by ruling
