@@ -64,9 +64,9 @@ export function renderCadeau(etat: CadeauEtat): string {
       '<div class="cd-root"><div class="cd-carte">',
       `<div class="cd-titre">${t('cadeau.titre')}</div>`,
       `<div class="cd-texte">${t(etat.etape === 'hors-ligne' ? 'cadeau.hors_ligne' : 'cadeau.introuvable')}</div>`,
-      etat.etape === 'hors-ligne'
-        ? `<button class="cd-actualiser" data-action="cadeau-actualiser">${t('cadeau.actualiser')}</button>`
-        : '',
+      // Both keep a way out: the read fires by itself, and an order the
+      // service has not met yet may be there on the next ask.
+      `<button class="cd-actualiser" data-action="cadeau-actualiser">${t('cadeau.actualiser')}</button>`,
       '</div></div>',
     ].join('');
   }
@@ -93,8 +93,8 @@ export function renderCadeau(etat: CadeauEtat): string {
 export function etatDeLecture(r: SuiviCadeauOutcome): CadeauEtat {
   if (r.status === 'suivi') return { etape: 'suivi', commande: r.suivi };
   if (r.status === 'unreachable') return { etape: 'hors-ligne' };
-  // an unknown order and an unreadable answer both land on the honest
-  // introuvable: a mangled link must say so, never spin forever.
+  // only the service's own « no such order » (or a link that cannot be
+  // addressed) reaches here; an unreadable answer is `unreachable`.
   return { etape: 'introuvable' };
 }
 

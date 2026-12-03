@@ -506,12 +506,12 @@ describe('STOCK-VENDU-1b — the refused course reaches the supplier’s stock w
   }, 60_000);
 
   it('an order this Worker never sold answers 404 and relays NOTHING — no row is invented from a stray event', async () => {
-    const avant = refusedPosts.length;
     const res = await progress(refusedEvent('ord-jamais-vendu-9'));
     expect(res.status).toBe(404);
     expect(safeJson(await res.text())['reason']).toBe('unknown_order');
     await new Promise((r) => setTimeout(r, 200));
-    expect(refusedPosts.length).toBe(avant);
+    // By its own id, not by a count: another order's pending relay may retry inside this window.
+    expect(refusedPosts.some((p) => (p.body as { payload?: { order_id?: string } })?.payload?.order_id === 'ord-jamais-vendu-9')).toBe(false);
   }, 60_000);
 
   it('⚠ no buyer identity and no franc figure ride this wire either — only the stock fact', async () => {

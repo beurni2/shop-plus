@@ -844,20 +844,22 @@ function LienProcheLigne({
   contester,
 }: {
   ligne: LigneRetenue;
-  contester: (orderId: string, texte: string) => Promise<{ ok: boolean }>;
+  contester: (orderId: string, texte: string) => Promise<{ ok: true } | { ok: false; reason: string }>;
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [texte, setTexte] = useState('');
   const [envoi, setEnvoi] = useState(false);
-  const [echec, setEchec] = useState(false);
+  const [echec, setEchec] = useState<'pas_partie' | 'sans_reponse' | null>(null);
   const envoyer = async (): Promise<void> => {
     const phrase = texte.trim();
     if (phrase === '' || envoi) return;
     setEnvoi(true);
-    setEchec(false);
+    setEchec(null);
     const res = await contester(ligne.orderId, phrase);
     setEnvoi(false);
-    if (!res.ok) setEchec(true);
+    // ECRANS-REVENDEUSE-1 — no answer is not « pas partie »: her words may
+    // have reached the order. Only an answer that refused says they did not.
+    if (!res.ok) setEchec(res.reason === 'unreachable' ? 'sans_reponse' : 'pas_partie');
   };
   return (
     <View style={styles.champ}>
@@ -881,7 +883,11 @@ function LienProcheLigne({
             editable={!envoi}
             multiline
           />
-          {echec && <Text style={styles.gainsCompte}>{t('gains.lien_proche_pas_partie')}</Text>}
+          {echec !== null && (
+            <Text style={styles.gainsCompte}>
+              {t(echec === 'sans_reponse' ? 'gains.lien_proche_sans_reponse' : 'gains.lien_proche_pas_partie')}
+            </Text>
+          )}
           <PrimaryButton label={t('gains.lien_proche_envoyer')} onPress={() => { void envoyer(); }} disabled={envoi} />
         </>
       )}
@@ -1503,10 +1509,23 @@ export default function App() {
         // emptied patch leaves the file.
         const fichier = fileAttente.current;
         const garde = fichier?.enAttente().find((e) => e.name === 'storefront.identity');
-        if (fichier !== null && fichier !== undefined && garde !== undefined) {
-          const reste = Object.fromEntries(Object.entries((garde.payload['patch'] ?? {}) as Record<string, unknown>).filter(([champ]) => !(champ in patch)));
-          if (Object.keys(reste).length === 0) await fichier.abandonner(PID_BOUTIQUE);
-          else await fichier.deposer('storefront.identity', PID_BOUTIQUE, { patch: reste });
+        const patchGarde = (garde?.payload['patch'] ?? {}) as Record<string, unknown>;
+        const reste = Object.fromEntries(Object.entries(patchGarde).filter(([champ]) => !(champ in patch)));
+        // ECRANS-REVENDEUSE-1 — a kept change that shares no field with this
+        // save is untouched by it: nothing to write, nothing more to say.
+        if (fichier !== null && fichier !== undefined && garde !== undefined && Object.keys(reste).length !== Object.keys(patchGarde).length) {
+          try {
+            if (Object.keys(reste).length === 0) await fichier.abandonner(PID_BOUTIQUE);
+            else await fichier.deposer('storefront.identity', PID_BOUTIQUE, { patch: reste });
+          } catch {
+            // ECRANS-REVENDEUSE-1 — her save LANDED, but her phone could not drop
+            // the older kept change, which will still leave by itself: she is
+            // told, with where to cancel it. The app has ONE toast slot and the
+            // screens send their plain success toast right after this save
+            // resolves, so this line goes on the next tick and lands after it —
+            // the older change is never hidden behind « Enregistré ».
+            setTimeout(() => setToast(t('attente.boutique_ancienne_attend')), 0);
+          }
           rafraichirAttentes();
         }
         return true;
@@ -1523,7 +1542,14 @@ export default function App() {
       if (raisonReseau(res.reason) && file !== null && patch.curatedItems === undefined) {
         const deja = file.enAttente().find((e) => e.name === 'storefront.identity');
         const avant = (deja?.payload['patch'] ?? {}) as StorefrontIdentityPatch;
-        await file.deposer('storefront.identity', PID_BOUTIQUE, { patch: { ...avant, ...patch } });
+        try {
+          await file.deposer('storefront.identity', PID_BOUTIQUE, { patch: { ...avant, ...patch } });
+        } catch {
+          // ECRANS-REVENDEUSE-1 — her phone could not keep it: nothing waits and
+          // nothing will leave behind her back, so it is said as not saved.
+          setToast(t('k.enreg.echec'));
+          return false;
+        }
         rafraichirAttentes();
         setToast(t('attente.boutique_garde'));
         return 'attente';
@@ -1810,7 +1836,14 @@ export default function App() {
           // name for the banner (a refusal after a reboot with no feed must
           // still say which product; never sent). The replay addresses her
           // shop from the device's identity at replay time.
-          await file.deposer('listing.publish', o.productVersionId, { markup, nom: o.productName });
+          try {
+            await file.deposer('listing.publish', o.productVersionId, { markup, nom: o.productName });
+          } catch {
+            // ECRANS-REVENDEUSE-1 — her phone could not keep it: it is NOT
+            // waiting and will never leave by itself. Said as the network's
+            // failure, and she stays on the fiche with her button to retry.
+            return setToast(t('k.publier.reseau'));
+          }
           rafraichirAttentes();
           setToast(tf('attente.ajout_garde', { nom: o.productName }));
           toHub('vitrine');
@@ -1853,7 +1886,19 @@ export default function App() {
       // FILE-ATTENTE-1 (verifier minor) — a landed tap closes a stale FAILED
       // intent for the same product, or the banner would name a failure
       // beside a live card.
-      void fileAttente.current?.abandonner(o.productVersionId).then(rafraichirAttentes);
+      // ECRANS-REVENDEUSE-1 — if the phone cannot close it, a FAILED line left
+      // behind is only shown; a REMOVAL of this product still waiting would
+      // leave by itself and take it out again, so she is told, and the card
+      // shows it with « Annuler le retrait ».
+      const fichier = fileAttente.current;
+      if (fichier !== null && fichier !== undefined) {
+        void fichier.abandonner(o.productVersionId).then(rafraichirAttentes, () => {
+          rafraichirAttentes();
+          if (fichier.enAttente().some((e) => e.name === 'listing.remove' && e.pid === o.productVersionId)) {
+            setToast(tf('attente.retrait_encore', { nom: o.productName }));
+          }
+        });
+      }
       // A publish that landed proves the boutique exists — the persistent
       // « créez d'abord » note comes down with the fact that made it true.
       setSansBoutique(false);
@@ -1931,14 +1976,20 @@ export default function App() {
           const file = fileAttente.current;
           if (raisonReseau(res.reason) && file !== null) {
             const nom = offers.find((o) => o.productVersionId === pid)?.productName ?? t('attente.produit');
-            await file.deposer('listing.remove', pid, { nom });
+            try {
+              await file.deposer('listing.remove', pid, { nom });
+            } catch {
+              // ECRANS-REVENDEUSE-1 — not kept, so not waiting: said as not removed.
+              return setToast(t('vitrine.retirer_echec'));
+            }
             rafraichirAttentes();
             return setToast(tf('attente.retrait_garde', { nom }));
           }
           return setToast(t('vitrine.retirer_echec'));
         }
         vitrineCol.removeFromVitrine(pid);
-        void fileAttente.current?.abandonner(pid).then(rafraichirAttentes);
+        // A line the phone could not close stays shown as it holds it; nothing more to say here.
+        void fileAttente.current?.abandonner(pid).then(rafraichirAttentes, rafraichirAttentes);
         // PRIX-SIGNE-1 — the listing is gone, and so is the price it signed: a
         // re-add must quote from the live base, never from a dead listing
         // (verifier finding).
@@ -2454,25 +2505,42 @@ export default function App() {
   }, [service, identity]);
   const retirerProduit = useCallback((pid: string) => { void retirerDeVitrine(pid); }, [retirerDeVitrine]);
   const changerMarge = useCallback((pid: string, m: number) => {
-    setMarkups((prev) => ({ ...prev, [pid]: m }));
     // FILE-ATTENTE-1 — a WAITING add carries her marge: when she moves the
     // control on that card, the kept intent follows, so the replay signs
     // what her card reads and never a figure she has since changed.
+    // ECRANS-REVENDEUSE-1 — and the card moves only once the phone kept it:
+    // a marge it refused is said, and the card keeps the one that will sign.
     const file = fileAttente.current;
     const attente = file?.enAttente().find((e) => e.name === 'listing.publish' && e.pid === pid);
     if (file !== null && file !== undefined && attente !== undefined) {
-      void file.deposer('listing.publish', pid, { ...attente.payload, markup: m }).then(rafraichirAttentes);
+      void file.deposer('listing.publish', pid, { ...attente.payload, markup: m }).then(
+        () => {
+          setMarkups((prev) => ({ ...prev, [pid]: m }));
+          rafraichirAttentes();
+        },
+        () => setToast(t('attente.marge_pas_gardee')),
+      );
+      return;
     }
+    setMarkups((prev) => ({ ...prev, [pid]: m }));
   }, [rafraichirAttentes]);
   /** FILE-ATTENTE-1 — her way out of an intent that would otherwise fire by
    *  itself: the entry leaves the file, nothing was ever sent, and she is told. */
   const annulerAttente = useCallback((pid: string) => {
     const file = fileAttente.current;
     if (file === null) return;
-    void file.abandonner(pid).then(() => {
-      rafraichirAttentes();
-      setToast(t('attente.annule'));
-    });
+    // ECRANS-REVENDEUSE-1 — its send already landed (the phone could not note
+    // it): « nothing was sent » would be false, so she is told it arrived.
+    const dejaParti = file.dejaParti(pid);
+    void file.abandonner(pid).then(
+      () => {
+        rafraichirAttentes();
+        setToast(t(dejaParti ? 'attente.annule_deja_parti' : 'attente.annule'));
+      },
+      // ECRANS-REVENDEUSE-1 — the phone could not keep her choice: the list is
+      // as it was, the entry and its way out still there.
+      () => setToast(t('attente.annulation_pas_gardee')),
+    );
   }, [rafraichirAttentes]);
   /**
    * ═══ FILE-ATTENTE-1 — THE REPLAY ═══
@@ -2494,6 +2562,8 @@ export default function App() {
    * re-fire the launch replay — on every render of the App.
    */
   const rejouEnCours = useRef(false);
+  /** ECRANS-REVENDEUSE-1 — « sent, not noted » is said once a session: the timer retries every 30 s on a full phone. */
+  const pasNoteDit = useRef(false);
   const [rejeu, setRejeu] = useState(false);
   const verifierSessionRef = useRef(verifierSession);
   verifierSessionRef.current = verifierSession;
@@ -2574,6 +2644,13 @@ export default function App() {
         rafraichirAttentes();
       }
       if (bilan.arret === 'session') void verifierSessionRef.current();
+      // A send that landed but the phone could not note stays waiting and will
+      // go again — harmless, every send the wire carries is idempotent. Any
+      // other outcome it could not note is silent: the card still waits, which is true.
+      if (bilan.arret === 'stockage' && bilan.nonNote === 'delivered' && !pasNoteDit.current) {
+        pasNoteDit.current = true;
+        setToast(t('attente.envoye_pas_note'));
+      }
     } finally {
       rejouEnCours.current = false;
       setRejeu(false);
@@ -3673,8 +3750,8 @@ export default function App() {
             whose hardcoded rows carry `en_route`, `livrée` and `problème`,
             states no part of this platform can prove. She was reading a
             delivery story nobody had verified. Every state below comes from
-            `ecranDesVentes`, which is pure, exhaustively tested, and cannot
-            express a delivery fact at all. */}
+            `ecranDesVentes`, which is pure, exhaustively tested, and says
+            « livrée » only for a sale Séra validated. */}
         {screen === 'ventes' && (
           ventesReelles.ecran.kind === 'liste' ? (
             <FlatList
@@ -3689,7 +3766,7 @@ export default function App() {
                 ventesReelles.ecran.noticeKeys.length === 0 ? null : (
                   <Card style={styles.problemeEncart}>
                     {ventesReelles.ecran.noticeKeys.map((k) => (
-                      <Text key={k} style={styles.message}>{t(k)}</Text>
+                      <Text key={k} style={styles.message}>{ventesReelles.ecran.noticeParams[k] === undefined ? t(k) : tf(k, ventesReelles.ecran.noticeParams[k]!)}</Text>
                     ))}
                   </Card>
                 )
@@ -3710,7 +3787,7 @@ export default function App() {
                   </View>
                 </View>
               )}
-              ListFooterComponent={<Text style={styles.noteLine}>{t('ventes.reel_suite')}</Text>}
+              ListFooterComponent={ventesReelles.ecran.suiteSera ? <Text style={styles.noteLine}>{t('ventes.reel_suite')}</Text> : null}
             />
           ) : (
             <ScrollView style={styles.screenScroll} contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
@@ -3720,7 +3797,7 @@ export default function App() {
                 {...(ventesReelles.ecran.hintKey === undefined ? {} : { hint: t(ventesReelles.ecran.hintKey) })}
               />
               {ventesReelles.ecran.noticeKeys.map((k) => (
-                <Text key={k} style={styles.noteLine}>{t(k)}</Text>
+                <Text key={k} style={styles.noteLine}>{ventesReelles.ecran.noticeParams[k] === undefined ? t(k) : tf(k, ventesReelles.ecran.noticeParams[k]!)}</Text>
               ))}
               {ventesReelles.ecran.kind === 'hors_ligne' && (
                 <SecondaryButton label={t('ventes.reel_chargement')} onPress={() => { void ventesReelles.recharger(); }} />

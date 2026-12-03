@@ -13,15 +13,14 @@
  * exactly how a demo row survives into production unnoticed.
  *
  * ═══ WHAT IT REFUSES TO SAY ═══
- * The three delivery keys are not reachable from this module — not by any
- * input, not by any branch. Her follow-up ends at « prête », because that is
- * the last fact Boutik+ can prove and Séra does not exist yet (B+I-06 makes
- * readiness the PRECONDITION for a pickup being requested — it is not a
- * delivery). Every other state is an honest one: locked, offline, refused,
- * empty, or partial, each named rather than hidden behind a spinner.
+ * No route or door key is reachable from this module — not by any input, not
+ * by any branch. « Livrée par Séra » appears only for a sale Séra validated
+ * (B+I-06 makes readiness the PRECONDITION for a pickup being requested — it
+ * is not a delivery). Every other state is an honest one: locked, offline,
+ * refused, empty, or partial, each named rather than hidden behind a spinner.
  */
 
-import type { FeedVue } from './feed-model';
+import { ETAT_LIVREE_KEY, type FeedVue } from './feed-model';
 import type { EarningsSurfaceDescriptor } from '../earnings';
 
 /** One row as the screen paints it. No client name (a reseller surface has
@@ -46,9 +45,15 @@ export interface VentesEcran {
   readonly hintKey?: string;
   readonly lignes: readonly VenteLigne[];
   readonly noticeKeys: readonly string[];
+  /** The `{n}` of a notice that counts, by key (LISTES-PAGES-1: the ceiling). */
+  readonly noticeParams: Readonly<Record<string, Record<string, string>>>;
+  /** TRUE while a listed sale is not yet delivered: only then does « la suite
+   *  arrive avec Séra » say something true under the list. */
+  readonly suiteSera: boolean;
 }
 
 const VIDE: readonly VenteLigne[] = [];
+const SANS_PARAMS: Readonly<Record<string, Record<string, string>>> = {};
 
 /**
  * The whole mapping, one place. `vue` is the feed's honest state; the screen
@@ -65,6 +70,8 @@ export function ecranDesVentes(vue: FeedVue): VentesEcran {
         hintKey: 'ventes.reel_non_branche_hint',
         lignes: VIDE,
         noticeKeys: [],
+        noticeParams: SANS_PARAMS,
+        suiteSera: false,
       };
     case 'locked':
       return {
@@ -73,6 +80,8 @@ export function ecranDesVentes(vue: FeedVue): VentesEcran {
         hintKey: 'ventes.reel_porte_hint',
         lignes: VIDE,
         noticeKeys: [],
+        noticeParams: SANS_PARAMS,
+        suiteSera: false,
       };
     case 'loading':
       return {
@@ -80,6 +89,8 @@ export function ecranDesVentes(vue: FeedVue): VentesEcran {
         titreKey: 'ventes.reel_chargement',
         lignes: VIDE,
         noticeKeys: [],
+        noticeParams: SANS_PARAMS,
+        suiteSera: false,
       };
     case 'refused':
       // ONE message. The door is not an oracle, and neither is this screen.
@@ -89,6 +100,8 @@ export function ecranDesVentes(vue: FeedVue): VentesEcran {
         hintKey: 'ventes.reel_refus_hint',
         lignes: VIDE,
         noticeKeys: [],
+        noticeParams: SANS_PARAMS,
+        suiteSera: false,
       };
     case 'unreachable':
       // OFFLINE IS A DESIGNED STATE, never an empty list: « we could not
@@ -100,6 +113,8 @@ export function ecranDesVentes(vue: FeedVue): VentesEcran {
         hintKey: 'ventes.reel_hors_ligne_hint',
         lignes: VIDE,
         noticeKeys: [],
+        noticeParams: SANS_PARAMS,
+        suiteSera: false,
       };
     case 'empty':
       return {
@@ -107,7 +122,9 @@ export function ecranDesVentes(vue: FeedVue): VentesEcran {
         titreKey: 'ventes.vide_titre',
         hintKey: 'ventes.vide_hint',
         lignes: VIDE,
-        noticeKeys: noticesPour(vue.incomplet, vue.nonConfirmees, vue.refusees ?? 0, vue.remboursees ?? 0),
+        noticeKeys: noticesPour(vue.incomplet, vue.plafond, vue.nonConfirmees, vue.refusees ?? 0, vue.remboursees ?? 0, vue.retenues ?? 0),
+        noticeParams: paramsPour(vue.plafond),
+        suiteSera: false,
       };
     case 'ready':
       return {
@@ -119,17 +136,28 @@ export function ecranDesVentes(vue: FeedVue): VentesEcran {
           netFcfa: v.netFcfa,
           createdAt: v.createdAt,
         })),
-        noticeKeys: noticesPour(vue.incomplet, vue.nonConfirmees, vue.refusees ?? 0, vue.remboursees ?? 0),
+        noticeKeys: noticesPour(vue.incomplet, vue.plafond, vue.nonConfirmees, vue.refusees ?? 0, vue.remboursees ?? 0, vue.retenues ?? 0),
+        noticeParams: paramsPour(vue.plafond),
+        suiteSera: vue.ventes.some((v) => v.etatKey !== ETAT_LIVREE_KEY),
       };
   }
 }
 
 /** The disclosures, in a fixed order so the screen is deterministic. */
-function noticesPour(incomplet: boolean, nonConfirmees: number, refusees: number, remboursees: number): readonly string[] {
+function noticesPour(
+  incomplet: boolean,
+  plafond: number | undefined,
+  nonConfirmees: number,
+  refusees: number,
+  remboursees: number,
+  retenues: number,
+): readonly string[] {
   const out: string[] = [];
   // A short list served as the whole truth is the lie B3 was fixed to prevent;
   // it must reach her eyes, not just the wire.
   if (incomplet) out.push('ventes.reel_incomplet');
+  // LISTES-PAGES-1 — the read stopped at its ceiling: her most recent sales, said as that.
+  if (plafond !== undefined) out.push('ventes.plafond');
   // Rows that are not sales should be impossible; if any arrive, that is a
   // wire fault and she is told rather than left with a silently short list.
   if (nonConfirmees > 0) out.push('ventes.reel_non_confirmees');
@@ -140,7 +168,14 @@ function noticesPour(incomplet: boolean, nonConfirmees: number, refusees: number
   if (refusees > 1) out.push('ventes.refusees_plusieurs');
   if (remboursees === 1) out.push('gains.remboursees_une');
   if (remboursees > 1) out.push('ventes.remboursees_plusieurs');
+  // A held sale left the list: said, with where its hold is explained.
+  if (retenues === 1) out.push('ventes.retenue_une');
+  if (retenues > 1) out.push('ventes.retenues_plusieurs');
   return out;
+}
+
+function paramsPour(plafond: number | undefined): Readonly<Record<string, Record<string, string>>> {
+  return plafond === undefined ? SANS_PARAMS : { 'ventes.plafond': { n: String(plafond) } };
 }
 
 /** Her total, summed from rows already on screen — never recomputed. */

@@ -222,6 +222,12 @@
   "screenClass": "status"
  },
  {
+  "key": "ventes.plafond",
+  "fr": "Voici vos {n} ventes les plus récentes. Les plus anciennes ne sont pas dans cette liste.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
   "key": "ventes.reel_non_confirmees",
   "fr": "Des lignes reçues ne sont pas des ventes. Nous vérifions.",
   "register": "neutral",
@@ -266,6 +272,12 @@
  {
   "key": "ventes.etat_preparation",
   "fr": "EN PRÉPARATION",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.etat_livree",
+  "fr": "LIVRÉE PAR SÉRA",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -2820,6 +2832,12 @@
   "screenClass": "status"
  },
  {
+  "key": "gains.lien_proche_sans_reponse",
+  "fr": "Pas de réponse pour le moment. Réessayez : si votre contestation est déjà arrivée, elle ne sera pas comptée deux fois.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
   "key": "gains.adjusted_titre",
   "fr": "Corrigé",
   "register": "money",
@@ -2904,8 +2922,26 @@
   "screenClass": "status"
  },
  {
+  "key": "ventes.retenue_une",
+  "fr": "1 vente liée à une vérification : son gain n'est pas compté ici. Voyez « Mes gains ».",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.retenues_plusieurs",
+  "fr": "Des ventes liées à une vérification : leurs gains ne sont pas comptés ici. Voyez « Mes gains ».",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
   "key": "gains.incomplet",
   "fr": "Nous n'avons pas pu tout lire. Cette liste n'est pas complète.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "gains.plafond",
+  "fr": "Ces montants comptent vos {n} ventes les plus récentes. Les plus anciennes ne sont pas comptées ici.",
   "register": "money",
   "screenClass": "status"
  },
@@ -3480,6 +3516,12 @@
   "screenClass": "status"
  },
  {
+  "key": "attente.annule_deja_parti",
+  "fr": "Retiré de la liste. Mais l’envoi était déjà arrivé : ce changement est fait.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
   "key": "attente.liste_perdue",
   "fr": "Votre liste d’envois en attente n’a pas pu être relue sur ce téléphone. Si vous aviez ajouté ou retiré un produit, ou changé votre boutique, sans réseau, refaites-le simplement.",
   "register": "selling",
@@ -3513,6 +3555,36 @@
   "key": "attente.envoye_incertain",
   "fr": "Envoyé, mais votre boutique n’a pas répondu. Rouvrez Ma vitrine pour voir.",
   "register": "selling",
+  "screenClass": "status"
+ },
+ {
+  "key": "attente.annulation_pas_gardee",
+  "fr": "Votre téléphone n’a pas pu garder ce choix. La liste reste comme avant : réessayez.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "attente.marge_pas_gardee",
+  "fr": "Votre téléphone n’a pas pu garder cette marge. L’ajout attend toujours avec la marge d’avant.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "attente.envoye_pas_note",
+  "fr": "C’est parti. Votre téléphone n’a pas pu le noter, alors il le renverra : rien ne sera fait deux fois.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "attente.boutique_ancienne_attend",
+  "fr": "C’est enregistré. Votre téléphone garde encore d’anciens changements : ils repartiront tout seuls et remplaceront ceux-ci. Annulez-les dans Ma vitrine si vous n’en voulez plus.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "attente.retrait_encore",
+  "fr": "Votre téléphone garde encore le retrait de {nom} : il repartira tout seul et l’enlèvera de votre vitrine. Touchez « Annuler le retrait » si vous voulez le garder.",
+  "register": "neutral",
   "screenClass": "status"
  },
  {

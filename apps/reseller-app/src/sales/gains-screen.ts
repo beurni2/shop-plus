@@ -168,6 +168,11 @@ export function ecranDesGains(vue: GainsVue): GainsEcran {
       const noticeKeys: string[] = [];
       const noticeParams: Record<string, Record<string, string>> = {};
       if (vue.incomplet) noticeKeys.push('gains.incomplet');
+      // LISTES-PAGES-1 — the read stopped at its ceiling: her most recent sales, said as that.
+      if (vue.plafond !== undefined) {
+        noticeKeys.push('gains.plafond');
+        noticeParams['gains.plafond'] = { n: String(vue.plafond) };
+      }
       if (vue.sansObligation > 0) {
         noticeKeys.push('gains.sans_obligation');
         noticeParams['gains.sans_obligation'] = { n: String(vue.sansObligation) };

@@ -23,8 +23,18 @@
 import { baseSure } from '../vitrine/fetch-borne';
 
 /** A read that hangs forever is a screen that lies « chargement » forever
- *  (the law learned the hard way on the founder's console). */
+ *  (the law learned the hard way on the founder's console). Per page. */
 export const FEED_TIMEOUT_MS = 12_000;
+/** One budget for the whole walk: 25 pages of 12 s each would hold « Lecture de vos ventes… » for 5 minutes. */
+export const FEED_TOTAL_MS = 30_000;
+
+/**
+ * LISTES-PAGES-1 — the most pages one read of her sales follows: 25 pages of
+ * 40, the same honest ceiling as the founder's console (DISPATCH-PAGES-1:
+ * « the honest ceiling is now 1 000 orders »). Past it her screens say they
+ * show her most recent sales — never that something could not be read.
+ */
+export const PAGES_MAX = 25;
 
 /** The order's own state, exactly as the order holds it: the canon order
  *  statuses, every one of which the service forwards verbatim. A reader that
@@ -81,12 +91,19 @@ export type FeedResult =
   | {
       readonly ok: true;
       readonly ventes: readonly FeedVente[];
-      /** TRUE when the server could not read every row it holds for her (a
-       *  failed order read, or more sales than one answer fans out to). Her
-       *  screen must SAY SO — a short list served as a complete one is the
-       *  same lie as a fake count. */
+      /** TRUE when the server could not read a row it holds for her (a
+       *  failed order read, on any page). Her screen must SAY SO — a short
+       *  list served as a complete one is the same lie as a fake count. */
       readonly incomplet: boolean;
+      /** LISTES-PAGES-1 — present only when the read stopped at `PAGES_MAX` or
+       *  at `FEED_TOTAL_MS` with more sales after it: how many sales it holds,
+       *  her most recent. */
+      readonly plafond?: number;
     }
+  | { readonly ok: false; readonly reason: 'unauthorized' | 'unreachable' | 'malformed' };
+
+type FeedPage =
+  | { readonly ok: true; readonly ventes: readonly FeedVente[]; readonly incomplet: boolean; readonly next?: string }
   | { readonly ok: false; readonly reason: 'unauthorized' | 'unreachable' | 'malformed' };
 
 export interface ResellerFeedPort {
@@ -166,11 +183,37 @@ export type ContestResult =
 export class HttpResellerFeed implements ResellerFeedPort {
   constructor(private readonly base: string) {}
 
+  /**
+   * LISTES-PAGES-1 — every page of her sales, following each page's `next`,
+   * WHOLE OR NOTHING: a page that fails fails the read, so a short list is
+   * never shown as if it were all of them (and a 401 on any page is the one
+   * refusal). `incomplet` is true when any page could not read a row.
+   */
   async mesVentes(code: string): Promise<FeedResult> {
+    const ventes: FeedVente[] = [];
+    let incomplet = false;
+    let cursor: string | undefined;
+    const debut = Date.now();
+    for (let pages = 0; pages < PAGES_MAX; pages += 1) {
+      // Pages come newest first, so what she holds at the budget IS her most recent sales.
+      if (pages > 0 && Date.now() - debut >= FEED_TOTAL_MS) return { ok: true, ventes, incomplet, plafond: ventes.length };
+      const page = await this.unePage(code, cursor);
+      if (!page.ok) return page;
+      ventes.push(...page.ventes);
+      incomplet = incomplet || page.incomplet;
+      if (page.next === undefined) return { ok: true, ventes, incomplet };
+      cursor = page.next;
+    }
+    return { ok: true, ventes, incomplet, plafond: ventes.length };
+  }
+
+  /** One page, as a reader that follows `next` (`suite=1`). */
+  private async unePage(code: string, cursor: string | undefined): Promise<FeedPage> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), FEED_TIMEOUT_MS);
     try {
-      const res = await fetch(`${this.base.replace(/\/$/, '')}/reseller/ventes`, {
+      const apres = cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`;
+      const res = await fetch(`${this.base.replace(/\/$/, '')}/reseller/ventes?suite=1${apres}`, {
         headers: { Authorization: `Bearer ${code}` },
         signal: controller.signal,
       });
@@ -192,7 +235,9 @@ export class HttpResellerFeed implements ResellerFeedPort {
       // Incomplete if the SERVER said so, or if this reader itself had to drop
       // a row — either way she is not looking at all of her sales.
       const declared = (body as Record<string, unknown>)['incomplet'] === true;
-      return { ok: true, ventes, incomplet: declared || dropped > 0 };
+      const next = (body as Record<string, unknown>)['next'];
+      if (next !== undefined && (typeof next !== 'string' || next === '')) return { ok: false, reason: 'malformed' };
+      return { ok: true, ventes, incomplet: declared || dropped > 0, ...(next !== undefined ? { next } : {}) };
     } catch {
       // an abort and a dead network are the same thing to her: not reached
       return { ok: false, reason: 'unreachable' };
@@ -203,9 +248,10 @@ export class HttpResellerFeed implements ResellerFeedPort {
 
   /**
    * RELATED-PARTY-1 — `POST /reseller/ventes/{orderId}/contester { texte }`,
-   * riding her session. 401 → unauthorized; a named refusal (the order's own:
-   * nothing to contest, already contested, already resolved, not hers, a bad
-   * sentence) → refused; anything else → unreachable. The text is the
+   * riding her session. 401 → unauthorized; her words already on the order
+   * (`already_contested`) → ok; any other named refusal (the order's own:
+   * nothing to contest, already resolved, not hers, a bad sentence) →
+   * refused; anything else → unreachable. The text is the
    * screen's to bound; the service bounds it again.
    */
   async contester(code: string, orderId: string, texte: string): Promise<ContestResult> {
@@ -219,7 +265,16 @@ export class HttpResellerFeed implements ResellerFeedPort {
         signal: controller.signal,
       });
       if (res.status === 401) return { ok: false, reason: 'unauthorized' };
-      if (res.status === 400 || res.status === 404 || res.status === 409) return { ok: false, reason: 'refused' };
+      // ECRANS-REVENDEUSE-1 — her words already on the order are on record: a
+      // retry after an answer lost on its way back meets them (her FIRST words
+      // stand), and that is the outcome of a first send that was answered.
+      // Only the order's own reason says so; any other 409 stays a refusal.
+      if (res.status === 409) {
+        const corps = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+        if (corps?.['ok'] === false && corps['reason'] === 'already_contested') return { ok: true };
+        return { ok: false, reason: 'refused' };
+      }
+      if (res.status === 400 || res.status === 404) return { ok: false, reason: 'refused' };
       if (!res.ok) return { ok: false, reason: 'unreachable' };
       return { ok: true };
     } catch {

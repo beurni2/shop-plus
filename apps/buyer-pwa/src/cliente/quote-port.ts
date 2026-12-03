@@ -1115,8 +1115,14 @@ export function httpSuiviCadeau(baseUrl: string): LireSuiviCadeau {
       if (stall !== null) clearTimeout(stall);
     }
     const brut: unknown = await res.json().catch(() => undefined);
-    if (!res.ok || brut === null || typeof brut !== 'object' || !nonEmpty((brut as Record<string, unknown>)['state'])) {
+    // Only the service's own « no such order » may say the order cannot be
+    // found. A fault, a busy answer, an operator's page or a body that is not
+    // the delivery is a read that did not happen: « Actualiser » asks again.
+    if (res.status === 404 && brut !== null && typeof brut === 'object' && (brut as Record<string, unknown>)['error'] === 'unknown_order') {
       return { status: 'introuvable' };
+    }
+    if (!res.ok || brut === null || typeof brut !== 'object' || !nonEmpty((brut as Record<string, unknown>)['state'])) {
+      return { status: 'unreachable' };
     }
     const o = brut as Record<string, unknown>;
     // The marks one by one, as `readOrder` reads them: a bad one is dropped alone.
@@ -1350,18 +1356,38 @@ export function commandIdFor(quoteId: string, storage?: Storage): string | undef
  *
  * SO ONLY ATTEMPT 0 IS SLOTTED. That is the one that must survive a reload: it
  * is the tap that first put a charge in motion, and replaying its answer is
- * exactly right. Every RETRY mints a fresh id instead — a retry is a deliberate
- * new attempt, it is never the thing a reload should reproduce, and a fresh id
- * is the only value that reaches the vault's `payment_failed → payment_pending`
- * edge at all.
+ * exactly right. A RETRY is never slotted — it is a deliberate new attempt, it
+ * is never the thing a reload should reproduce, and after a reload only a
+ * fresh id reaches the vault's `payment_failed → payment_pending` edge at all.
  *
- * THAT CANNOT DOUBLE-CHARGE, and it is the server that guarantees it, not this
- * counter: the provider key belongs to the LEG, is minted once and is reused by
- * every retry, and a second command against an order whose payment has not
- * failed is answered with the order as it stands.
+ * ═══ BUT WITHIN THE PAGE, ONE ATTEMPT IS ONE ID — EVERY ATTEMPT ═══
+ *
+ * ECRANS-CLIENTE-1: when the create's answer is lost (a cut, a body that
+ * cannot be read), « Vérifier ma commande » sends the SAME attempt again, and
+ * the door's « Tout est bon » can be pressed again at the same attempt. A
+ * fresh id there is a second command, which the vault reads as a new attempt
+ * on an order whose payment failed. So every (seed, attempt) is kept in memory
+ * for the page's life: asked again, it answers the same id; a deliberate
+ * retry bumps the attempt and gets a new one. Attempt 0 still reads its slot
+ * first, so a reload replays it; with no storage (or one that refuses to
+ * write) the memory alone holds it.
+ *
+ * THAT NEVER OPENS A SECOND ORDER, and it cannot collect twice — the server
+ * guarantees both, not this counter. A second command against an order whose
+ * payment has not failed is answered with the order as it stands. Against an
+ * attempt the service ended on a fault, it is at most a new attempt under the
+ * SAME provider key: that key belongs to the LEG, is minted once and is reused
+ * by every retry.
  */
+const COMMANDES_DE_LA_PAGE = new Map<string, string>();
+
 export function orderCommandIdFor(quoteId: string, essai: number, storage?: Storage): string | undefined {
-  return essai === 0 ? commandIdFor(`${quoteId}#order#0`, storage) : mintCommandId();
+  const cle = `${quoteId}#order#${essai}`;
+  const deja = COMMANDES_DE_LA_PAGE.get(cle);
+  if (deja !== undefined) return deja;
+  const id = essai === 0 && storage !== undefined ? commandIdFor(cle, storage) : mintCommandId();
+  if (id !== undefined) COMMANDES_DE_LA_PAGE.set(cle, id);
+  return id;
 }
 
 /**

@@ -228,12 +228,14 @@ async function recu(planter?: { resellerId: string; orderId: string }): Promise<
     script: `
       export class ResellerFeedDO {
         constructor(state) { this.state = state; }
+        async alarm() {}
         async fetch(request) {
           const corps = await request.json();
           if (corps.planter) {
             const p = corps.planter;
             await this.state.storage.put('row:' + encodeURIComponent(p.resellerId) + ':' + p.orderId, { orderId: p.orderId, at: '2026-09-01T08:00:00.000Z' });
           }
+          await this.state.storage.deleteAlarm();
           return Response.json({ recu: (await this.state.storage.get('rattrapage:livrees')) ?? null });
         }
       }
@@ -263,7 +265,8 @@ async function attendre(slug: string, attendu: number): Promise<unknown> {
  *  receipt read stops the Worker, and a batch alarm that comes due while the
  *  reader stands in is dropped; the walk only moves while the real Worker is
  *  up (its constructor re-arms it on the next wake), so each pass wakes it and
- *  leaves it a full second before reading again. */
+ *  leaves it a full second before reading again. The reader clears any alarm,
+ *  so the real Worker's constructor always re-arms the walk on its next wake. */
 async function attendreFin(slug: string): Promise<Record<string, unknown> | null> {
   let r = await recu();
   for (const jusqua = Date.now() + 25_000; r?.['fin'] === undefined && Date.now() < jusqua; r = await recu()) {

@@ -1774,7 +1774,32 @@ export function refusVuePanier(reason: string, article: string | undefined): Ref
   };
 }
 
-export function renderRefus(reason: string, article?: string): string {
+/**
+ * ECRANS-CLIENTE-1 — HER « PAYER » LEFT, AND NO READABLE ANSWER CAME BACK.
+ * The order may exist and her phone may be asked to pay, so this card never
+ * says « Rien n'a été payé » and offers no road back to a new price: one
+ * action, the same attempt sent again. It never opens a second order: at
+ * most a new attempt under the same leg key, which cannot collect twice.
+ */
+export function renderEnvoiCoupe(): string {
+  return [
+    '<div class="cl-screen" data-screen="ENVOI-COUPE">',
+    '<div class="cl-sub">',
+    `<div class="cl-sub-overline">${t('cl.envoi.overline')}</div>`,
+    `<div class="cl-sub-title">${t('cl.envoi.titre')}</div>`,
+    `<div class="cl-sub-body">${t('cl.envoi.phrase')}</div>`,
+    '</div>',
+    `<button class="cl-cta cl-cta-step" data-action="verifier-commande">${t('cl.envoi.verifier')}</button>`,
+    '</div>',
+  ].join('');
+}
+
+/**
+ * `apresRenvoi` — this refusal answers « Vérifier ma commande »: an earlier
+ * attempt may have charged, so the card keeps its title and way on, and its
+ * sentence says her money comes back instead of « Rien n'a été payé ».
+ */
+export function renderRefus(reason: string, article?: string, apresRenvoi = false): string {
   const v = refusVuePanier(reason, article);
   return [
     `<div class="cl-screen" data-screen="REFUS" data-motif="${esc(reason)}">`,
@@ -1782,7 +1807,7 @@ export function renderRefus(reason: string, article?: string): string {
     '<div class="cl-sub">',
     `<div class="cl-sub-overline">${v.overline}</div>`,
     `<div class="cl-sub-title">${v.titre}</div>`,
-    `<div class="cl-sub-body">${v.phrase}</div>`,
+    `<div class="cl-sub-body">${apresRenvoi ? t('cl.envoi.refus_phrase') : v.phrase}</div>`,
     '</div>',
     v.action === null ? '' : `<button class="cl-cta cl-cta-step" data-action="${v.action}">${v.libelle}</button>`,
     '</div>',
@@ -2666,7 +2691,9 @@ export function referenceCourte(orderId: string): string {
 
 export function renderC7(s: C7State): string {
   const rembourse = s.remboursement !== undefined;
-  const atDoor = s.step >= 5 && !s.problem && s.step < 6 && s.porte !== false && !rembourse;
+  // The problem banner is information only: the rider records the problem
+  // at her door, so the door and her code stay in reach (ECRANS-CLIENTE-1).
+  const atDoor = s.step >= 5 && s.step < 6 && s.porte !== false && !rembourse;
   // THE SIMULATION EXISTS ONLY OFF THE REAL PATH. `!s.reel` is structural, not
   // a preference: `demo` defaults true on every mount that never says
   // otherwise, and that default put « Simuler » under a real buyer's thumb.
@@ -2716,7 +2743,7 @@ export function renderC7(s: C7State): string {
     // delivery (2026-08-13; it used to wait on the arrival fact, which locked
     // her out at the door whenever that fact lagged). The code itself remains
     // the remise route's to answer — C9 waits honestly until it does.
-    s.voirCode === true && !s.problem && !rembourse
+    s.voirCode === true && !rembourse
       ? `<button class="cl-cta cl-cta-door" data-action="voir-code">${SUIVI.voirCode}</button>`
       : '',
     // The automatic reads ran out — asking again is her choice, one request.
@@ -2804,8 +2831,13 @@ export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State)
       '</div>',
       s.reason
         ? [
-            `<div class="cl-report-note" data-role="report-note">${t('cl.c8.report_note')}</div>`,
-            `<button class="cl-report-cta" data-action="confirmer-signalement">${t('cl.c8.report_cta')}</button>`,
+            // Her phone records nothing: she shows the rider, who notes it. The
+            // money line follows the server's split, not a mode the screen
+            // defaulted (a panier article's tracking has none): nothing owed
+            // at the door ⇒ her prepaid money comes back; owed, or not yet
+            // read ⇒ she pays nothing more, true either way.
+            `<div class="cl-report-note" data-role="report-note">${s.duAlaPorte === 0 ? t('cl.c8.report_note') : t('cl.c8.report_note_porte')}</div>`,
+            `<button class="cl-report-cta" data-action="retour-inspection">${t('cl.c8.report_cta')}</button>`,
           ].join('')
         : '',
       '</div>',

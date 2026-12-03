@@ -46,6 +46,21 @@ export function resetFiles(): void {
   journalOctetsLus.length = 0;
   journalActes.length = 0;
   plantage = null;
+  refus = 0;
+}
+
+/**
+ * ECRANS-REVENDEUSE-1 — A PHONE WHOSE STORAGE REFUSES WRITES (a full disk), and the app lives
+ * on. `refuserEcritures(n)` makes the next `n` `write` calls (every one, with
+ * no `n`) do what the native write does when the disk is full: the file it
+ * opened in truncate mode is left EMPTY, then the call throws an `Error`
+ * whose `code` is `'ENOSPC'`. Unlike `planterApres`, nothing stops: the caller
+ * gets the error and goes on. `create` and `move` still succeed — they need
+ * no data blocks. Bound: never a size, a quota, or which file fills first.
+ */
+let refus = 0;
+export function refuserEcritures(n = Number.POSITIVE_INFINITY): void {
+  refus = n;
 }
 
 /**
@@ -119,6 +134,11 @@ export class File {
   }
   write(data: string): void {
     journalActes.push({ acte: 'write', cle: this.key });
+    if (refus > 0) {
+      refus -= 1;
+      FILES.set(this.key, '');
+      throw Object.assign(new Error('rendu: ENOSPC (no space left on device)'), { code: 'ENOSPC' });
+    }
     const mort = peutPlanter('write', this.key);
     if (mort !== null) {
       FILES.set(this.key, mort.vide ? '' : mort.moitie ? data.slice(0, Math.floor(data.length / 2)) : data);

@@ -39,7 +39,7 @@ function vente(over: Partial<FeedVente> = {}): FeedVente {
 }
 
 const echelle = (rows: readonly FeedVente[], incomplet = false) => {
-  const v = vueDesGains(rows, incomplet);
+  const v = vueDesGains(rows, incomplet, null);
   if (v.kind !== 'echelle') throw new Error(`expected the ladder, got ${v.kind}`);
   return v;
 };
@@ -372,7 +372,7 @@ describe('SP6.1 — the screen says the honest thing in every state', () => {
   });
 
   it('a DORMANT rung reads « pas encore » — never « aucune vente », which answers a question she did not ask', () => {
-    const e = ecranDesGains(vueDesGains([vente()], false));
+    const e = ecranDesGains(vueDesGains([vente()], false, null));
     const dormantes = e.paliers.filter((p) => p.enSommeil);
     expect(dormantes).toHaveLength(5);
     for (const p of dormantes) expect(p.compteKey, p.etat).toBe('gains.pas_encore');
@@ -382,10 +382,10 @@ describe('SP6.1 — the screen says the honest thing in every state', () => {
   });
 
   it('the count line is singular at one and plural above, with the number carried as a param', () => {
-    const un = ecranDesGains(vueDesGains([vente()], false));
+    const un = ecranDesGains(vueDesGains([vente()], false, null));
     expect(un.paliers.find((p) => p.etat === 'Locked')!.compteKey).toBe('gains.vente_une');
     const trois = ecranDesGains(
-      vueDesGains([vente({ orderId: 'a' }), vente({ orderId: 'b' }), vente({ orderId: 'c' })], false),
+      vueDesGains([vente({ orderId: 'a' }), vente({ orderId: 'b' }), vente({ orderId: 'c' })], false, null),
     );
     const l = trois.paliers.find((p) => p.etat === 'Locked')!;
     expect(l.compteKey).toBe('gains.ventes_n');
@@ -394,21 +394,21 @@ describe('SP6.1 — the screen says the honest thing in every state', () => {
 
   it('THE « THIS IS NOT AN ACCOUNT » SENTENCE IS ALWAYS THERE (Ten Laws #2) — full ladder and empty', () => {
     for (const rows of [[], [vente()], [vente({ state: 'payment_failed' })]]) {
-      const e = ecranDesGains(vueDesGains(rows, false));
+      const e = ecranDesGains(vueDesGains(rows, false, null));
       expect(e.noticeKeys).toContain('gains.pas_de_retrait');
       expect(e.noticeKeys[e.noticeKeys.length - 1]).toBe('gains.pas_de_retrait');
     }
   });
 
   it('a PARTIAL read and orders without a confirmed payment are both stated, with their number', () => {
-    const e = ecranDesGains(vueDesGains([vente({ state: 'payment_failed' }), vente({ orderId: 'b', state: 'payment_failed' })], true));
+    const e = ecranDesGains(vueDesGains([vente({ state: 'payment_failed' }), vente({ orderId: 'b', state: 'payment_failed' })], true, null));
     expect(e.noticeKeys).toContain('gains.incomplet');
     expect(e.noticeKeys).toContain('gains.sans_obligation');
     expect(e.noticeParams['gains.sans_obligation']).toEqual({ n: '2' });
   });
 
   it('a COMPLETE read with nothing failed says neither — no notice is invented', () => {
-    const e = ecranDesGains(vueDesGains([vente()], false));
+    const e = ecranDesGains(vueDesGains([vente()], false, null));
     expect(e.noticeKeys).not.toContain('gains.incomplet');
     expect(e.noticeKeys).not.toContain('gains.sans_obligation');
     for (const k of ['gains.refusees_une', 'gains.refusees_n', 'gains.remboursees_une', 'gains.remboursees_n']) {
@@ -421,13 +421,14 @@ describe('SP6.1 — the screen says the honest thing in every state', () => {
       vueDesGains(
         [vente({ orderId: 'a', refusee: true }), vente({ orderId: 'b', refusee: true }), vente({ orderId: 'c', state: 'refunded' })],
         false,
+        null,
       ),
     );
     expect(e.noticeKeys).toEqual(['gains.refusees_n', 'gains.remboursees_une', 'gains.pas_de_retrait']);
     expect(e.noticeParams['gains.refusees_n']).toEqual({ n: '2' });
     expect(e.noticeParams['gains.remboursees_une']).toBeUndefined();
     const inverse = ecranDesGains(
-      vueDesGains([vente({ orderId: 'a', refusee: true }), vente({ orderId: 'b', state: 'refunded' }), vente({ orderId: 'c', state: 'refunded' })], false),
+      vueDesGains([vente({ orderId: 'a', refusee: true }), vente({ orderId: 'b', state: 'refunded' }), vente({ orderId: 'c', state: 'refunded' })], false, null),
     );
     expect(inverse.noticeKeys).toEqual(['gains.refusees_une', 'gains.remboursees_n', 'gains.pas_de_retrait']);
     expect(inverse.noticeParams['gains.remboursees_n']).toEqual({ n: '2' });
@@ -452,6 +453,7 @@ describe('SP6.1 — every key the screen can emit exists in the catalog (Ten Law
           vente({ orderId: 'f', state: 'refunded' }),
         ],
         true,
+        null,
       ),
     );
     expect(e.noticeKeys, 'control: the new lines are in the set checked').toEqual(

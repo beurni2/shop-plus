@@ -273,7 +273,7 @@ async function sesGains(S: Seance) {
   const { vueDesGains } = await import('../../../apps/reseller-app/src/sales/gains-model');
   const res = await new HttpResellerFeed(BASE).mesVentes(S.session);
   if (!res.ok) throw new Error(`her feed answered ${res.reason}`);
-  const vue = vueDesGains(res.ventes, res.incomplet);
+  const vue = vueDesGains(res.ventes, res.incomplet, null);
   if (vue.kind !== 'echelle') throw new Error(`her ladder is ${vue.kind}`);
   const palier = (etat: string) => vue.paliers.find((p) => p.etat === etat)!;
   return { res, vue, palier };

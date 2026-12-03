@@ -248,6 +248,9 @@ export type GainsVue =
       readonly retenues: readonly VenteRetenue[];
       /** The server could not read every row it holds for her. Said plainly. */
       readonly incomplet: boolean;
+      /** LISTES-PAGES-1 — the read stopped at its ceiling: the sales counted
+       *  here are her most recent, this many. ABSENT when it holds all of them. */
+      readonly plafond?: number;
     };
 
 /**
@@ -257,7 +260,8 @@ export type GainsVue =
  * `incomplet` is REQUIRED with no default, on the precedent `feed-model.ts` set
  * and for its reason: a default of `false` lets a caller written as
  * `vueDesGains(res.ventes)` present a partial read as the whole truth, with no
- * type error to catch it.
+ * type error to catch it. `plafond` is required for the same reason (`null`
+ * when the read holds all her sales).
  */
 /**
  * RELATED-PARTY-1 (§6.5) — a sale whose commission the order HELD: the buyer's
@@ -283,7 +287,7 @@ export function etatDeLaVente(r: FeedVente): EtatGain | null {
   return lienRetenu(r) ? 'Held' : etatPour(r.state, r.livree === true);
 }
 
-export function vueDesGains(rows: readonly FeedVente[], incomplet: boolean): GainsVue {
+export function vueDesGains(rows: readonly FeedVente[], incomplet: boolean, plafond: number | null): GainsVue {
   const ventes = new Map<EtatGain, number>();
   const retenues: VenteRetenue[] = [];
   const nets = new Map<EtatGain, number>();
@@ -334,7 +338,10 @@ export function vueDesGains(rows: readonly FeedVente[], incomplet: boolean): Gai
     atteignable: etat === 'Held' ? (ventes.get('Held') ?? 0) > 0 : ATTEIGNABLES.has(etat),
   }));
 
-  return { kind: 'echelle', paliers, retenues, sansObligation, refusees, remboursees, incomplet };
+  return {
+    kind: 'echelle', paliers, retenues, sansObligation, refusees, remboursees, incomplet,
+    ...(plafond !== null ? { plafond } : {}),
+  };
 }
 
 /**

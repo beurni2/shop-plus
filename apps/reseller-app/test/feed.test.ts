@@ -51,34 +51,46 @@ describe('RF-1b — the boundary reader drops a bad row WHOLE', () => {
 
 describe('RF-1b — her screen may only claim what Shop+ can prove', () => {
   it('a confirmed sale reads PAYÉE, from the catalog, never an inline string', () => {
-    const vue = vueDesVentes([row()], false);
+    const vue = vueDesVentes([row()], false, null);
     expect(vue.kind).toBe('ready');
     if (vue.kind !== 'ready') throw new Error('unreachable');
     expect(vue.ventes[0]!.etatKey).toBe('ventes.etat_payee');
     expect(vue.ventes[0]!.netFcfa).toBe(2_800);
   });
 
-  it('NO unproven state is ever produced: preparation, route, door and delivery are absent from every output', () => {
-    const vue = vueDesVentes([row(), row({ orderId: 'ord-2' })], false);
+  it('NO unproven state is ever produced: preparation, route, door and delivery are absent from every output — delivery appears only for a row Séra validated', () => {
+    const vue = vueDesVentes([row(), row({ orderId: 'ord-2' })], false, null);
     const bytes = JSON.stringify(vue);
     for (const invented of ['preparation', 'en_route', 'porte', 'livree', 'probleme']) {
       expect(bytes.includes(invented), `invented a state it cannot prove: ${invented}`).toBe(false);
     }
+
+    const avecLivree = vueDesVentes([row(), row({ orderId: 'ord-2', livree: true })], false, null);
+    if (avecLivree.kind !== 'ready') throw new Error('expected ready');
+    const livree = avecLivree.ventes.find((v) => v.orderId === 'ord-2');
+    expect(livree?.etatKey, 'the row Séra validated reads delivered').toBe('ventes.etat_livree');
+    const autres = JSON.stringify({ ...avecLivree, ventes: avecLivree.ventes.filter((v) => v.orderId !== 'ord-2') });
+    for (const invented of ['preparation', 'en_route', 'porte', 'livree', 'probleme']) {
+      expect(autres.includes(invented), `invented a state it cannot prove: ${invented}`).toBe(false);
+    }
+    for (const invented of ['preparation', 'en_route', 'porte', 'probleme']) {
+      expect(JSON.stringify(livree).includes(invented), `the delivered row invented: ${invented}`).toBe(false);
+    }
   });
 
   it('no gross, no commission, no base price is representable in the view at all', () => {
-    const bytes = JSON.stringify(vueDesVentes([row()], false));
+    const bytes = JSON.stringify(vueDesVentes([row()], false, null));
     for (const banned of ['gross', 'commission', 'basePrice', 'sellerBasePrice', 'markup', 'buyerTotal']) {
       expect(bytes.toLowerCase().includes(banned.toLowerCase()), `leaked ${banned}`).toBe(false);
     }
   });
 
   it('an empty feed is an HONEST empty state, not an error and not a fake count', () => {
-    expect(vueDesVentes([], false).kind).toBe('empty');
+    expect(vueDesVentes([], false, null).kind).toBe('empty');
   });
 
   it('a non-confirmed row is never a sale — it is counted, not silently dropped', () => {
-    const vue = vueDesVentes([row(), row({ orderId: 'ord-p', state: 'payment_pending' })], false);
+    const vue = vueDesVentes([row(), row({ orderId: 'ord-p', state: 'payment_pending' })], false, null);
     if (vue.kind !== 'ready') throw new Error('expected ready');
     expect(vue.ventes.length).toBe(1);
     expect(vue.ventes[0]!.orderId).toBe('ord-1');
@@ -86,7 +98,7 @@ describe('RF-1b — her screen may only claim what Shop+ can prove', () => {
   });
 
   it('rows with ONLY unconfirmed orders show empty — an unpaid order is not a sale', () => {
-    const vue = vueDesVentes([row({ state: 'payment_pending' }), row({ state: 'payment_failed' })], false);
+    const vue = vueDesVentes([row({ state: 'payment_pending' }), row({ state: 'payment_failed' })], false, null);
     expect(vue.kind).toBe('empty');
   });
 
@@ -95,13 +107,13 @@ describe('RF-1b — her screen may only claim what Shop+ can prove', () => {
       row({ orderId: 'old', createdAt: '2026-08-01T08:00:00.000Z' }),
       row({ orderId: 'new', createdAt: '2026-08-02T09:00:00.000Z' }),
       row({ orderId: 'mid', createdAt: '2026-08-02T08:00:00.000Z' }),
-    ], false);
+    ], false, null);
     if (vue.kind !== 'ready') throw new Error('expected ready');
     expect(vue.ventes.map((v) => v.orderId)).toEqual(['new', 'mid', 'old']);
   });
 
   it('her total is a SUM OF COPIED NETS — never recomputed from a base and a rate', () => {
-    const vue = vueDesVentes([row({ resellerNet: 2_800 }), row({ orderId: 'b', resellerNet: 1_200 })], false);
+    const vue = vueDesVentes([row({ resellerNet: 2_800 }), row({ orderId: 'b', resellerNet: 1_200 })], false, null);
     if (vue.kind !== 'ready') throw new Error('expected ready');
     expect(totalNet(vue.ventes)).toBe(4_000);
   });
@@ -132,7 +144,7 @@ describe('RF-1b — the door, over a real fetch surface', () => {
         expect(res.ok).toBe(true);
       },
     );
-    expect(seenUrl).toBe('https://api.example/reseller/ventes');
+    expect(seenUrl).toBe('https://api.example/reseller/ventes?suite=1');
     const headers = seenInit?.headers as Record<string, string>;
     expect(headers['Authorization']).toBe('Bearer SPS-AAAA-BBBB-CCCC-DDDD');
     // the identity is DERIVED server-side from the session — the client never claims it
@@ -222,7 +234,7 @@ describe('RF-1b (verifier B3) — a partial feed is never presented as a complet
       const res = await new HttpResellerFeed('https://api.example').mesVentes('SPS-x');
       if (!res.ok) throw new Error('expected ok');
       expect(res.incomplet).toBe(true);
-      expect(vueDesVentes(res.ventes, res.incomplet)).toEqual({ kind: 'empty', incomplet: true, nonConfirmees: 0 });
+      expect(vueDesVentes(res.ventes, res.incomplet, null)).toEqual({ kind: 'empty', incomplet: true, nonConfirmees: 0 });
     } finally {
       globalThis.fetch = original;
     }
@@ -255,7 +267,7 @@ describe('RF-1b (verifier B3) — a partial feed is never presented as a complet
     try {
       const res = await new HttpResellerFeed('https://api.example').mesVentes('SPS-x');
       if (!res.ok) throw new Error('expected ok');
-      const vue = vueDesVentes(res.ventes, res.incomplet);
+      const vue = vueDesVentes(res.ventes, res.incomplet, null);
       if (vue.kind !== 'ready') throw new Error('expected ready');
       expect(vue.ventes.length).toBe(1);
       expect(vue.incomplet, 'a partial feed must never render as the whole truth').toBe(true);
@@ -268,10 +280,10 @@ describe('RF-1b (verifier B3) — a partial feed is never presented as a complet
     // VERIFIER ROUND 2, new defect closed: rows that are ALL unconfirmed
     // produce an empty view, and the count was dropped there — the one place
     // it matters most, while the comment claimed it was surfaced.
-    const vue = vueDesVentes([row({ state: 'payment_pending' }), row({ state: 'payment_failed' })], false);
+    const vue = vueDesVentes([row({ state: 'payment_pending' }), row({ state: 'payment_failed' })], false, null);
     if (vue.kind !== 'empty') throw new Error('expected empty');
     expect(vue.nonConfirmees, 'she must tell "nothing sent" from "nothing was a sale"').toBe(2);
-    const nothing = vueDesVentes([], false);
+    const nothing = vueDesVentes([], false, null);
     if (nothing.kind !== 'empty') throw new Error('expected empty');
     expect(nothing.nonConfirmees).toBe(0);
   });
@@ -284,7 +296,7 @@ describe('RF-1b (verifier B3) — a partial feed is never presented as a complet
       const res = await new HttpResellerFeed('https://api.example').mesVentes('SPS-x');
       if (!res.ok) throw new Error('expected ok');
       expect(res.incomplet).toBe(false);
-      const vue = vueDesVentes(res.ventes, res.incomplet);
+      const vue = vueDesVentes(res.ventes, res.incomplet, null);
       if (vue.kind !== 'ready') throw new Error('expected ready');
       expect(vue.incomplet).toBe(false);
     } finally {
@@ -295,36 +307,50 @@ describe('RF-1b (verifier B3) — a partial feed is never presented as a complet
 
 describe('READINESS-RETURN-1c — her follow-up continues past payée, and stops where proof stops', () => {
   it('PAYÉE → EN PRÉPARATION → PRÊTE, each only once Boutik+ has actually said so', () => {
-    const payee = vueDesVentes([row()], false);
+    const payee = vueDesVentes([row()], false, null);
     if (payee.kind !== 'ready') throw new Error('expected ready');
     expect(payee.ventes[0]!.etatKey).toBe('ventes.etat_payee');
 
-    const prep = vueDesVentes([row({ acceptedAt: '2026-08-02T09:00:00.000Z' })], false);
+    const prep = vueDesVentes([row({ acceptedAt: '2026-08-02T09:00:00.000Z' })], false, null);
     if (prep.kind !== 'ready') throw new Error('expected ready');
     expect(prep.ventes[0]!.etatKey).toBe('ventes.etat_preparation');
 
     const prete = vueDesVentes(
       [row({ acceptedAt: '2026-08-02T09:00:00.000Z', readyAt: '2026-08-02T10:30:00.000Z' })],
       false,
+      null,
     );
     if (prete.kind !== 'ready') throw new Error('expected ready');
     expect(prete.ventes[0]!.etatKey).toBe('ventes.etat_prete');
   });
 
   it('READY WITHOUT ACCEPTED still reads PRÊTE — the furthest PROVEN fact wins, never a guessed sequence', () => {
-    const vue = vueDesVentes([row({ readyAt: '2026-08-02T10:30:00.000Z' })], false);
+    const vue = vueDesVentes([row({ readyAt: '2026-08-02T10:30:00.000Z' })], false, null);
     if (vue.kind !== 'ready') throw new Error('expected ready');
     expect(vue.ventes[0]!.etatKey).toBe('ventes.etat_prete');
   });
 
-  it('THE WIRE STILL STOPS AT READINESS: no delivery state is reachable from any input', () => {
+  it('THE WIRE STOPS AT READINESS UNTIL SÉRA VALIDATES: no route, door or problem state from any input, and delivery only for a row Séra validated', () => {
     const vue = vueDesVentes(
       [row({ acceptedAt: '2026-08-02T09:00:00.000Z', readyAt: '2026-08-02T10:30:00.000Z' })],
       false,
+      null,
     );
     const bytes = JSON.stringify(vue);
     for (const invented of ['en_route', 'porte', 'livree', 'probleme', 'courier', 'custody']) {
       expect(bytes.includes(invented), `invented a state Séra alone could prove: ${invented}`).toBe(false);
+    }
+
+    const validee = vueDesVentes(
+      [row({ acceptedAt: '2026-08-02T09:00:00.000Z', readyAt: '2026-08-02T10:30:00.000Z', livree: true })],
+      false,
+      null,
+    );
+    if (validee.kind !== 'ready') throw new Error('expected ready');
+    expect(validee.ventes[0]!.etatKey, 'Séra validated the delivery: that is the furthest fact').toBe('ventes.etat_livree');
+    const octets = JSON.stringify(validee);
+    for (const invented of ['en_route', 'porte', 'probleme', 'courier', 'custody']) {
+      expect(octets.includes(invented), `invented a state Séra alone could prove: ${invented}`).toBe(false);
     }
   });
 
@@ -339,7 +365,7 @@ describe('READINESS-RETURN-1c — her follow-up continues past payée, and stops
       row({ acceptedAt: '2026-08-02T09:00:00.000Z' }),
       row({ acceptedAt: '2026-08-02T09:00:00.000Z', readyAt: '2026-08-02T10:30:00.000Z' }),
     ]) {
-      const vue = vueDesVentes([r], false);
+      const vue = vueDesVentes([r], false, null);
       if (vue.kind !== 'ready') throw new Error('expected ready');
       expect(keys.has(vue.ventes[0]!.etatKey), `missing catalog key: ${vue.ventes[0]!.etatKey}`).toBe(true);
     }
@@ -364,7 +390,7 @@ describe('VIE-PRIVEE-ACHETEUSE — her sales carry no buyer area', () => {
       expect(lu!.resellerNet).toBe(2_800);
       expect(lu as unknown as Record<string, unknown>, 'the reader keeps no area').not.toHaveProperty('zoneTo');
     }
-    const vue = vueDesVentes([readFeedVente(sansZone)!], false);
+    const vue = vueDesVentes([readFeedVente(sansZone)!], false, null);
     if (vue.kind !== 'ready') throw new Error(`vue: ${vue.kind}`);
     expect(vue.ventes).toHaveLength(1);
     expect(vue.ventes[0] as unknown as Record<string, unknown>).not.toHaveProperty('zoneTo');

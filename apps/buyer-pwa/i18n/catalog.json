@@ -1123,7 +1123,7 @@
  },
  {
   "key": "cadeau.hors_ligne",
-  "fr": "Pas de connexion — réessayez.",
+  "fr": "Le suivi ne s’affiche pas pour le moment. Réessayez.",
   "register": "neutral",
   "screenClass": "status"
  },
@@ -3126,6 +3126,36 @@
   "screenClass": "label"
  },
  {
+  "key": "cl.envoi.overline",
+  "fr": "VOTRE COMMANDE",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.envoi.titre",
+  "fr": "Nous n’avons pas reçu la réponse pour votre commande.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "cl.envoi.phrase",
+  "fr": "Si votre téléphone vous demande de payer, c’est pour cette commande. Touchez « Vérifier ma commande » : vous ne paierez pas deux fois.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "cl.envoi.verifier",
+  "fr": "Vérifier ma commande",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.envoi.refus_phrase",
+  "fr": "Si votre téléphone vous a quand même fait payer, votre argent vous revient.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
   "key": "cl.c5.cta_choisir",
   "fr": "Choisissez pour continuer",
   "register": "money",
@@ -3295,7 +3325,7 @@
  },
  {
   "key": "cl.c7.probleme",
-  "fr": "Problème signalé. Une personne s’en occupe. La commande reste protégée.",
+  "fr": "Un problème ? Montrez-le au livreur à votre porte. Il le note sur son téléphone.",
   "register": "money",
   "screenClass": "status"
  },
@@ -3361,19 +3391,25 @@
  },
  {
   "key": "cl.c8.report_sous",
-  "fr": "Dites-le simplement. Vous ne payez rien de plus.",
+  "fr": "Montrez-le au livreur. Il le note sur son téléphone.",
   "register": "money",
   "screenClass": "status"
  },
  {
   "key": "cl.c8.report_note",
-  "fr": "Le colis repart avec le livreur. Vous ne payez rien de plus. La commande reste protégée.",
+  "fr": "Si vous ne prenez pas l’article, votre argent vous revient. Tout, ou tout sauf la livraison, selon ce que le livreur note.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "cl.c8.report_note_porte",
+  "fr": "Si vous ne prenez pas l’article, vous ne payez rien de plus.",
   "register": "money",
   "screenClass": "status"
  },
  {
   "key": "cl.c8.report_cta",
-  "fr": "C’est noté",
+  "fr": "Retour",
   "register": "money",
   "screenClass": "label"
  },

@@ -31,7 +31,7 @@ const okRes = (over: Partial<Extract<FeedResult, { ok: true }>> = {}): FeedResul
 /** The hook's own mapping of a port result to a view, restated exactly. */
 function vuePour(res: FeedResult) {
   if (!res.ok) return res.reason === 'unauthorized' ? ({ kind: 'refused' } as const) : ({ kind: 'unreachable' } as const);
-  return vueDesVentes(res.ventes, res.incomplet);
+  return vueDesVentes(res.ventes, res.incomplet, res.plafond ?? null);
 }
 
 describe('RF-1c — what she feels, decided outside React', () => {

@@ -105,13 +105,17 @@ export type Verdict =
   | { readonly kind: 'unreachable' }
   | { readonly kind: 'session' };
 
-export type Arret = 'aucun' | 'reseau' | 'service' | 'session';
+/** `stockage` — a send that came back could not be NOTED: her phone refused the
+ *  write. The pass stops there, and the list stays as the phone holds it. */
+export type Arret = 'aucun' | 'reseau' | 'service' | 'session' | 'stockage';
 
 export interface Bilan {
   readonly livres: number;
   readonly refuses: number;
   readonly restants: number;
   readonly arret: Arret;
+  /** Only when `arret` is `stockage`: what the outcome the phone could not note was. */
+  readonly nonNote?: 'delivered' | 'refused' | 'fault';
 }
 
 interface Persisted {
@@ -131,6 +135,17 @@ export class FileAttente {
     /** False when bytes existed and could not be read: her list was lost, and she must be told. */
     readonly restauree: boolean,
   ) {}
+
+  /**
+   * ONE CHANGE AT A TIME. Every change to the list waits for the one before it
+   * to settle, so a slow write can never land after a newer one and put back a
+   * list her later tap already replaced. Sends to the network never wait here.
+   */
+  private chaine: Promise<void> = Promise.resolve();
+
+  /** Entries whose send LANDED but could not be noted — known to this session
+   *  only, and forgotten once the entry leaves the list or is replaced. */
+  private readonly partis = new Set<QueueEntry>();
 
   /** Open the outbox, RESTORING what was persisted (the reboot road). A corrupt
    *  or wrong-version blob opens EMPTY rather than crashing — the file is
@@ -165,35 +180,57 @@ export class FileAttente {
     const file = new FileAttente(store, entries, opts.now ?? Date.now, lisible);
     if (!lisible) {
       await store.garder(raw as string);
-      await file.persist();
+      await file.ecrire([]);
     }
     return file;
   }
 
-  private async persist(): Promise<void> {
-    const blob: Persisted = { version: SCHEMA_VERSION, entries: this.entries };
+  private enChaine<T>(changement: () => Promise<T>): Promise<T> {
+    const suite = this.chaine.then(changement);
+    this.chaine = suite.then(
+      () => undefined,
+      () => undefined,
+    );
+    return suite;
+  }
+
+  /** The phone writes the next list FIRST; only then is it the list. What the
+   *  phone refused never reaches memory, so it is never shown and never sent. */
+  private async ecrire(next: QueueEntry[]): Promise<void> {
+    const blob: Persisted = { version: SCHEMA_VERSION, entries: next };
     await this.store.write(JSON.stringify(blob));
+    this.entries = next;
+    for (const e of this.partis) if (!next.includes(e)) this.partis.delete(e);
+  }
+
+  /** Did a send of this product's waiting entry already land, though the phone could not note it? */
+  dejaParti(pid: string): boolean {
+    return this.entries.some((e) => e.pid === pid && this.partis.has(e));
   }
 
   /**
    * Keep an intent. ONE PER PRODUCT — any earlier entry for this pid (pending
    * or failed) is REPLACED, because a pending intent was never sent and her
    * last word is the true one. Persisted BEFORE returning, so an app-kill the
-   * instant after cannot lose it (D17).
+   * instant after cannot lose it (D17). Rejects, the list unchanged, when the
+   * phone refused the write.
    */
   async deposer(name: IntentName, pid: string, payload: Readonly<Record<string, unknown>>): Promise<QueueEntry> {
     const entry: QueueEntry = { name, pid, payload, status: 'pending', attempts: 0, enqueuedAt: this.now() };
-    this.entries = [...this.entries.filter((e) => e.pid !== pid), entry];
-    await this.persist();
-    return entry;
+    return this.enChaine(async () => {
+      await this.ecrire([...this.entries.filter((e) => e.pid !== pid), entry]);
+      return entry;
+    });
   }
 
   /** Her call: drop the intent for this product — a pending one she changed
-   *  her mind about, or a failed one she has read. Persisted. */
+   *  her mind about, or a failed one she has read. Persisted; rejects, the
+   *  list unchanged, when the phone refused the write. */
   async abandonner(pid: string): Promise<void> {
-    const avant = this.entries.length;
-    this.entries = this.entries.filter((e) => e.pid !== pid);
-    if (this.entries.length !== avant) await this.persist();
+    return this.enChaine(async () => {
+      const next = this.entries.filter((e) => e.pid !== pid);
+      if (next.length !== this.entries.length) await this.ecrire(next);
+    });
   }
 
   /** Pending intents, in the order she made them. */
@@ -216,40 +253,69 @@ export class FileAttente {
    * LEAVES the file (its outcome now lives on the service); a refused one is
    * named failed and stays; a fault counts one attempt and HALTS the pass;
    * an unreachable network or a dead session HALTS the pass and counts
-   * nothing. Persisted after every outcome — durable mid-replay.
+   * nothing. Each outcome that changes the list is persisted before the next
+   * send — durable mid-replay; one that changes nothing writes nothing. An
+   * outcome the phone could not note HALTS the pass (`stockage`), never
+   * throws, and is not counted: the entry stays as the phone holds it, and
+   * the next pass sends it again (every send the wire carries is idempotent).
    */
   async rejouer(envoyer: (entry: QueueEntry) => Promise<Verdict>): Promise<Bilan> {
     let livres = 0;
     let refuses = 0;
     let arret: Arret = 'aucun';
+    let nonNote: Bilan['nonNote'];
     for (const entry of this.entries.slice()) {
       if (entry.status !== 'pending') continue;
+      // A change of hers still being written goes first: what she cancelled
+      // or replaced meanwhile is never sent.
+      await this.chaine;
+      if (!this.entries.includes(entry)) continue;
       const verdict = await envoyer(entry);
+      // undefined: nothing changes · null: the entry leaves · else: it becomes this
+      let suite: QueueEntry | null | undefined;
+      let compte: 'livre' | 'refuse' | undefined;
+      let arretIci: Arret = 'aucun';
       if (verdict.kind === 'delivered') {
-        this.entries = this.entries.filter((e) => e !== entry);
-        livres++;
+        suite = null;
+        compte = 'livre';
       } else if (verdict.kind === 'refused') {
-        this.remplacer(entry, { ...entry, status: 'failed', failureReason: verdict.reason });
-        refuses++;
+        suite = { ...entry, status: 'failed', failureReason: verdict.reason };
+        compte = 'refuse';
       } else if (verdict.kind === 'fault') {
         const attempts = entry.attempts + 1;
         if (attempts >= MAX_FAUTES) {
-          this.remplacer(entry, { ...entry, attempts, status: 'failed', failureReason: verdict.reason });
-          refuses++;
+          suite = { ...entry, attempts, status: 'failed', failureReason: verdict.reason };
+          compte = 'refuse';
         } else {
-          this.remplacer(entry, { ...entry, attempts });
+          suite = { ...entry, attempts };
         }
-        arret = 'service';
+        arretIci = 'service';
       } else {
-        arret = verdict.kind === 'session' ? 'session' : 'reseau';
+        arretIci = verdict.kind === 'session' ? 'session' : 'reseau';
       }
-      await this.persist();
+      if (suite !== undefined) {
+        const remplace = suite;
+        try {
+          // She may have replaced or dropped this entry while it was on its
+          // way: then her newer word stands and there is nothing to note.
+          await this.enChaine(async () => {
+            if (!this.entries.includes(entry)) return;
+            await this.ecrire(
+              remplace === null ? this.entries.filter((e) => e !== entry) : this.entries.map((e) => (e === entry ? remplace : e)),
+            );
+          });
+        } catch {
+          arret = 'stockage';
+          nonNote = verdict.kind === 'delivered' ? 'delivered' : verdict.kind === 'refused' ? 'refused' : 'fault';
+          if (verdict.kind === 'delivered') this.partis.add(entry);
+          break;
+        }
+      }
+      if (compte === 'livre') livres++;
+      else if (compte === 'refuse') refuses++;
+      arret = arretIci;
       if (arret !== 'aucun') break;
     }
-    return { livres, refuses, restants: this.enAttente().length, arret };
-  }
-
-  private remplacer(old: QueueEntry, next: QueueEntry): void {
-    this.entries = this.entries.map((e) => (e === old ? next : e));
+    return { livres, refuses, restants: this.enAttente().length, arret, ...(nonNote !== undefined ? { nonNote } : {}) };
   }
 }
