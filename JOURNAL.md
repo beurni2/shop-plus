@@ -1,6 +1,67 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-03 · GAINS-VRAIS-1 + LISTES-PAGES-1 + ECRANS-REVENDEUSE-1 + ECRANS-CLIENTE-1 — the founder's gains list only sales whose money came in and stayed, her sales list tells a held or delivered sale as it is, long lists are read a page at a time, her appeal and her waiting list say what really happened, and the buyer's screens never say « nothing was paid » or « noted » when they cannot know · lanes P29, P30, P31, P32 + coordinator · on the branch, NOT merged, NOT deployed
+
+**Founder.** Batch 17 « you can start the next batch » (2026-12-02 23:44 UTC). His card at 23:53 UTC for the door problem: « Tell her the rider records it ». Batch 11's « Only after your go » reading holds: this work stays on this machine until he answers the report.
+
+**Spec.** Build Spec SP-I04 (« Earnings MUST display Quote/Ledger/Settlement projections only (net) »), SP-I13 (« what is paid now vs due at delivery … no duplicate charge on retry »), SP6 (« at delivery inspect + accept/report (problem path equal) » and the refund paragraph), §6.5 (held commission, appeal path); docs/PERF-BUDGETS.md D17 (« every queued action survives app-kill AND device reboot »); Execution Contract §10.5 hard rules 1, 3, 4; CLAUDE.md Laws 1, 2, 7 and §5.
+
+**What changed.**
+- *The founder's « Vos gains » (GAINS-VRAIS-1, P29).* The gains read lists a sale only when every leg due for its payment mode is provider-confirmed and the sale has not ended before acceptance (refused, refunded or being refunded, rejected by the supplier, lost). The public answer keeps its recorded shape byte for byte: the internal facts used to filter are stripped before the row leaves.
+- *Her « Mes ventes » (P29).* A sale whose commission is held for a check no longer reads « PAYÉE » and adds nothing to a paid total; it reads apart. A delivered sale reads « LIVRÉE PAR SÉRA », never « arrive avec Séra ».
+- *Long lists (LISTES-PAGES-1, P30).*
+  - The founder's order list and her sales feed are kept under time-ordered keys, moved once (with a receipt) from the old keys, and read newest first one page at a time.
+  - A page costs the same at any size (measured in the board run: 1.6 to 1.9 ms at 10 000 and at 100 000 rows).
+  - Her app reads up to 25 pages of 40 within 30 seconds, and when it stops at that ceiling her screens say they show her most recent sales.
+- *Her appeal (ECRANS-REVENDEUSE-1, P31).*
+  - An appeal the order already holds reads as noted on a retry.
+  - After any other outcome her sales are read again quietly: her card and her words stay.
+  - No answer at all now reads « no answer yet », never « not sent »; a refusal still reads « not sent ».
+- *Her waiting list (P31).*
+  - The phone writes each change first, one at a time, and only then does the list change.
+  - An act her phone could not keep is said, and is never sent by itself.
+  - A replay waits for any change she is making and never sends what she cancelled or replaced.
+  - A send that landed but could not be noted stops the replay without an error, and is said once.
+  - If she cancels such an entry, she is told it had already arrived.
+- *The buyer's « Payer » (ECRANS-CLIENTE-1, P32).*
+  - An answer that is lost, unreadable, or names a fault recorded after the order was saved, now shows a waiting card instead of « Rien n'a été payé ».
+  - Its one action, « Vérifier ma commande », sends the same attempt again under the same command id: no second order, and at most a new attempt under the same leg key.
+  - A refusal that answers such a re-send no longer says nothing was paid.
+- *The door problem (P32, his card).* « Un problème » sends nothing and no longer says « C'est noté ». It tells her to show the rider, who records it on his phone, with the money line for her payment, and « Retour » brings back the inspection. The tracking banner no longer hides « Je suis à la porte » or « Voir mon code ».
+- *The gift page (P32).* It says « introuvable » only for the service's own unknown-order answer. Every other failed read offers « Actualiser », and so does « introuvable ».
+- *A crossing test follows Séra's new way of keeping a refused order (coordinator).* Séra's batch 17 change moves a refused order's facts off its board as soon as the cancel arrives, so the founder's « Retirer » on that order finds nothing left and answers `inconnu` instead of `retire`. Two checks in the refused-at-pickup crossing (the paid order refused at pickup, and the supplier's own refusal) now prove « Séra lets the order go » the same way under both book layouts: Séra's own dispatch gate reads the order cancelled (422 `order_cancelled`; an order Séra never heard reads `funding_projection_stale`), « Retirer » answers 200 `retire` or `inconnu` and is never refused, and a second « Retirer » finds nothing (`inconnu`). The control « an order Séra was never told was funded » gains the same gate check (`funding_projection_stale`), because `inconnu` alone no longer tells « never heard » from « heard and moved ».
+
+**What did not change.** No money rule, amount, fee, commission or refund line. No contract shape, no event, no message between the apps; the public gains row keeps its recorded shape byte for byte. No canon pin moved. The only stored-data change is the move of the founder's order list and her sales feed to time-ordered keys, done once per store with a receipt.
+
+**Evidence.**
+- *The real storefront under Miniflare, asking the ledger.*
+  - Gains: 15 of 15, including the founder console's own gains port run against the real Worker; the delivery crossing with the real Boutik+ 24 of 24.
+  - Lists: the six decisive files 78 of 78. One page of his order list measured in the board run: 1.6 to 1.9 ms at 10 000 and at 100 000 rows (the slice's red run before the change: 9.8 ms and 123.6 ms); the move of 100 000 rows and the first page in one wake, 831 to 916 ms.
+  - Her appeal: the seam 3 of 3 on a freshly built Worker, with the stand-in certified against the Worker's 13 answers.
+  - The buyer's lost answer: 6 of 6, the retry under the same command id creating no second order.
+  - The refused-at-pickup crossing with the real Séra: 11 of 11 against Séra's batch 17 head AND 11 of 11 against Séra's main as deployed today.
+- *Screen walks.* Reseller app 103 files, 1 011 tests (waiting list, appeal, ceiling lines, held and delivered sales). Buyer site 84 files, 1 621 tests, and the Playwright walks (waiting card, door problem with « Retour », gift page « Actualiser »).
+- *Mutations.* Each slice's own (P29 eight, P30 twenty-three, P31 five, P32 the named set), each anchor matched once, red, restored and checked with `cmp`. The coordinator's: her sales list's « la suite arrive avec Séra » rule from « some sale not delivered » to « every sale » (2 red); her move's finish rule `<` to `<=` (2 of 11 red); the waiting-list clean-up condition (survives, equivalent: a pending add already hides « Ajouter »); dropping the waiting card's reset during « Vérifier ma commande » (survived, then the slice added an in-flight assertion: 8 red); Shop+ sending Séra a cancel for an order never funded (the never-funded control red only at the new gate check: « Retirer » still said `inconnu`).
+- *Board (coordinator)* at `b2c5dad`, turbo forced, one task at a time, Séra's batch 17 head and Boutik+'s main beside the clone: first run, three gates red: the tests gate and the recorded-answers gate both from the two crossing checks above (storefront 1 415 of 1 417), and the browser gate from the two font checks that fail only on this machine (349 passed). After the crossing fix, both re-run in full: tests 21 of 21 tasks (storefront 116 files / 1 417, reseller app 103 / 1 011, buyer site 84 / 1 621, commerce-core 239, attribution 45, and the smaller packages); recorded answers 9 doors certified, its negative fixture still failing as it must. Every other gate green on the first run.
+
+**Verifiers (ONE pass per slice, fresh context, handled once, not re-inspected).**
+- GAINS-VRAIS-1: 0 blocker, 0 major, 4 minor, 5 notes. Fixed: the wording of a sale whose check ended against her, two test cases that a mutation did not turn red, the Boutik+ stand-in copied from its certified source. Journalled: the refusal fact is stored before its refund record, so for that moment the refused sale still reads as not ended.
+- LISTES-PAGES-1: 0 blocker, 0 major, 1 minor, 6 notes. Fixed: her app's waits could stack to five minutes; the whole read now stops at 30 seconds with what it holds, newest first. Journalled: the notes below.
+- ECRANS-REVENDEUSE-1: 0 blocker, 1 major, 5 minor, 4 notes. Fixed: a replay sent what she cancelled during the pass; a send that landed but could not be noted; « no answer » read as « not sent »; a clean-up that ran on an unrelated change; and two more. Journalled: four notes below.
+- ECRANS-CLIENTE-1: 0 blocker, 1 major, 4 minor, 2 notes. Fixed: a refusal answering « Vérifier ma commande » said nothing was paid; « paiement occupé » now waits; a neutral title; the door's money line follows what the order still owes; a package re-reads the rider's record after « Retour ». Journalled: two notes below.
+
+**Still open.**
+- *Gains and sales.* The reseller's held share does not show on the founder's Boutik+ « Vos gains » (needs a recorded answer form, a canon change). A door order with only the delivery fee paid still reads « PAYÉE » on her « Mes ventes » (needs a feed field). The refusal fact is stored before its refund record (for that moment the sale reads as not ended). A door order delivered before 2026-11-26 whose door leg was never provider-confirmed would leave « Vos gains » (it needs a producer fault; live data not checked). The founder console still reads at most 1 000 orders.
+- *Lists.* Rolling back after the move leaves the new keys behind (recovery: delete the move's two receipts). Her home screen shows no ceiling line; « {n} » counts rows kept, including ended and held ones. A very long cursor on her sales door may answer 401 instead of 400. One stall of a list test under heavy load was fixed in the test; its root cause is unproven.
+- *Her waiting list and appeal.* A quiet re-read can replace a loud one still in flight. Long sentences sit on a 2.6 second toast. After a reboot the phone cannot know whether a send it could not note had arrived. After she cancels such an entry, « Ma Vitrine » may read empty until the next shop read. A first refused write can leave a temporary file that reads as « liste perdue » at the next start. The product page offers « Ajouter » while a removal waits. The note after a landed save relies on screens showing their toast before the next tick.
+- *The buyer's screens.* The door-mode problem line does not name the delivery fee coming back on a justified refusal (copy for the founder). A reload on the waiting card shows the payment screen with both modes, and switching mode could create a second order (as before). The divergence case of the re-send refusal stays on the founder's console. Faults recorded after the order was saved are proven by the unit double only. A panier paid in full and opened from tracking shows « Reste à payer … 0 FCFA ». The create port's comment says any second send replays; only accepted answers are stored.
+- *Séra.* Séra's « Retirer » door comment still says a cancelled order « leaves as before »; since batch 17 it leaves on the cancel itself.
+
+**Release order.** Séra logistics first (its batch 17 change), then the storefront, then the reseller app and the buyer site. Shop+ proves its crossings against Séra's branch of the same name, so the two ship together.
+
+---
+
 ## 2026-12-02 · Batch 16 on Shop+ (COMPTES-PORTE-1 + PAYER-TIENT-1) — DEPLOYED and MERGED; buyer site and reseller app PUBLISHED
 
 **Founder.** « Go and Ok » on the batch 16 report (2026-12-02 21:46 UTC): push, open the pull requests and release in order, Shop+ after Séra and Boutik+, and his OK on the ceiling numbers as written. The storefront release waited for his approval in the `production` environment; his « done » at 23:15 UTC.
