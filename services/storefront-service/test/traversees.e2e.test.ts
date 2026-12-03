@@ -692,6 +692,32 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
     };
     /** The founder's « Retirer » on Séra's board. A refusal there writes nothing. */
     const retirer = (orderId: string, p: string, extra: Json = {}) => sera('/ops/order/retirer', SERA_OPS, { command_id: `${p}-ret`, orderId, ...extra });
+    /** The founder's hand dispatch on Séra's board: its gate names what Séra's own book holds of the order. A refusal writes nothing. */
+    const tacheALaMain = (orderId: string, p: string) => {
+      const debut = new Date();
+      return sera('/ops/task', SERA_OPS, {
+        command_id: `${p}-tache`, orderId, location: LOC,
+        window: { start: debut.toISOString(), end: new Date(debut.getTime() + 8 * 3_600_000).toISOString() },
+      });
+    };
+    /**
+     * « Séra lets the order go », told the same whichever way Séra keeps a
+     * refused order: while its facts sit on the board « Retirer » removes
+     * them (`retire`); once Séra moves a refused order's facts off the board
+     * by itself, « Retirer » finds nothing left (`inconnu`). Either way Séra's
+     * gate reads the order CANCELLED (it heard the cancel: an order it never
+     * heard reads stale, not cancelled), « Retirer » is never refused, and a
+     * second « Retirer » finds nothing.
+     */
+    async function seraLaisseAller(orderId: string, p: string): Promise<void> {
+      const tache = await tacheALaMain(orderId, p);
+      expect({ status: tache.status, reason: tache.json['reason'] }, `Séra's gate: ${JSON.stringify(tache.json)}`).toEqual({ status: 422, reason: 'order_cancelled' });
+      const ret = await retirer(orderId, p);
+      expect(ret.status, `Séra's « Retirer »: ${JSON.stringify(ret.json)}`).toBe(200);
+      expect(ret.json, `Séra's « Retirer »: ${JSON.stringify(ret.json)}`).toMatchObject({ ok: true, status: expect.stringMatching(/^(retire|inconnu)$/) });
+      const encore = await retirer(orderId, `${p}-2`);
+      expect({ status: encore.status, body: encore.json }, 'a second « Retirer » found something left').toEqual({ status: 200, body: { ok: true, status: 'inconnu' } });
+    }
 
     /** The supplier readies one article of his, of product `pv`. */
     async function pretPour(orderId: string, pv: string): Promise<void> {
@@ -854,9 +880,7 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       expect(Object.keys(fait).sort()).toEqual(['asOf', 'orderId', 'paymentMode', 'status']);
       expect(Date.parse(fait['asOf'] as string)).toBeGreaterThan(Date.parse(finance['asOf'] as string));
 
-      const ret = await retirer(c.orderId, 'p23-r1');
-      expect(ret.json, `Séra's « Retirer »: ${ret.status} ${JSON.stringify(ret.json)}`).toMatchObject({ ok: true, status: 'retire' });
-      expect(ret.status).toBe(200);
+      await seraLaisseAller(c.orderId, 'p23-r1');
       expect(horsReseau).toEqual([]);
     }, 120_000);
 
@@ -939,8 +963,7 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       const annule = rang(b, 'seraAnnulation');
       expect(annule).toMatchObject({ status: 'delivered', fact: { orderId: c.orderId, status: 'cancelled', paymentMode: PREPAY } });
       expect(Object.keys(annule!['fact'] as Json).sort()).toEqual(['asOf', 'orderId', 'paymentMode', 'status']);
-      const ret = await retirer(c.orderId, 'p23-f1');
-      expect({ status: ret.status, body: ret.json }).toMatchObject({ status: 200, body: { ok: true, status: 'retire' } });
+      await seraLaisseAller(c.orderId, 'p23-f1');
     }, 120_000);
 
     it('control · a pickup refusal redelivered writes nothing new: the cancelled fact stays as first written', async () => {
@@ -986,6 +1009,9 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       // An unpaid order has no wire rows to read, so Séra's book is asked: a fact it heard would make « Retirer » find the order. Absence needs the bounded wait.
       const ret = await jusqua(() => retirer(c.orderId, 'p23-np'), (x) => x.json['status'] !== 'inconnu', ARM_SIGNAL_MS);
       expect({ status: ret.status, body: ret.json }).toEqual({ status: 200, body: { ok: true, status: 'inconnu' } });
+      // « inconnu » is also what a refused order whose facts Séra moved off the board answers: Séra's gate tells the two apart.
+      const tache = await tacheALaMain(c.orderId, 'p23-np');
+      expect({ status: tache.status, reason: tache.json['reason'] }, `Séra's gate: ${JSON.stringify(tache.json)}`).toEqual({ status: 422, reason: 'funding_projection_stale' });
     }, 120_000);
   });
 
