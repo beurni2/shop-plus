@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCliente } from '../src/cliente/flow';
 import { fetchClienteQuote } from '../src/cliente/quote-model';
 import { commandIdFor, httpQuotePort, orderCommandIdFor, requestKeyFor } from '../src/cliente/quote-port';
+import { httpPanierPort } from '../src/cliente/panier-port';
+import { creerSourcePanier } from '../src/cliente/panier-source';
 import type { ClienteProduit } from '../src/cliente/screens';
 
 /**
@@ -31,10 +33,15 @@ import type { ClienteProduit } from '../src/cliente/screens';
  *
  * It answers what the Worker answers and keeps the order's book the way
  * `services/storefront-service/worker/order-do.ts` `create` keeps it:
- *  · a command whose ACCEPTED answer is stored replays it (the replay road);
+ *  · a command whose ACCEPTED answer is stored replays it (the replay road),
+ *    whatever the clock;
+ *  · otherwise the hold is checked first (`decideCreateOrder`): it lasts two
+ *    minutes from the reserve (`RESERVATION_TTL_MS`), and past it the answer
+ *    is `reservation_expired`, nothing written;
  *  · an order that exists and has not failed answers as it stands, whatever
  *    the command id (« never a second order, never a second charge »);
- *  · an order at `payment_failed` takes a retry: a NEW attempt;
+ *  · an order at `payment_failed` takes a retry: a NEW attempt, under the
+ *    order's ONE leg key, minted at its first attempt and reused after;
  *  · a refusal is never stored — it is decided again on every command;
  *  · a post-save stop (`leg_key_not_durable`, `provider_amount_divergence`, the
  *    producer's `out_of_stock`) leaves the order at `payment_failed` with its attempt.
@@ -149,11 +156,18 @@ interface Appel {
 }
 
 interface Livre {
-  /** quoteId → the order as the Worker holds it */
-  commandes: Map<string, { state: string; attempts: number }>;
+  /** quoteId → the order as the Worker holds it: its state, and each attempt's leg key */
+  commandes: Map<string, { state: string; attempts: string[] }>;
   /** commandId → the accepted answer the Worker stored */
   results: Map<string, Record<string, unknown>>;
+  /** quoteId → when her hold runs out (ms) */
+  tenues: Map<string, number>;
+  /** leg keys minted so far — one per order, reused by every retry */
+  clesMintees: number;
 }
+
+/** `RESERVATION_TTL_MS` (packages/commerce-core/src/reservation.ts): the hold lasts two minutes. */
+const TENUE_MS = 2 * 60 * 1000;
 
 const reponse = (status: number, body: unknown): Response =>
   ({ ok: status >= 200 && status < 300, status, json: async () => body }) as unknown as Response;
@@ -188,6 +202,9 @@ function creer(livre: Livre, body: Record<string, unknown>, coupe: Coupe, premie
   const decider = (): { status: number; body: Record<string, unknown> } => {
     const stocke = livre.results.get(cmd);
     if (stocke !== undefined) return { status: 200, body: stocke };
+    const tenue = livre.tenues.get(quoteId);
+    if (tenue === undefined) return { status: 422, body: { error: 'quote_not_reserved' } };
+    if (Date.now() > tenue) return { status: 422, body: { error: 'reservation_expired' } };
     if (typeof coupe === 'object' && !SAUVEGARDEE_PUIS_ARRETEE.has(coupe.nom) && coupe.nom !== 'not_found' && coupe.nom !== 'unknown_order') {
       // a refusal named BEFORE any charge: nothing written, nothing stored
       return { status: coupe.status, body: { error: coupe.nom } };
@@ -196,7 +213,8 @@ function creer(livre: Livre, body: Record<string, unknown>, coupe: Coupe, premie
     if (existante !== undefined && existante.state !== 'payment_failed') {
       return { status: 200, body: { ...vue(quoteId, existante.state), buyerRef: 'ref-elle' } };
     }
-    const tentatives = (existante?.attempts ?? 0) + 1;
+    const cle = existante?.attempts[0] ?? `leg-${(livre.clesMintees += 1)}`;
+    const tentatives = [...(existante?.attempts ?? []), cle];
     if (typeof coupe === 'object' && SAUVEGARDEE_PUIS_ARRETEE.has(coupe.nom)) {
       livre.commandes.set(quoteId, { state: 'payment_failed', attempts: tentatives });
       return { status: 422, body: { error: coupe.nom } };
@@ -220,7 +238,7 @@ function creer(livre: Livre, body: Record<string, unknown>, coupe: Coupe, premie
 
 function worker(args: { coupes: Coupe[]; premiereCharge?: 'accepte' | 'echoue' }): { appels: Appel[]; livre: Livre; fetch: typeof fetch } {
   const appels: Appel[] = [];
-  const livre: Livre = { commandes: new Map(), results: new Map() };
+  const livre: Livre = { commandes: new Map(), results: new Map(), tenues: new Map(), clesMintees: 0 };
   let creations = 0;
   const impl = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const path = String(input).slice(BASE.length);
@@ -230,7 +248,9 @@ function worker(args: { coupes: Coupe[]; premiereCharge?: 'accepte' | 'echoue' }
     if (path === '/checkout/quote') return reponse(200, devis(String(body['paymentMode'])));
     const reserve = /^\/checkout\/quote\/([^/]+)\/reserve$/.exec(path);
     if (reserve) {
-      return reponse(200, { status: 'reserved', reservationId: `res-${reserve[1]}`, expiresAt: '2100-01-01T00:00:00.000Z', holdMs: 120_000 });
+      const expire = Date.now() + TENUE_MS;
+      livre.tenues.set(reserve[1]!, expire);
+      return reponse(200, { status: 'reserved', reservationId: `res-${reserve[1]}`, expiresAt: new Date(expire).toISOString(), holdMs: TENUE_MS });
     }
     if (path === '/checkout/order' && method === 'POST') {
       const coupe = args.coupes[creations] ?? 'rien';
@@ -277,7 +297,8 @@ async function jusquAPayer(c: FauxConteneur): Promise<void> {
 
 const creations = (appels: Appel[]): Appel[] => appels.filter((a) => a.method === 'POST' && a.path === '/checkout/order');
 
-const TITRE = 'La connexion a coupé pendant l’envoi.';
+const TITRE = 'Nous n’avons pas reçu la réponse pour votre commande.';
+const REFUS_APRES_RENVOI = 'Si votre téléphone vous a quand même fait payer, votre argent vous revient.';
 const PHRASE = 'Si votre téléphone vous demande de payer, c’est pour cette commande.';
 const BOUTON = 'Vérifier ma commande';
 
@@ -392,6 +413,10 @@ describe('ENVOI-COUPÉ — after « Payer », a lost or unreadable answer waits 
       carteDAttente(c);
 
       presser(c, 'verifier-commande');
+      // while it is on the wire: the sending screen, never the card with a live button
+      expect(c.innerHTML, 'in flight: not the waiting card').not.toContain('data-screen="ENVOI-COUPE"');
+      expect(c.innerHTML).not.toContain('data-action="verifier-commande"');
+      expect(c.innerHTML).toContain('data-etat="operateur"');
       await souffler();
 
       const envois = creations(w.appels);
@@ -400,6 +425,15 @@ describe('ENVOI-COUPÉ — after « Payer », a lost or unreadable answer waits 
       expect(envois[1]!.body['quoteId']).toBe(envois[0]!.body['quoteId']);
       expect(envois[1]!.body['holderRef']).toBe(envois[0]!.body['holderRef']);
       expect(w.livre.commandes.size, 'one order').toBe(1);
+      const tentatives = w.livre.commandes.get('q-pagne-plein')!.attempts;
+      if (typeof coupe === 'object' && SAUVEGARDEE_PUIS_ARRETEE.has(coupe.nom)) {
+        // the fault ended the first attempt; the re-send is the service's own retry
+        expect(tentatives, 'two attempts: the one the fault ended, and the retry').toHaveLength(2);
+        expect(new Set(tentatives).size, 'under the SAME leg key: it cannot collect twice').toBe(1);
+      } else {
+        expect(tentatives, 'the re-send moved nothing in the book').toHaveLength(1);
+      }
+      expect(w.livre.clesMintees, 'one leg key for the order').toBe(1);
       expect(c.innerHTML, 'she reaches the operator step').toContain('data-screen="C6"');
       expect(c.innerHTML).toContain('data-etat="attente-operateur"');
       expect(lisible(c.innerHTML)).not.toContain('Rien n’a été payé');
@@ -441,7 +475,7 @@ describe('ENVOI-COUPÉ — after « Payer », a lost or unreadable answer waits 
     expect(ids[1], 'a deliberate retry is a new command').not.toBe(ids[0]);
     expect(ids[2], 'the replay is the retry’s own command').toBe(ids[1]);
     expect(w.livre.commandes.size).toBe(1);
-    expect(w.livre.commandes.get('q-pagne-plein')!.attempts, 'two deliberate tries, two attempts').toBe(2);
+    expect(w.livre.commandes.get('q-pagne-plein')!.attempts, 'two deliberate tries, two attempts').toHaveLength(2);
     expect(c.innerHTML).toContain('data-etat="attente-operateur"');
   });
 
@@ -458,6 +492,120 @@ describe('ENVOI-COUPÉ — after « Payer », a lost or unreadable answer waits 
     expect(envois[1]!.body['listeRef']).toBe(LISTE);
     expect(envois[1]!.body['commandId']).toBe(envois[0]!.body['commandId']);
     expect(c.innerHTML).toContain('data-screen="C6"');
+  });
+
+  for (const faute of ['leg_key_not_durable', 'provider_amount_divergence']) {
+    it(`a fault (${faute}), then her hold runs out before she presses: the service names reservation_expired, and the card keeps its title and way on but never says « Rien n’a été payé »`, async () => {
+      const w = worker({ coupes: [{ nom: faute, status: 422 }] });
+      const c = monter(w);
+      await jusquAPayer(c);
+      carteDAttente(c);
+
+      await vi.advanceTimersByTimeAsync(TENUE_MS + 1_000);
+      expect(creations(w.appels), 'nothing fires by itself').toHaveLength(1);
+      presser(c, 'verifier-commande');
+      await souffler();
+
+      expect(creations(w.appels)).toHaveLength(2);
+      expect(c.innerHTML).toContain('data-screen="REFUS"');
+      expect(c.innerHTML).toContain('data-motif="reservation_expired"');
+      const lu = lisible(c.innerHTML);
+      expect(lu, 'its own title').toContain('Le temps de garde est passé.');
+      expect(c.innerHTML, 'its own way on').toContain('data-action="prix-a-jour"');
+      expect(lu, 'the sentence for a re-send').toContain(REFUS_APRES_RENVOI);
+      expect(lu, 'her phone may have been asked: never the no-money sentence').not.toContain('Rien n’a été payé');
+      expect(w.livre.commandes.get('q-pagne-plein')!.attempts, 'refused before anything was written').toHaveLength(1);
+    });
+  }
+
+  it('a panier: its ONE payment named a fault after the charge, then the service is still finishing that attempt (paiement_occupe) — she stays on the waiting card, never told nothing was paid', async () => {
+    // `payment-group-do.ts`: a divergence ends the group's attempt and is
+    // refused by name (422); a re-send while every order has not yet heard
+    // that end is `paiement_occupe` (503). The router frames both `{ error }`.
+    const PRIX_PANIER: Record<string, number> = { 'pv-robe': 11_500, 'pv-sac': 18_500 };
+    const paiements: Array<Record<string, unknown>> = [];
+    const reponses = [reponse(422, { error: 'provider_amount_divergence' }), reponse(503, { error: 'paiement_occupe' })];
+    const appels: Appel[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const path = String(input).slice(BASE.length);
+      const method = init?.method ?? 'GET';
+      const body = (typeof init?.body === 'string' ? JSON.parse(init.body) : {}) as Record<string, unknown>;
+      appels.push({ method, path, body });
+      if (path === '/checkout/quote') {
+        const pid = String(body['pid']);
+        const mode = String(body['paymentMode']);
+        const porte = mode === 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR';
+        const prix = PRIX_PANIER[pid] ?? 0;
+        return reponse(200, {
+          quoteId: `q-${pid}-${porte ? 'porte' : 'plein'}`, paymentMode: mode, productSubtotal: prix, deliveryFee: 1_000,
+          buyerTotal: prix + 1_000, amountPaidAtCheckout: porte ? 1_000 : prix + 1_000, amountDueAtDelivery: porte ? prix : 0,
+          expiry: '2100-01-01T00:00:00.000Z',
+        });
+      }
+      const reserve = /^\/checkout\/quote\/([^/]+)\/reserve$/.exec(path);
+      if (reserve) {
+        return reponse(200, { status: 'reserved', reservationId: `res-${reserve[1]}`, expiresAt: new Date(Date.now() + TENUE_MS).toISOString(), holdMs: TENUE_MS });
+      }
+      if (path === '/checkout/group/price') {
+        const ids = body['quoteIds'] as string[];
+        const porte = ids.every((id) => id.endsWith('-porte'));
+        const produit = ids.reduce((n, id) => n + (PRIX_PANIER[id.slice(2).replace(/-(porte|plein)$/, '')] ?? 0), 0);
+        const livraison = 1_000 * ids.length;
+        return reponse(200, {
+          paymentMode: porte ? 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR' : 'FULL_PREPAY', articles: ids.length, livraisons: ids.length,
+          amountPaidAtCheckout: porte ? livraison : produit + livraison, amountDueAtDelivery: porte ? produit : 0,
+          deliveryTotal: livraison, productTotal: produit,
+        });
+      }
+      if (path === '/checkout/group' && method === 'POST') {
+        paiements.push(body);
+        return reponses[paiements.length - 1] ?? reponse(503, { error: 'paiement_occupe' });
+      }
+      return reponse(404, { error: 'not_found' });
+    }) as typeof fetch;
+    const session = memoire();
+    const source = creerSourcePanier({
+      port: httpPanierPort(BASE),
+      slug: 'chez-awa',
+      ville: 'Ouagadougou',
+      resellerId: 'rs-0001',
+      articles: [
+        { pid: 'pv-robe', nom: 'Robe bogolan' },
+        { pid: 'pv-sac', nom: 'Sac en cuir' },
+      ],
+      session,
+      garde: undefined,
+      doorGraceMs: 1_000,
+    });
+    const c = fauxConteneur();
+    arrets.push(
+      createCliente(c as unknown as HTMLElement, {
+        produit: { ...PRODUIT, productName: 'Votre panier · 2 articles', priceFcfa: 0 },
+        quoteSource: source.quoteSource,
+        panier: {
+          articles: [
+            { nom: 'Robe bogolan', prixFcfa: 11_500 },
+            { nom: 'Sac en cuir', prixFcfa: 18_500 },
+          ],
+          lignes: source.lignes,
+          payes: source.payes,
+          livraisons: source.livraisons,
+          colis: source.colis,
+          onSuivre: () => {},
+        },
+      }),
+    );
+
+    await jusquAPayer(c);
+    expect(paiements, 'one payment asked').toHaveLength(1);
+    carteDAttente(c);
+
+    presser(c, 'verifier-commande');
+    await souffler();
+    expect(paiements, 'one press, one request').toHaveLength(2);
+    expect(paiements[1]!['commandId'], 'the SAME payment command').toBe(paiements[0]!['commandId']);
+    expect(paiements[1]!['quoteIds']).toEqual(paiements[0]!['quoteIds']);
+    carteDAttente(c);
   });
 
   const AVANT_LA_CHARGE: Array<[string, number, string]> = [

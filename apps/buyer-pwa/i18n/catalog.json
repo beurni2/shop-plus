@@ -3133,7 +3133,7 @@
  },
  {
   "key": "cl.envoi.titre",
-  "fr": "La connexion a coupé pendant l’envoi.",
+  "fr": "Nous n’avons pas reçu la réponse pour votre commande.",
   "register": "money",
   "screenClass": "status"
  },
@@ -3148,6 +3148,12 @@
   "fr": "Vérifier ma commande",
   "register": "money",
   "screenClass": "label"
+ },
+ {
+  "key": "cl.envoi.refus_phrase",
+  "fr": "Si votre téléphone vous a quand même fait payer, votre argent vous revient.",
+  "register": "money",
+  "screenClass": "status"
  },
  {
   "key": "cl.c5.cta_choisir",

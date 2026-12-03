@@ -1778,7 +1778,8 @@ export function refusVuePanier(reason: string, article: string | undefined): Ref
  * ECRANS-CLIENTE-1 — HER « PAYER » LEFT, AND NO READABLE ANSWER CAME BACK.
  * The order may exist and her phone may be asked to pay, so this card never
  * says « Rien n'a été payé » and offers no road back to a new price: one
- * action, the same attempt sent again, which the service answers as it stands.
+ * action, the same attempt sent again. It never opens a second order: at
+ * most a new attempt under the same leg key, which cannot collect twice.
  */
 export function renderEnvoiCoupe(): string {
   return [
@@ -1793,7 +1794,12 @@ export function renderEnvoiCoupe(): string {
   ].join('');
 }
 
-export function renderRefus(reason: string, article?: string): string {
+/**
+ * `apresRenvoi` — this refusal answers « Vérifier ma commande »: an earlier
+ * attempt may have charged, so the card keeps its title and way on, and its
+ * sentence says her money comes back instead of « Rien n'a été payé ».
+ */
+export function renderRefus(reason: string, article?: string, apresRenvoi = false): string {
   const v = refusVuePanier(reason, article);
   return [
     `<div class="cl-screen" data-screen="REFUS" data-motif="${esc(reason)}">`,
@@ -1801,7 +1807,7 @@ export function renderRefus(reason: string, article?: string): string {
     '<div class="cl-sub">',
     `<div class="cl-sub-overline">${v.overline}</div>`,
     `<div class="cl-sub-title">${v.titre}</div>`,
-    `<div class="cl-sub-body">${v.phrase}</div>`,
+    `<div class="cl-sub-body">${apresRenvoi ? t('cl.envoi.refus_phrase') : v.phrase}</div>`,
     '</div>',
     v.action === null ? '' : `<button class="cl-cta cl-cta-step" data-action="${v.action}">${v.libelle}</button>`,
     '</div>',
@@ -2826,9 +2832,11 @@ export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State)
       s.reason
         ? [
             // Her phone records nothing: she shows the rider, who notes it. The
-            // money line is the one true for her mode — nothing more owed at
-            // the door, or her prepaid money coming back.
-            `<div class="cl-report-note" data-role="report-note">${s.pay === 'A' ? t('cl.c8.report_note') : t('cl.c8.report_note_porte')}</div>`,
+            // money line follows the server's split, not a mode the screen
+            // defaulted (a panier article's tracking has none): nothing owed
+            // at the door ⇒ her prepaid money comes back; owed, or not yet
+            // read ⇒ she pays nothing more, true either way.
+            `<div class="cl-report-note" data-role="report-note">${s.duAlaPorte === 0 ? t('cl.c8.report_note') : t('cl.c8.report_note_porte')}</div>`,
             `<button class="cl-report-cta" data-action="retour-inspection">${t('cl.c8.report_cta')}</button>`,
           ].join('')
         : '',

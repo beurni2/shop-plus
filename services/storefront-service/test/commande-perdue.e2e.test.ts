@@ -346,7 +346,7 @@ function carteDAttente(c: FauxConteneur): void {
   const corps = /cl-sub-body">([^<]*)/.exec(c.innerHTML)?.[1] ?? '';
   expect(c.innerHTML, `the waiting card, not ${ecran?.[1] ?? '?'} ${ecran?.[2] ?? ''} « ${corps} »`).toContain('data-screen="ENVOI-COUPE"');
   const lu = lisible(c.innerHTML);
-  expect(lu).toContain('La connexion a coupé pendant l’envoi.');
+  expect(lu).toContain('Nous n’avons pas reçu la réponse pour votre commande.');
   expect(lu).toContain('Si votre téléphone vous demande de payer, c’est pour cette commande.');
   expect(lu, 'the Worker charged: never the no-money sentence').not.toContain('Rien n’a été payé');
   expect(c.innerHTML.match(/class="cl-cta[ "]/g) ?? [], 'ONE action').toHaveLength(1);

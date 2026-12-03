@@ -1372,10 +1372,12 @@ export function commandIdFor(quoteId: string, storage?: Storage): string | undef
  * first, so a reload replays it; with no storage (or one that refuses to
  * write) the memory alone holds it.
  *
- * THAT CANNOT DOUBLE-CHARGE, and it is the server that guarantees it, not this
- * counter: the provider key belongs to the LEG, is minted once and is reused by
- * every retry, and a second command against an order whose payment has not
- * failed is answered with the order as it stands.
+ * THAT NEVER OPENS A SECOND ORDER, and it cannot collect twice — the server
+ * guarantees both, not this counter. A second command against an order whose
+ * payment has not failed is answered with the order as it stands. Against an
+ * attempt the service ended on a fault, it is at most a new attempt under the
+ * SAME provider key: that key belongs to the LEG, is minted once and is reused
+ * by every retry.
  */
 const COMMANDES_DE_LA_PAGE = new Map<string, string>();
 

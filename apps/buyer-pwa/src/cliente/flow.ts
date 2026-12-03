@@ -298,6 +298,13 @@ interface FlowState {
    */
   envoiCoupe: boolean;
   /**
+   * ECRANS-CLIENTE-1 — the refusal now standing answers « Vérifier ma
+   * commande ». A charge may have gone out under the attempt that came
+   * before, so its card never says « Rien n'a été payé ». Ends when a screen
+   * is landed on, an arriving order included (it lands on C6).
+   */
+  apresRenvoi: boolean;
+  /**
    * The live quote's handles: its expiry instant and its reservation. `reserve`
    * takes NO argument — the command id was minted once with the quote and is
    * closed over, so every tap of Payer holds under the SAME command and the
@@ -600,6 +607,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     refus: null,
     refusArticle: null,
     envoiCoupe: false,
+    apresRenvoi: false,
     live: null,
     horlogeDouteuse: false,
     prixRafraichi: false,
@@ -1192,6 +1200,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     state.refus = null;
     state.refusArticle = null;
     state.envoiCoupe = false;
+    state.apresRenvoi = false;
     // Pixel order (§3): prefill FIRST, the explicit extra LAST — so a jump's
     // own resets (« Commander » → C3 vide · C4 → livraison non choisie) always
     // win over the prefill. Inverting this leaked the demo zone/repère into
@@ -1236,7 +1245,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
   function screenHtml(): string {
     // A NAMED REFUSAL OUTRANKS EVERY SCREEN. It is not an overlay and not a
     // toast: while it stands, there is no price, so no priced screen may draw.
-    if (state.refus !== null) return renderRefus(state.refus, state.refusArticle ?? undefined);
+    if (state.refus !== null) return renderRefus(state.refus, state.refusArticle ?? undefined, state.apresRenvoi);
     if (state.envoiCoupe) return renderEnvoiCoupe();
     const q = quoteOrNull();
     switch (state.screen) {
@@ -1402,10 +1411,11 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
    * by the order AFTER it was saved (the charge may already be asked).
    * `not_found` and `unknown_order` on this road are the router failing to
    * read an order's answer, never a refusal before the charge (an unknown
-   * quote is `quote_unknown`). Every other name is refused before any money
-   * moves and keeps its own card.
+   * quote is `quote_unknown`). `paiement_occupe` is a panier's payment still
+   * finishing an attempt whose charge went out, or may have. Every other
+   * name is refused before any money moves and keeps its own card.
    */
-  const APRES_ENREGISTREMENT = new Set(['leg_key_not_durable', 'provider_amount_divergence', 'not_found', 'unknown_order']);
+  const APRES_ENREGISTREMENT = new Set(['leg_key_not_durable', 'provider_amount_divergence', 'not_found', 'unknown_order', 'paiement_occupe']);
   function reponsePerdue(r: { status: 'refused'; reason: string } | { status: 'unreachable' } | { status: 'unreadable' }): boolean {
     return r.status !== 'refused' || APRES_ENREGISTREMENT.has(r.reason);
   }
@@ -2369,23 +2379,23 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       // server-side hold. `clearT()` bumps the generation, so a reservation
       // already in flight cannot schedule anything either.
       case 'retour-c1':
-        clearT(); state.paying = 'idle'; state.refus = null; state.screen = 'C1'; render(); return;
+        clearT(); state.paying = 'idle'; state.refus = null; state.apresRenvoi = false; state.screen = 'C1'; render(); return;
       case 'retour-c3':
         // Also the « Changer de zone » action on the refusal surface: she goes
         // back to the one thing she can change, and the next Continuer re-asks.
         // LISTE-ADRESSE — with a stored address there IS no C3 to go back to:
         // the step behind the price is the product itself.
-        clearT(); state.paying = 'idle'; state.refus = null;
+        clearT(); state.paying = 'idle'; state.refus = null; state.apresRenvoi = false;
         state.screen = init.livraisonListe !== undefined ? 'C1' : 'C3';
         render(); return;
       case 'retour-c4':
-        clearT(); state.paying = 'idle'; state.refus = null; state.screen = 'C4'; render(); return;
+        clearT(); state.paying = 'idle'; state.refus = null; state.apresRenvoi = false; state.screen = 'C4'; render(); return;
       // REFUS-NOMMÉS-1 (F-53) — the two door refusals (a gift, a buyer the
       // door ladder turns away) send her back to the payment choice with
       // « Tout payer maintenant » already chosen: the one mode the service
       // will take. The next Payer holds the FULL quote fresh.
       case 'payer-tout':
-        clearT(); state.paying = 'idle'; state.refus = null; state.pay = 'A'; state.screen = 'C5'; render(); return;
+        clearT(); state.paying = 'idle'; state.refus = null; state.apresRenvoi = false; state.pay = 'A'; state.screen = 'C5'; render(); return;
       case 'retour-c7':
         jump('C7', { step: Math.max(state.step, 1) });
         // VRAI-SUIVI — landing back on the tracking restarts its watch, in
@@ -2733,11 +2743,15 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       }
       // ECRANS-CLIENTE-1 — « Vérifier ma commande »: the SAME attempt, so the
       // SAME command id. The service replays its stored answer, or answers
-      // the order as it stands; it never opens a second order or charge.
+      // the order as it stands; it never opens a second order. An attempt the
+      // service ended on a fault is retried under the SAME leg key, which
+      // cannot collect twice. A refusal named in answer is therefore not
+      // proof that nothing was paid: `apresRenvoi` changes its sentence.
       case 'verifier-commande': {
         const mode = state.pay;
         if (mode === null || state.live === null) return;
         state.envoiCoupe = false;
+        state.apresRenvoi = true;
         state.screen = 'C5';
         passerLaCommande(mode, generation);
         return;
@@ -3012,9 +3026,16 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         state.reason = el.getAttribute('data-motif'); render(); return;
       // ECRANS-CLIENTE-1 — the rider records the problem on his phone; hers
       // sends nothing. « Retour » brings back the inspection, « Tout est bon »
-      // with it, and the tracking watch runs on untouched.
+      // with it, and the tracking watch runs on untouched. A package's reading
+      // of what the rider recorded stopped while she chose a reason, so it
+      // starts again, as at the door.
       case 'retour-inspection':
-        state.door = 'inspecting'; state.reason = null; render(); return;
+        state.door = 'inspecting'; state.reason = null; render();
+        if (init.suivi?.colis !== undefined) {
+          if (tRendus) clearTimeout(tRendus);
+          lireLesRendus(generation, 0);
+        }
+        return;
     }
   });
 

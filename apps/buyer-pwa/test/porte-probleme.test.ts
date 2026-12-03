@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createCliente } from '../src/cliente/flow';
+import { createCliente, RENDUS_INTERVALLE_MS } from '../src/cliente/flow';
+import { httpPanierPort } from '../src/cliente/panier-port';
 import { fetchClienteQuote } from '../src/cliente/quote-model';
 import { commandIdFor, httpQuotePort, orderCommandIdFor, requestKeyFor } from '../src/cliente/quote-port';
 import type { ClienteProduit, ModePaiement } from '../src/cliente/screens';
@@ -152,7 +153,8 @@ function vue(quoteId: string): Record<string, unknown> {
   };
 }
 
-function worker(): { appels: Appel[]; fetch: typeof fetch } {
+/** `rendus`: the articles the rider re-sealed for home — their order carries its refund (the certified package view, e2e/colis.spec.ts). */
+function worker(opts: { readonly rendus?: ReadonlySet<string> } = {}): { appels: Appel[]; fetch: typeof fetch } {
   const appels: Appel[] = [];
   const impl = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const path = String(input).slice(BASE.length);
@@ -168,7 +170,10 @@ function worker(): { appels: Appel[]; fetch: typeof fetch } {
       return reponse(200, { ...vue(String(body['quoteId'])), buyerRef: 'ref-elle' });
     }
     const lecture = /^\/checkout\/order\/ord-([^/]+)$/.exec(path);
-    if (lecture && method === 'GET') return reponse(200, vue(lecture[1]!));
+    if (lecture && method === 'GET') {
+      const rendu = opts.rendus?.has(lecture[1]!) === true;
+      return reponse(200, { ...vue(lecture[1]!), ...(rendu ? { remboursement: { etat: 'en_cours', montant: 1_000, motif: 'retour' } } : {}) });
+    }
     // the remise route: the code only when nothing is owed at the door (§6.3)
     const remise = /^\/checkout\/order\/ord-([^/]+)\/remise$/.exec(path);
     if (remise) return remise[1]!.endsWith('-porte') ? reponse(404, { ok: false }) : reponse(200, { code: '654321' });
@@ -294,6 +299,94 @@ describe('« UN PROBLÈME » — she shows the rider, who records it; nothing is
       seulementLaLecture(w.appels.slice(debut));
     });
   }
+
+  it('a panier paid in full, opened from its tracking: the money line comes from what her order still owes — nothing at the door ⇒ her money comes back', async () => {
+    const w = worker();
+    globalThis.fetch = w.fetch;
+    const session = memoire();
+    const port = httpQuotePort(BASE);
+    const c = fauxConteneur();
+    // as panier-montage mounts a paid panier article: no quote, no chosen mode
+    arrets.push(
+      createCliente(c as unknown as HTMLElement, {
+        produit: PRODUIT,
+        ecran: 'C7',
+        suivi: {
+          orderId: 'ord-q-robe-plein',
+          buyerRef: 'ref-robe',
+          etatCommande: (id, ref) => port.orderState(id, ref),
+          remise: (id, ref) => port.remise(id, ref),
+          payerALaPorte: (id, essai) => {
+            const cmd = orderCommandIdFor(`${id}#porte`, essai, session);
+            return cmd === undefined ? Promise.resolve({ status: 'refused', reason: 'no_secure_random' }) : port.doorCharge(id, cmd, 'tit-panier');
+          },
+        },
+      }),
+    );
+    await souffler();
+    presser(c, 'porte');
+    expect(c.innerHTML).toContain('data-etat="inspection"');
+    presser(c, 'porte-probleme');
+    presser(c, 'motif', { 'data-motif': 'Ce n’est pas le bon article' });
+    const lu = lisible(c.innerHTML);
+    expect(lu, 'paid in full: her money comes back').toContain(NOTE.A);
+    expect(lu, 'nothing is owed at her door').not.toContain(NOTE.B);
+  });
+
+  it('a package: « Un problème » → « Retour », then the rider records a return — the inspection shows it', async () => {
+    const rendus = new Set<string>();
+    const w = worker({ rendus });
+    globalThis.fetch = w.fetch;
+    const session = memoire();
+    const port = httpQuotePort(BASE);
+    const panier = httpPanierPort(BASE);
+    const articles = [
+      { orderId: 'ord-q-robe-porte', nom: 'Robe wax', buyerRef: 'ref-robe' },
+      { orderId: 'ord-q-sac-porte', nom: 'Sac tressé', buyerRef: 'ref-sac' },
+    ];
+    const c = fauxConteneur();
+    arrets.push(
+      createCliente(c as unknown as HTMLElement, {
+        produit: PRODUIT,
+        ecran: 'C7',
+        suivi: {
+          orderId: 'ord-q-robe-porte',
+          buyerRef: 'ref-robe',
+          etatCommande: (id, ref) => port.orderState(id, ref),
+          remise: (id, ref) => port.remise(id, ref),
+          payerALaPorte: (id, essai) => {
+            const cmd = orderCommandIdFor(`${id}#porte`, essai, session);
+            return cmd === undefined ? Promise.resolve({ status: 'refused', reason: 'no_secure_random' }) : port.doorCharge(id, cmd, 'tit-panier');
+          },
+          colis: {
+            articles,
+            payer: (gardes, essai) => {
+              const cmd = orderCommandIdFor(`colis-1#porte#${[...gardes].sort().join(',')}`, essai, session);
+              return cmd === undefined
+                ? Promise.resolve({ status: 'refused', reason: 'no_secure_random' })
+                : panier.porte(`grp-${'a'.repeat(40)}`, 'colis-1', gardes, cmd, 'tit-panier');
+            },
+          },
+        },
+      }),
+    );
+    await souffler();
+    presser(c, 'porte');
+    await souffler();
+    expect(c.innerHTML.match(/data-etat="a-payer"/g) ?? []).toHaveLength(2);
+
+    presser(c, 'porte-probleme');
+    presser(c, 'motif', { 'data-motif': 'Ce n’est pas le bon article' });
+    await vi.advanceTimersByTimeAsync(RENDUS_INTERVALLE_MS + 1_000);
+    presser(c, 'retour-inspection');
+    expect(c.innerHTML).toContain('data-etat="inspection"');
+
+    rendus.add('q-sac-porte');
+    await vi.advanceTimersByTimeAsync(RENDUS_INTERVALLE_MS + 1_000);
+    expect(c.innerHTML).toContain('data-etat="inspection"');
+    expect(c.innerHTML.match(/data-etat="rendu"/g) ?? [], 'what the rider recorded reaches her screen').toHaveLength(1);
+    expect(c.innerHTML.match(/data-etat="a-payer"/g) ?? []).toHaveLength(1);
+  });
 
   it('on the tracking, « Signaler un problème » tells her to show the rider and never takes « Je suis à la porte » or « Voir mon code » away', async () => {
     const w = worker();

@@ -231,6 +231,7 @@ const ECRANS = {
   'cl.c5.bill_livraison': M('money', L()), 'cl.c5.bill_total': M('money', L()), 'cl.c5.reconcile_promesse': M('money', L()),
   'cl.c5.comment_payer': M('money', L()), 'cl.c5.b_indisponible': M('money', C()), 'cl.c5.citation': M('money', S()),
   'cl.envoi.overline': M('money', L()), 'cl.envoi.titre': M('money', S()), 'cl.envoi.phrase': M('money', S()), 'cl.envoi.verifier': M('money', L()),
+  'cl.envoi.refus_phrase': M('money', S()),
   // C6 — the confirmation
   'cl.c6.confirmee_titre': M('money', L()), 'cl.c6.paiement_confirme': M('money', C()), 'cl.c6.paiement_confirme_montant': M('money', C(['{X}'])),
   /**
