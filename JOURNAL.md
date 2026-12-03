@@ -1,6 +1,20 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-03 · Batch 17 on Shop+ (GAINS-VRAIS-1 + LISTES-PAGES-1 + ECRANS-REVENDEUSE-1 + ECRANS-CLIENTE-1) — DEPLOYED and MERGED; buyer site and reseller app PUBLISHED
+
+**Founder.** His card « Release batch 17 now » (2026-12-03 08:15 UTC): push, open the pull requests and release in order, Séra's logistics first, then Shop+. The storefront release waited for his approval in the `production` environment.
+
+**Deployed from the branch at `1954410`**, after Séra's logistics went live (13:23 UTC). storefront-deploy 144 (id 47069575733) green at 13:24 UTC: the guard « release allowed — 1954410981adbd40cd22eb619a1beb5aa2f33f0c is the head of an open pull request into main, and ci passed on it (newest run green) », « PROVENANCE OK — live Worker is 1954410981adbd40cd22eb619a1beb5aa2f33f0c speaking canon 3.30.0. » (it was `fda4635`), the three smokes OK (the checkout surface refuses by name, the tile road refuses by name, the live runtime derives PBKDF2 at 100000 iterations), and « KEY OK — Séra accepts this key on Shop+'s door, and only there. »
+
+**Merge.** PR #22 merged as `7a55da4` (merge commit) at 13:26 UTC. On main: ci 785 green on its first attempt · service-canon-drift 510 green · expo-preview 579 green (reseller app published) · pwa-preview 546 green (buyer site published), both at 13:53 UTC.
+
+**Not checked.** The live service was not called from here beyond what the release steps do.
+
+**Still open.** As named in the slice entry below.
+
+---
+
 ## 2026-12-03 · GAINS-VRAIS-1 + LISTES-PAGES-1 + ECRANS-REVENDEUSE-1 + ECRANS-CLIENTE-1 — the founder's gains list only sales whose money came in and stayed, her sales list tells a held or delivered sale as it is, long lists are read a page at a time, her appeal and her waiting list say what really happened, and the buyer's screens never say « nothing was paid » or « noted » when they cannot know · lanes P29, P30, P31, P32 + coordinator · on the branch, NOT merged, NOT deployed
 
 **Founder.** Batch 17 « you can start the next batch » (2026-12-02 23:44 UTC). His card at 23:53 UTC for the door problem: « Tell her the rider records it ». Batch 11's « Only after your go » reading holds: this work stays on this machine until he answers the report.
