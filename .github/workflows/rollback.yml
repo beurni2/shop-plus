@@ -136,6 +136,7 @@ jobs:
             storefront-service:SANDBOX_CONFIRM_SECRET|storefront-service:PAYMENT_WEBHOOK_SECRET_NEXT|storefront-service:SANDBOX_CONFIRM_SECRET_NEXT) echo "run payment-webhook-secret on main (it writes this key while the repository holds it, and deletes it from the Worker once the repository does not)" ;;
             *_NEXT) echo "if that key change is finished, delete $1 from the Worker by hand (no deploy writes or deletes it); if it is still under way, put today's next value back by hand" ;;
             storefront-service:STOREFRONT_WRITE_SECRET) echo "run storefront-deploy on main (it deletes this retired key again)" ;;
+            storefront-service:RESTAURATION_CLE) echo "remove it: Cloudflare dashboard, Workers, storefront-service, Settings, Variables and Secrets" ;;
               *) echo "run this service's deploy on main, or put it again the way it was first set" ;;
             esac
           }
@@ -154,3 +155,37 @@ jobs:
           # Cloudflare reports the switch, not the rollout: read /health for up to a minute.
           for attempt in $(seq 1 12); do sleep 5; health "live after ($attempt)"; done
           echo "rollback done in $(( $(date +%s) - START )) s — compare the release above with the one before."
+      # RESTAURATION-TRACE-2 — A REWIND KEY LEFT BEHIND. The rewind run
+      # (restauration.yml) puts RESTAURATION_CLE on this Worker and removes it
+      # in its own last step; a run cut off before that step, or a rollback to
+      # a version that held it, leaves it there. Always, whatever happened
+      # above: the key NAMES of the versions that are live are listed (never a
+      # value), and the run is red, by name, while the key is on one of them.
+      # It never removes the key itself: a rewind run may be live.
+      - name: A rewind key left on the service turns this run red (names only)
+        if: always()
+        working-directory: services/storefront-service
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          HAND="Cloudflare dashboard, Workers, storefront-service, Settings, Variables and Secrets."
+          NON_VU="::warning title=Rewind key not checked::the keys of storefront-service could not be listed, so this run cannot say whether RESTAURATION_CLE is on it. Look by hand: $HAND"
+          if [ ! -x node_modules/.bin/wrangler ]; then
+            echo "$NON_VU"
+            exit 0
+          fi
+          # The versions that answer now, not the latest upload: after a
+          # rollback the live version is an older one, and the latest upload
+          # does not say what it holds.
+          if ! LISTED=$(pnpm exec wrangler versions secret list); then
+            echo "$NON_VU"
+            exit 0
+          fi
+          # The bare name as a whole word: RESTAURATION_CLE_NEXT, which opens
+          # nothing, is not it.
+          if grep -qw 'RESTAURATION_CLE' <<<"$LISTED"; then
+            echo "::error title=Rewind key still on this service::RESTAURATION_CLE is on storefront-service: a rewind run was cut off, or a rollback brought back a version that held it. Remove it: $HAND"
+            exit 1
+          fi
+          echo "RESTAURATION_CLE: not on storefront-service"

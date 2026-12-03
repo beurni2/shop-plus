@@ -2,7 +2,7 @@ import sfRouter, { StorefrontDO } from './storefront-do.js';
 import { decodeSur } from '../src/decode-sur.js';
 import lstRouter, { ListingDO } from './listing-do.js';
 import checkoutRouter, { CheckoutDO } from './checkout-do.js';
-import orderRouter, { FORME_ID, OrderDO, idJournal, journalService, nomErreur, televerserNoteVocale } from './order-do.js';
+import orderRouter, { FORME_ID, ID_ALPHABET, OrderDO, bounded, idJournal, journalService, nomErreur, televerserNoteVocale } from './order-do.js';
 import { PaymentGroupDO, groupRouter } from './payment-group-do.js';
 import { isGroupId } from '../src/payment-group-core.js';
 import {
@@ -293,8 +293,29 @@ const INSTANT_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 const RESTAURATION_AVANCE_MS = 60_000;
 const RESTAURATION_RECUL_MS = 30 * 86_400_000;
 
-/** What the door's log line may add: the book and the act, once a book was asked. Never its name. */
-const VUE_RESTAURATION = new WeakMap<Response, { classe: ClasseRestauration; action: string }>();
+/** What the door's log line may add: the book, the act and the object's fingerprint, once a book was asked. Never its name. */
+const VUE_RESTAURATION = new WeakMap<Response, { classe: ClasseRestauration; action: string; empreinte: string }>();
+
+/**
+ * RESTAURATION-TRACE-2 — THE OBJECT'S FINGERPRINT: lowercase hex SHA-256 of
+ * « classe:nom », the name exactly as received. The run and the log can then
+ * say which object was touched, and a later run can be matched to it, without
+ * ever writing the name.
+ */
+async function empreinteDe(classe: string, nom: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${classe}:${nom}`));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * The one rejection that proves the restart: the object reset itself for the
+ * rewind. Measured on workerd: the stub call rejects with an Error whose
+ * message is the abort's reason and which carries `durableObjectReset`. A
+ * throw with the same words, or a reset for another reason, is not it.
+ */
+function remiseAZeroDeRestauration(e: unknown): boolean {
+  return e instanceof Error && e.message === 'restauration' && (e as { durableObjectReset?: unknown }).durableObjectReset === true;
+}
 
 /** The objects answer this prefix before their own routes; only the door below builds it. */
 function cheminRestauration(pathname: string): boolean {
@@ -348,8 +369,14 @@ async function porteRestauration(request: Request, env: Env): Promise<Response> 
   if (action === 'restaurer' ? typeof marque !== 'string' || !MARQUE_RESTAURATION.test(marque) : marque !== undefined) {
     return refusChampRestauration('champ_invalide', 'marque');
   }
+  const empreinte = await empreinteDe(classe, nom);
+  const vue = { classe, action, empreinte };
   const ns = env[classe];
-  if (ns === undefined) return Response.json({ ok: false, raison: 'classe_indisponible' }, { status: 503 });
+  if (ns === undefined) {
+    const absent = Response.json({ ok: false, raison: 'classe_indisponible' }, { status: 503 });
+    VUE_RESTAURATION.set(absent, vue);
+    return absent;
+  }
   const corpsObjet = action === 'restaurer' ? { marque } : instant !== undefined ? { instant } : {};
   const appel = ns.get(ns.idFromName(nom)).fetch(`https://do/__restauration/${action}`, {
     method: 'POST',
@@ -360,13 +387,26 @@ async function porteRestauration(request: Request, env: Env): Promise<Response> 
   if (action === 'redemarrer') {
     try {
       res = await appel;
-    } catch {
-      res = Response.json({ ok: true, redemarre: true }, { status: 202 });
+    } catch (e) {
+      res = remiseAZeroDeRestauration(e)
+        ? Response.json({ ok: true, redemarre: true }, { status: 202 })
+        : Response.json({ ok: false, raison: 'redemarrage_non_confirme' }, { status: 503 });
     }
   } else {
-    res = await appel;
+    // A call that failed is answered by name, so its one log line still says
+    // which book, which act and which object: for restaurer it is the case
+    // where the rewind may be set.
+    try {
+      res = await appel;
+    } catch {
+      res = Response.json({ ok: false, raison: 'appel_echoue' }, { status: 500 });
+    }
   }
-  VUE_RESTAURATION.set(res, { classe, action });
+  if (res.status >= 200 && res.status < 300) {
+    const corpsRendu = (await res.json()) as Record<string, unknown>;
+    res = Response.json({ ...corpsRendu, empreinte }, { status: res.status });
+  }
+  VUE_RESTAURATION.set(res, vue);
   return res;
 }
 
@@ -428,6 +468,7 @@ const ROUTES: readonly string[] = [
   '/checkout/gains',
   '/checkout/dispatch',
   '/checkout/dispatch/:orderId/refusal',
+  '/checkout/dispatch/:orderId/resend-sera',
   '/orders/:orderId/related-party',
   '/orders/:orderId/related-party/resolve',
   '/fulfillment/progress',
@@ -2189,6 +2230,42 @@ async function repondre(request: Request, env: Env): Promise<Response> {
                 at: new Date().toISOString(),
               }),
             }),
+          ),
+        );
+      }
+    }
+
+    /**
+     * ═══ RESTAURATION-TRACE-2 — « RENVOYER À SÉRA » ═══
+     *
+     * `POST /checkout/dispatch/{orderId}/resend-sera`, key C, the refusal's
+     * own door: after a Séra book was brought back to an earlier moment, the
+     * founder sends this order's facts to Séra again. ONE field, `commandId`,
+     * checked by name; the order is named by the path only. The order decides
+     * what goes again and answers (worker/order-do.ts, `/entry/renvoi-sera`).
+     */
+    {
+      const renvoiRoute = /^\/checkout\/dispatch\/([^/]+)\/resend-sera$/.exec(pathname);
+      if (renvoiRoute !== null) {
+        if (request.method === 'OPTIONS') return dispatchPreflight('POST');
+        if (request.method !== 'POST') return withDispatchCors(unauthorized());
+        const refused = await rejectUnauthorizedOpsRead(request, env);
+        if (refused) return withDispatchCors(refused);
+        const orderId = decodeOrderId(renvoiRoute[1]!);
+        if (orderId === undefined) return withDispatchCors(Response.json({ ok: false, reason: 'not_found' }, { status: 404 }));
+        const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+        if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+          return withDispatchCors(Response.json({ ok: false, reason: 'malformed' }, { status: 400 }));
+        }
+        const autre = Object.keys(body).find((k) => k !== 'commandId');
+        if (autre !== undefined) return withDispatchCors(Response.json({ ok: false, reason: 'unknown_field', field: autre }, { status: 400 }));
+        const commandId = body['commandId'];
+        if (!bounded(commandId, 128) || !ID_ALPHABET.test(commandId)) {
+          return withDispatchCors(Response.json({ ok: false, reason: 'malformed' }, { status: 400 }));
+        }
+        return withDispatchCors(
+          await env.ORDER.get(env.ORDER.idFromName(orderId)).fetch(
+            new Request('https://do/entry/renvoi-sera', { method: 'POST', body: JSON.stringify({ commandId }) }),
           ),
         );
       }

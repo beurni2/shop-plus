@@ -437,7 +437,8 @@ describe('a delivery that fails writes ONE line per attempt — and nothing abou
     // order-do.ts 19: SP6 added two — the first late delivery's refund opening and the duplicate-branch recovery;
     // her door's wake of the arm wire added one.
     // PAYER-TIENT-1 added one: the create's watch, set in the same turn as its one save.
-    for (const [file, sites] of [['worker/order-do.ts', 20], ['worker/payment-group-do.ts', 1]] as const) {
+    // RESTAURATION-TRACE-2 added one: « send this order to Séra again » wakes the alarm now.
+    for (const [file, sites] of [['worker/order-do.ts', 21], ['worker/payment-group-do.ts', 1]] as const) {
       const src = readFileSync(file, 'utf8');
       expect(src.match(new RegExp(`${appelArme}\\.catch\\(\\(\\) => undefined\\)`, 'g')) ?? [], file).toEqual([]);
       expect((src.match(new RegExp(`${appelArme}\\.catch\\(\\(e\\) => this\\.rearmeEchoue\\(e\\)\\)`, 'g')) ?? []).length, file).toBe(sites);

@@ -555,6 +555,20 @@ function reprise(row: object): Record<string, unknown> {
 }
 
 /**
+ * RESTAURATION-TRACE-2 — a row Séra took, waiting again for the founder's
+ * « send this order to Séra again »: what Séra answered goes, the attempt
+ * count stays, so a door signal goes out under an attempt id custody never
+ * judged and a fixed id (her code's, a reference's) stays the same.
+ */
+function renvoi(row: object): Record<string, unknown> {
+  const marques = new Set(['deliveredAt', 'outcome', 'reason']);
+  return { ...Object.fromEntries(Object.entries(row).filter(([k]) => !marques.has(k))), status: 'pending' };
+}
+
+/** RESTAURATION-TRACE-2 — the founder's « send this order to Séra again », one answer kept per command id. */
+const RENVOI_SERA_KEY = 'renvoi-sera';
+
+/**
  * DURCISSEMENT-SERVICE-2 (AUDIT-SHOP-2 F-30) — THE DOOR ROAD HAS A CEILING.
  *
  * While the door leg is `due`, every fresh `commandId` was authorized again
@@ -1978,10 +1992,17 @@ export class OrderDO {
       const deja = await this.state.storage.get(COLIS_PERDU_KEY);
       // Custody closes the order on its side: no drop can follow, so the
       // custody rows still waiting stop in the same write as the declaration.
+      // RESTAURATION-TRACE-2 — and so does a funded fact still waiting (one
+      // sent again by the founder): Séra never hears « funded » after it lost
+      // the parcel. One it already took stays as it is.
       if (deja === undefined) {
+        const financement = await this.state.storage.get<{ status?: string }>(SERA_OUTBOX_KEY);
         await this.state.storage.put({
           [COLIS_PERDU_KEY]: { at: body.at },
           ...(await this.custodyRowsAbandoned('colis_perdu')),
+          ...(financement?.status === 'pending'
+            ? { [SERA_OUTBOX_KEY]: { ...financement, status: 'abandoned', reason: 'colis_perdu', abandonedAt: new Date().toISOString() } }
+            : {}),
         });
       }
       await this.ouvrirRemboursementAvec({ nature: 'colis_perdu' }, null);
@@ -2056,6 +2077,62 @@ export class OrderDO {
       // rung of the backoff (up to an hour) — the code has to be there first.
       if (await this.custodyRowPending()) await this.state.storage.setAlarm(Date.now()).catch((e) => this.rearmeEchoue(e));
       return Response.json({ ok: true, status: 'recorded', at });
+    }
+
+    /**
+     * RESTAURATION-TRACE-2 — SEND THIS ORDER TO SÉRA AGAIN, the founder's act
+     * after a Séra book was brought back to an earlier moment (the composition
+     * root's `/checkout/dispatch/:orderId/resend-sera`, key C; the body is
+     * checked there). Séra forgot facts this order still holds as delivered,
+     * and nothing here ever sends a delivered row again. So every Séra-bound
+     * row Séra took goes back to waiting (`renvoi`), and the alarm sends each
+     * in its one fixed pass, with its original command id and body:
+     *   - a lost parcel: refused by name, nothing sent — a funded fact never
+     *     goes again for it;
+     *   - a refused order (the supplier refused it, or its course was refused
+     *     while custody did not hold her code): only its funding facts, the
+     *     funded one and its cancellation, never a custody row;
+     *   - any other order: every Séra-bound row Séra took.
+     * A stopped (`abandoned`) row is never sent again. Custody that still
+     * holds what it took replays its recorded answer; a book brought back
+     * takes it anew. The answer is kept under the command id, outside the
+     * money log, and given again byte for byte; it never carries a row.
+     */
+    if (request.method === 'POST' && pathname === '/entry/renvoi-sera') {
+      const { commandId } = (await request.json()) as { commandId: string };
+      if ((await this.state.storage.get<StoredOrigin>(ORIGIN_KEY)) === undefined) {
+        return Response.json({ ok: false, reason: 'not_found' }, { status: 404 });
+      }
+      const cleActe = `${RENVOI_SERA_KEY}/${commandId}`;
+      const deja = await this.state.storage.get<{ status: number; body: string }>(cleActe);
+      if (deja !== undefined) return new Response(deja.body, { status: deja.status, headers: { 'Content-Type': 'application/json' } });
+      const repondreActe = async (status: number, corps: Record<string, unknown>, rangs: Record<string, unknown> = {}): Promise<Response> => {
+        const texte = JSON.stringify(corps);
+        await this.state.storage.put({ ...rangs, [cleActe]: { status, body: texte } });
+        return new Response(texte, { status, headers: { 'Content-Type': 'application/json' } });
+      };
+
+      const fin = await this.finDeLaPorte(await this.state.storage.get(CUSTODY_ARM_KEY));
+      if (fin === 'colis_perdu') return repondreActe(409, { ok: false, reason: 'delivery_ended', ending: fin });
+      const cles = fin === undefined ? [SERA_OUTBOX_KEY, SERA_ANNULATION_KEY, CUSTODY_ARM_KEY, DOOR_SIGNAL_KEY] : [SERA_OUTBOX_KEY, SERA_ANNULATION_KEY];
+      const rangs = new Map<string, { status?: string }>();
+      for (const cle of cles) {
+        const rang = await this.state.storage.get<{ status?: string }>(cle);
+        if (rang !== undefined) rangs.set(cle, rang);
+      }
+      const references = fin === undefined ? ((await this.state.storage.get<Record<string, DoorReferenceRow>>(DOOR_REFERENCE_KEY)) ?? {}) : {};
+      const vivants = [...rangs.values(), ...Object.values(references)].filter((r) => r.status !== 'abandoned');
+      if (!vivants.some((r) => r.status === 'delivered')) {
+        return repondreActe(409, { ok: false, reason: vivants.some((r) => r.status === 'pending') ? 'already_pending' : 'nothing_delivered' });
+      }
+      const remis: Record<string, unknown> = {};
+      for (const [cle, rang] of rangs) if (rang.status === 'delivered') remis[cle] = renvoi(rang);
+      if (Object.values(references).some((r) => r.status === 'delivered')) {
+        remis[DOOR_REFERENCE_KEY] = Object.fromEntries(Object.entries(references).map(([ref, r]) => [ref, r.status === 'delivered' ? renvoi(r) : r]));
+      }
+      const reponse = await repondreActe(202, { ok: true, status: 'queued' }, remis);
+      await this.state.storage.setAlarm(Date.now()).catch((e) => this.rearmeEchoue(e));
+      return reponse;
     }
 
     /**
@@ -3653,7 +3730,7 @@ export class OrderDO {
    */
   private async flushSeraOutbox(key: string = SERA_OUTBOX_KEY): Promise<number> {
     const outbox = await this.state.storage.get<{
-      status: 'pending' | 'delivered';
+      status: 'pending' | 'delivered' | 'abandoned';
       fact?: { orderId: string; status: string; paymentMode: string; asOf: string; package?: OrderPackage };
       attempts: number;
       deliveredAt?: string;

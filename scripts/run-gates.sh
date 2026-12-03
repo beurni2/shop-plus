@@ -189,6 +189,9 @@ capture no-expo-token-leak-secret-negative fail node scripts/gates/no-expo-token
 log "gate: no-expo-token-leak — NEGATIVE FIXTURE (a key's next value written down, must fail)"
 capture no-expo-token-leak-next-negative fail node scripts/gates/no-expo-token-leak.mjs gates/fixtures/negative/no-expo-token-leak/next-key.env
 
+log "gate: no-expo-token-leak — NEGATIVE FIXTURE (a rewind key written down, must fail)"
+capture no-expo-token-leak-rewind-key-negative fail node scripts/gates/no-expo-token-leak.mjs gates/fixtures/negative/no-expo-token-leak/rewind-key.env
+
 log "gate: single-level — repo source (must pass)"
 capture single-level-positive pass node scripts/gates/single-level.mjs
 
