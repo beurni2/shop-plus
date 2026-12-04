@@ -255,7 +255,12 @@ async function audit(m: Miniflare, orderId: string) {
 async function outbox(m: Miniflare, orderId: string) {
   const ns = await m.getDurableObjectNamespace('ORDER');
   const res = await ns.get(ns.idFromName(orderId)).fetch('https://do/entry/outbox');
-  return (await res.json()) as { ok: boolean; outbox?: { status: string }; seraOutbox?: { fact: { orderId: string; status: string } } };
+  return (await res.json()) as {
+    ok: boolean;
+    outbox?: { status: string };
+    seraOutbox?: { fact: { orderId: string; status: string } };
+    custodyArm?: { status?: string; attempts?: number };
+  };
 }
 
 async function legKey(m: Miniflare, id: string) {
@@ -646,6 +651,19 @@ describe('PAYER-TOUT-1 — one payment for the panier, one order per article, on
     expect((await webhook(m, await confirmation(m, groupId, total, { fee: 150 }))).status).toBe(200);
     const [refusee, gardee] = orderIds as [string, string];
     const partRefusee = refusee === `ord-${q1.quoteId}` ? q1.amountPaidAtCheckout : q2.amountPaidAtCheckout;
+
+    // A door refusal comes long after the order went out. Séra's refusal is sent
+    // once the order's first wake has given its confirmation wires their try:
+    // sent while that wake is still out at Boutik+, the wake asks the refund
+    // and the refusal's own wake asks it again at once, so the one timeout
+    // this test shows would already be behind it.
+    let sortie = await outbox(m, refusee);
+    for (let i = 0; i < 100 && !(sortie.outbox?.status === 'delivered' && (sortie.custodyArm?.attempts ?? 0) >= 1); i += 1) {
+      await new Promise((r) => setTimeout(r, 50));
+      sortie = await outbox(m, refusee);
+    }
+    expect(sortie.outbox?.status, 'Boutik+ heard the order').toBe('delivered');
+    expect(sortie.custodyArm?.attempts, 'the custody wire had its try').toBeGreaterThanOrEqual(1);
 
     // Séra refuses ONE article home.
     const refus = await post(
