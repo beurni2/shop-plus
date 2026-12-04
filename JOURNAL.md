@@ -1,6 +1,20 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-04 · Batch 18 on Shop+ — the fix MERGED, buyer site and reseller app PUBLISHED, storefront REDEPLOYED from main
+
+**Founder.** His card « Yes, open and merge it » (2026-12-04 02:42 UTC) for the refund walk's timing fix, then « Yes, redeploy it » (04:24 UTC) for the storefront.
+
+**Merge.** PR #24 merged as `23c1634` (merge commit) at 03:10 UTC. On main: ci 789 green · pwa-preview 548 green (buyer site published) · expo-preview 581 green (reseller app published).
+
+**Correction to the entry below.** It says « The storefront is not redeployed: its code did not change. » The service-canon-drift run on `23c1634` (512) went red at « Does the live storefront still run main? »: the canon was in sync (3.33.0), but the live check counts every file under the service's folder, its tests included, so it read the live release `30cc6b8` as owing a deploy. A change under a service folder, even a test alone, owes that service a deploy.
+
+**Redeployed from main at `23c1634`.** storefront-deploy 146 (id 47266434295) green at 04:30 UTC after his approval in the `production` environment: « release allowed — 23c1634d76d91933bab83cdee984bb2090934c2f is main's newest commit, and ci passed on it (newest run green) », « PROVENANCE OK — live Worker is 23c1634d76d91933bab83cdee984bb2090934c2f speaking canon 3.33.0. », the media erase binding live, the smokes OK. service-canon-drift 513 (run by hand on main) green: « storefront: canon=3.33.0 live=23c1634 main=23c1634 — OK: live runs main ».
+
+**Not checked.** The live service was not called from here beyond what the release steps do.
+
+---
+
 ## 2026-12-04 · Batch 18 on Shop+ — DEPLOYED and MERGED; one refund walk's timing fixed before the buyer site and reseller app publish
 
 **Founder.** « Go for batch 18 » (2026-12-03 23:12 UTC): push, open the pull requests and release in the report's order. The storefront release waited for his approval in the `production` environment.
