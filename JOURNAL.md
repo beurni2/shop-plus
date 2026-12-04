@@ -1,6 +1,31 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-04 · Batch 18 on Shop+ — DEPLOYED and MERGED; one refund walk's timing fixed before the buyer site and reseller app publish
+
+**Founder.** « Go for batch 18 » (2026-12-03 23:12 UTC): push, open the pull requests and release in the report's order. The storefront release waited for his approval in the `production` environment.
+
+**Deployed from the branch at `30cc6b8`**, after Séra's logistics and custody went live (00:27 UTC). storefront-deploy 145 (id 47235878667) green at 00:28 UTC: the provenance poll read the live Worker at `30cc6b8` speaking canon 3.33.0; the media erase binding (media-service, AudioEffacement entrypoint) is live; the restore key is not on this service.
+
+**Merge.** PR #23 merged as `707da88` (merge commit). On main: service-canon-drift 511 green · ci 787 **red** (job 144717374435). The recorded-answers step re-runs the service's crossing tests; in that second run one refund walk (« one article refused home … a timed-out refund waits under its stored key ») read the refund asked twice (`essais` 2, `demande`) where it expects one timed-out ask (`essais` 1, `a_demander`). Because ci was red, the reseller app and the buyer site were not published from `707da88`.
+
+**Cause: the walk's timing, not the service.** The walk sends Séra's refusal a few milliseconds after the payment confirmation. On a slow runner the refusal reached the order while the order's first wake was still waiting on Boutik+'s answer: that wake then found the refund and asked it (the sandbox times out the first ask), and the wake the refusal had booked for itself ran straight after, as a wake booked during a run is kept, and asked again under the same refund key (accepted). Asking again under the same key after a time-out is the rule (« a refund that times out is retried under the SAME key »); only the walk's count was wrong.
+- *Proof.* With a 400 ms delay on the walk's Boutik+ order-confirmed answer, the unchanged walk fails the same way at `707da88` (`essais` 2), and still fails with batch 18's alarm-repair helper put back to its old « no alarm set » form — so batch 18's code is not the cause (the coordinator's first message to the founder said it was; corrected the same hour).
+- *Fix (test only; the service's code is unchanged, checked byte for byte).* Before Séra's refusal the walk waits until the order's first wake has given its confirmation wires their try: Boutik+'s row `delivered` and the custody row tried at least once, read from the order's own outbox door; if that never comes the walk fails by name. Every original expectation stays. With the same 400 ms delay the walk is green.
+
+**Evidence on this machine.** Storefront suite 126 files / 1 555 green, none skipped (every crossing ran) · storefront typecheck green · the recorded-answers step on its own: its crossing run 87 files / 1 050 green and every recorded door certified · full board, turbo forced, Séra's and Boutik+'s mains beside: 21 of 21 test tasks (storefront 1 555, buyer site 1 621, reseller app 1 011, commerce-core 239, attribution 45, reseller-kit 34, supply-consumer 29, reseller-money 12, observability 5, flags-client 3), recorded answers certified, every gate green but the browser run, 349 passed and the same two font checks that fail only on this machine (`cliente.spec` 474 and 909, as in batches 17 and 18).
+
+**The ONE fresh-context verifier pass** (given the refund rule, the diff and the definition of done; it read code only) returned 0 blocker, 0 major, 0 minor, 3 notes. Handled once:
+- *(fixed)* the new comment said « Séra's fact », which elsewhere in the file means the fact Shop+ sends to Séra; it now says « Séra's refusal ».
+- *(journalled)* what closes the race in this runtime is the Boutik+ `delivered` read: this walk's runtime has no Séra intake, custody or wish-list binding, so after Boutik+'s answer the wake only reads and writes storage until the refund has been asked, and no request can enter it then. The custody check is a backstop that matters only if a binding is added to this runtime later.
+- *(journalled)* the same ordering can happen live, rarely: a door refusal landing while a later wake is out on a wire still retrying gets its timed-out refund asked again at once, under the same key. That is the rule, and nothing moves twice; the walk's « nothing asked twice » describes the spacing in the ordinary order, not a promise of the service.
+
+**Not checked.** The live service was not called from here beyond what the release steps do.
+
+**Release order from here.** Merge this fix after the founder's go; main ci green then publishes the reseller app and the buyer site. The storefront is not redeployed: its code did not change.
+
+---
+
 ## 2026-12-03 · RESTAURATION-TRACE-2 + ADRESSE-30-JOURS-2 + NOTE-VOCALE-EFFACEE-1 + canon 3.33.0 — a rewind leaves a trace and the founder can send an order to Séra again, a buyer's details leave Shop+ 30 days after her order ends, and her voice recording is erased from Boutik+ media through the private link · lanes P33, P34, P36 + coordinator · on the branch, NOT merged, NOT deployed
 
 **Founder.** Batch 18 « You can start building the next batch » (2026-12-03 08:10 UTC). His card « 30 days after it ends » (08:15 UTC): a buyer's phone, map pin, landmark and voice note are erased everywhere 30 days after delivery or a closed refund; amounts and order history stay for the books; an open refund keeps them until it closes. His card « Private link between the services » (11:26 UTC): the voice recording in Boutik+ media is erased through a private service-to-service link (like the existing AudioRead entrypoint), never a new key and never his console. His card « Keep it, as the rule book says » (11:26 UTC): the refusal ladder keeps her number and refusals. His « Ok » on the rule-book items (12:06 UTC) gave canon 3.33.0. This work stays on this machine until he answers the batch report.
