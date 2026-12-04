@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -47,6 +48,8 @@ const ZERO = '00000000-00000000-00000000-00000000000000000000000000000000';
 const MARQUE = '0000007b-0000b26e-00001538-0c3e87bb37b3db5cc52eedb93cd3b96b';
 /** A name that must never reach a log line. */
 const NOM_SENTINELLE = 'qxnom-sentinelle-restauration-r001';
+/** RESTAURATION-TRACE-2 — what a 2xx answer and the log line name the object by: sha-256 of « classe:nom ». */
+const empreinte = (classe: string, nom: string): string => createHash('sha256').update(`${classe}:${nom}`, 'utf8').digest('hex');
 
 /* ─────────────────── what wrangler.toml declares, read from the file ─────────────────── */
 
@@ -236,9 +239,8 @@ describe('401 — the one key of the run, closed when unset, never a twin', () =
     expect(apres).toBe(apresUneLecture(avant));
     // The control: the right key reaches the same object, as its next read.
     const ouverte = await porte(mf, lire);
-    expect(ouverte).toEqual({
-      status: 200, text: JSON.stringify({ ok: true, maintenant: apresUneLecture(apres) }), json: { ok: true, maintenant: apresUneLecture(apres) },
-    });
+    const attendu = { ok: true, maintenant: apresUneLecture(apres), empreinte: empreinte('STOREFRONT', B.id) };
+    expect(ouverte).toEqual({ status: 200, text: JSON.stringify(attendu), json: attendu });
   });
 
   it('with RESTAURATION_CLE unset, every call is 401 — even with the next-key name set — while the object side stands', async () => {
@@ -309,8 +311,9 @@ describe('400 — every field is checked, by name, before any object is touched'
 describe('every book answers its own bookmark, through the door for the nine and from inside for all thirteen', () => {
   it('regarder with no instant → 200 and the zero bookmark, for each of the nine, through the door', async () => {
     for (const classe of NEUF) {
-      const r = await porte(mf, { classe, nom: `restauration-essai-${classe.toLowerCase()}`, action: 'regarder' });
-      expect(vu(r), classe).toBe(`200 ${JSON.stringify({ ok: true, maintenant: ZERO })}`);
+      const nom = `restauration-essai-${classe.toLowerCase()}`;
+      const r = await porte(mf, { classe, nom, action: 'regarder' });
+      expect(vu(r), classe).toBe(`200 ${JSON.stringify({ ok: true, maintenant: ZERO, empreinte: empreinte(classe, nom) })}`);
     }
   });
 
@@ -324,13 +327,13 @@ describe('every book answers its own bookmark, through the door for the nine and
   });
 
   it('redemarrer → 202 for each of the nine, and her shop is still there afterwards', async () => {
+    const redemarre = (classe: string, nom: string): string => `202 ${JSON.stringify({ ok: true, redemarre: true, empreinte: empreinte(classe, nom) })}`;
     for (const classe of NEUF) {
-      expect(vu(await porte(mf, { classe, nom: `restauration-essai-${classe.toLowerCase()}`, action: 'redemarrer' })), classe).toBe(
-        '202 {"ok":true,"redemarre":true}',
-      );
+      const nom = `restauration-essai-${classe.toLowerCase()}`;
+      expect(vu(await porte(mf, { classe, nom, action: 'redemarrer' })), classe).toBe(redemarre(classe, nom));
     }
-    expect(vu(await porte(mf, { classe: 'STOREFRONT', nom: B.id, action: 'redemarrer' }))).toBe('202 {"ok":true,"redemarre":true}');
-    expect(vu(await porte(mf, { classe: 'STOREFRONT', nom: `slug:${B.slug}`, action: 'redemarrer' }))).toBe('202 {"ok":true,"redemarre":true}');
+    expect(vu(await porte(mf, { classe: 'STOREFRONT', nom: B.id, action: 'redemarrer' }))).toBe(redemarre('STOREFRONT', B.id));
+    expect(vu(await porte(mf, { classe: 'STOREFRONT', nom: `slug:${B.slug}`, action: 'redemarrer' }))).toBe(redemarre('STOREFRONT', `slug:${B.slug}`));
     // The ledger, through her own routes: the shop and its public page are as they were.
     expect(await laBoutique()).toBe(boutiqueAvant);
     expect((await appel(mf, 'GET', `/s/${B.slug}`)).text).toContain('Boutique Qxrestauration');
@@ -356,7 +359,9 @@ describe('every book answers its own bookmark, through the door for the nine and
   it('a book whose binding is absent on this Worker is named unavailable, never thrown', async () => {
     const sansDlq = ouvrir({ RESTAURATION_CLE: CLE }, ['DLQ']);
     expect(vu(await porte(sansDlq, { classe: 'DLQ', nom: 'dlq', action: 'regarder' }))).toBe('503 {"ok":false,"raison":"classe_indisponible"}');
-    expect(vu(await porte(sansDlq, { classe: 'ORDER', nom: 'ord-x', action: 'regarder' }))).toBe(`200 ${JSON.stringify({ ok: true, maintenant: ZERO })}`);
+    expect(vu(await porte(sansDlq, { classe: 'ORDER', nom: 'ord-x', action: 'regarder' }))).toBe(
+      `200 ${JSON.stringify({ ok: true, maintenant: ZERO, empreinte: empreinte('ORDER', 'ord-x') })}`,
+    );
   });
 });
 
@@ -469,35 +474,37 @@ async function lignesDe(cid: string): Promise<Ligne[]> {
   return lignes().filter((l) => l['correlation_id'] === cid);
 }
 
-describe('the door writes one line: its route, its classe, its action and its status — never the name, never the key', () => {
+describe('the door writes one line: its route, its classe, its action, its fingerprint and its status — never the name, never the key', () => {
   it('a reached book, a refused restore, a refused key and a refused field each say what they may', async () => {
     await porte(mf, { classe: 'STOREFRONT', nom: NOM_SENTINELLE, action: 'regarder' }, CLE, 'corr-rst-log-0001');
     const [vue] = await lignesDe('corr-rst-log-0001');
-    expect(vue).toMatchObject({ level: 'info', route: '/ops/restauration', method: 'POST', status: 200, classe: 'STOREFRONT', action: 'regarder' });
+    expect(vue).toMatchObject({ level: 'info', route: '/ops/restauration', method: 'POST', status: 200, classe: 'STOREFRONT', action: 'regarder', empreinte: empreinte('STOREFRONT', NOM_SENTINELLE) });
 
     await porte(mf, { classe: 'ORDER', nom: NOM_SENTINELLE, action: 'restaurer', marque: MARQUE }, CLE, 'corr-rst-log-0002');
     const [indispo] = await lignesDe('corr-rst-log-0002');
-    expect(indispo).toMatchObject({ level: 'error', route: '/ops/restauration', status: 501, classe: 'ORDER', action: 'restaurer' });
+    expect(indispo).toMatchObject({ level: 'error', route: '/ops/restauration', status: 501, classe: 'ORDER', action: 'restaurer', empreinte: empreinte('ORDER', NOM_SENTINELLE) });
 
     await porte(mf, { classe: 'DLQ', nom: NOM_SENTINELLE, action: 'redemarrer' }, CLE, 'corr-rst-log-0003');
     const [redemarre] = await lignesDe('corr-rst-log-0003');
-    expect(redemarre).toMatchObject({ level: 'info', route: '/ops/restauration', status: 202, classe: 'DLQ', action: 'redemarrer' });
+    expect(redemarre).toMatchObject({ level: 'info', route: '/ops/restauration', status: 202, classe: 'DLQ', action: 'redemarrer', empreinte: empreinte('DLQ', NOM_SENTINELLE) });
 
     await porte(mf, { classe: 'STOREFRONT', nom: NOM_SENTINELLE, action: 'regarder' }, 'pas-la-cle', 'corr-rst-log-0004');
     const [refus] = await lignesDe('corr-rst-log-0004');
     expect(refus).toMatchObject({ level: 'warn', route: '/ops/restauration', status: 401 });
     expect(refus).not.toHaveProperty('classe');
     expect(refus).not.toHaveProperty('action');
+    expect(refus).not.toHaveProperty('empreinte');
 
     await porte(mf, { classe: 'STOREFRONT', nom: '', action: 'regarder' }, CLE, 'corr-rst-log-0005');
     const [champ] = await lignesDe('corr-rst-log-0005');
     expect(champ).toMatchObject({ route: '/ops/restauration', status: 400 });
     expect(champ).not.toHaveProperty('classe');
+    expect(champ).not.toHaveProperty('empreinte');
 
     for (const l of [vue, indispo, redemarre, refus, champ]) {
       expect(l).not.toHaveProperty('nom');
       expect(Object.keys(l!).sort()).toEqual(
-        Object.keys(l!).filter((k) => ['ts', 'level', 'correlation_id', 'service', 'msg', 'route', 'method', 'status', 'durationMs', 'classe', 'action'].includes(k)).sort(),
+        Object.keys(l!).filter((k) => ['ts', 'level', 'correlation_id', 'service', 'msg', 'route', 'method', 'status', 'durationMs', 'classe', 'action', 'empreinte'].includes(k)).sort(),
       );
     }
     // Nothing the runtime wrote, on any line, carries the name or the key.

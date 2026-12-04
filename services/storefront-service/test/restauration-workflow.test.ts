@@ -145,13 +145,23 @@ function adresseDuWorker(): string {
  * Cloudflare). Everything else — bash, node, openssl, the script itself — is
  * the real thing, so what is asserted is what the run would do.
  *
- * The door stand-in answers `regarder` with one bookmark and `redemarrer` with
- * 202, and `restaurer` with FAUX_RESTAURER: « CODE BODY », or « perdu » for an
- * answer that never came (curl's own timeout, exit 28). Every call is written
- * to FAUX_JOURNAL, so a test can see what was asked and what never was.
+ * The door stand-in answers `regarder` with one bookmark, and once a
+ * `redemarrer` was asked with FAUX_APRES (by default another bookmark, as a
+ * book that restarted reads), `redemarrer` with 202, and `restaurer` with
+ * FAUX_RESTAURER: « CODE BODY », or « perdu » for an answer that never came
+ * (curl's own timeout, exit 28). Its `regarder` and `redemarrer` answers carry
+ * FAUX_EMPREINTE as their `empreinte`, as the door's 2xx answers do, or no
+ * `empreinte` at all when FAUX_SANS_EMPREINTE is set (a release from before
+ * fingerprints). FAUX_REGARDER, when set (« CODE BODY »), is every `regarder`
+ * answer instead. Every
+ * call is written to FAUX_JOURNAL, so a test can see what was asked and what
+ * never was.
  */
 const MARQUE_AVANT = '00000000-00000001-00000000-00000000000000000000000000000000';
 const MARQUE_VOULUE = '00000000-00000000-00000000-00000000000000000000000000000000';
+const MARQUE_APRES = '00000000-00000002-00000000-00000000000000000000000000000000';
+/** A fingerprint in its shape: 64 lowercase hex, made up. */
+const EMPREINTE = 'ab'.repeat(32);
 const FAUX_CURL = `#!/usr/bin/env bash
 set -u
 sortie=""; corps=""
@@ -163,14 +173,20 @@ while [ $# -gt 0 ]; do
   esac
 done
 cat > /dev/null
+emp=""
+[ -n "\${FAUX_SANS_EMPREINTE:-}" ] || emp=$(printf ',"empreinte":"%s"' "\${FAUX_EMPREINTE-${EMPREINTE}}")
 action=$(node -e 'process.stdout.write(String(require(process.argv[1]).action))' "$corps")
 echo "curl $action" >> "$FAUX_JOURNAL"
 case "$action" in
-  regarder) printf '%s' '{"ok":true,"maintenant":"${MARQUE_AVANT}"}' > "$sortie"; printf 200 ;;
+  regarder)
+    if [ -n "\${FAUX_REGARDER:-}" ]; then printf '%s' "\${FAUX_REGARDER#* }" > "$sortie"; printf '%s' "\${FAUX_REGARDER%% *}"; exit 0; fi
+    marque="${MARQUE_AVANT}"
+    if grep -qx 'curl redemarrer' "$FAUX_JOURNAL"; then marque="\${FAUX_APRES:-${MARQUE_APRES}}"; fi
+    printf '{"ok":true,"maintenant":"%s"%s}' "$marque" "$emp" > "$sortie"; printf 200 ;;
   restaurer)
     if [ "$FAUX_RESTAURER" = "perdu" ]; then printf 000; exit 28; fi
     printf '%s' "\${FAUX_RESTAURER#* }" > "$sortie"; printf '%s' "\${FAUX_RESTAURER%% *}" ;;
-  *) printf '%s' '{"ok":true,"redemarre":true}' > "$sortie"; printf 202 ;;
+  *) printf '{"ok":true,"redemarre":true%s}' "$emp" > "$sortie"; printf 202 ;;
 esac
 `;
 const FAUX_PNPM = `#!/usr/bin/env bash
@@ -179,7 +195,7 @@ if [[ "$cle" =~ ^[0-9a-f]{64}$ ]]; then echo "pnpm $* (a 64-hex key on stdin)" >
 exit "\${FAUX_POSE:-0}"
 `;
 
-interface Jeu { code: number; sortie: string; journal: string[] }
+interface Jeu { code: number; sortie: string; journal: string[]; resume: string }
 
 /** Runs one step's script under bash with the stand-ins first on PATH. */
 function jouer(script: string, env: Record<string, string>, inputs: Record<string, string>): Jeu {
@@ -193,11 +209,13 @@ function jouer(script: string, env: Record<string, string>, inputs: Record<strin
     writeFileSync(evenement, JSON.stringify({ inputs }));
     const journal = join(ici, 'journal');
     writeFileSync(journal, '');
+    const resume = join(ici, 'resume.md');
+    writeFileSync(resume, '');
     let code = 0;
     let sortie = '';
     try {
       sortie = execFileSync('bash', ['-c', script], {
-        env: { PATH: `${bin}:${process.env['PATH'] ?? ''}`, HOME: ici, RUNNER_TEMP: ici, GITHUB_EVENT_PATH: evenement, FAUX_JOURNAL: journal, ...env },
+        env: { PATH: `${bin}:${process.env['PATH'] ?? ''}`, HOME: ici, RUNNER_TEMP: ici, GITHUB_EVENT_PATH: evenement, GITHUB_STEP_SUMMARY: resume, FAUX_JOURNAL: journal, ...env },
         encoding: 'utf8',
         stdio: 'pipe',
       });
@@ -206,7 +224,7 @@ function jouer(script: string, env: Record<string, string>, inputs: Record<strin
       code = e.status ?? 1;
       sortie = `${e.stdout ?? ''}${e.stderr ?? ''}`;
     }
-    return { code, sortie, journal: readFileSync(journal, 'utf8').split('\n').filter(Boolean) };
+    return { code, sortie, journal: readFileSync(journal, 'utf8').split('\n').filter(Boolean), resume: readFileSync(resume, 'utf8') };
   } finally {
     rmSync(ici, { recursive: true, force: true });
   }
@@ -487,6 +505,8 @@ describe('RESTAURATION-1 — the rewind workflow, read as text', () => {
       '503 {"ok":false,"raison":"restauration_indisponible"}',
       '503 {"ok":false}',
       '500 {"ok":false,"raison":"restauration_indisponible"}',
+      // RESTAURATION-TRACE-2 — the door's own answer when its call to the object failed.
+      '500 {"ok":false,"raison":"appel_echoue"}',
       '502 <html>bad gateway</html>',
       'perdu',
     ]) {
@@ -645,5 +665,139 @@ describe('RESTAURATION-1 — the rewind workflow, read as text', () => {
     expect(sortie).not.toMatch(/FAILED|ERROR/);
     expect(sortie).toMatch(/^deploy-chain-locked OK — 1 workflow\(s\)/);
     expect(code).toBe(0);
+  });
+});
+
+/**
+ * RESTAURATION-TRACE-2 — what the run tells the founder about WHICH object it
+ * touched, without its name, and whether the book really restarted.
+ */
+describe('RESTAURATION-TRACE-2 — the fingerprint on every act, and a restart that did not happen said as such', () => {
+  const NOM = 'ord-quote-essai';
+  const inputs = (action: string) => ({ classe: 'ORDER', nom: NOM, action });
+  const env = (action: string, extra: Record<string, string> = {}) => ({
+    CLASSE: 'ORDER', ACTION: action, INSTANT: '', MARQUE: action === 'restaurer' ? MARQUE_VOULUE : '', BASE: 'https://storefront-service.exemple', ...extra,
+  });
+  const leScript = (): string => {
+    const { pas, texte } = laTache();
+    return scriptDe(pas[texte.findIndex((t) => /secret put/.test(t))]!);
+  };
+  const LIGNE = `empreinte (this object's fingerprint): ${EMPREINTE}`;
+  const restaurerOk = { FAUX_RESTAURER: `200 {"ok":true,"retour":"${MARQUE_VOULUE}","empreinte":"${EMPREINTE}"}` };
+
+  it('run under bash: regarder prints the fingerprint line and writes it, with the act and the bookmark, to the run summary — never the name', () => {
+    const j = jouer(leScript(), env('regarder'), inputs('regarder'));
+    expect(j.code, j.sortie).toBe(0);
+    expect(j.sortie.split('\n')).toContain(LIGNE);
+    expect(j.resume).toContain(LIGNE);
+    expect(j.resume).toContain('regarder');
+    expect(j.resume).toContain(MARQUE_AVANT);
+    expect(j.resume).not.toContain(NOM);
+  });
+
+  it('run under bash: restaurer prints the fingerprint line, and its summary holds the act, the bookmark before, the undo bookmark and the bookmark after', () => {
+    const j = jouer(leScript(), env('restaurer', restaurerOk), inputs('restaurer'));
+    expect(j.code, j.sortie).toBe(0);
+    expect(j.sortie.split('\n')).toContain(LIGNE);
+    expect(j.resume).toContain(LIGNE);
+    expect(j.resume).toContain('restaurer');
+    for (const marque of [MARQUE_AVANT, MARQUE_VOULUE, MARQUE_APRES]) expect(j.resume, marque).toContain(marque);
+    expect(j.resume).not.toContain(NOM);
+  });
+
+  it('run under bash: redemarrer prints the fingerprint line and writes it to the summary', () => {
+    const j = jouer(leScript(), env('redemarrer'), inputs('redemarrer'));
+    expect(j.code, j.sortie).toBe(0);
+    expect(j.sortie.split('\n')).toContain(LIGNE);
+    expect(j.resume).toContain(LIGNE);
+    expect(j.resume).toContain('redemarrer');
+  });
+
+  const SANS =
+    '::warning title=No fingerprint::the door gave no fingerprint for this object, so this run cannot be found by it later. The live service is a release from before fingerprints; the act goes on.';
+
+  it('run under bash: a fingerprint missing or not in its 64-lowercase-hex shape is never printed as one nor written to the summary, says so in one warning, and the act goes on', () => {
+    const cas: [string, Record<string, string>][] = [
+      ['missing', { FAUX_SANS_EMPREINTE: '1' }],
+      ['empty', { FAUX_EMPREINTE: '' }],
+      ['the name', { FAUX_EMPREINTE: NOM }],
+      ['upper-case', { FAUX_EMPREINTE: EMPREINTE.toUpperCase() }],
+      ['63 hex', { FAUX_EMPREINTE: EMPREINTE.slice(1) }],
+      ['65 hex', { FAUX_EMPREINTE: `${EMPREINTE}a` }],
+    ];
+    for (const [quoi, extra] of cas) {
+      const j = jouer(leScript(), env('regarder', extra), inputs('regarder'));
+      expect(j.code, `${quoi}\n${j.sortie}`).toBe(0);
+      expect(j.sortie.split('\n').filter((l) => l.startsWith("empreinte (this object's fingerprint)")), quoi).toEqual([]);
+      expect(j.sortie.split('\n').filter((l) => l === SANS), quoi).toHaveLength(1);
+      // The act went on: the bookmark is read, printed and written down.
+      expect(j.sortie.split('\n'), quoi).toContain(`maintenant (this book now): ${MARQUE_AVANT}`);
+      expect(j.resume, quoi).toContain(MARQUE_AVANT);
+      if (extra['FAUX_EMPREINTE']) expect(j.resume, quoi).not.toContain(extra['FAUX_EMPREINTE']);
+      expect(j.resume, quoi).not.toContain(NOM);
+    }
+    // restaurer and redemarrer go on too, with the same one warning.
+    const r = jouer(leScript(), env('restaurer', { ...restaurerOk, FAUX_SANS_EMPREINTE: '1' }), inputs('restaurer'));
+    expect(r.code, r.sortie).toBe(0);
+    expect(r.sortie.split('\n').filter((l) => l === SANS)).toHaveLength(1);
+    expect(r.journal.slice(-3)).toEqual(['curl restaurer', 'curl redemarrer', 'curl regarder']);
+    const d = jouer(leScript(), env('redemarrer', { FAUX_SANS_EMPREINTE: '1' }), inputs('redemarrer'));
+    expect(d.code, d.sortie).toBe(0);
+    expect(d.sortie.split('\n').filter((l) => l === SANS)).toHaveLength(1);
+    // The control: a fingerprint in its shape gives no warning.
+    expect(jouer(leScript(), env('regarder'), inputs('regarder')).sortie).not.toContain('No fingerprint');
+  });
+
+  it('run under bash: a book whose bookmark after the restart is still the one from just before goes red, as « still waiting », with the way to fire it or undo it', () => {
+    const j = jouer(leScript(), env('restaurer', { ...restaurerOk, FAUX_APRES: MARQUE_AVANT }), inputs('restaurer'));
+    expect(j.code, j.sortie).toBe(1);
+    expect(j.sortie.split('\n'), j.sortie).toContain(
+      `::error title=Rewind still waiting::the rewind is still waiting: the book has not restarted (its bookmark is still ${MARQUE_AVANT}). To make it happen now, run again with action redemarrer. To cancel it, run again with action restaurer and marque ${MARQUE_VOULUE}`,
+    );
+    // It was asked to restart, and read again: the red is about what the book says after.
+    expect(j.journal).toEqual(['pnpm exec wrangler secret put RESTAURATION_CLE (a 64-hex key on stdin)', 'curl regarder', 'curl regarder', 'curl restaurer', 'curl redemarrer', 'curl regarder']);
+    // The control: a bookmark that moved stays green.
+    const ok = jouer(leScript(), env('restaurer', restaurerOk), inputs('restaurer'));
+    expect(ok.code, ok.sortie).toBe(0);
+    expect(ok.sortie).not.toContain('still waiting');
+  });
+
+  it('run under bash: the door\'s 500 appel_echoue (its call to the object failed) is red for regarder, and « The rewind may be set » for restaurer', () => {
+    const echec = '500 {"ok":false,"raison":"appel_echoue"}';
+    const lu = jouer(leScript(), env('regarder', { FAUX_REGARDER: echec }), inputs('regarder'));
+    expect(lu.code, lu.sortie).toBe(1);
+    expect(lu.sortie.split('\n')).toContain(`regarder answered 500: {"ok":false,"raison":"appel_echoue"}`);
+    expect(lu.sortie).not.toContain('maintenant (');
+    const r = jouer(leScript(), env('restaurer', { FAUX_RESTAURER: echec }), inputs('restaurer'));
+    expect(r.code, r.sortie).toBe(1);
+    expect(r.sortie.split('\n')).toContain(
+      `::error title=The rewind may be set::Its answer was lost (500), and the object may have set the rewind before that. To cancel it, run again with action restaurer and marque ${MARQUE_AVANT}.`,
+    );
+    expect(r.sortie).not.toContain('Nothing was set');
+  });
+
+  it('run under bash: a marque not in a bookmark\'s shape is never written to the summary nor printed; the door refuses it and the run is red, « Nothing was set »', () => {
+    const faux = 'pv:0f0e0d0c-0000-4000-8000-00000000abcd';
+    const j = jouer(leScript(), env('restaurer', { MARQUE: faux, FAUX_RESTAURER: '400 {"ok":false,"raison":"champ_invalide","champ":"marque"}' }), inputs('restaurer'));
+    expect(j.code, j.sortie).toBe(1);
+    expect(j.sortie.split('\n')).toContain('::error title=Nothing was set::restaurer answered 400: the door refused it before the book was touched.');
+    expect(j.sortie).not.toContain('0f0e0d0c-0000-4000-8000-00000000abcd');
+    expect(j.resume).not.toContain('0f0e0d0c-0000-4000-8000-00000000abcd');
+    expect(j.resume).not.toContain('marque (the moment asked for)');
+    // The control: a marque in its shape is written down, as asked.
+    const ok = jouer(leScript(), env('restaurer', restaurerOk), inputs('restaurer'));
+    expect(ok.resume).toContain(`marque (the moment asked for): ${MARQUE_VOULUE}`);
+  });
+
+  it('the « still waiting » check reads the bookmark after against AVANT, after the read that follows the restart', () => {
+    const script = leScript();
+    const debut = script.search(/^\s*restaurer\)\s*$/m);
+    const b = script.slice(debut, debut + script.slice(debut).search(/^\s*redemarrer\)\s*$/m));
+    const relu = b.search(/SECONDS \+ 30\b/);
+    const attente = b.indexOf('::error title=Rewind still waiting::');
+    expect(relu).toBeGreaterThan(0);
+    expect(attente).toBeGreaterThan(relu);
+    expect(b.slice(relu, attente)).toMatch(/"\$AVANT"/);
+    expect(b.indexOf('exit 1', attente)).toBeGreaterThan(attente);
   });
 });

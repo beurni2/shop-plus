@@ -25,7 +25,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#c91116412648e51f51d5a21af934bd0748e49828&path:packages/contracts",
+    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#fc6214dbab798174073e1e8ab3f9ab89c5ce3478&path:packages/contracts",
     "zod": "^4.6.7"
   },
   "devDependencies": {

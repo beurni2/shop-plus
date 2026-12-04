@@ -555,6 +555,20 @@ function reprise(row: object): Record<string, unknown> {
 }
 
 /**
+ * RESTAURATION-TRACE-2 — a row Séra took, waiting again for the founder's
+ * « send this order to Séra again »: what Séra answered goes, the attempt
+ * count stays, so a door signal goes out under an attempt id custody never
+ * judged and a fixed id (her code's, a reference's) stays the same.
+ */
+function renvoi(row: object): Record<string, unknown> {
+  const marques = new Set(['deliveredAt', 'outcome', 'reason']);
+  return { ...Object.fromEntries(Object.entries(row).filter(([k]) => !marques.has(k))), status: 'pending' };
+}
+
+/** RESTAURATION-TRACE-2 — the founder's « send this order to Séra again », one answer kept per command id. */
+const RENVOI_SERA_KEY = 'renvoi-sera';
+
+/**
  * DURCISSEMENT-SERVICE-2 (AUDIT-SHOP-2 F-30) — THE DOOR ROAD HAS A CEILING.
  *
  * While the door leg is `due`, every fresh `commandId` was authorized again
@@ -691,6 +705,63 @@ export interface BuyerContact {
 }
 
 const CONTACT_KEY = 'buyer-contact';
+
+/**
+ * ═══ ADRESSE-30-JOURS — HER DETAILS LEAVE 30 DAYS AFTER HER ORDER ENDS ═══
+ * (founder's ruling 2026-12-03: « 30 days after it ends »)
+ *
+ * Her phone, landmark, exact point and voice note ref are erased from this
+ * order 30 days after it ENDS. Her quartier stays, with the ids, the times,
+ * the journey, the ledger, the refund and the attribution. The end is read
+ * from stored facts only (`finDeCommande`):
+ *   · delivered — Séra's delivered signal's own instant;
+ *   · refunded, or her refund done — the provider's latest refund confirmation;
+ *   · her refund decided with nothing due — the instant it was decided;
+ *   · cancelled — the cancel's instant;
+ *   · a payment that failed — the later of its quote's end and the failure:
+ *     past its quote's life no retry is accepted, so it can never be paid.
+ * An alert he was given moves the end to the alert's own instant. Nothing
+ * ends while a refund is open or blocked, or a charge may still have taken
+ * her money. The end is recorded under ADRESSE_FIN_KEY and moved only by a
+ * later fact, never by the clock; the erase writes `effaceLe` beside it.
+ */
+const ADRESSE_FIN_KEY = 'adresse-fin';
+const DELAI_ADRESSE_MS = 30 * 24 * 60 * 60 * 1000;
+
+interface AdresseFin {
+  readonly fin: string;
+  readonly effaceLe?: string;
+}
+
+/** Her contact as this order stores it: whole, or — once erased — her quartier alone. */
+type ContactStocke = BuyerContact | { readonly quartier: string };
+
+/**
+ * The voice note's ref, written in the same write that erases her order's
+ * copy, so the recording itself can be erased where it is kept; this row holds
+ * that ref and nothing else of hers. A gift-list order writes none: its note
+ * is the list's own, kept and erased with the list.
+ */
+const NOTE_A_EFFACER_KEY = 'note-vocale-a-effacer';
+
+/**
+ * NOTE-VOCALE-EFFACEE-1 — that row's life: waiting; erased (media's 200 and
+ * nothing else); refused by media in media's own word; or left to another
+ * article of her payment that still holds the same ref, which asks for it
+ * when it ends in turn.
+ */
+type NoteAEffacer =
+  | { readonly status: 'pending'; readonly attempts: number; readonly ref: string }
+  | { readonly status: 'efface'; readonly attempts: number; readonly ref: string; readonly effaceLe: string }
+  | { readonly status: 'refusee'; readonly attempts: number; readonly ref: string; readonly refus: string }
+  | { readonly status: 'au_dernier'; readonly attempts: number; readonly ref: string; readonly tenuePar: string };
+
+/** A stored instant that reads, in epoch milliseconds; anything else is no instant. */
+function instantLu(t: unknown): number | undefined {
+  if (typeof t !== 'string') return undefined;
+  const ms = Date.parse(t);
+  return Number.isNaN(ms) ? undefined : ms;
+}
 
 /**
  * READINESS-RETURN-1c — BOUTIK+'S PREPARATION FACTS, as this order received
@@ -967,6 +1038,19 @@ export interface OrderDOEnv {
    */
   readonly MEDIA?: { fetch(request: Request): Promise<Response> };
   readonly MEDIA_WRITE_KEY?: string;
+  /**
+   * NOTE-VOCALE-EFFACEE-1 — the private link to Boutik+ media's
+   * `AudioEffacement` entrypoint, which erases a voice recording and nothing
+   * else. Who may call it is who binds it: no key. ABSENT ⇒ the row asking for
+   * her recording waits, said by name on each try, and drains once bound.
+   */
+  readonly MEDIA_EFFACEMENT?: { fetch(request: Request): Promise<Response> };
+  /**
+   * NOTE-VOCALE-EFFACEE-1 — the other orders of her payment, asked whether
+   * they still hold her recording's ref before it is erased. The Worker's own
+   * ORDER namespace, reachable here because the object receives the full env.
+   */
+  readonly ORDER?: DurableObjectNamespace;
 }
 
 /**
@@ -1589,21 +1673,23 @@ export class OrderDO {
         return Response.json({ ok: false, reason: 'stored_quote_unreadable' }, { status: 422 });
       }
       const spine = rebuildOrderSpine(quote, origin, log);
-      const contact = await this.state.storage.get<BuyerContact>(CONTACT_KEY);
+      const contact = await this.state.storage.get<ContactStocke>(CONTACT_KEY);
       const { remboursement, paiementPorteOuvert } = await this.remboursementAvecPorte(spine, origin.orderId);
       const aVerifier = await this.aVerifierPourOperateur();
       // PAIEMENT-GARDE-1 — a charge that may have taken her money, still unconfirmed.
       const chargeOuverte = paiementPorteOuvert || (await this.chargesOuvertes(spine, origin.orderId)).length > 0;
       /**
        * VIE-PRIVEE-ACHETEUSE — A FINISHED ORDER SHOWS NO CONTACT (founder's
-       * strictest default on the open consent/retention decision; nothing is
-       * deleted — how long anything is KEPT is his ⏳). Held back only when
-       * nothing can still need her: nothing for him to check, no refund open
+       * strictest default on the open consent/retention decision; her details
+       * are erased 30 days after the order ends — ADRESSE-30-JOURS). Held back
+       * only when nothing can still need her: nothing for him to check, no refund open
        * or blocked, no payment that may have taken her money still waiting
        * for the provider's word (PAIEMENT-GARDE-1), and the order is over — delivered, refunded, its refund
        * done or owed nothing, or cancelled before payment. A failed payment
-       * can still be retried, so it keeps her contact. Decided on every read
-       * from the stored facts: a late alert brings the contact back.
+       * can be retried while its quote lives, so it keeps her contact until
+       * then; past its quote's life it can never be paid (ADRESSE-30-JOURS).
+       * Decided on every read from the stored facts: a late alert brings the
+       * contact back — unless it was erased, which nothing brings back.
        */
       const remboursementClos = remboursement === null || remboursement.etat === 'fait' || remboursement.etat === 'rien';
       const etat = spine.journey.state;
@@ -1614,7 +1700,9 @@ export class OrderDO {
         (spine.ledger.obligationsFor(origin.orderId).length > 0 ||
           etat === 'refunded' ||
           etat === 'cancelled' ||
-          (remboursement !== null && (remboursement.etat === 'fait' || remboursement.etat === 'rien')));
+          (remboursement !== null && (remboursement.etat === 'fait' || remboursement.etat === 'rien')) ||
+          (etat === 'payment_failed' && new Date().toISOString() > quote.expiry));
+      const masque = termine || (await this.state.storage.get<AdresseFin>(ADRESSE_FIN_KEY))?.effaceLe !== undefined;
       // A message to Séra that did not get through joins his « À vérifier »
       // AFTER `termine` is decided: it tells him about a wire, never brings
       // back a finished order's contact.
@@ -1627,9 +1715,9 @@ export class OrderDO {
         orderId: origin.orderId,
         state: etat,
         createdAt: origin.createdAt,
-        contact: termine ? null : (contact ?? null),
+        contact: masque ? null : (contact ?? null),
         // Present ONLY when the contact was held back, so the row's other forms stay what they were.
-        ...(termine && contact !== undefined ? { contactMasque: true } : {}),
+        ...(masque && contact !== undefined ? { contactMasque: true } : {}),
         productVersionId: origin.fulfillment?.productVersionId ?? '',
         zoneTo: origin.fulfillment?.zoneTo ?? '',
         remboursement,
@@ -1646,8 +1734,43 @@ export class OrderDO {
     if (request.method === 'GET' && pathname === '/entry/telephone-echelle') {
       const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
       if (origin === undefined) return Response.json({ ok: true, exists: false });
-      const contact = await this.state.storage.get<BuyerContact>(CONTACT_KEY);
-      return Response.json({ ok: true, exists: true, phone: contact?.phone ?? null });
+      const contact = await this.state.storage.get<ContactStocke>(CONTACT_KEY);
+      return Response.json({ ok: true, exists: true, phone: contact !== undefined && 'phone' in contact ? contact.phone : null });
+    }
+
+    /**
+     * ADRESSE-30-JOURS — the dispatch index's walk wakes an order that may
+     * have ended before its end was recorded: its own erase alarm is armed at
+     * its due (the nearer alarm wins). Writes nothing. INTERNAL ONLY: no
+     * router path reaches it. Every order answers 200 — one with no state, or
+     * nothing left to erase, included — so a quiet order never stalls the
+     * walk; a fault reading this order is answered 500, by name, and the walk
+     * asks again before it moves on.
+     */
+    if (request.method === 'POST' && pathname === '/entry/adresse-reveil') {
+      try {
+        await this.armerEffacement();
+      } catch (e) {
+        const orderId = (await this.state.storage.get<StoredOrigin>(ORIGIN_KEY).catch(() => undefined))?.orderId;
+        journalService(orderId).error('adresse_reveil_failed', { ...idJournal(orderId), error: nomErreur(e) });
+        return Response.json({ ok: false, reason: 'adresse_reveil_failed' }, { status: 500 });
+      }
+      return Response.json({ ok: true });
+    }
+
+    /**
+     * NOTE-VOCALE-EFFACEE-1 — another order of her payment, before it asks
+     * media to erase her recording: « do you still hold this ref? ». Answered
+     * from this order's own contact, which keeps the ref until its own erase.
+     * Writes nothing. INTERNAL ONLY: no router path reaches it. An order with
+     * no state holds nothing. A fault reading the contact is the asker's
+     * « no answer », and the asker does not call media.
+     */
+    if (request.method === 'POST' && pathname === '/entry/note-tenue') {
+      const ref = ((await request.json().catch(() => null)) as { ref?: unknown } | null)?.ref;
+      const contact = await this.state.storage.get<ContactStocke>(CONTACT_KEY);
+      const tient = typeof ref === 'string' && contact !== undefined && 'audioRef' in contact && contact.audioRef === ref;
+      return Response.json({ ok: true, tient });
     }
 
     /**
@@ -1812,7 +1935,7 @@ export class OrderDO {
         if (
           (strandedLivraison?.status === 'pending' || strandedRemise?.status === 'pending' ||
             strandedPorte?.status === 'pending') &&
-          (await this.state.storage.getAlarm()) === null
+          (await this.alarmeARamener())
         ) {
           await this.state.storage.setAlarm(Date.now()).catch((e) => this.rearmeEchoue(e));
         }
@@ -1898,7 +2021,7 @@ export class OrderDO {
         // REMBOURSEMENT-1 — a redelivery also opens a refund a lost write never
         // opened, and the alarm must then run for IT even when the relay is done.
         await this.ouvrirRemboursement(event);
-        if ((existing.status === 'pending' || (await this.remboursementADemander())) && (await this.state.storage.getAlarm()) === null) {
+        if ((existing.status === 'pending' || (await this.remboursementADemander())) && (await this.alarmeARamener())) {
           await this.state.storage.setAlarm(Date.now()).catch((e) => this.rearmeEchoue(e));
         }
         return Response.json({ ok: true, status: 'duplicate' });
@@ -1978,10 +2101,17 @@ export class OrderDO {
       const deja = await this.state.storage.get(COLIS_PERDU_KEY);
       // Custody closes the order on its side: no drop can follow, so the
       // custody rows still waiting stop in the same write as the declaration.
+      // RESTAURATION-TRACE-2 — and so does a funded fact still waiting (one
+      // sent again by the founder): Séra never hears « funded » after it lost
+      // the parcel. One it already took stays as it is.
       if (deja === undefined) {
+        const financement = await this.state.storage.get<{ status?: string }>(SERA_OUTBOX_KEY);
         await this.state.storage.put({
           [COLIS_PERDU_KEY]: { at: body.at },
           ...(await this.custodyRowsAbandoned('colis_perdu')),
+          ...(financement?.status === 'pending'
+            ? { [SERA_OUTBOX_KEY]: { ...financement, status: 'abandoned', reason: 'colis_perdu', abandonedAt: new Date().toISOString() } }
+            : {}),
         });
       }
       await this.ouvrirRemboursementAvec({ nature: 'colis_perdu' }, null);
@@ -2056,6 +2186,62 @@ export class OrderDO {
       // rung of the backoff (up to an hour) — the code has to be there first.
       if (await this.custodyRowPending()) await this.state.storage.setAlarm(Date.now()).catch((e) => this.rearmeEchoue(e));
       return Response.json({ ok: true, status: 'recorded', at });
+    }
+
+    /**
+     * RESTAURATION-TRACE-2 — SEND THIS ORDER TO SÉRA AGAIN, the founder's act
+     * after a Séra book was brought back to an earlier moment (the composition
+     * root's `/checkout/dispatch/:orderId/resend-sera`, key C; the body is
+     * checked there). Séra forgot facts this order still holds as delivered,
+     * and nothing here ever sends a delivered row again. So every Séra-bound
+     * row Séra took goes back to waiting (`renvoi`), and the alarm sends each
+     * in its one fixed pass, with its original command id and body:
+     *   - a lost parcel: refused by name, nothing sent — a funded fact never
+     *     goes again for it;
+     *   - a refused order (the supplier refused it, or its course was refused
+     *     while custody did not hold her code): only its funding facts, the
+     *     funded one and its cancellation, never a custody row;
+     *   - any other order: every Séra-bound row Séra took.
+     * A stopped (`abandoned`) row is never sent again. Custody that still
+     * holds what it took replays its recorded answer; a book brought back
+     * takes it anew. The answer is kept under the command id, outside the
+     * money log, and given again byte for byte; it never carries a row.
+     */
+    if (request.method === 'POST' && pathname === '/entry/renvoi-sera') {
+      const { commandId } = (await request.json()) as { commandId: string };
+      if ((await this.state.storage.get<StoredOrigin>(ORIGIN_KEY)) === undefined) {
+        return Response.json({ ok: false, reason: 'not_found' }, { status: 404 });
+      }
+      const cleActe = `${RENVOI_SERA_KEY}/${commandId}`;
+      const deja = await this.state.storage.get<{ status: number; body: string }>(cleActe);
+      if (deja !== undefined) return new Response(deja.body, { status: deja.status, headers: { 'Content-Type': 'application/json' } });
+      const repondreActe = async (status: number, corps: Record<string, unknown>, rangs: Record<string, unknown> = {}): Promise<Response> => {
+        const texte = JSON.stringify(corps);
+        await this.state.storage.put({ ...rangs, [cleActe]: { status, body: texte } });
+        return new Response(texte, { status, headers: { 'Content-Type': 'application/json' } });
+      };
+
+      const fin = await this.finDeLaPorte(await this.state.storage.get(CUSTODY_ARM_KEY));
+      if (fin === 'colis_perdu') return repondreActe(409, { ok: false, reason: 'delivery_ended', ending: fin });
+      const cles = fin === undefined ? [SERA_OUTBOX_KEY, SERA_ANNULATION_KEY, CUSTODY_ARM_KEY, DOOR_SIGNAL_KEY] : [SERA_OUTBOX_KEY, SERA_ANNULATION_KEY];
+      const rangs = new Map<string, { status?: string }>();
+      for (const cle of cles) {
+        const rang = await this.state.storage.get<{ status?: string }>(cle);
+        if (rang !== undefined) rangs.set(cle, rang);
+      }
+      const references = fin === undefined ? ((await this.state.storage.get<Record<string, DoorReferenceRow>>(DOOR_REFERENCE_KEY)) ?? {}) : {};
+      const vivants = [...rangs.values(), ...Object.values(references)].filter((r) => r.status !== 'abandoned');
+      if (!vivants.some((r) => r.status === 'delivered')) {
+        return repondreActe(409, { ok: false, reason: vivants.some((r) => r.status === 'pending') ? 'already_pending' : 'nothing_delivered' });
+      }
+      const remis: Record<string, unknown> = {};
+      for (const [cle, rang] of rangs) if (rang.status === 'delivered') remis[cle] = renvoi(rang);
+      if (Object.values(references).some((r) => r.status === 'delivered')) {
+        remis[DOOR_REFERENCE_KEY] = Object.fromEntries(Object.entries(references).map(([ref, r]) => [ref, r.status === 'delivered' ? renvoi(r) : r]));
+      }
+      const reponse = await repondreActe(202, { ok: true, status: 'queued' }, remis);
+      await this.state.storage.setAlarm(Date.now()).catch((e) => this.rearmeEchoue(e));
+      return reponse;
     }
 
     /**
@@ -3554,6 +3740,8 @@ export class OrderDO {
     const holdReleasePending = await this.flushHoldReleaseOutbox();
     // REMBOURSEMENT-1 adds the TENTH — her refund asked of the provider — likewise.
     const remboursementPending = await this.flushRemboursement();
+    // NOTE-VOCALE-EFFACEE-1 adds the ELEVENTH — her recording, erased at Boutik+ media — likewise.
+    const notePending = await this.flushNoteVocaleOutbox();
     const stuckDueAt = await this.watchStuckSaga();
     // RESERVATION-REGLE-2 — the supplier-notification watch, on the first
     // wire's row, after its flush has had this tick's try.
@@ -3562,9 +3750,21 @@ export class OrderDO {
     const refundDueAt = await this.watchStuckRefund();
     // PAIEMENT-GARDE-1 — the open-charge watch, after this tick's wires.
     const chargeDueAt = await this.watchStuckCharge();
-    const stillPending = Math.max(boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending);
-    // ONE alarm, five wants: the outbox backoff and the four watches' due
-    // times (stuck payment, supplier notification, stuck refund, open charge). The nearest
+    // ADRESSE-30-JOURS — her details, last: every wire and watch above has had
+    // this wake's try before her details are erased. A fault here is said by
+    // name and tried again on the first rung, never left to stop the re-arm below.
+    let adresseDueAt: number | undefined;
+    try {
+      adresseDueAt = await this.veillerAdresse();
+    } catch (e) {
+      const orderId = (await this.state.storage.get<StoredOrigin>(ORIGIN_KEY).catch(() => undefined))?.orderId;
+      journalService(orderId).error('adresse_erase_failed', { ...idJournal(orderId), error: nomErreur(e) });
+      adresseDueAt = Date.now() + outboxBackoffMs(1);
+    }
+    const stillPending = Math.max(boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending);
+    // ONE alarm, six wants: the outbox backoff, the four watches' due
+    // times (stuck payment, supplier notification, stuck refund, open charge)
+    // and her details' erase. The nearest
     // wins; the others are re-derived when the alarm fires (setAlarm
     // overwrites, it never merges). REVEIL-1 — a wake a request booked while
     // this run was going is kept when it is nearer than ours.
@@ -3574,6 +3774,7 @@ export class OrderDO {
     if (supplierDueAt !== undefined) wants.push(supplierDueAt);
     if (refundDueAt !== undefined) wants.push(refundDueAt);
     if (chargeDueAt !== undefined) wants.push(chargeDueAt);
+    if (adresseDueAt !== undefined) wants.push(adresseDueAt);
     if (wants.length > 0) {
       const due = Math.min(...wants);
       const existing = await this.state.storage.getAlarm().catch(() => null);
@@ -3589,6 +3790,15 @@ export class OrderDO {
   private async nonLivre(outbox: string, attempts: number, panne: Panne): Promise<void> {
     const orderId = (await this.state.storage.get<StoredOrigin>(ORIGIN_KEY).catch(() => undefined))?.orderId;
     journalService(orderId)[niveauPanne(panne)]('outbox_undelivered', { outbox, ...idJournal(orderId), attempts, ...panne });
+  }
+
+  /**
+   * A repair finding work waiting brings the alarm to now when none is set, or
+   * when the one set is later — the erase's, 30 days out, must not hold a wire.
+   */
+  private async alarmeARamener(): Promise<boolean> {
+    const existing = await this.state.storage.getAlarm();
+    return existing === null || existing > Date.now();
   }
 
   /** A re-arm that failed is said once, by name; the next alarm any wire arms still carries the row. */
@@ -3653,7 +3863,7 @@ export class OrderDO {
    */
   private async flushSeraOutbox(key: string = SERA_OUTBOX_KEY): Promise<number> {
     const outbox = await this.state.storage.get<{
-      status: 'pending' | 'delivered';
+      status: 'pending' | 'delivered' | 'abandoned';
       fact?: { orderId: string; status: string; paymentMode: string; asOf: string; package?: OrderPackage };
       attempts: number;
       deliveredAt?: string;
@@ -4726,6 +4936,199 @@ export class OrderDO {
     });
   }
 
+  /**
+   * ADRESSE-30-JOURS — the instant this order ended, read from its stored
+   * facts (see ADRESSE_FIN_KEY), or undefined while it is not over or
+   * something keeps it open. Never the clock.
+   */
+  private async finDeCommande(): Promise<number | undefined> {
+    const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
+    const quote = origin === undefined ? undefined : parseStoredQuote(origin.quoteBytes);
+    if (origin === undefined || quote === undefined) return undefined;
+    const log = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? [];
+    const spine = rebuildOrderSpine(quote, origin, log);
+    const etat = spine.journey.state;
+    const propre = await this.remboursementPourOperateur(spine, origin.orderId);
+    const livree = spine.ledger.obligationsFor(origin.orderId).length > 0;
+    const rendu = etat === 'refunded' || propre?.etat === 'fait';
+    const serverTime = (event: unknown): unknown => (event as { envelope?: { serverTime?: unknown } } | null)?.envelope?.serverTime;
+    const faits: unknown[] = [];
+    for (const e of log) {
+      if (e.kind === 'eligibility' && livree) faits.push(serverTime(e.event));
+      else if (e.kind === 'refund_provider' && rendu) faits.push(serverTime(e.event));
+      else if (e.kind === 'advance' && e.to === 'cancelled' && etat === 'cancelled') faits.push(e.serverTime);
+      else if (e.kind === 'fail' && etat === 'payment_failed') faits.push(e.serverTime);
+    }
+    if (etat === 'payment_failed') faits.push(quote.expiry);
+    if (propre?.etat === 'rien') faits.push((await this.state.storage.get<RemboursementStocke>(REFUND_KEY))?.ouvertLe);
+    const instants = faits.map(instantLu).filter((t): t is number => t !== undefined);
+    if (instants.length === 0) return undefined;
+
+    // The money holds: a refund open or blocked, a charge that may have taken her money.
+    const { remboursement, paiementPorteOuvert } = await this.remboursementAvecPorte(spine, origin.orderId);
+    if (remboursement !== null && remboursement.etat !== 'fait' && remboursement.etat !== 'rien') return undefined;
+    if (paiementPorteOuvert || (await this.chargesOuvertes(spine, origin.orderId)).length > 0) return undefined;
+
+    // An alert he was given ends the order no earlier than its own instant, nor than the day it was saved.
+    const alertes = await this.state.storage.get<{ alerts: PlatformEvent[]; enregistreLe?: string }>(RECON_ALERTS_KEY);
+    const marques: unknown[] = [
+      ...(alertes?.alerts ?? []).map((a) => a.envelope.serverTime),
+      alertes?.enregistreLe,
+      (await this.state.storage.get<{ emittedAt?: unknown }>(STUCK_SAGA_KEY))?.emittedAt,
+      (await this.state.storage.get<{ emittedAt?: unknown }>(STUCK_SUPPLIER_KEY))?.emittedAt,
+      ...Object.values((await this.state.storage.get<Record<string, MarqueChargeOuverte>>(STUCK_CHARGE_KEY)) ?? {}).map((m) => m.emittedAt),
+    ];
+    for (const t of marques.map(instantLu)) if (t !== undefined) instants.push(t);
+    return Math.max(...instants);
+  }
+
+  /**
+   * The end this order holds to: the one its facts give now, or the one on
+   * record when that is later (a later fact moves it, never an earlier
+   * reading). Undefined once erased, or while the order is not over.
+   */
+  private async finRetenue(): Promise<{ fin: string; tenue: AdresseFin | undefined } | undefined> {
+    const tenue = await this.state.storage.get<AdresseFin>(ADRESSE_FIN_KEY);
+    if (tenue?.effaceLe !== undefined) return undefined;
+    const lue = await this.finDeCommande();
+    if (lue === undefined) return undefined;
+    const fin = tenue !== undefined && (instantLu(tenue.fin) ?? -Infinity) >= lue ? tenue.fin : new Date(lue).toISOString();
+    return { fin, tenue };
+  }
+
+  /**
+   * ADRESSE-30-JOURS — the alarm's last step: records the end, erases her
+   * details once 30 days have passed since it, and returns the erase's due
+   * time while it is still ahead.
+   */
+  private async veillerAdresse(): Promise<number | undefined> {
+    const retenue = await this.finRetenue();
+    if (retenue === undefined) return undefined;
+    const du = Date.parse(retenue.fin) + DELAI_ADRESSE_MS;
+    if (Date.now() < du) {
+      if (retenue.tenue?.fin !== retenue.fin) await this.state.storage.put(ADRESSE_FIN_KEY, { fin: retenue.fin } satisfies AdresseFin);
+      return du;
+    }
+    // The row asking for her recording is tried on the very next wake, never 30 days on.
+    return (await this.effacerAdresse(retenue.fin)) ? Date.now() : undefined;
+  }
+
+  /**
+   * Arm this order's own alarm at its erase's due, when it has ended (the
+   * nearer alarm wins). Any fault is its caller's: the wake door answers it,
+   * the refund road logs it.
+   */
+  private async armerEffacement(): Promise<void> {
+    const retenue = await this.finRetenue();
+    if (retenue === undefined) return;
+    const du = Date.parse(retenue.fin) + DELAI_ADRESSE_MS;
+    const existing = await this.state.storage.getAlarm();
+    if (existing === null || existing > du) await this.state.storage.setAlarm(du);
+  }
+
+  /**
+   * THE ERASE, ONE WRITE: her contact keeps its quartier alone, the end
+   * record says when it was erased, her keyed door number goes, and — when she
+   * recorded a note that is hers and not a gift list's — one row asks for the
+   * recording itself to be erased. Says whether it wrote that row.
+   */
+  private async effacerAdresse(fin: string): Promise<boolean> {
+    const contact = await this.state.storage.get<ContactStocke>(CONTACT_KEY);
+    const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
+    const lot: Record<string, unknown> = {
+      [ADRESSE_FIN_KEY]: { fin, effaceLe: new Date().toISOString() } satisfies AdresseFin,
+    };
+    if (contact !== undefined) lot[CONTACT_KEY] = { quartier: contact.quartier };
+    if (contact !== undefined && 'audioRef' in contact && contact.audioRef !== undefined && origin?.listeRef === undefined) {
+      lot[NOTE_A_EFFACER_KEY] = { status: 'pending', attempts: 0, ref: contact.audioRef } satisfies NoteAEffacer;
+    }
+    await this.state.storage.transaction(async (txn) => {
+      await txn.put(lot);
+      await txn.delete(PORTE_TELEPHONE_KEY);
+    });
+    return NOTE_A_EFFACER_KEY in lot;
+  }
+
+  /**
+   * NOTE-VOCALE-EFFACEE-1 — her recording, erased where it is kept: Boutik+
+   * media, through the private link. One try per wake, on the wires' shared
+   * backoff; returns the attempt count while it waits, else 0. Only the call
+   * to media is bounded in time; the asks to her other orders are not, like
+   * the dispatch index's wake call to each order, since each answers from its
+   * own store.
+   *
+   *  · the link not bound: it waits, said by name (`not_configured`), before
+   *    anything else is asked;
+   *  · her payment covered several articles, each keeping the same ref: every
+   *    other one is asked first. One that still holds it takes it over — it
+   *    asks when it ends — and media is not called. One that cannot answer
+   *    means media is not called this time: it waits, said by name;
+   *  · media's 200 alone marks it erased;
+   *  · a refusal media names ends the row and is said once, never asked
+   *    again: its 400's `error`, its 409's `reason` (EFFACEMENT-VOIX-1's
+   *    answers). A refusal with no word in it is not a refusal by name: it waits;
+   *  · anything else (media down, no answer, the time bound reached): it waits.
+   *
+   * Two articles ending at the same moment can never both leave it to the
+   * other: each asks only after its own erase is stored, and the other
+   * answers from its own store, before or after its erase, never between.
+   */
+  private async flushNoteVocaleOutbox(): Promise<number> {
+    const row = await this.state.storage.get<NoteAEffacer>(NOTE_A_EFFACER_KEY);
+    if (row === undefined || row.status !== 'pending') return 0;
+    const attempts = row.attempts + 1;
+    const attend = async (panne: Panne): Promise<number> => {
+      await this.state.storage.put(NOTE_A_EFFACER_KEY, { ...row, attempts } satisfies NoteAEffacer);
+      await this.nonLivre(NOTE_A_EFFACER_KEY, attempts, panne);
+      return attempts;
+    };
+    const media = this.env.MEDIA_EFFACEMENT;
+    if (media === undefined) return attend({ reason: 'not_configured' });
+
+    const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
+    for (const part of origin?.groupe?.parts ?? []) {
+      if (part.orderId === origin?.orderId) continue;
+      const ns = this.env.ORDER;
+      if (ns === undefined) return attend({ reason: 'not_configured' });
+      const res = await ns
+        .get(ns.idFromName(part.orderId))
+        .fetch(new Request('https://do/entry/note-tenue', { method: 'POST', body: JSON.stringify({ ref: row.ref }) }))
+        .catch(() => undefined);
+      const tient = res?.status === 200 ? ((await res.json().catch(() => null)) as { tient?: unknown } | null)?.tient : undefined;
+      if (typeof tient !== 'boolean') return attend(panneDe(res));
+      if (tient) {
+        await this.state.storage.put(NOTE_A_EFFACER_KEY, { status: 'au_dernier', attempts, ref: row.ref, tenuePar: part.orderId } satisfies NoteAEffacer);
+        return 0;
+      }
+    }
+
+    const res = await media
+      .fetch(
+        new Request('https://media/audio/efface', {
+          method: 'POST',
+          // One bounded attempt; the alarm's backoff owns the retry.
+          signal: AbortSignal.timeout(FLUSHER_TIMEOUT_MS),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ref: row.ref }),
+        }),
+      )
+      .catch(() => undefined);
+    if (res?.status === 200) {
+      await this.state.storage.put(NOTE_A_EFFACER_KEY, { status: 'efface', attempts, ref: row.ref, effaceLe: new Date().toISOString() } satisfies NoteAEffacer);
+      return 0;
+    }
+    if (res?.status === 400 || res?.status === 409) {
+      const corps = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      const refus = corps?.[res.status === 400 ? 'error' : 'reason'];
+      if (typeof refus === 'string' && refus !== '') {
+        await this.state.storage.put(NOTE_A_EFFACER_KEY, { status: 'refusee', attempts, ref: row.ref, refus } satisfies NoteAEffacer);
+        await this.nonLivre(NOTE_A_EFFACER_KEY, attempts, { reason: 'refused' });
+        return 0;
+      }
+    }
+    return attend(panneDe(res));
+  }
+
   private async sinkReconAlerts(alerts: readonly PlatformEvent[]): Promise<void> {
     if (alerts.length === 0) return;
     const held =
@@ -4747,7 +5150,8 @@ export class OrderDO {
       next.push(alert);
     }
     if (next.length !== held.alerts.length || dropped !== held.dropped) {
-      await this.state.storage.put(RECON_ALERTS_KEY, { alerts: next, dropped });
+      // ADRESSE-30-JOURS — when he was told, which can be long after the fact the alert names.
+      await this.state.storage.put(RECON_ALERTS_KEY, { alerts: next, dropped, enregistreLe: new Date().toISOString() });
     }
   }
 
@@ -4863,7 +5267,7 @@ export class OrderDO {
         (stranded?.status === 'pending' || strandedSera?.status === 'pending' ||
           strandedLivraison?.status === 'pending' || strandedRemise?.status === 'pending' ||
           strandedPorte?.status === 'pending' || strandedOffert?.status === 'pending') &&
-        (await this.state.storage.getAlarm()) === null
+        (await this.alarmeARamener())
       ) {
         await this.state.storage.setAlarm(Date.now()).catch((e) => this.rearmeEchoue(e));
       }
@@ -5073,7 +5477,9 @@ export class OrderDO {
       sien = undefined;
     }
     if (sien === undefined) return undefined;
-    const contact = await this.state.storage.get<BuyerContact>(CONTACT_KEY);
+    const contact = await this.state.storage.get<ContactStocke>(CONTACT_KEY);
+    // ADRESSE-30-JOURS — her number erased: nothing is decided on missing data; the order stays undecided.
+    if (contact !== undefined && !('phone' in contact)) return undefined;
     const identity: RelatedPartyDecision['signals']['identity'] =
       contact !== undefined && sien !== '' && memeNumero(contact.phone, sien) ? ['phone'] : [];
     return decideRelatedParty({
@@ -5787,6 +6193,9 @@ export class OrderDO {
     }
     if (outcome.duplicate) return Response.json({ ok: true, status: 'duplicate', state: spine.journey.state });
     await this.state.storage.put(LOG_KEY, [...log, input]);
+    // ADRESSE-30-JOURS — her refund done may be the order's end: its erase is armed from it.
+    // The refund is recorded either way, so a fault arming it never unsays « applied ».
+    await this.armerEffacement().catch((e) => this.rearmeEchoue(e));
     return Response.json({ ok: true, status: 'applied', state: spine.journey.state });
   }
 }

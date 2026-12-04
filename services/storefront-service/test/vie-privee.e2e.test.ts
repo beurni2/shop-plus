@@ -24,7 +24,8 @@ import { composeSandboxRefund } from '../../../scripts/sandbox-payment-confirm.m
  *     quartier nor a liste owner's private zone;
  *   · a finished order's dispatch row shows no contact (and says so), while an
  *     order on the road or with a refund still open keeps it; nothing is
- *     deleted, and the founder's §6.4 door still records on a finished order.
+ *     deleted before 30 days after the order ends, and the founder's §6.4 door
+ *     still records on a finished order.
  */
 
 const SCRIPT = 'dist/worker/worker.mjs';
@@ -354,7 +355,7 @@ describe('a finished order leaves the founder’s dispatch view without the buye
     expect(ligne!).not.toHaveProperty('contactMasque');
   }, 120_000);
 
-  it('NOTHING DELETED — the delivered order’s own storage still holds her whole contact, pin included', async () => {
+  it('NOTHING DELETED BEFORE 30 DAYS — the delivered order’s own storage still holds her whole contact, pin included', async () => {
     expect(livreeId).not.toBe('');
     // Read off the order's own durable store by a stand-in of the same class
     // over the same persist folder (miniflare has no storage accessor) — the

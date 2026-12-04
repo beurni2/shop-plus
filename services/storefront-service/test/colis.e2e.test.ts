@@ -59,7 +59,7 @@ let groupingEnPanne = false;
 const armPosts: Record<string, unknown>[] = [];
 const doorSignalPosts: Record<string, unknown>[] = [];
 /** COLIS-2 — every act on custody, in the order custody heard it. */
-const custodyActs: { path: string; orderId: string; reference?: string }[] = [];
+const custodyActs: { path: string; orderId: string; reference?: string; commandId?: string }[] = [];
 /** COLIS-2 — the references each article's custody file was told, per order. */
 const declared = new Map<string, Set<string>>();
 /** COLIS-2 — orders whose custody file does not exist yet: custody answers 409 `order_not_open`. */
@@ -146,7 +146,7 @@ function makeMf(dir: string, extra: Record<string, string> = {}): Miniflare {
         if (typeof orderId !== 'string' || typeof commandId !== 'string' || commandId === '' || commandId.length > 256 || typeof reference !== 'string' || reference === '' || reference.length > 256) {
           return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
         }
-        custodyActs.push({ path, orderId, reference });
+        custodyActs.push({ path, orderId, reference, commandId });
         if (sansDossier.has(orderId)) return Response.json({ ok: false, reason: 'order_not_open' }, { status: 409 });
         const refs = declared.get(orderId) ?? new Set<string>();
         const duplicate = refs.has(reference);
@@ -993,5 +993,66 @@ describe('COLIS-FOURNISSEUR-1 — one package and one delivery fee per supplier,
     const q = await quote(shop, 'pv-colis-a', 'FULL_PREPAY', ['pv-colis-a', 'pv-autre-boutique']);
     expect(groupingAsks.length, 'a probe reached Boutik+').toBe(avant);
     expect(q.deliveryFee).toBe(D);
+  }, 60_000);
+
+  /**
+   * RESTAURATION-TRACE-2 — « Renvoyer à Séra » on an article of a package paid
+   * at the door. The collection's reference is one of the facts custody took,
+   * so it goes back to waiting with the rest, under its one fixed command id,
+   * and reaches custody again BEFORE the door signal, in the alarm's one fixed
+   * pass. This file holds the only world that makes a reference row; the
+   * custody stand-in above records each reference's command id for it.
+   */
+  it('RESTAURATION-TRACE-2 · sent to Séra again, a package article tells custody its collection reference again, under its fixed id, before its door signal; its sibling is not touched', async () => {
+    const shop = await seedShop('rs');
+    const DOOR: Mode = 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR';
+    const [qa, qb] = [await quote(shop, 'pv-colis-a', DOOR, PANIER.slice(0, 2)), await quote(shop, 'pv-colis-b', DOOR, PANIER.slice(0, 2))];
+    const holderRef = 'holder-colis-rs';
+    for (const q of [qa, qb]) await reserve(q.quoteId, holderRef);
+    const paid = await post('/checkout/group', { quoteIds: [qa.quoteId, qb.quoteId], holderRef, commandId: 'cmd-colis-rs', contact: CONTACT });
+    expect(paid.status, paid.text).toBe(200);
+    const groupId = String(paid.json['groupId']);
+    const packageId = (paid.json['colis'] as { packageId: string }[])[0]!.packageId;
+    await confirmer(groupId, D);
+    const [oa, ob] = [`ord-${qa.quoteId}`, `ord-${qb.quoteId}`];
+    const porte = await post(`/checkout/group/${groupId}/porte`, { packageId, orderIds: [oa, ob], holderRef, commandId: 'cmd-porte-rs' });
+    expect(porte.status, porte.text).toBe(200);
+    const collectId = `${groupId}-porte-1`;
+    const key = await call(`/checkout/webhook/leg-key/${encodeURIComponent(collectId)}?leg=door`, { headers: signed });
+    expect(key.status, key.text).toBe(200);
+    const provider = new MockPaymentProvider({});
+    provider.initiateCharge({ orderId: collectId, paymentAttemptId: String(key.json['legKey']), amount: qa.amountDueAtDelivery + qb.amountDueAtDelivery, correlationId: `corr-${collectId}`, requestedAtIso: T0, legType: 'door' });
+    const event = provider.webhookDeliveryPlan().find((d) => d.event.name === 'payment.door_leg_confirmed.v1')!.event;
+    expect((await post('/checkout/webhook/door', event, signed)).status).toBe(200);
+    // Custody took her reference and her door payment, for both articles.
+    for (const id of [oa, ob]) {
+      let rangs = await outbox(id);
+      for (let i = 0; i < 60 && !(rangs.doorReferences?.[collectId]?.status === 'delivered' && rangs.doorSignal?.status === 'delivered'); i += 1) {
+        await new Promise((r) => setTimeout(r, 100));
+        rangs = await outbox(id);
+      }
+      expect(rangs.doorReferences?.[collectId], id).toMatchObject({ status: 'delivered', outcome: 'accepted' });
+      expect(rangs.doorSignal, id).toMatchObject({ status: 'delivered', outcome: 'accepted' });
+    }
+    const avantA = custodyActs.filter((a) => a.orderId === oa).length;
+    const avantB = custodyActs.filter((a) => a.orderId === ob).length;
+    const premier = custodyActs.find((a) => a.orderId === oa && a.path === '/produce-shop/door-reference');
+
+    const r = await post(`/checkout/dispatch/${encodeURIComponent(oa)}/resend-sera`, { commandId: 'renvoi-colis-rs' }, { 'Content-Type': 'application/json', Authorization: `Bearer ${OPS_SECRET}` });
+    expect(`${r.status} ${r.text}`).toBe('202 {"ok":true,"status":"queued"}');
+    await waitFor(() => custodyActs.filter((a) => a.orderId === oa).length >= avantA + 2);
+    const encore = custodyActs.filter((a) => a.orderId === oa).slice(avantA);
+    expect(encore.map((a) => a.path)).toEqual(['/produce-shop/door-reference', '/produce-shop/door-signal']);
+    expect(encore[0]).toEqual({ path: '/produce-shop/door-reference', orderId: oa, reference: collectId, commandId: `door-reference-${oa}-${collectId}` });
+    expect(encore[0]!.commandId).toBe(premier?.commandId);
+    let apres = await outbox(oa);
+    for (let i = 0; i < 40 && !(apres.doorReferences?.[collectId]?.status === 'delivered' && apres.doorSignal?.status === 'delivered'); i += 1) {
+      await new Promise((r) => setTimeout(r, 100));
+      apres = await outbox(oa);
+    }
+    expect(apres.doorReferences?.[collectId]).toMatchObject({ status: 'delivered', outcome: 'accepted' });
+    expect(apres.doorSignal).toMatchObject({ status: 'delivered', outcome: 'accepted' });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(custodyActs.filter((a) => a.orderId === ob).length, 'the sibling article was sent again').toBe(avantB);
   }, 60_000);
 });

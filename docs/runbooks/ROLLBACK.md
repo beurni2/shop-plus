@@ -32,6 +32,9 @@ So after a rollback, read the run's yellow warnings: each one names a key that w
 - `SERA_INTAKE_SECRET`, `SHOP_ARM_SECRET`: run **storefront-deploy** on `main` (it writes both on every run).
 - `PAYMENT_WEBHOOK_SECRET`: run **payment-webhook-secret** on `main`.
 - `STOREFRONT_WRITE_SECRET` (the retired key, if it comes back): run **storefront-deploy** on `main`, which deletes it again.
+- `RESTAURATION_CLE` (the key of a rewind run, if a version that held it comes back): remove it from the Cloudflare dashboard → **Workers & Pages** → `storefront-service` → **Settings** → **Variables and Secrets**. No workflow puts it back or removes it for you.
+
+Every rollback run, a list-only run included, ends by reading the key names of the versions that are live. While `RESTAURATION_CLE` is on one of them, the run turns red with « Rewind key still on this service ». It never removes the key itself, because a rewind run may be going on: check that none is, then remove it from the dashboard (RESTAURATION.md, « If the key stayed »).
 
 Until that is done, whatever relies on that key (another service, the console, a phone) can be refused.
 

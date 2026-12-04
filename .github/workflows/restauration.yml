@@ -174,6 +174,22 @@ jobs:
             printf 'Authorization: Bearer %s' "$CLE" | curl -sS -m 30 -o "$REPONSE" -w '%{http_code}' -X POST -H @- -H 'Content-Type: application/json' --data-binary @"$CORPS" "$BASE/ops/restauration"
           }
           lire() { node -e 'process.stdout.write(String(require(process.argv[1])[process.argv[2]] ?? ""))' "$REPONSE" "$1"; }
+          # The run's summary holds the act, its bookmarks and the object's
+          # fingerprint: never its name.
+          resume() { printf '%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"; }
+          # The fingerprint of the answer just read, printed and written down
+          # only in its own shape: 64 lowercase hex. Anything else is never
+          # printed, and the run says it has none.
+          empreinte() {
+            local E
+            E=$(lire empreinte 2>/dev/null) || E=""
+            if [[ "$E" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "empreinte (this object's fingerprint): $E"
+              resume "empreinte (this object's fingerprint): $E"
+            else
+              echo "::warning title=No fingerprint::the door gave no fingerprint for this object, so this run cannot be found by it later. The live service is a release from before fingerprints; the act goes on."
+            fi
+          }
 
           # A new key reaches the Worker within seconds: ask with regarder,
           # which changes nothing, until the door stops answering 401.
@@ -188,13 +204,19 @@ jobs:
             sleep 5
           done
 
+          resume "Rewind run: $ACTION on a $CLASSE book"
           case "$ACTION" in
             regarder)
               CODE=$(appeler regarder "$INSTANT" "")
               echo "regarder answered $CODE: $(cat "$REPONSE")"
               [ "$CODE" = "200" ] || exit 1
+              empreinte
               echo "maintenant (this book now): $(lire maintenant)"
-              if [ -n "$INSTANT" ]; then echo "aInstant (this book at $INSTANT): $(lire aInstant)"; fi
+              resume "maintenant (this book now): $(lire maintenant)"
+              if [ -n "$INSTANT" ]; then
+                echo "aInstant (this book at $INSTANT): $(lire aInstant)"
+                resume "aInstant (this book at $INSTANT): $(lire aInstant)"
+              fi
               ;;
             restaurer)
               # The bookmark from just before, read first: if the restore's
@@ -206,7 +228,14 @@ jobs:
                 echo "::error title=Nothing was set::regarder answered $CODE just before the rewind, with no bookmark to come back to. Run this again."
                 exit 1
               fi
+              empreinte
               echo "maintenant (this book just before the rewind): $AVANT"
+              resume "maintenant (this book just before the rewind): $AVANT"
+              # The door has not checked this input yet: only a bookmark in its
+              # own shape reaches the summary, which anyone can read.
+              if [[ "$MARQUE" =~ ^[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{32}$ ]]; then
+                resume "marque (the moment asked for): $MARQUE"
+              fi
               rm -f "$REPONSE"
               CODE=$(appeler restaurer "" "$MARQUE") || CODE="no answer"
               echo "restaurer answered $CODE: $(cat "$REPONSE" 2>/dev/null)"
@@ -231,6 +260,7 @@ jobs:
                 exit 1
               fi
               echo "::notice title=Retour::to undo, run this again with action restaurer and marque $RETOUR"
+              resume "retour (to undo, run again with action restaurer and this marque): $RETOUR"
               # From here the rewind is SET: it fires at the object's next
               # restart, so a restart that fails must be said, never only red.
               CODE=$(appeler redemarrer "" "") || CODE="no answer"
@@ -251,12 +281,21 @@ jobs:
                 sleep 3
               done
               echo "regarder answered $CODE: $(cat "$REPONSE")"
-              echo "maintenant (this book now, after the rewind): $(lire maintenant)"
+              APRES=$(lire maintenant) || APRES=""
+              echo "maintenant (this book now, after the rewind): $APRES"
+              resume "maintenant (this book now, after the rewind): $APRES"
+              # A book that restarted has a new bookmark. The one from just
+              # before means the rewind is set and still waits for a restart.
+              if [ "$APRES" = "$AVANT" ]; then
+                echo "::error title=Rewind still waiting::the rewind is still waiting: the book has not restarted (its bookmark is still $AVANT). To make it happen now, run again with action redemarrer. To cancel it, run again with action restaurer and marque $RETOUR"
+                exit 1
+              fi
               ;;
             redemarrer)
               CODE=$(appeler redemarrer "" "")
               echo "redemarrer answered $CODE: $(cat "$REPONSE")"
               [ "$CODE" = "202" ] || exit 1
+              empreinte
               ;;
           esac
       # ALWAYS, whatever happened above. No tool installed means the key step

@@ -715,7 +715,7 @@ describe('REMBOURSEMENT-1 — a refused course refunds her; only the provider\'s
     // driven on a live Worker; the recovery is pinned where it lives.
     const src = readFileSync('worker/order-do.ts', 'utf8');
     expect(src).toContain(
-      "if ((existing.status === 'pending' || (await this.remboursementADemander())) && (await this.state.storage.getAlarm()) === null) {",
+      "if ((existing.status === 'pending' || (await this.remboursementADemander())) && (await this.alarmeARamener())) {",
     );
     expect(src).toContain("if (strandedPorte?.status === 'pending' || (await this.remboursementADemander())) {");
     expect(src.match(/await this\.etendreRemboursement\(\);/g)).toHaveLength(2);

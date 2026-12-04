@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -452,6 +452,59 @@ async function aSaPorte(c: Commande, k: Course, p: string): Promise<string> {
  */
 const deposer = (c: Commande, k: Course, commandId: string, code: string) =>
   garde('/rider/delivery/drop', k.codeRider, { orderId: c.orderId, command_id: commandId, dropCode: code });
+
+/* ──────────────────── a Séra book brought back to an earlier moment ──────────────────── */
+
+/**
+ * A REWIND, PLAYED HONESTLY. Séra's rewind brings ONE object's book back to
+ * an earlier moment and leaves every other book as it is. Here the world is
+ * stopped, that one object's own storage files are put back as they were at
+ * the earlier moment, and the world starts again: Shop+, Boutik+ and every
+ * other Séra object keep what they hold. Miniflare keeps each object's
+ * storage apart, as `<persist>/<worker>-<Class>/<object id>.sqlite` with its
+ * -wal and -shm, which is what lets one object, and only it, go back.
+ */
+interface Photo {
+  readonly dossier: string;
+  readonly id: string;
+  readonly copie: string;
+}
+const fichiersDe = (dossier: string, id: string): string[] =>
+  readdirSync(dossier).filter((f) => f === `${id}.sqlite` || f.startsWith(`${id}.sqlite-`));
+async function relancer(): Promise<void> {
+  mf = monde();
+  await mf.ready;
+}
+/** The world stopped, a copy of ONE object's own files taken, the world started again. */
+async function photo(worker: string, classe: string, binding: string, nom: string): Promise<Photo> {
+  const ns = await mf.getDurableObjectNamespace(binding, worker);
+  const id = ns.idFromName(nom).toString();
+  await mf.dispose();
+  const dossier = join(persist, `${worker}-${classe}`);
+  const fichiers = fichiersDe(dossier, id);
+  exiger(fichiers.includes(`${id}.sqlite`), `${worker} keeps no storage of its own for this ${classe}`);
+  const copie = mkdtempSync(join(tmpdir(), 'traversees-photo-'));
+  for (const f of fichiers) copyFileSync(join(dossier, f), join(copie, f));
+  await relancer();
+  return { dossier, id, copie };
+}
+/** The rewind: the world stopped, that one object's files put back as the photo holds them, the world started again. */
+async function rembobiner(p: Photo): Promise<void> {
+  await mf.dispose();
+  for (const f of fichiersDe(p.dossier, p.id)) rmSync(join(p.dossier, f));
+  for (const f of readdirSync(p.copie)) copyFileSync(join(p.copie, f), join(p.dossier, f));
+  rmSync(p.copie, { recursive: true, force: true });
+  await relancer();
+}
+/** The founder's « Renvoyer à Séra » on the order, on key C. */
+const renvoyer = (orderId: string, commandId: string) =>
+  shop(`/checkout/dispatch/${encodeURIComponent(orderId)}/resend-sera`, null, { commandId }, cleC);
+/** SHOP+'S BOOK, one wire row's fate as stored: read to know a row was sent again, never asserted alone. */
+async function rangChezShop(orderId: string, cle: string): Promise<Json | undefined> {
+  const ns = await mf.getDurableObjectNamespace('ORDER', 'storefront-service');
+  const res = await ns.get(ns.idFromName(orderId)).fetch('https://do/entry/outbox');
+  return lireJson(await res.text())[cle] as Json | undefined;
+}
 
 /* ─────────────────────────────── the crossings ─────────────────────────────── */
 
@@ -1115,5 +1168,185 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       expect.soft(remis.status, `the drop: ${JSON.stringify(remis.json)}`).toBe(200);
       expect(horsReseau).toEqual([]);
     }, 240_000);
+
+    /**
+     * 6b · HER DOOR PAYMENT, FORGOTTEN BY A REWIND. Custody's file is brought
+     * back to the moment after her door inspection was accepted and before
+     * it heard her payment. Shop+ still holds the door signal as delivered
+     * and accepted, so nothing tells custody again: the drop waits on a
+     * payment custody no longer knows. The founder sends the order to Séra
+     * again; the door signal goes back with its event word for word, and
+     * custody's ledger records her door payment once, then her code moves
+     * the package to her.
+     */
+    it('6b · custody brought back to before her door payment hears it again when the founder sends the order to Séra again, and her code then moves the package to her', async () => {
+      const RIDER = 'rider-p18-6b';
+      const c = await commanderALaPorte('0063');
+      await payer(c);
+      const demande = await shop(`/checkout/order/${encodeURIComponent(c.orderId)}/door-charge`, null, { holderRef: 'holder-p18-0063', commandId: 'cmd-door-p18-0063' });
+      exiger(demande.status === 200, `door-charge ${demande.status} ${JSON.stringify(demande.json)}`);
+      const confirmation = await confirmationPorte(c);
+      const paye = await shop('/checkout/webhook/door', null, confirmation, webhook);
+      exiger(paye.status === 200, `door webhook ${paye.status} ${JSON.stringify(paye.json)}`);
+
+      const k = await course(c, RIDER, 'c6b');
+      const part = await garde('/rider/transit/depart', k.codeRider, { orderId: c.orderId, command_id: 'c6b-dep' });
+      exiger(part.status === 200, `depart ${part.status} ${JSON.stringify(part.json)}`);
+      await jusqua(() => armeChezShop(c.orderId), (s) => s === 'delivered', ARM_SIGNAL_MS);
+      const arrive = await garde('/rider/transit/arrive', k.codeRider, { orderId: c.orderId, command_id: 'c6b-arr' });
+      exiger(arrive.status === 200, `arrive ${arrive.status} ${JSON.stringify(arrive.json)}`);
+      // Custody awaits her payment only once her inspection is accepted: before it, nothing can have been taken.
+      exiger((await porteChezShop(c.orderId))?.['outcome'] !== 'accepted', 'custody took her door payment before the moment this crossing brings it back to');
+      const avant = await photo('custody-service', 'CustodyDO', 'CUSTODY', c.orderId);
+      const inspection = (commandId: string) => {
+        const debut = new Date().toISOString();
+        return garde('/rider/door/inspection', k.codeRider, {
+          orderId: c.orderId, command_id: commandId, inspectionCategory: 'fashion_bags_fabrics',
+          packageOpened: true, manufacturerSealOpened: false, custodySealIntact: true, buyerAccepts: true,
+          startedAt: debut, completedAt: new Date().toISOString(), evidenceBundleId: `ev-${commandId}`,
+        });
+      };
+
+      // Her inspection accepted, custody hears her payment (the provider's redelivery wakes the signal), then the rewind forgets both.
+      const accord = await inspection('c6b-insp');
+      exiger(accord.status === 200, `door inspection ${accord.status} ${JSON.stringify(accord.json)}`);
+      const encore = await shop('/checkout/webhook/door', null, confirmation, webhook);
+      exiger(encore.status === 200, `door webhook redelivery ${encore.status} ${JSON.stringify(encore.json)}`);
+      const pris = await jusqua(() => porteChezShop(c.orderId), (s) => s?.['status'] === 'delivered' && s['outcome'] === 'accepted', ARM_SIGNAL_MS);
+      exiger(pris?.['outcome'] === 'accepted', `custody never took her door payment: ${JSON.stringify(pris)}`);
+      await rembobiner(avant);
+
+      // The rider's road again on the rewound file: her inspection, accepted once more.
+      const accordEncore = await inspection('c6b-insp2');
+      exiger(accordEncore.status === 200, `door inspection again ${accordEncore.status} ${JSON.stringify(accordEncore.json)}`);
+
+      const sienne = await jusqua(() => shop(`/checkout/order/${encodeURIComponent(c.orderId)}/remise`, c.jeton), (r) => r.status === 200, BOOK_MS);
+      exiger(sienne.status === 200 && typeof sienne.json['code'] === 'string', `her door never opened (${sienne.status})`);
+      const preuve = await garde('/rider/delivery/evidence', k.codeRider, {
+        orderId: c.orderId, command_id: 'c6b-ev',
+        bundle: { taskId: k.chain['task_id'], packageId: k.chain['package_id'], custodySealId: k.codeScelle, artifacts: [], capturedAt: new Date().toISOString() },
+      });
+      exiger(preuve.status === 200, `evidence ${preuve.status} ${JSON.stringify(preuve.json)}`);
+      const attend = await deposer(c, k, 'c6b-d0', sienne.json['code'] as string);
+      expect({ status: attend.status, reason: attend.json['reason'] }, 'the rewind did not forget her door payment').toEqual({ status: 409, reason: 'door_payment_not_confirmed' });
+      expect((await registre(c.orderId)).json['currentCustodian']).toBe(`courier:${RIDER}`);
+      const tentatives = Number((await porteChezShop(c.orderId))?.['attempts'] ?? 0);
+
+      const r = await renvoyer(c.orderId, 'renvoi-c6b');
+      expect({ status: r.status, body: r.json }).toEqual({ status: 202, body: { ok: true, status: 'queued' } });
+      const repris = await jusqua(
+        () => porteChezShop(c.orderId),
+        (s) => Number(s?.['attempts'] ?? 0) > tentatives && s?.['status'] === 'delivered',
+        ARM_SIGNAL_MS,
+      );
+      expect(repris, 'the door signal was not sent again').toMatchObject({ status: 'delivered', outcome: 'accepted' });
+
+      const remis = await deposer(c, k, 'c6b-d1', sienne.json['code'] as string);
+      const livre = await registre(c.orderId);
+      const payes = ((livre.json['entries'] as Json[] | undefined) ?? []).filter((e) => (e['payload'] as Json | undefined)?.['result'] === 'door_payment_confirmed');
+      expect.soft(payes.length, "custody's ledger records her door payment once").toBe(1);
+      expect.soft(livre.json['currentCustodian'], 'her code did not move the package to her').toBe('customer');
+      expect.soft(remis.status, `the drop: ${JSON.stringify(remis.json)}`).toBe(200);
+      expect(horsReseau).toEqual([]);
+    }, 300_000);
+  });
+
+  /**
+   * 7 · A SÉRA BOOK BROUGHT BACK TO AN EARLIER MOMENT → THE FOUNDER SENDS THE
+   * ORDER TO SÉRA AGAIN. A rewind makes one Séra book forget what Shop+ told
+   * it after that moment, while Shop+ still holds each of those facts as
+   * delivered and so never sends them again by itself. The founder's act puts
+   * every fact Séra took back to waiting, and the order's own alarm sends each
+   * as first sent: the same command id, the same body. Each crossing asks the
+   * rewound book itself: Séra's gate and its « à préparer » list for the
+   * delivery book; custody's drop door and ledger for her code.
+   *
+   * Séra's delivery book is ONE object for every order (Séra's
+   * logistics-do.ts, LOGISTICS_BOOK_NAME = 'logistique'); custody keeps one
+   * file per order, named by the order (Séra's custody-service index.ts:
+   * idFromName(orderId)).
+   */
+  describe('7 · a Séra book brought back to an earlier moment → the founder sends the order to Séra again', () => {
+    /** The founder's hand dispatch on Séra's board: its gate names what Séra's own book holds of the order. A refusal writes nothing. */
+    const tacheALaMain = (orderId: string, p: string) => {
+      const debut = new Date();
+      return sera('/ops/task', SERA_OPS, {
+        command_id: `${p}-tache`, orderId, location: LOC,
+        window: { start: debut.toISOString(), end: new Date(debut.getTime() + 8 * 3_600_000).toISOString() },
+      });
+    };
+
+    it("7a · the delivery book brought back to before her payment reads the paid order stale; sent again, Séra lists it paid and ready at Shop+'s own instant", async () => {
+      const c = await commander('0071');
+      const avant = await photo('logistics-service', 'LogisticsDO', 'LOGISTICS', 'logistique');
+      await payer(c);
+      const finance = await jusqua(() => rangChezShop(c.orderId, 'seraOutbox'), (r) => r?.['status'] === 'delivered', BOOK_MS);
+      exiger(finance?.['status'] === 'delivered', `Séra never took the funded fact of ${c.orderId}`);
+      await rembobiner(avant);
+
+      const readyAt = await pretParLui(c.orderId);
+      const paidAt = (await ligneBoutik(c.orderId))?.['paidAt'];
+      exiger(typeof paidAt === 'string', 'Boutik+ holds no paidAt');
+      const oublie = await tacheALaMain(c.orderId, 'c7a-0');
+      expect({ status: oublie.status, reason: oublie.json['reason'] }, `Séra's gate after the rewind: ${JSON.stringify(oublie.json)}`).toEqual({ status: 422, reason: 'funding_projection_stale' });
+      expect(await ligneSera(c.orderId), 'Séra lists an order whose payment its book forgot').toBeUndefined();
+
+      const r = await renvoyer(c.orderId, 'renvoi-c7a');
+      expect({ status: r.status, body: r.json }).toEqual({ status: 202, body: { ok: true, status: 'queued' } });
+      const ligne = await jusqua(() => ligneSera(c.orderId), (l) => l !== undefined, BOOK_MS);
+      expect(ligne, `Séra does not list the order as paid and ready ${BOOK_MS} ms after it was sent again`).toBeDefined();
+      expect(ligne).toMatchObject({ orderId: c.orderId, paymentMode: PREPAY, fundedAsOf: paidAt, readyAsOf: readyAt });
+      expect(horsReseau).toEqual([]);
+    }, 240_000);
+
+    it("7b · custody brought back to before her code: her REAL code is refused, not yet known; sent again, the same code moves the package to her; sent once more, custody's ledger does not move", async () => {
+      const RIDER = 'rider-p18-7b';
+      const c = await commander('0072');
+      await payer(c);
+      const k = await course(c, RIDER, 'c7b');
+      exiger((await armeChezShop(c.orderId)) === 'pending', 'custody took her code before the moment this crossing brings it back to');
+      const avant = await photo('custody-service', 'CustodyDO', 'CUSTODY', c.orderId);
+      const sien = await aSaPorte(c, k, 'c7b');
+      exiger((await armeChezShop(c.orderId)) === 'delivered', 'custody never took her code');
+      await rembobiner(avant);
+
+      // The rider's road again on the rewound file, up to the drop.
+      const encore = await aSaPorte(c, k, 'c7b2');
+      exiger(encore === sien, 'her door read a different code');
+      const attend = await deposer(c, k, 'c7b-d0', sien);
+      expect({ status: attend.status, reason: attend.json['reason'] }, 'the rewind did not forget her code').toEqual({ status: 409, reason: 'drop_code_not_yet' });
+      expect((await registre(c.orderId)).json['currentCustodian']).toBe(`courier:${RIDER}`);
+      const tentatives = Number((await rangChezShop(c.orderId, 'custodyArm'))?.['attempts'] ?? 0);
+
+      const r = await renvoyer(c.orderId, 'renvoi-c7b');
+      expect({ status: r.status, body: r.json }).toEqual({ status: 202, body: { ok: true, status: 'queued' } });
+      const repris = await jusqua(
+        () => rangChezShop(c.orderId, 'custodyArm'),
+        (a) => Number(a?.['attempts'] ?? 0) > tentatives && a?.['status'] === 'delivered',
+        ARM_SIGNAL_MS,
+      );
+      expect(repris, 'her code was not sent again').toMatchObject({ status: 'delivered' });
+      const remis = await deposer(c, k, 'c7b-d1', sien);
+      expect(remis.status, JSON.stringify(remis.json)).toBe(200);
+      expect((await registre(c.orderId)).json['currentCustodian'], 'her code did not move the package to her').toBe('customer');
+      expect(await actes(c.orderId, 'confirm_drop')).toMatchObject([
+        { command_id: 'c7b-d0', recorded: false },
+        { command_id: 'c7b-d1', riderId: RIDER, recorded: true },
+      ]);
+
+      // Control: a delivered order is not refused; custody replays the code it took and its ledger stays as it is.
+      const registreAvant = (await registre(c.orderId)).json;
+      const avantEncore = Number((await rangChezShop(c.orderId, 'custodyArm'))?.['attempts'] ?? 0);
+      const r2 = await renvoyer(c.orderId, 'renvoi-c7b-2');
+      expect({ status: r2.status, body: r2.json }).toEqual({ status: 202, body: { ok: true, status: 'queued' } });
+      const rejoue = await jusqua(
+        () => rangChezShop(c.orderId, 'custodyArm'),
+        (a) => Number(a?.['attempts'] ?? 0) > avantEncore && a?.['status'] === 'delivered',
+        ARM_SIGNAL_MS,
+      );
+      expect(rejoue, 'her code was not sent once more').toMatchObject({ status: 'delivered' });
+      expect((await registre(c.orderId)).json, "custody's ledger moved on a code it had already taken").toEqual(registreAvant);
+      expect(horsReseau).toEqual([]);
+    }, 300_000);
   });
 });

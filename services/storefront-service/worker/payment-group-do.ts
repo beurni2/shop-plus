@@ -1176,7 +1176,22 @@ export class PaymentGroupDO {
       ...portes,
       [collecte.collectId]: { ...collecte, abandonnee: true, ...(renduPar !== undefined ? { renduPar } : {}) },
     });
+    await this.reveillerArticles(collecte.orderIds);
     return undefined;
+  }
+
+  /**
+   * ADRESSE-30-JOURS — a door payment that no longer holds its articles may
+   * leave one of them ended: each is asked to arm its own erase (an order not
+   * ended arms nothing). A failed ask is said by name and never fails this answer.
+   */
+  private async reveillerArticles(orderIds: readonly string[]): Promise<void> {
+    for (const orderId of orderIds) {
+      const res = await this.post(orderId, '/entry/adresse-reveil', {});
+      if (res.status < 200 || res.status >= 300) {
+        journalService(orderId).error('adresse_reveil_failed', { ...idJournal(orderId), status: res.status });
+      }
+    }
   }
 
   /** The package's articles as they stand — each order's own projection. */
@@ -1349,6 +1364,7 @@ export class PaymentGroupDO {
     if (!juge.ok) return Response.json({ ok: false, reason: juge.reason }, { status: statusForWebhook(juge.reason) });
     if (r.rembourse !== undefined) return Response.json({ ok: true, status: 'duplicate', state: 'refunded' });
     await this.majRetour(r.collectId, (x) => ({ ...x, rembourse: { confirmation: juge.commandId, fee: juge.fee, recuLe: new Date().toISOString() } }));
+    await this.reveillerArticles(r.orderIds);
     return Response.json({ ok: true, status: 'applied', state: 'refunded' });
   }
 
