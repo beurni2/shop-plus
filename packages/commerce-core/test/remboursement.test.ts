@@ -313,9 +313,47 @@ describe('REMBOURSEMENT-1 — the provider\'s refund confirmation, judged to the
     expect(rendre('rf-a', leg.amount - 100)).toMatchObject({ ok: true, replay: false });
     expect(rendre('rf-b', 101)).toEqual({ ok: false, reason: 'refund_exceeds_leg' });
     expect(c.spine.ledger.escrowFor(c.orderId)!.status).toBe('hold');
-    expect(rendre('rf-c', 100)).toMatchObject({ ok: true, replay: false });
-    expect(c.spine.ledger.escrowFor(c.orderId)!.status).toBe('refunded');
-    expect(c.spine.ledger.refundsFor(c.orderId).map((r) => r.amount)).toEqual([leg.amount - 100, 100]);
+    expect(rendre('rf-c', 100)).toEqual({ ok: false, reason: 'conflicting_refund' });
+    expect(c.spine.ledger.escrowFor(c.orderId)!.status).toBe('hold');
+    expect(c.spine.ledger.refundsFor(c.orderId).map((r) => r.amount)).toEqual([leg.amount - 100]);
+  });
+
+  it('one refund per leg: the same key replays after the first refund, another key on that leg is refused', () => {
+    const c = commandePayee('j6');
+    const leg = c.spine.ledger.escrowFor(c.orderId)!.paymentLegs[0]!;
+    const rendre = (refundKey: string, amount: number) =>
+      c.spine.ledger.recordRefundFromProvider({ orderId: c.orderId, legType: 'checkout', collectRef: leg.collectRef, refundKey, amount, fee: 0 });
+    const premier = rendre('rf-a', leg.amount - 100);
+    expect(premier).toMatchObject({ ok: true, replay: false });
+    const encore = rendre('rf-a', leg.amount - 100);
+    expect(encore).toMatchObject({ ok: true, replay: true });
+    if (premier.ok && encore.ok) expect(encore.record).toEqual(premier.record);
+    expect(rendre('rf-b', 100)).toEqual({ ok: false, reason: 'conflicting_refund' });
+    expect(c.spine.ledger.refundsFor(c.orderId).map((r) => r.refundKey)).toEqual(['rf-a']);
+  });
+
+  it('the kept delivery fee is never given back under a second key: refused and alerted, the order stays as the first refund left it', () => {
+    const c = commandePayee('j7');
+    const garde = { nature: 'refus_acheteur', faultClass: 'buyer', fraisRetenus: true } as const;
+    const [premier] = demander(c, garde);
+    expect(c.spine.onProviderRefundEvent(refundEvents(c.provider)[0], [premier!]).applied).toBe(true);
+    expect(c.spine.journey.state).toBe('refunded');
+    const avant = JSON.stringify(c.spine.ledger.escrowFor(c.orderId));
+    // The same refund confirmed again under another command id: still a replay.
+    const rejoue = refundEvents(c.provider)[0]!;
+    expect(c.spine.onProviderRefundEvent({ ...rejoue, envelope: { ...rejoue.envelope, command_id: 'whk-again-j7' } }, [premier!])).toEqual({ applied: true, duplicate: true });
+
+    // A second key on the same leg for what was kept, as if the order had asked for it.
+    const second = { legType: 'checkout' as const, collectRef: premier!.collectRef, amount: c.quote.deliveryFee, refundKey: 'rf-order-j7-x' };
+    expect(c.provider.initiateRefund({ orderId: c.orderId, refundKey: second.refundKey, collectRef: second.collectRef, amount: second.amount, correlationId: c.correlationId, requestedAtIso: T, legType: 'checkout' }).outcome).toBe('accepted');
+    const out = c.spine.onProviderRefundEvent(refundEvents(c.provider)[1], [premier!, second]);
+    expect(out.applied).toBe(false);
+    if (!out.applied) {
+      expect(out.reason).toBe('conflicting_refund');
+      expect(out.alert?.payload).toMatchObject({ alert: 'conflicting_provider_refund', leg: 'checkout', refusal: 'conflicting_refund' });
+    }
+    expect(JSON.stringify(c.spine.ledger.escrowFor(c.orderId))).toBe(avant);
+    expect(c.spine.ledger.refundsFor(c.orderId).map((r) => r.refundKey)).toEqual([premier!.refundKey]);
   });
 });
 
