@@ -860,10 +860,10 @@ describe('PORTE-CUSTODY — crash-window recovery, held to the standing call-sit
     // refused-course relay), LISTE-ENVIES-1 to the SEVENTH (the offert
     // marker), RESERVATION-REGLE-1 to the EIGHTH (the reservation release),
     // NOTE-VOCALE-EFFACEE-1 to the recording's row, the related-party rows
-    // (the decision still to make);
+    // (her number compared at payment, the decision still to make);
     // the pin follows each widening so the fifth wire's count is still
     // provably inside it.
-    anchored('Math.max(lienPending, boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending)');
+    anchored('Math.max(comparePending, lienPending, boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending)');
   });
 });
 

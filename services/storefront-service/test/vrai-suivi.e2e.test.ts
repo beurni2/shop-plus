@@ -596,11 +596,11 @@ describe('VRAI-SUIVI — the stranded arm is recovered, never abandoned (call-si
     // to the seventh (the offert marker) and RESERVATION-REGLE-1 to the eighth
     // (the reservation release), COLIS-2 to the door reference,
     // NOTE-VOCALE-EFFACEE-1 to the recording's row, the related-party rows
-    // (the decision still to make); the pin
+    // (her number compared at payment, the decision still to make); the pin
     // follows each widening so the fourth wire's count is still provably
     // inside it.
     expect(src).toContain(
-      'Math.max(lienPending, boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending)',
+      'Math.max(comparePending, lienPending, boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending)',
     );
   });
 

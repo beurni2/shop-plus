@@ -44,6 +44,7 @@ const WEBHOOK_SECRET = 'test-payment-webhook-secret-lp001';
 const PROGRESS_SECRET = 'test-progress-write-secret-lp001';
 const FULFILL_SECRET = 'test-fulfillment-write-secret-lp001';
 const A_DECIDER = 'lien-proche-a-decider';
+const A_COMPARER = 'lien-proche-a-comparer';
 
 const SUPPLY = [
   {
@@ -361,7 +362,7 @@ describe('§6.5 — the order makes its own related-party decision once the acco
     vieillir(persistFin, 61 * MINUTE);
     recus.length = 0;
     mf = monter(true, persistFin);
-    await jusqua(async () => lignesFin(), (l) => l.length >= 2);
+    await jusqua(async () => lignesFin(), (l) => l.length >= 4);
     for (const c of [a, b]) {
       const lu = await lectureFondateur(c.orderId);
       expect(lu.body['decision'], 'nothing is decided').toBeNull();
@@ -376,15 +377,20 @@ describe('§6.5 — the order makes its own related-party decision once the acco
     expect(
       lignesFin()
         .map((l) => ({ cles: Object.keys(l).sort(), level: l['level'], orderId: l['orderId'], row: l['row'], reason: l['reason'] }))
-        .sort((x, y) => String(x.reason).localeCompare(String(y.reason))),
-      'one line per order, once, with its reason and nothing else',
+        .sort((x, y) => `${String(x.reason)} ${String(x.row)}`.localeCompare(`${String(y.reason)} ${String(y.row)}`)),
+      'one line per row, once, with its reason and nothing else',
     ).toEqual([
+      // Paid while the book was unbound too: the comparison asked at payment ends the same way.
+      { cles, level: 'warn', orderId: b.orderId, row: A_COMPARER, reason: 'contact_erased' },
       { cles, level: 'warn', orderId: b.orderId, row: A_DECIDER, reason: 'contact_erased' },
+      { cles, level: 'warn', orderId: a.orderId, row: A_COMPARER, reason: 'no_admitted_account' },
       { cles, level: 'warn', orderId: a.orderId, row: A_DECIDER, reason: 'no_admitted_account' },
     ]);
     for (const hex of [hexA, hexB]) {
       const f = fichierDe(persistFin, 'OrderDO', hex);
       expect(valeur(f, A_DECIDER), 'the row has ended').toBeUndefined();
+      expect(valeur(f, A_COMPARER), 'the comparison row has ended').toBeUndefined();
+      expect(valeur(f, 'lien-proche-au-paiement'), 'nothing kept from a comparison never made').toBeUndefined();
       expect((valeur<{ kind: string }[]>(f, 'order-input-log') ?? []).map((e) => e.kind)).not.toContain('related_party');
     }
   });

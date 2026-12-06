@@ -731,6 +731,24 @@ type LienProche =
   | { readonly fin: 'no_admitted_account' | 'contact_erased' };
 
 /**
+ * §6.5 — HER NUMBER AS IT STOOD WHEN THE SALE WAS PAID. Her number in the
+ * accounts book can change between the payment and Séra's validated signal
+ * (her profile, with her password). The confirmation batch writes this row;
+ * the order's alarm reads her number, compares it with the buyer's here, and
+ * keeps ONLY the yes or no (LIEN_AU_PAIEMENT_KEY) — never her number — in the
+ * same write that deletes the row. Asked again on the shared backoff until
+ * answered; ended with nothing kept, one line saying why, when the book has
+ * no admitted account under her id or the buyer's number has been erased.
+ * At delivery a yes voids the commission whatever her number is then.
+ */
+const LIEN_A_COMPARER_KEY = 'lien-proche-a-comparer';
+const LIEN_AU_PAIEMENT_KEY = 'lien-proche-au-paiement';
+interface LienAComparer {
+  readonly status: 'pending';
+  readonly attempts: number;
+}
+
+/**
  * ═══ ADRESSE-30-JOURS — HER DETAILS LEAVE 30 DAYS AFTER HER ORDER ENDS ═══
  * (founder's ruling 2026-12-03: « 30 days after it ends »)
  *
@@ -3749,7 +3767,9 @@ export class OrderDO {
     // PORTE-CUSTODY part B adds the FIFTH — the door-signal wire — likewise.
     // STOCK-VENDU-1b adds the SIXTH — the refused-course relay — likewise.
     // LISTE-ENVIES-1 adds the SEVENTH — the offert marker — likewise.
-    // §6.5 — the decision Séra's signal could not make, first: it waits on nothing else.
+    // §6.5 — first, her number as it stood at payment, compared before she can change it;
+    // then the decision Séra's signal could not make, which reads that answer.
+    const comparePending = await this.flushLienAComparer();
     const lienPending = await this.flushLienADecider();
     const boutikPending = await this.flushBoutikOutbox();
     const seraPending = await this.flushSeraOutbox();
@@ -3792,7 +3812,7 @@ export class OrderDO {
       journalService(orderId).error('adresse_erase_failed', { ...idJournal(orderId), error: nomErreur(e) });
       adresseDueAt = Date.now() + outboxBackoffMs(1);
     }
-    const stillPending = Math.max(lienPending, boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending);
+    const stillPending = Math.max(comparePending, lienPending, boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending);
     // ONE alarm, six wants: the outbox backoff, the four watches' due
     // times (stuck payment, supplier notification, stuck refund, open charge)
     // and her details' erase. The nearest
@@ -5431,6 +5451,7 @@ export class OrderDO {
         [CODE_REMISE_KEY]: codeRemise,
         [CUSTODY_ARM_KEY]: custodyArm,
         ...(listeOffert !== undefined ? { [LISTE_OFFERT_KEY]: listeOffert } : {}),
+        [LIEN_A_COMPARER_KEY]: { status: 'pending', attempts: 0 } satisfies LienAComparer,
       });
       // A scheduling throw must never 500 a confirmation that is already
       // durably stored (verifier MINOR); the duplicate-webhook re-arm above is
@@ -5474,6 +5495,10 @@ export class OrderDO {
    * validated signal, and replays from there — this read happens exactly once
    * per order, never at replay.
    *
+   * A YES KEPT WHEN THE SALE WAS PAID (her number as it stood then was the
+   * buyer's, LIEN_AU_PAIEMENT_KEY) decides it with no read: a number she
+   * changed since cannot clear it. Otherwise her number as it stands now.
+   *
    * UNDECIDED when the book cannot answer — the binding absent, the call
    * failing, any answer but 200 or 404, or a 200 out of its shape: the
    * order's row to decide asks again on its alarm. The book's mute 404 (no
@@ -5491,6 +5516,29 @@ export class OrderDO {
    * would open.
    */
   private async deciderLienProche(quote: Quote, orderId: string): Promise<LienProche> {
+    // Her number as it stood when the sale was paid was the buyer's: nothing she changed since can undo that.
+    const auPaiement = (await this.state.storage.get<boolean>(LIEN_AU_PAIEMENT_KEY)) === true;
+    let meme = auPaiement;
+    if (!meme) {
+      const lu = await this.sonNumero(quote);
+      if (!('sien' in lu)) return lu;
+      const contact = await this.state.storage.get<ContactStocke>(CONTACT_KEY);
+      // ADRESSE-30-JOURS — her number erased: nothing is decided on missing data; the order stays undecided.
+      if (contact !== undefined && !('phone' in contact)) return { fin: 'contact_erased' };
+      meme = contact !== undefined && lu.sien !== '' && memeNumero(contact.phone, lu.sien);
+    }
+    const identity: RelatedPartyDecision['signals']['identity'] = meme ? ['phone'] : [];
+    return {
+      decision: decideRelatedParty({
+        orderId,
+        signals: { identity, circumstantial: [] },
+        nowIso: new Date().toISOString(),
+      }),
+    };
+  }
+
+  /** Her number as the accounts book holds it now (any admitted account), or why it could not be read. */
+  private async sonNumero(quote: Quote): Promise<{ readonly sien: string } | { readonly panne: Panne } | { readonly fin: 'no_admitted_account' }> {
     const ns = this.env.COMPTES;
     if (ns === undefined) return { panne: { reason: 'not_configured' } };
     let res: Response | undefined;
@@ -5508,19 +5556,7 @@ export class OrderDO {
     if (res === undefined || res.status !== 200) return { panne: panneDe(res) };
     const body = (await res.json().catch(() => null)) as { ok?: boolean; phone?: unknown } | null;
     if (body?.ok !== true || typeof body.phone !== 'string') return { panne: { reason: 'shape_refused' } };
-    const sien = body.phone;
-    const contact = await this.state.storage.get<ContactStocke>(CONTACT_KEY);
-    // ADRESSE-30-JOURS — her number erased: nothing is decided on missing data; the order stays undecided.
-    if (contact !== undefined && !('phone' in contact)) return { fin: 'contact_erased' };
-    const identity: RelatedPartyDecision['signals']['identity'] =
-      contact !== undefined && sien !== '' && memeNumero(contact.phone, sien) ? ['phone'] : [];
-    return {
-      decision: decideRelatedParty({
-        orderId,
-        signals: { identity, circumstantial: [] },
-        nowIso: new Date().toISOString(),
-      }),
-    };
+    return { sien: body.phone };
   }
 
   /** A redelivery repairs an UNDECIDED order: decide now, once, and log it. */
@@ -5555,17 +5591,50 @@ export class OrderDO {
       await this.nonLivre(LIEN_A_DECIDER_KEY, attempts, lien.panne);
       return attempts;
     }
+    if ('fin' in lien) return this.finLienProche(origin.orderId, LIEN_A_DECIDER_KEY, lien.fin);
     await this.state.storage.transaction(async (txn) => {
-      if ('decision' in lien) {
-        const log = (await txn.get<OrderInput[]>(LOG_KEY)) ?? [];
-        const entree: OrderInput = { kind: 'related_party', decision: lien.decision };
-        if (applyOrderInput(rebuildOrderSpine(quote, origin, log), entree).applied) await txn.put(LOG_KEY, [...log, entree]);
-      }
+      const log = (await txn.get<OrderInput[]>(LOG_KEY)) ?? [];
+      const entree: OrderInput = { kind: 'related_party', decision: lien.decision };
+      if (applyOrderInput(rebuildOrderSpine(quote, origin, log), entree).applied) await txn.put(LOG_KEY, [...log, entree]);
       await txn.delete(LIEN_A_DECIDER_KEY);
     });
-    if ('fin' in lien) {
-      journalService(origin.orderId).warn('related_party_row_ended', { ...idJournal(origin.orderId), row: LIEN_A_DECIDER_KEY, reason: lien.fin });
+    return 0;
+  }
+
+  /**
+   * §6.5 — her number as it stood when the sale was paid, compared with the
+   * buyer's here: the yes or no is kept and the row deleted in one write, her
+   * number never. Asked again on the shared backoff, one line per try that
+   * could not read it. Returns the attempt count while it waits, else 0.
+   */
+  private async flushLienAComparer(): Promise<number> {
+    const row = await this.state.storage.get<LienAComparer>(LIEN_A_COMPARER_KEY);
+    if (row === undefined) return 0;
+    const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
+    const quote = origin === undefined ? undefined : parseStoredQuote(origin.quoteBytes);
+    if (origin === undefined || quote === undefined) return 0;
+    const lu = await this.sonNumero(quote);
+    if ('panne' in lu) {
+      const attempts = row.attempts + 1;
+      await this.state.storage.put(LIEN_A_COMPARER_KEY, { ...row, attempts } satisfies LienAComparer);
+      await this.nonLivre(LIEN_A_COMPARER_KEY, attempts, lu.panne);
+      return attempts;
     }
+    if ('fin' in lu) return this.finLienProche(origin.orderId, LIEN_A_COMPARER_KEY, lu.fin);
+    const contact = await this.state.storage.get<ContactStocke>(CONTACT_KEY);
+    if (contact !== undefined && !('phone' in contact)) return this.finLienProche(origin.orderId, LIEN_A_COMPARER_KEY, 'contact_erased');
+    const meme = contact !== undefined && lu.sien !== '' && memeNumero(contact.phone, lu.sien);
+    await this.state.storage.transaction(async (txn) => {
+      await txn.put(LIEN_AU_PAIEMENT_KEY, meme);
+      await txn.delete(LIEN_A_COMPARER_KEY);
+    });
+    return 0;
+  }
+
+  /** A related-party row nothing can ever answer: it ends, and one line says why — never a number. */
+  private async finLienProche(orderId: string, row: string, reason: 'no_admitted_account' | 'contact_erased'): Promise<0> {
+    await this.state.storage.delete(row);
+    journalService(orderId).warn('related_party_row_ended', { ...idJournal(orderId), row, reason });
     return 0;
   }
 
