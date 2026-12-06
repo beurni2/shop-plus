@@ -161,13 +161,18 @@ export class DeadLetterDO {
         return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
       }
       const index = (await this.state.storage.get<ParkedIndex>(INDEX_KEY)) ?? { ids: [], dropped: 0, oversize: [] };
-      const entry = index.ids.includes(args.parkId)
-        ? await this.state.storage.get<ParkedEntry>(`${ENTRY_PREFIX}${args.parkId}`)
-        : undefined;
-      if (entry === undefined) {
+      if (!index.ids.includes(args.parkId)) {
         return Response.json({ ok: false, reason: 'unknown_park_id' }, { status: 404 });
       }
+      const entry = await this.state.storage.get<ParkedEntry>(`${ENTRY_PREFIX}${args.parkId}`);
       const at = new Date().toISOString();
+      if (entry === undefined) {
+        // An acknowledgement that removed the entry stopped before the index
+        // below was written: the slot is freed now. The digest left with the
+        // entry, so this answer has none.
+        await this.state.storage.put(INDEX_KEY, { ...index, ids: index.ids.filter((id) => id !== args.parkId) });
+        return Response.json({ ok: true, acknowledged: args.parkId, at });
+      }
       const acknowledged = [...(index.acknowledged ?? []), { parkId: entry.parkId, sha256Hex: entry.originalSha256, reason: entry.reason, at }];
       const acknowledgedClipped = (index.acknowledgedClipped ?? 0) + Math.max(0, acknowledged.length - PARKED_CAP);
       await this.state.storage.delete(`${ENTRY_PREFIX}${args.parkId}`);
