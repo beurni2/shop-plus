@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MockPaymentProvider } from '@shop-plus/commerce-core';
 import { WEBHOOK_KEY_HEADER, composeSandboxConfirmation } from '../../../scripts/sandbox-payment-confirm.mjs';
 import { GARDE, LOGISTIQUE, OFFRE, runtimeDe } from './bundle-voisin';
+import { photoOffre } from './photo-offre';
 import { OPS_SECRET, boutiqueDe, cleC, seance, type Boutique, type Seance } from './seance';
 
 /**
@@ -536,6 +537,7 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       },
       available: 20,
       asOf: new Date(maintenant).toISOString(),
+      assets: photoOffre('seed-p18-1'),
     });
     exiger(seeded.status === 200, `seed ${seeded.status} ${JSON.stringify(seeded.json)}`);
     const projection = await boutik(`/supply-projection/${PV}`, SUPPLY_READ);
@@ -904,6 +906,7 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
         },
         available: 20,
         asOf: new Date(maintenant).toISOString(),
+        assets: photoOffre('seed-p23-2'),
       });
       exiger(seeded.status === 200, `seed ${seeded.status} ${JSON.stringify(seeded.json)}`);
       const projection = await boutik(`/supply-projection/${PV2}`, SUPPLY_READ);
