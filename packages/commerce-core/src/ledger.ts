@@ -53,7 +53,8 @@ export class LedgerRecords {
 
   /**
    * Provider payment confirmation → the order's EscrowTxn record. Idempotent
-   * on (orderId, collectRef): a replay returns the existing record untouched.
+   * on (orderId, legType, collectRef): a replay returns the existing record
+   * untouched; another leg naming a recorded collectRef refuses closed.
    *
    * Legs per §5.5/§5.6 `paymentLegs[{legType(checkout|door)...}]`:
    * the FIRST confirmation for an order MUST be its checkout leg; an Option-B
@@ -69,8 +70,13 @@ export class LedgerRecords {
     | { ok: false; reason: 'conflicting_escrow_for_order' | 'door_leg_before_checkout_leg' } {
     const existing = this.escrowByOrderId.get(confirmation.orderId);
     if (existing) {
-      const sameLeg = existing.paymentLegs.some((leg) => leg.collectRef === confirmation.collectRef);
-      if (sameLeg) return { ok: true, record: existing, replay: true };
+      // A replay is the same leg under the same reference. Another leg naming a
+      // recorded reference is a contradiction, never the leg already paid.
+      const sameRef = existing.paymentLegs.find((leg) => leg.collectRef === confirmation.collectRef);
+      if (sameRef !== undefined) {
+        if (sameRef.legType === confirmation.legType) return { ok: true, record: existing, replay: true };
+        return { ok: false, reason: 'conflicting_escrow_for_order' };
+      }
       const legOfSameType = existing.paymentLegs.some((leg) => leg.legType === confirmation.legType);
       if (legOfSameType) {
         // A DIFFERENT confirmation for a leg type already funded — refuse

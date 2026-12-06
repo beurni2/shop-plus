@@ -172,7 +172,8 @@ interface Audit {
   state: string;
   doorLeg: string;
   legKeys: Record<string, string>;
-  escrow: { paymentLegs: { legType: string; amount: number }[] } | null;
+  escrow: { paymentLegs: { legType: string; amount: number; collectRef: string }[] } | null;
+  reconAlerts: { payload: Record<string, unknown> }[];
 }
 
 async function auDo(orderId: string, path: string): Promise<Record<string, unknown>> {
@@ -205,6 +206,42 @@ async function webhookPorte(event: unknown): Promise<{ status: number; body: Rec
   return { status: res.status, body: safeJson(await res.text()) };
 }
 
+/** The buyer at her door: the order asks the provider for the product's payment. */
+async function chargerPorte(orderId: string, n: string): Promise<void> {
+  const res = await monde().dispatchFetch(`http://c/checkout/order/${encodeURIComponent(orderId)}/door-charge`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ holderRef: `holder-${n}`, commandId: `cmd-door-${n}` }),
+  });
+  if (res.status !== 200) throw new Error(`setup: door charge ${res.status} ${await res.text()}`);
+}
+
+/** Séra's validated delivery, on Séra's own credential. */
+async function livree(orderId: string): Promise<{ status: number; body: Record<string, unknown> }> {
+  const res = await monde().dispatchFetch('http://c/fulfillment/progress', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${PROGRESS_SECRET}` },
+    body: JSON.stringify({
+      name: 'delivery.validated.v1',
+      envelope: {
+        command_id: `eligibility-${orderId}`, correlation_id: `corr-${orderId}`,
+        aggregateVersion: 9, actor: 'custody-service:e1', serverTime: new Date().toISOString(), version: '1',
+      },
+      payload: {
+        order_id: orderId, task_id: `task-${orderId}`, validation_id: `val-${orderId}`,
+        result: 'validated', settlement_eligibility: true, supplier_ref: 'supplier-cr-001',
+      },
+    }),
+  });
+  return { status: res.status, body: safeJson(await res.text()) };
+}
+
+/** The founder's read, on key C: the payout lines as the ledger stores them. */
+async function lignesDePaiement(orderId: string): Promise<unknown> {
+  const res = await monde().dispatchFetch(`http://c/orders/${encodeURIComponent(orderId)}/related-party`, { headers: cleC });
+  if (res.status !== 200) throw new Error(`setup: founder read ${res.status}`);
+  return safeJson(await res.text())['obligations'];
+}
+
 describe('provider confirmations the order refuses — nothing reaches the book, custody or the payout lines', () => {
   it('a door confirmation on an order whose door was never charged is refused even when its charge id is null: door still due, no door money, no door signal', async () => {
     mf ??= monter();
@@ -224,5 +261,31 @@ describe('provider confirmations the order refuses — nothing reaches the book,
     const outbox = await auDo(c.orderId, '/entry/outbox');
     expect(outbox['ok']).toBe(true);
     expect('doorSignal' in outbox).toBe(false);
+  });
+
+  it('a door confirmation naming the checkout payment\'s collection reference is no replay: refused and alerted, door still due, and Séra\'s delivery writes no payout lines', async () => {
+    mf ??= monter();
+    const S = await seance(monde(), 'cr2');
+    const c = await commande(S, '0002', '76 10 20 32', PORTE);
+    await payer(c.orderId, c.paye);
+    await chargerPorte(c.orderId, '0002');
+    const cle = (await audit(c.orderId)).legKeys['door'];
+    expect(typeof cle).toBe('string');
+
+    // Her door charge's own id, the right amount — and the checkout payment's collection reference.
+    const res = await webhookPorte(confirmationPorte(c.orderId, c.du, { payment_attempt_id: cle, collectRef: `collect-${c.orderId}` }));
+    expect({ status: res.status, error: res.body['error'] }).toEqual({ status: 409, error: 'conflicting_escrow_for_order' });
+
+    const apres = await audit(c.orderId);
+    expect(apres.doorLeg).toBe('due');
+    expect(apres.escrow?.paymentLegs.map((l) => [l.legType, l.collectRef, l.amount])).toEqual([['checkout', `collect-${c.orderId}`, c.paye]]);
+    expect(apres.reconAlerts.map((a) => [a.payload['alert'], a.payload['refusal']])).toEqual([
+      ['conflicting_provider_confirmation', 'conflicting_escrow_for_order'],
+    ]);
+    expect('doorSignal' in (await auDo(c.orderId, '/entry/outbox'))).toBe(false);
+
+    const v = await livree(c.orderId);
+    expect({ status: v.status, reason: v.body['reason'] }).toEqual({ status: 409, reason: 'eligibility_before_funded_legs' });
+    expect(await lignesDePaiement(c.orderId)).toEqual([]);
   });
 });
