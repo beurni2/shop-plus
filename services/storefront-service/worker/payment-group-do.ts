@@ -1058,7 +1058,10 @@ export class PaymentGroupDO {
 
     // 2. THE COLLECTION AND ITS KEY ARE DURABLE BEFORE ANY ARTICLE ENTERS IT.
     if (collecte === undefined) {
-      const collectId = `${group.groupId}-porte-${Object.keys(portes).length + 1}`;
+      // Read again with nothing between it and the write: a confirmation that
+      // landed on another collection while the articles were asked stays.
+      const frais = (await this.state.storage.get<Record<string, PorteCollecte>>(PORTES_KEY)) ?? {};
+      const collectId = `${group.groupId}-porte-${Object.keys(frais).length + 1}`;
       collecte = {
         collectId,
         packageId: colis.packageId,
@@ -1070,7 +1073,7 @@ export class PaymentGroupDO {
         charged: false,
         attempts: [],
       };
-      await this.state.storage.put(PORTES_KEY, { ...portes, [collectId]: collecte });
+      await this.state.storage.put(PORTES_KEY, { ...frais, [collectId]: collecte });
     }
     const stored = ((await this.state.storage.get<Record<string, PorteCollecte>>(PORTES_KEY)) ?? {})[collecte.collectId];
     if (stored === undefined) return refusal('paiement_occupe');
