@@ -747,8 +747,9 @@ async function readAndProject(env: Env, quoteId: string): Promise<Response> {
 /**
  * Router — the buyer-facing checkout surface:
  *   POST /checkout/quote                  issue (idempotent on requestKey)
- *   GET  /checkout/quote/:id              the buyer view of a stored quote
  *   POST /checkout/quote/:id/reserve      the short atomic hold
+ * No GET of a stored quote by its id: nothing called it, and a replay of the
+ * issuing request with its own key reads the stored record.
  */
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -979,14 +980,7 @@ export default {
       return readAndProject(env, quoteId);
     }
 
-    let m = /^\/checkout\/quote\/([^/]+)$/.exec(pathname);
-    if (m && request.method === 'GET') {
-      const quoteId = decodeId(m[1]!);
-      if (quoteId === undefined) return badRequest('bad_field', 'quoteId');
-      return readAndProject(env, quoteId);
-    }
-
-    m = /^\/checkout\/quote\/([^/]+)\/reserve$/.exec(pathname);
+    let m = /^\/checkout\/quote\/([^/]+)\/reserve$/.exec(pathname);
     if (m && request.method === 'POST') {
       const quoteId = decodeId(m[1]!);
       if (quoteId === undefined) return badRequest('bad_field', 'quoteId');

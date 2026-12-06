@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ORDER_ID_PREFIX } from '../src/order-core';
 import { cleC, seance, boutiqueDe } from './seance';
 
 /**
@@ -540,5 +541,34 @@ describe('LE SUIVI — a sale that ended before delivery is counted nowhere', ()
       cursor = body.next;
     }
     expect(parPages).toEqual({ ventes: 1, netFcfa: net, apart: false });
+  });
+});
+
+/**
+ * LE DEVIS RANGÉ — a stored quote has no read door of its own: the request that
+ * issued it reads it again by its replay, and a GET by its id answers as for a
+ * quote never issued.
+ */
+describe('LE DEVIS RANGÉ — no door reads a stored quote by its id', () => {
+  it('a GET of an issued quote id answers exactly as a quote never issued: 404, no price, no quote', async () => {
+    const S = await seance(mf, 'rp10');
+    const orderId = await commandePayee(S, '0013', '70 99 88 13');
+    const ligne = await saLigne(S, orderId);
+    const idVente = String(ligne?.['orderId']);
+    expect(idVente).toBe(orderId);
+    const quoteId = idVente.slice(ORDER_ID_PREFIX.length);
+
+    const lire = async (id: string) => {
+      const res = await mf.dispatchFetch(`http://c/checkout/quote/${encodeURIComponent(id)}`);
+      return { status: res.status, body: await res.text() };
+    };
+    const emis = await lire(quoteId);
+    const jamais = await lire('quote-00000000-0000-4000-8000-000000000000');
+
+    expect(emis.status).toBe(404);
+    expect(safeJson(emis.body)).toEqual({ error: 'not_found' });
+    const champs = Object.keys(safeJson(emis.body));
+    expect(champs.filter((k) => /total|amount|subtotal|fee|quote|price|prix|montant/i.test(k)), 'no price field and no quote object').toEqual([]);
+    expect(emis, 'indistinguishable from a quote never issued').toEqual(jamais);
   });
 });

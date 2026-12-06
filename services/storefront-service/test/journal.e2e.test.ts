@@ -312,9 +312,9 @@ describe('the service writes ONE structured line per request', () => {
   }, 60_000);
 
   it('a quote, a group and an order are named only when the route names them AND the id has its minted shape', async () => {
-    const q = await appel(`/checkout/quote/${encodeURIComponent(quoteId)}`);
+    const q = await appel(`/checkout/quote/${encodeURIComponent(quoteId)}/reserve`);
     const [lq] = await lignesDe(q.cid);
-    expect(lq).toMatchObject({ route: '/checkout/quote/:quoteId', quoteId });
+    expect(lq).toMatchObject({ route: '/checkout/quote/:quoteId/reserve', quoteId });
     expect(lq).not.toHaveProperty('orderId');
 
     const grp = `grp-${'a1b2c3d4e5'.repeat(4)}`;
@@ -327,7 +327,7 @@ describe('the service writes ONE structured line per request', () => {
       ['/checkout/group/grp-not-a-minted-group', '/checkout/group/:groupId'],
       ['/checkout/order/22671935284/suivi', '/checkout/order/:orderId/suivi'],
       [`/checkout/order/ord-quote-${'z'.repeat(36)}/suivi`, '/checkout/order/:orderId/suivi'],
-      ['/checkout/quote/quote-not-a-uuid', '/checkout/quote/:quoteId'],
+      ['/checkout/quote/quote-not-a-uuid/reserve', '/checkout/quote/:quoteId/reserve'],
     ] as const) {
       const x = await appel(path);
       const [l] = await lignesDe(x.cid);

@@ -228,6 +228,8 @@ interface QuoteBody {
   payAtDoorContext?: unknown;
 }
 
+const issuingBodies = new Map<string, Partial<QuoteBody> & { requestKey: string }>();
+
 async function postQuote(body: Partial<QuoteBody> & { requestKey: string }, headers: Record<string, string> = {}) {
   const res = await mf.dispatchFetch('http://c/checkout/quote', {
     method: 'POST',
@@ -235,13 +237,21 @@ async function postQuote(body: Partial<QuoteBody> & { requestKey: string }, head
     body: JSON.stringify(body),
   });
   const text = await res.text();
+  if (res.status === 200) issuingBodies.set(String(safeJson(text)['quoteId']), body);
   return { status: res.status, text, json: safeJson(text), headers: res.headers };
 }
 
+// The read door is retired: a replay with the quote's own key reads the stored record.
 async function getQuote(id: string) {
-  const res = await mf.dispatchFetch(`http://c/checkout/quote/${encodeURIComponent(id)}`, { method: 'GET' });
+  const body = issuingBodies.get(id);
+  const res =
+    body === undefined
+      ? await mf.dispatchFetch(`http://c/checkout/quote/${encodeURIComponent(id)}`, { method: 'GET' })
+      : await mf.dispatchFetch('http://c/checkout/quote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const text = await res.text();
-  return { status: res.status, text, json: safeJson(text) };
+  const json = safeJson(text);
+  if (body !== undefined && json['quoteId'] !== id) throw new Error(`the replay of ${id} answered ${res.status} with quote ${String(json['quoteId'])}`);
+  return { status: res.status, text, json };
 }
 
 function safeJson(text: string): Record<string, unknown> {
@@ -1065,7 +1075,7 @@ describe('CheckoutDO — the payee is bound to the listing, never named by the c
 describe('CheckoutDO — a malformed id in the path is a named refusal, not a 500', () => {
   it('a lone percent escape on the quote routes answers 400, never 500', async () => {
     const get = await mf.dispatchFetch('http://c/checkout/quote/%FF', { method: 'GET' });
-    expect(get.status).toBe(400);
+    expect(get.status).toBe(404); // no longer a quote route: a never-500 witness on a malformed path
     const reserve = await mf.dispatchFetch('http://c/checkout/quote/%FF/reserve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

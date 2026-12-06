@@ -79,8 +79,9 @@ import { readStoredQuote } from './checkout-core.js';
  *     write in object B is precisely the shape that served one buyer another
  *     shop's price at SP3.2a round 3; it is not repeated here.
  *
- * The quote id rides inside the order id, and that is deliberate and harmless:
- * the only party holding an order id is the buyer who already holds the quote id.
+ * The quote id rides inside the order id, and that is deliberate. The stored
+ * quote's read door is retired: nothing called it, and a replay of the issuing
+ * request with its own key reads the stored record.
  */
 export const ORDER_ID_PREFIX = 'ord-';
 export function orderIdForQuote(quoteId: string): string {

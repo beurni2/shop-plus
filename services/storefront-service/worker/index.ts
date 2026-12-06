@@ -435,7 +435,6 @@ const ROUTES: readonly string[] = [
   '/listes/:liste/fermer',
   '/listes/:liste/cadeaux',
   '/checkout/quote',
-  '/checkout/quote/:quoteId',
   '/checkout/quote/:quoteId/reserve',
   '/checkout/order',
   '/checkout/order/:orderId',
