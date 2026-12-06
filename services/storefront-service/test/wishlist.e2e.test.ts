@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
+import { PackageLostEventSchema } from '@platform/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OPS_SECRET, seance, boutiqueDe } from './seance';
 
@@ -1268,4 +1269,106 @@ describe('EN-LIGNE-1 — the liste doors are closed with the boutique', () => {
     // Her liste itself is untouched: still the one article she wished for.
     expect(((await lireListe(token)).json['liste'] as { articles: { pid: string }[] }).articles.map((a) => a.pid)).toEqual(['pv-le-1']);
   }, 120_000);
+});
+
+/* ─────── a gift that will not arrive: the friend's list offers the wish again ─────── */
+
+/** Polls the friend's public read until the pid is no longer « offert », or the time runs out. */
+async function offertRetire(token: string, pid: string, timeoutMs = 8_000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const lu = await lireListe(token);
+    const articles = (lu.json['liste'] as { articles?: { pid: string; offert: boolean }[] } | undefined)?.articles ?? [];
+    if (articles.find((a) => a.pid === pid)?.offert === false) return true;
+    if (Date.now() > deadline) return false;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+/** A progress fact on the shared credential (this world has no separate Séra key: it opens either writer). */
+async function progres(event: unknown): Promise<{ status: number; text: string }> {
+  const res = await mf.dispatchFetch('http://c/fulfillment/progress', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${PROGRESS_SECRET}` },
+    body: JSON.stringify(event),
+  });
+  return { status: res.status, text: await res.text() };
+}
+
+const enveloppe = (commandId: string, correlationId: string, actor: string) => ({
+  command_id: commandId, correlation_id: correlationId, aggregateVersion: 1, actor, serverTime: T0, version: '1',
+});
+
+async function outboxDe(orderId: string): Promise<{ listeOffert?: { status?: string }; listePlusOffert?: { status?: string } }> {
+  const ns = await mf.getDurableObjectNamespace('ORDER');
+  return (await (await ns.get(ns.idFromName(orderId)).fetch('https://do/entry/outbox')).json()) as never;
+}
+
+describe('a gift that will not arrive is no longer « déjà offert »', () => {
+  const fins: [string, string, (orderId: string) => unknown][] = [
+    ['the supplier refuses it', '0101', (orderId) => ({
+      name: 'fulfillment.rejected.v1',
+      envelope: enveloppe(`ful-rejected-${orderId}`, `corr-${orderId}`, 'offer-service:fulfillment'),
+      payload: { orderId, at: T0 },
+    })],
+    ['Séra loses the parcel', '0102', (orderId) => PackageLostEventSchema.parse({
+      name: 'package.lost.v1',
+      envelope: enveloppe(`lost-${orderId}`, `corr-lost-${orderId}`, 'custody-service:e1'),
+      payload: { orderId, at: T0 },
+    })],
+    ['Séra refuses it at pickup', '0103', (orderId) => ({
+      name: 'delivery.refused.v1',
+      envelope: enveloppe(`refus-${orderId}`, `corr-${orderId}`, 'custody-service:e1'),
+      payload: { order_id: orderId, task_id: `task-${orderId}`, rejection: 'pickup_refusal', fault_class: 'seller', failed_checks: ['emballage_intact'] },
+    })],
+  ];
+  for (const [quoi, n, fait] of fins) {
+    it(`${quoi}: her refund is decided, and the friend's list offers the wish again`, async () => {
+      const { slug, resellerId } = await boutique(n);
+      const token = (await creerListe(slug)).json['token'] as string;
+      const o = await ordered(n, slug, resellerId, 'pv-le-1', token);
+      expect(o.status).toBe(200);
+      await confirmOrder(o.orderId, o.buyerTotal);
+      expect(await offertVisible(token, 'pv-le-1')).toBe(true);
+
+      const r = await progres(fait(o.orderId));
+      expect(r.status, r.text).toBe(200);
+      expect(await offertRetire(token, 'pv-le-1')).toBe(true);
+      const lu = await lireListe(token);
+      expect((lu.json['liste'] as { articles: unknown }).articles).toEqual([
+        { pid: 'pv-le-1', offert: false },
+        { pid: 'pv-le-2', offert: false },
+      ]);
+      expect((await outboxDe(o.orderId)).listePlusOffert?.status).toBe('delivered');
+    });
+  }
+
+  it('control: a gift delivered stays « déjà offert », and nothing is sent to take it back', async () => {
+    const { slug, resellerId } = await boutique('0104');
+    const token = (await creerListe(slug)).json['token'] as string;
+    const o = await ordered('0104', slug, resellerId, 'pv-le-1', token);
+    await confirmOrder(o.orderId, o.buyerTotal);
+    expect(await offertVisible(token, 'pv-le-1')).toBe(true);
+
+    const v = await progres({
+      name: 'delivery.validated.v1',
+      envelope: enveloppe(`eligibility-${o.orderId}`, `corr-${o.orderId}`, 'custody-service:e1'),
+      payload: {
+        order_id: o.orderId, task_id: `task-${o.orderId}`, validation_id: `val-${o.orderId}`,
+        result: 'validated', settlement_eligibility: true, supplier_ref: 'supplier-le-001',
+      },
+    });
+    expect(v.status, v.text).toBe(200);
+    // A later refusal fact after the delivery was accepted decides no refund either.
+    const apres = await progres({
+      name: 'fulfillment.rejected.v1',
+      envelope: enveloppe(`ful-rejected-${o.orderId}`, `corr-${o.orderId}`, 'offer-service:fulfillment'),
+      payload: { orderId: o.orderId, at: T0 },
+    });
+    expect(apres.status, apres.text).toBe(200);
+    expect(await offertRetire(token, 'pv-le-1', 1_500)).toBe(false);
+    const ob = await outboxDe(o.orderId);
+    expect(ob.listeOffert?.status).toBe('delivered');
+    expect(ob.listePlusOffert).toBeUndefined();
+  });
 });

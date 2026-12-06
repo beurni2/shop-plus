@@ -224,6 +224,15 @@ function finieAvantAcceptation(remboursement: RemboursementStocke | undefined, o
  */
 const LISTE_OFFERT_KEY = 'liste-offert-outbox';
 /**
+ * The offert mark's way back: when THIS order's refund is decided the gift
+ * will not arrive, so the liste offers the wish again (`/entry/plus-offert`,
+ * which lifts the mark only if this order set it). Written in the SAME put as
+ * the decided refund, for the same orders as the offert row, and sent only
+ * once the offert row is no longer pending — a lift that overtook its mark
+ * would leave the wish marked by a gift that is not coming.
+ */
+const LISTE_PLUS_OFFERT_KEY = 'liste-plus-offert-outbox';
+/**
  * VRAI-SUIVI (founder rulings 2026-08-10, all approved) — THE BUYER'S OWN READ
  * TOKEN, minted at order create from the OS CSPRNG and served ON THE CREATE
  * RESPONSE ONLY (the `noteVocale` create-only discipline). It is the ONE
@@ -1474,6 +1483,12 @@ export class OrderDO {
         attempts?: number;
         deliveredAt?: string;
       }>(LISTE_OFFERT_KEY);
+      // …and its way back after a decided refund, STATUS ONLY likewise.
+      const plusOffert = await this.state.storage.get<{
+        status?: string;
+        attempts?: number;
+        deliveredAt?: string;
+      }>(LISTE_PLUS_OFFERT_KEY);
       // COLIS-2 — each collection reference's fate on its way to custody.
       const references = await this.state.storage.get<Record<string, DoorReferenceRow>>(DOOR_REFERENCE_KEY);
       return Response.json({
@@ -1537,6 +1552,15 @@ export class OrderDO {
                 status: offert.status,
                 attempts: offert.attempts,
                 ...(offert.deliveredAt !== undefined ? { deliveredAt: offert.deliveredAt } : {}),
+              },
+            }
+          : {}),
+        ...(plusOffert !== undefined
+          ? {
+              listePlusOffert: {
+                status: plusOffert.status,
+                attempts: plusOffert.attempts,
+                ...(plusOffert.deliveredAt !== undefined ? { deliveredAt: plusOffert.deliveredAt } : {}),
               },
             }
           : {}),
@@ -3783,7 +3807,7 @@ export class OrderDO {
     const referencePending = await this.flushDoorReferenceOutbox();
     const doorSignalPending = referencePending > 0 ? await this.doorSignalEnAttente() : await this.flushDoorSignalOutbox();
     const refusPending = await this.flushBoutikRefusedOutbox();
-    const offertPending = await this.flushListeOffertOutbox();
+    const offertPending = Math.max(await this.flushListeOffertOutbox(), await this.flushListePlusOffertOutbox());
     // RESERVATION-REGLE-1 adds the EIGHTH — the reservation release — likewise,
     // and the stuck-saga watch beside the wires.
     const releasePending = await this.flushReleaseOutbox();
@@ -4457,6 +4481,53 @@ export class OrderDO {
     const attempts = outbox.attempts + 1;
     await this.state.storage.put(LISTE_OFFERT_KEY, { ...outbox, attempts });
     await this.nonLivre(LISTE_OFFERT_KEY, attempts, panne);
+    return attempts;
+  }
+
+  /**
+   * The mark's way back, on the offert wire's own terms: every 200 is
+   * complete (`cleared`, `not_ours`, `absent`, `ignored`). It waits while the
+   * offert row is still pending — that row's own count keeps the alarm going.
+   */
+  private async flushListePlusOffertOutbox(): Promise<number> {
+    const outbox = await this.state.storage.get<{
+      status: 'pending' | 'delivered';
+      fact?: { listeRef: string; pid: string; orderId: string };
+      attempts: number;
+      deliveredAt?: string;
+    }>(LISTE_PLUS_OFFERT_KEY);
+    if (outbox === undefined || outbox.status !== 'pending' || outbox.fact === undefined) return 0;
+    if ((await this.state.storage.get<{ status?: string }>(LISTE_OFFERT_KEY))?.status === 'pending') return 0;
+
+    let delivered = false;
+    let panne: Panne = { reason: 'not_configured' };
+    const ns = this.env.WISHLIST;
+    if (ns !== undefined) {
+      const res = await ns
+        .get(ns.idFromName(`liste:${outbox.fact.listeRef}`))
+        .fetch(
+          new Request('https://do/entry/plus-offert', {
+            method: 'POST',
+            body: JSON.stringify({ pid: outbox.fact.pid, orderId: outbox.fact.orderId }),
+          }),
+        )
+        .catch(() => undefined);
+      delivered = res !== undefined && res.ok;
+      panne = panneDe(res);
+    }
+
+    if (delivered) {
+      await this.state.storage.put(LISTE_PLUS_OFFERT_KEY, {
+        ...outbox,
+        status: 'delivered',
+        attempts: outbox.attempts + 1,
+        deliveredAt: new Date().toISOString(),
+      });
+      return 0;
+    }
+    const attempts = outbox.attempts + 1;
+    await this.state.storage.put(LISTE_PLUS_OFFERT_KEY, { ...outbox, attempts });
+    await this.nonLivre(LISTE_PLUS_OFFERT_KEY, attempts, panne);
     return attempts;
   }
 
@@ -6191,7 +6262,19 @@ export class OrderDO {
       retenu: plan.retenu,
       lignes: plan.lignes.map((l) => ({ ...l, refundKey: mintRefundKey(), etat: 'a_demander', essais: 0 })),
     };
-    await this.state.storage.put(REFUND_KEY, record);
+    // Decided: a gift from a liste will not arrive, so the wish is offered
+    // again. The row rides this refund's own alarm: a liste order is paid in
+    // full up front, so its decided refund always has a line to ask, and every
+    // caller arms for that line.
+    const plusOffert =
+      origin.listeRef !== undefined && origin.fulfillment !== undefined
+        ? {
+            status: 'pending' as const,
+            fact: { listeRef: origin.listeRef, pid: origin.fulfillment.productVersionId, orderId: origin.orderId },
+            attempts: 0,
+          }
+        : undefined;
+    await this.state.storage.put({ [REFUND_KEY]: record, ...(plusOffert !== undefined ? { [LISTE_PLUS_OFFERT_KEY]: plusOffert } : {}) });
     // A re-decided refund arrives on a redelivery branch, which re-arms only an
     // order with no alarm at all; an alarm booked later for another wire would
     // leave these new lines unasked until it fires.

@@ -3,6 +3,7 @@ import {
   applyListeUpdate,
   applyOffert,
   projectListe,
+  retirerOffert,
   validateListeCreate,
   validateListeUpdate,
   LISTE_REF,
@@ -116,6 +117,31 @@ describe('applyOffert — first-wins forever', () => {
     const out = applyOffert(record([{ pid: 'pv-1' }]), 'pv-autre', 'ord-a', '2026-08-25T09:00:00.000Z');
     expect(out.status).toBe('absent');
     expect(out.record.articles).toEqual([{ pid: 'pv-1' }]);
+  });
+});
+
+describe('retirerOffert — a refunded gift is offered again, by its own order only', () => {
+  const marque = { orderId: 'ord-a', at: '2026-08-25T09:00:00.000Z' };
+
+  it('clears the mark its own order set, and nothing else on the liste', () => {
+    const out = retirerOffert(record([{ pid: 'pv-1', offert: marque }, { pid: 'pv-2', offert: { orderId: 'ord-b', at: marque.at } }]), 'pv-1', 'ord-a');
+    expect(out.status).toBe('cleared');
+    expect(out.record.articles).toEqual([{ pid: 'pv-1' }, { pid: 'pv-2', offert: { orderId: 'ord-b', at: marque.at } }]);
+    // and the next friend's order marks it again, first-wins as before
+    expect(applyOffert(out.record, 'pv-1', 'ord-c', '2026-08-26T09:00:00.000Z').status).toBe('marked');
+  });
+
+  it('never clears a mark another order set: that gift is still coming', () => {
+    const r = record([{ pid: 'pv-1', offert: marque }]);
+    const out = retirerOffert(r, 'pv-1', 'ord-autre');
+    expect(out.status).toBe('not_ours');
+    expect(out.record).toBe(r);
+  });
+
+  it('an unmarked pid, or one no longer on the liste, is a complete outcome that changes nothing', () => {
+    const r = record([{ pid: 'pv-1' }]);
+    expect(retirerOffert(r, 'pv-1', 'ord-a')).toEqual({ record: r, status: 'not_ours' });
+    expect(retirerOffert(r, 'pv-autre', 'ord-a')).toEqual({ record: r, status: 'absent' });
   });
 });
 
