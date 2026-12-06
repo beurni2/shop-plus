@@ -3115,6 +3115,8 @@ function compteSuivi(): { ajouter: (p: Record<string, unknown>) => void; champs:
   return {
     ajouter(p) {
       if (p['state'] !== 'confirmed' || typeof p['resellerNet'] !== 'number') return;
+      // A sale that ended before delivery is counted nowhere — her own book's rule.
+      if (p['refusee'] === true) return;
       const lien = p['lienProche'] as { resolution?: unknown } | undefined;
       if (lien !== undefined && lien.resolution !== 'clear') {
         misesDeCote += 1;
