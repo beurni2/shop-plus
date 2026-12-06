@@ -68,6 +68,8 @@ let boutikRespond: 'ok' | 'down' = 'ok';
 /** STOCK-VENDU-1b — every REFUSED-course relay, verbatim, its own knob. */
 const refusedPosts: { auth: string | null; body: unknown; status: number }[] = [];
 let refusedRespond: 'ok' | 'down' = 'ok';
+/** The confirmed-sale door's own knob: down answers 500, as the two doors above do. */
+let confirmedRespond: 'ok' | 'down' = 'ok';
 
 let mf: Miniflare;
 
@@ -92,6 +94,7 @@ function makeMf(persistDir: string, extraBindings: Record<string, string> = {}):
       OFFER: async (request: Request) => {
         const path = new URL(request.url).pathname;
         if (request.method === 'POST' && path === '/fulfillment/order-confirmed') {
+          if (confirmedRespond === 'down') return Response.json({ ok: false }, { status: 500 });
           const body = (await request.json().catch(() => null)) as { payload?: { orderId?: string } } | null;
           if (typeof body?.payload?.orderId === 'string') registered.add(body.payload.orderId);
           return Response.json({ ok: true, status: 'registered' });
@@ -193,6 +196,8 @@ const freshKey = (): string => `rk-liv-${String((keySeq += 1)).padStart(4, '0')}
 /** The buyer's own road, to a PAID order. */
 /** REMBOURSEMENT-1 — each real order's buyer quote, as the quote door answered it. */
 const devis = new Map<string, { amountPaidAtCheckout: number; deliveryFee: number }>();
+/** Each real order's payment webhook, byte for byte, so the provider can send it again. */
+const paiements = new Map<string, string>();
 
 async function realOrder(n: string): Promise<string> {
   const S = await seance(mf, `liv${n}`);
@@ -248,21 +253,23 @@ async function realOrder(n: string): Promise<string> {
   };
   const legKey = auditRec.legKeys?.['checkout'];
   if (legKey === undefined) throw new Error(`no checkout leg key on ${orderId}`);
+  const corpsPaiement = JSON.stringify({
+    name: 'payment.checkout_leg_confirmed.v1',
+    envelope: {
+      command_id: `whk-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 1,
+      actor: 'sandbox:founder', serverTime: new Date().toISOString(), version: '1',
+    },
+    payload: {
+      provider: 'sandbox-provider', payment_attempt_id: legKey,
+      collectRef: `collect-${orderId}`, amount: Number(vue['amountPaidAtCheckout']),
+      fee: 0, status: 'held', order_id: orderId, redelivery: false,
+    },
+  });
+  paiements.set(orderId, corpsPaiement);
   const paid = await mf.dispatchFetch('http://c/checkout/webhook/payment', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Payment-Webhook-Key': WEBHOOK_SECRET },
-    body: JSON.stringify({
-      name: 'payment.checkout_leg_confirmed.v1',
-      envelope: {
-        command_id: `whk-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 1,
-        actor: 'sandbox:founder', serverTime: new Date().toISOString(), version: '1',
-      },
-      payload: {
-        provider: 'sandbox-provider', payment_attempt_id: legKey,
-        collectRef: `collect-${orderId}`, amount: Number(vue['amountPaidAtCheckout']),
-        fee: 0, status: 'held', order_id: orderId, redelivery: false,
-      },
-    }),
+    body: corpsPaiement,
   });
   if (paid.status !== 200) throw new Error(`setup: webhook ${paid.status} ${await paid.text()}`);
   return orderId;
@@ -291,6 +298,7 @@ async function outboxOf(orderId: string) {
   const ns = await mf.getDurableObjectNamespace('ORDER');
   const res = await ns.get(ns.idFromName(orderId)).fetch('https://do/entry/outbox');
   return (await res.json()) as {
+    outbox?: { status: string; attempts: number; deliveredAt?: string };
     livraisonOutbox?: { status: string; attempts: number; deliveredAt?: string };
     refusOutbox?: { status: string; attempts: number; deliveredAt?: string };
   };
@@ -952,4 +960,67 @@ describe('REMBOURSEMENT-2 — a refund that cannot finish by itself is told to t
       expect((await auditDe(orderId)).reconAlerts.filter((y) => y.name === 'saga.stuck.v1' && y.payload['stuck_in'] === 'refund')).toHaveLength(1);
     }, 60_000);
   });
+});
+
+/**
+ * A WIRE WAITING ON ITS BACKOFF GOES OUT WHEN ITS FACT IS REPEATED. Boutik+
+ * misses the message once, so the order books its next try two minutes out;
+ * Boutik+ is back, and the same fact arrives again. The repeat brings the
+ * order's alarm forward — not only when no alarm is set at all — so the
+ * message leaves within seconds, not on the two-minute rung.
+ */
+describe('a message to Boutik+ waiting on its next try leaves as soon as its fact is repeated', () => {
+  async function jusqua<T>(lire: () => Promise<T>, ok: (v: T) => boolean, timeoutMs: number): Promise<T> {
+    const deadline = Date.now() + timeoutMs;
+    let v = await lire();
+    while (!ok(v) && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 50));
+      v = await lire();
+    }
+    return v;
+  }
+  const relayeeA = (orderId: string) => () =>
+    refusedPosts.some((p) => p.status === 200 && (p.body as { payload?: { order_id?: string } })?.payload?.order_id === orderId);
+
+  it('the sale: Boutik+ missed it once; the provider sends the payment again, and the sale reaches Boutik+ within seconds', async () => {
+    confirmedRespond = 'down';
+    let orderId = '';
+    try {
+      orderId = await realOrder('0401');
+      const essaye = await jusqua(() => outboxOf(orderId), (o) => (o.outbox?.attempts ?? 0) >= 1, 5_000);
+      expect(essaye.outbox?.status, 'missed once, waiting on its next try').toBe('pending');
+    } finally {
+      confirmedRespond = 'ok';
+    }
+    expect(registered.has(orderId)).toBe(false);
+
+    const encore = await mf.dispatchFetch('http://c/checkout/webhook/payment', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Payment-Webhook-Key': WEBHOOK_SECRET },
+      body: paiements.get(orderId)!,
+    });
+    expect(`${encore.status} ${safeJson(await encore.text())['status']}`).toBe('200 duplicate');
+    const apres = await jusqua(() => outboxOf(orderId), (o) => o.outbox?.status === 'delivered', 5_000);
+    expect(apres.outbox?.status, 'the sale left on the repeat, not two minutes later').toBe('delivered');
+    expect(registered.has(orderId)).toBe(true);
+  }, 60_000);
+
+  it('the refusal: Boutik+ missed it once; Séra sends the refused course again, and the refusal reaches Boutik+ within seconds', async () => {
+    const orderId = await realOrder('0402');
+    refusedRespond = 'down';
+    try {
+      expect((await progress(refusedEvent(orderId))).status).toBe(200);
+      const essaye = await jusqua(() => outboxOf(orderId), (o) => (o.refusOutbox?.attempts ?? 0) >= 1, 5_000);
+      expect(essaye.refusOutbox?.status, 'missed once, waiting on its next try').toBe('pending');
+    } finally {
+      refusedRespond = 'ok';
+    }
+    expect(relayeeA(orderId)()).toBe(false);
+
+    const encore = await progress(refusedEvent(orderId));
+    expect(`${encore.status} ${safeJson(await encore.text())['status']}`).toBe('200 duplicate');
+    const apres = await jusqua(() => outboxOf(orderId), (o) => o.refusOutbox?.status === 'delivered', 5_000);
+    expect(apres.refusOutbox?.status, 'the refusal left on the repeat, not two minutes later').toBe('delivered');
+    expect(relayeeA(orderId)()).toBe(true);
+  }, 60_000);
 });
