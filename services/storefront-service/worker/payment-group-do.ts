@@ -737,13 +737,19 @@ export class PaymentGroupDO {
       const view = res.json?.['view'] as BuyerOrderView | undefined;
       if (res.status === 200 && view !== undefined) views.set(orderId, view);
     }
-    if (still.length === 0) {
+    // Another pass may have written while these were carried: a newer
+    // attempt's notice is its own, and an order it reached stays reached.
+    const actuel = await this.state.storage.get<Notice>(NOTICE_KEY);
+    if (actuel === undefined) return { heard: true, views };
+    if (actuel.attemptId !== notice.attemptId) return { heard: false, views };
+    const reste = actuel.remaining.filter((orderId) => still.includes(orderId));
+    if (reste.length === 0) {
       await this.state.storage.delete(NOTICE_KEY);
       return { heard: true, views };
     }
-    const attempts = notice.attempts + 1;
-    await this.state.storage.put(NOTICE_KEY, { ...notice, remaining: still, attempts });
-    await this.nonLivre(NOTICE_KEY, attempts, { remaining: still.length });
+    const attempts = actuel.attempts + 1;
+    await this.state.storage.put(NOTICE_KEY, { ...actuel, remaining: reste, attempts });
+    await this.nonLivre(NOTICE_KEY, attempts, { remaining: reste.length });
     await this.armer(Date.now() + Math.min(3_600_000, 60_000 * 2 ** Math.min(attempts, 6)));
     return { heard: false, views };
   }
