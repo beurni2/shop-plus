@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { MockPaymentProvider } from '@shop-plus/commerce-core';
 import { afterAll, describe, expect, it } from 'vitest';
+import { composeSandboxRefund } from '../../../scripts/sandbox-payment-confirm.mjs';
 import { cleC, seance, boutiqueDe } from './seance';
 
 /**
@@ -242,6 +243,66 @@ async function lignesDePaiement(orderId: string): Promise<unknown> {
   return safeJson(await res.text())['obligations'];
 }
 
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** The checkout payment's confirmation exactly as `payer` sent it, under another command id: the same money announced again. */
+async function encoreLaCaisse(orderId: string, paye: number, commandId: string): Promise<{ status: number; body: Record<string, unknown> }> {
+  const cle = (await audit(orderId)).legKeys['checkout'];
+  const res = await monde().dispatchFetch('http://c/checkout/webhook/payment', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Payment-Webhook-Key': WEBHOOK_SECRET },
+    body: JSON.stringify({
+      name: 'payment.checkout_leg_confirmed.v1',
+      envelope: {
+        command_id: commandId, correlation_id: `corr-${orderId}`, aggregateVersion: 1,
+        actor: 'sandbox:founder', serverTime: new Date().toISOString(), version: '1',
+      },
+      payload: {
+        provider: 'sandbox-provider', payment_attempt_id: cle,
+        collectRef: `collect-${orderId}`, amount: paye,
+        fee: 0, status: 'held', order_id: orderId, redelivery: false,
+      },
+    }),
+  });
+  return { status: res.status, body: safeJson(await res.text()) };
+}
+
+/** Séra brought the parcel back: refused on the seller's fault, on Séra's own credential. */
+async function refusee(orderId: string): Promise<void> {
+  const res = await monde().dispatchFetch('http://c/fulfillment/progress', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${PROGRESS_SECRET}` },
+    body: JSON.stringify({
+      name: 'delivery.refused.v1',
+      envelope: {
+        command_id: `refus-${orderId}`, correlation_id: `corr-${orderId}`,
+        aggregateVersion: 9, actor: 'custody-service:e1', serverTime: new Date().toISOString(), version: '1',
+      },
+      payload: { order_id: orderId, task_id: `task-${orderId}`, rejection: 'valid_rejection', fault_class: 'seller' },
+    }),
+  });
+  if (res.status !== 200) throw new Error(`setup: refusal ${res.status} ${await res.text()}`);
+}
+
+/** The founder's sandbox tool: wait until the order asked the provider for her refund, then confirm every one. */
+async function rembourser(orderId: string): Promise<void> {
+  const fin = Date.now() + 20_000;
+  let res = await monde().dispatchFetch(`http://c/checkout/webhook/refund-key/${encodeURIComponent(orderId)}`, { headers: { 'X-Payment-Webhook-Key': WEBHOOK_SECRET } });
+  while (res.status !== 200) {
+    if (Date.now() > fin) throw new Error(`setup: the refund of ${orderId} was never asked`);
+    await pause(200);
+    res = await monde().dispatchFetch(`http://c/checkout/webhook/refund-key/${encodeURIComponent(orderId)}`, { headers: { 'X-Payment-Webhook-Key': WEBHOOK_SECRET } });
+  }
+  for (const r of safeJson(await res.text())['remboursements'] as { refundKey: string; amount: number; collectRef: string }[]) {
+    const ok = await monde().dispatchFetch('http://c/checkout/webhook/refund', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Payment-Webhook-Key': WEBHOOK_SECRET },
+      body: JSON.stringify(composeSandboxRefund(orderId, r, new Date().toISOString())),
+    });
+    if (ok.status !== 200) throw new Error(`setup: refund confirmation ${ok.status} ${await ok.text()}`);
+  }
+}
+
 describe('provider confirmations the order refuses — nothing reaches the book, custody or the payout lines', () => {
   it('a door confirmation on an order whose door was never charged is refused even when its charge id is null: door still due, no door money, no door signal', async () => {
     mf ??= monter();
@@ -287,5 +348,32 @@ describe('provider confirmations the order refuses — nothing reaches the book,
     const v = await livree(c.orderId);
     expect({ status: v.status, reason: v.body['reason'] }).toEqual({ status: 409, reason: 'eligibility_before_funded_legs' });
     expect(await lignesDePaiement(c.orderId)).toEqual([]);
+  });
+
+  it('the same payment confirmed again after her refund is refused and alerted once, however often it comes back; a paid order alerts the same way', async () => {
+    mf ??= monter();
+    const S = await seance(monde(), 'cr3');
+    const c = await commande(S, '0003', '76 10 20 33', 'FULL_PREPAY');
+    await payer(c.orderId, c.paye);
+    await refusee(c.orderId);
+    await rembourser(c.orderId);
+    const avant = await audit(c.orderId);
+    expect(avant.state).toBe('refunded');
+
+    for (const fois of [1, 2]) {
+      const res = await encoreLaCaisse(c.orderId, c.paye, `whk-rival-${c.orderId}`);
+      expect({ fois, status: res.status, error: res.body['error'] }).toEqual({ fois, status: 409, error: 'out_of_order' });
+    }
+    const apres = await audit(c.orderId);
+    expect(apres.state).toBe('refunded');
+    expect(apres.escrow).toEqual(avant.escrow);
+    expect(apres.reconAlerts.map((a) => [a.payload['alert'], a.payload['local_state']])).toEqual([['conflicting_provider_confirmation', 'refunded']]);
+
+    // Control: on an order paid and not refunded, the same second confirmation is refused and alerted as before.
+    const t = await commande(await seance(monde(), 'cr4'), '0004', '76 10 20 34', 'FULL_PREPAY');
+    await payer(t.orderId, t.paye);
+    const res = await encoreLaCaisse(t.orderId, t.paye, `whk-rival-${t.orderId}`);
+    expect({ status: res.status, error: res.body['error'] }).toEqual({ status: 409, error: 'out_of_order' });
+    expect((await audit(t.orderId)).reconAlerts.map((a) => [a.payload['alert'], a.payload['local_state']])).toEqual([['conflicting_provider_confirmation', 'confirmed']]);
   });
 });

@@ -710,9 +710,11 @@ export class OrderSpine {
       // the leg already funded. A redelivery of the genuine webhook carries
       // the SAME command_id and was absorbed above, so what reaches here
       // naming our charge on a paid order is a confirmation that should not
-      // exist twice. The refusal stands; the alert is the point.
+      // exist twice. The refusal stands; the alert is the point. A refunded
+      // order is no exception: its money went back, and a second announcement
+      // of it is the same contradiction.
       if (
-        (this.journeyState.state === 'paid' || this.journeyState.state === 'confirmed') &&
+        (this.journeyState.state === 'paid' || this.journeyState.state === 'confirmed' || this.journeyState.state === 'refunded') &&
         this.checkWebhookIds(late, expectedProviderKey) === null
       ) {
         return {
@@ -862,7 +864,7 @@ export class OrderSpine {
         };
       }
       if (
-        (this.journeyState.state === 'paid' || this.journeyState.state === 'confirmed') &&
+        (this.journeyState.state === 'paid' || this.journeyState.state === 'confirmed' || this.journeyState.state === 'refunded') &&
         this.checkGroupWebhookIds(late, expectedProviderKey, groupe) === null
       ) {
         return {

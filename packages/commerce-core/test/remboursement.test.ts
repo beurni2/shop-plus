@@ -375,6 +375,60 @@ describe('REMBOURSEMENT-1 — one article refunded out of a grouped collection',
   });
 });
 
+describe('a second confirmation of a payment already refunded is refused AND alerted', () => {
+  /** The mock's own confirmation of this order's charge, under a fresh command_id: the same money announced twice. */
+  const rivale = (provider: MockPaymentProvider, orderId: string, commandId: string) => {
+    const e = provider.webhookDeliveryPlan().find((d) => d.event.name === 'payment.checkout_leg_confirmed.v1' && d.event.payload['order_id'] === orderId)!.event;
+    return { ...e, envelope: { ...e.envelope, command_id: commandId } };
+  };
+
+  it('one order: refused out_of_order with conflicting_provider_confirmation; the order stays refunded, the record untouched', () => {
+    const c = commandePayee('r9');
+    const attendus = demander(c, JUSTIFIE);
+    expect(c.spine.onProviderRefundEvent(refundEvents(c.provider)[0], attendus).applied).toBe(true);
+    expect(c.spine.journey.state).toBe('refunded');
+    const avant = JSON.stringify(c.spine.ledger.escrowFor(c.orderId));
+
+    const out = c.spine.onProviderPaymentEvent(rivale(c.provider, c.orderId, 'whk-rival-r9'), 'att-r9');
+    expect(out.applied).toBe(false);
+    if (!out.applied) {
+      expect(out.reason).toBe('out_of_order');
+      expect(out.alert?.payload).toMatchObject({ alert: 'conflicting_provider_confirmation', leg: 'checkout', local_state: 'refunded' });
+    }
+    expect(c.spine.journey.state).toBe('refunded');
+    expect(JSON.stringify(c.spine.ledger.escrowFor(c.orderId))).toBe(avant);
+  });
+
+  it('a grouped order: the same refusal and alert, naming the group', () => {
+    const provider = new MockPaymentProvider();
+    const a = commandePayeeEnGroupe('gr', provider);
+    const b = commandePayeeEnGroupe('gs', provider);
+    const total = a.quote.amountPaidAtCheckout + b.quote.amountPaidAtCheckout;
+    const groupe = { groupId: 'grp-rs', correlationId: 'corr-grp-rs', parts: [
+      { orderId: a.orderId, amount: a.quote.amountPaidAtCheckout },
+      { orderId: b.orderId, amount: b.quote.amountPaidAtCheckout },
+    ] };
+    provider.initiateCharge({ orderId: 'grp-rs', paymentAttemptId: 'pk-grp-rs', amount: total, correlationId: 'corr-grp-rs', requestedAtIso: T, legType: 'checkout' });
+    for (const o of [a, b]) {
+      expect(o.spine.onGroupProviderPaymentEvent(rivale(provider, 'grp-rs', 'whk-grp-rs'), 'pk-grp-rs', groupe).applied).toBe(true);
+      expect(o.spine.confirmOrder({ command_id: `cf-${o.orderId}`, actor: 't', serverTime: T }).applied).toBe(true);
+    }
+    const plan = a.spine.decideRefund(JUSTIFIE);
+    if (!plan.ok) throw new Error('plan');
+    expect(provider.initiateRefund({ orderId: a.orderId, refundKey: 'rf-gr', collectRef: 'collect-pk-grp-rs', amount: a.quote.amountPaidAtCheckout, correlationId: a.correlationId, requestedAtIso: T, legType: 'checkout' }).outcome).toBe('accepted');
+    expect(a.spine.onProviderRefundEvent(refundEvents(provider)[0]!, plan.lignes.map((l) => ({ ...l, refundKey: 'rf-gr' }))).applied).toBe(true);
+    expect(a.spine.journey.state).toBe('refunded');
+
+    const out = a.spine.onGroupProviderPaymentEvent(rivale(provider, 'grp-rs', 'whk-rival-grp-rs'), 'pk-grp-rs', groupe);
+    expect(out.applied).toBe(false);
+    if (!out.applied) {
+      expect(out.reason).toBe('out_of_order');
+      expect(out.alert?.payload).toMatchObject({ alert: 'conflicting_provider_confirmation', group_id: 'grp-rs', local_state: 'refunded' });
+    }
+    expect(a.spine.journey.state).toBe('refunded');
+  });
+});
+
 function commandePayeeEnGroupe(seed: string, _provider: MockPaymentProvider) {
   const issued = issueQuote(
     { flags, now: () => new Date(T), newId: () => `quote-${seed}` },
