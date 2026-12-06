@@ -159,6 +159,16 @@ jobs:
           # ordinary visit. Unset elsewhere keeps the harness for local walks.
           VITE_PROFILE: 'production'
         run: node scripts/gates/pwa-payload-budget.mjs
+      # The site has no /health: the live check reads which commit it was
+      # built from in this file, written beside the page after the budget
+      # gate above (it judges the page as built). Only the commit and the
+      # canon's version, both public.
+      - name: Stamp the release beside the page (read by service-canon-drift)
+        env:
+          PUBLISHED_SHA: ${{ needs.decide.outputs.sha }}
+        run: |
+          CANON="$(node -p "require('./node_modules/@platform/contracts/package.json').version")"
+          printf '{"release":"%s","canon":"%s"}\n' "$PUBLISHED_SHA" "$CANON" > apps/buyer-pwa/dist/release.json
       # BUG 2 — the publish ships dist AS-IS. The old redirect-wrapper (a fresh
       # index.html that meta-refreshed to app.html) CLOBBERED the SPA restore:
       # the 404.html sends every /v/ and /s/ deep link to `/shop-plus/?/…`,
