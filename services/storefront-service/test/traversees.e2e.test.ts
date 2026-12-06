@@ -937,7 +937,7 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       expect(horsReseau).toEqual([]);
     }, 120_000);
 
-    it("R2 · THE SEAM: the rider refuses the parcel at custody's door, and Séra's own book reads the order cancelled — off « à préparer », refused at compose, let go by « Retirer »", async () => {
+    it("R2 · THE SEAM: the rider refuses the parcel at custody's door, and Séra's own book reads the order cancelled — off « à préparer », refused at compose, let go by « Reprendre », and « Retirer » finds nothing left", async () => {
       const c = await commander('p23-r2');
       await payer(c);
       const k = await auRamassage([{ orderId: c.orderId, pv: PV }], 'rider-p23-r2', 'p23r2');
@@ -956,8 +956,9 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       expect({ status: tache.status, admitted: tache.json['admitted'], reason: tache.json['reason'] }, JSON.stringify(tache.json)).toEqual({
         status: 422, admitted: false, reason: 'order_cancelled',
       });
+      // « Reprendre » on a cancelled order's course whose parcel no courier holds ends its waiting task itself, so « Retirer » finds nothing left.
       const ret = await retirer(c.orderId, 'p23r2');
-      expect({ status: ret.status, body: ret.json }, JSON.stringify(ret.json)).toMatchObject({ status: 200, body: { ok: true, status: 'retire' } });
+      expect({ status: ret.status, body: ret.json }, JSON.stringify(ret.json)).toEqual({ status: 200, body: { ok: true, status: 'inconnu' } });
       expect(horsReseau).toEqual([]);
     }, 240_000);
 
