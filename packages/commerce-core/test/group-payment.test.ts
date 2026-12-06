@@ -171,6 +171,8 @@ describe('PAYER-TOUT-1 — the grouped checkout collection, judged per order', (
     expect(foreignKey.applied === false && foreignKey.reason).toBe('attempt_mismatch');
     const noKeyOnRecord = a.spine.onGroupProviderPaymentEvent(webhook({ amount: total }), null, groupe);
     expect(noKeyOnRecord.applied === false && noKeyOnRecord.reason).toBe('attempt_mismatch');
+    const nullAgainstNull = a.spine.onGroupProviderPaymentEvent(webhook({ amount: total, payment_attempt_id: null }, { command_id: 'whk-null' }), null, groupe);
+    expect(nullAgainstNull.applied === false && nullAgainstNull.reason, 'no key on record: even a null id refuses').toBe('attempt_mismatch');
     const namesTheOrder = a.spine.onGroupProviderPaymentEvent(webhook({ amount: total, order_id: 'ord-a' }), KEY, groupe);
     expect(namesTheOrder.applied === false && namesTheOrder.reason).toBe('order_mismatch');
     const orderCorrelation = a.spine.onGroupProviderPaymentEvent(webhook({ amount: total }, { correlation_id: 'corr-ord-a' }), KEY, groupe);

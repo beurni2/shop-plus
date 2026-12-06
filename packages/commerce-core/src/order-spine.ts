@@ -1404,7 +1404,8 @@ export class OrderSpine {
     // `door_leg_not_expected` for a mode the leg does not exist in).
     expectedProviderKey: string | null | undefined,
   ): 'attempt_mismatch' | 'order_mismatch' | null {
-    if (expectedProviderKey !== undefined && p['payment_attempt_id'] !== expectedProviderKey) {
+    // `null` refuses before any comparison: a payload id of null would equal it.
+    if (expectedProviderKey === null || (expectedProviderKey !== undefined && p['payment_attempt_id'] !== expectedProviderKey)) {
       return 'attempt_mismatch';
     }
     const payloadOrder = p['order_id'];
@@ -1553,7 +1554,8 @@ export class OrderSpine {
     expectedProviderKey: string | null,
     groupe: GroupPaymentShares,
   ): 'attempt_mismatch' | 'order_mismatch' | null {
-    if (p['payment_attempt_id'] !== expectedProviderKey) return 'attempt_mismatch';
+    // No key on record: no charge was asked, so nothing names it — not even a payload id of null.
+    if (expectedProviderKey === null || p['payment_attempt_id'] !== expectedProviderKey) return 'attempt_mismatch';
     const ref = p['order_id'];
     if (typeof ref === 'string' && ref !== '' && ref !== groupe.groupId) return 'order_mismatch';
     return null;

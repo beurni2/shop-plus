@@ -780,6 +780,15 @@ describe('NB-3 — door webhook ids cross-checked against the chain', () => {
     expect(spine.doorLegState).toBe('paid');
   });
 
+  it('NO DOOR CHARGE ON RECORD (null) refuses a door webhook whose payment_attempt_id is null too: door due, no door money', () => {
+    const { spine, quote, provider } = confirmedOptionBSpine();
+    const sansId = JSON.parse(JSON.stringify(doorWebhook(provider, quote.amountDueAtDelivery))) as { payload: Record<string, unknown> };
+    sansId.payload['payment_attempt_id'] = null;
+    expect(spine.onProviderDoorPaymentEvent(sansId, null)).toMatchObject({ applied: false, reason: 'attempt_mismatch' });
+    expect(spine.doorLegState).toBe('due');
+    expect(spine.ledger.escrowFor('order-b-1')!.paymentLegs.map((l) => l.legType)).toEqual(['checkout']);
+  });
+
   it('a door payload order_id contradicting the chain refuses order_mismatch, door stays due', () => {
     const { spine, quote, provider } = confirmedOptionBSpine();
     const contradicting = JSON.parse(JSON.stringify(doorWebhook(provider, quote.amountDueAtDelivery))) as {
