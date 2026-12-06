@@ -11,8 +11,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#be2199c95d27e6ae5f6c7381c12e18a9796d9800&path:packages/ui-tokens",
-    "@platform/taxonomy": "git+https://github.com/beurni2/platform-contracts.git#1fb7649d981521329b5ad041ec52c89728981b14&path:packages/taxonomy",
+    "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#8e5b0feac2c4f0902f2c660a265caae5552e9303&path:packages/ui-tokens",
+    "@platform/taxonomy": "git+https://github.com/beurni2/platform-contracts.git#8e5b0feac2c4f0902f2c660a265caae5552e9303&path:packages/taxonomy",
     "@shop-plus/reseller-money": "workspace:*",
     "expo": "~57.0.20",
     "expo-video": "~57.0.3",
@@ -33,8 +33,8 @@
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
-    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#fc6214dbab798174073e1e8ab3f9ab89c5ce3478&path:packages/contracts",
-    "@platform/i18n": "git+https://github.com/beurni2/platform-contracts.git#34c15698550d7f8a35addfbd741416a658d0e76d&path:packages/i18n",
+    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#8e5b0feac2c4f0902f2c660a265caae5552e9303&path:packages/contracts",
+    "@platform/i18n": "git+https://github.com/beurni2/platform-contracts.git#8e5b0feac2c4f0902f2c660a265caae5552e9303&path:packages/i18n",
     "@shop-plus/commerce-core": "workspace:*",
     "@types/react": "~19.2.2",
     "@types/react-test-renderer": "^19.1.0",

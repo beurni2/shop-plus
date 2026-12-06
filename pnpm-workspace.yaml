@@ -74,7 +74,11 @@ onlyBuiltDependencies:
 #                          administrative-register stems it had at a418ca4).
 #                          gates/fixtures/negative/catalog.inflections.json
 #                          fails ONLY under this pin.
+# CANON 3.34.0 (batch 20) — re-pinned to canon 3.34.0 (sha 8e5b0fe): every
+# canon package moves together (contracts, kernel-types, certification, i18n,
+# ui-tokens, taxonomy), as Séra did in batch 19. Its packages declare zod
+# ^4.6.7, the version this workspace already runs.
 overrides:
-  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#fc6214dbab798174073e1e8ab3f9ab89c5ce3478&path:packages/kernel-types"
-  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#fc6214dbab798174073e1e8ab3f9ab89c5ce3478&path:packages/contracts"
-  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#be2199c95d27e6ae5f6c7381c12e18a9796d9800&path:packages/ui-tokens"
+  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#8e5b0feac2c4f0902f2c660a265caae5552e9303&path:packages/kernel-types"
+  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#8e5b0feac2c4f0902f2c660a265caae5552e9303&path:packages/contracts"
+  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#8e5b0feac2c4f0902f2c660a265caae5552e9303&path:packages/ui-tokens"
