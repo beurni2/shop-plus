@@ -83,6 +83,8 @@ import {
  */
 
 const GROUP_KEY = 'groupe';
+/** Compared against when no holder is stored, so a missing hold costs the same compare as a wrong one. */
+const TITULAIRE_LEURRE = 'titulaire-absent-decoy';
 const KEY_KEY = 'provider-key';
 const ATTEMPTS_KEY = 'attempts';
 const RESULTS_KEY = 'command-results';
@@ -417,13 +419,16 @@ export class PaymentGroupDO {
 
   private async pay(args: PayArgs): Promise<Response> {
     let group = await this.state.storage.get<StoredGroup>(GROUP_KEY);
+    // The holder compare awaits before any other read, so nothing read below
+    // can go stale across it (the input gate holds only across storage awaits).
+    const titulaire = (await timingSafeEqual(args.holderRef, group?.holderRef ?? TITULAIRE_LEURRE)) && group !== undefined;
     const results = (await this.state.storage.get<Record<string, unknown>>(RESULTS_KEY)) ?? {};
     // THE REPLAY ROAD: a command that already moved something answers again,
     // to its own holder, whatever the clock says (COMMANDE-REJOUER-1's law).
-    if (group !== undefined && group.holderRef === args.holderRef && Object.prototype.hasOwnProperty.call(results, args.commandId)) {
+    if (group !== undefined && titulaire && Object.prototype.hasOwnProperty.call(results, args.commandId)) {
       return Response.json(results[args.commandId]);
     }
-    if (group !== undefined && group.holderRef !== args.holderRef) return refusal('reservation_held_by_another');
+    if (group !== undefined && !titulaire) return refusal('reservation_held_by_another');
 
     const attempts = (await this.state.storage.get<GroupAttempt[]>(ATTEMPTS_KEY)) ?? [];
     const last = attempts[attempts.length - 1];
@@ -947,8 +952,9 @@ export class PaymentGroupDO {
 
   private async porteSeule(args: PorteArgs): Promise<Response> {
     const group = await this.state.storage.get<StoredGroup>(GROUP_KEY);
+    const titulaire = (await timingSafeEqual(args.holderRef, group?.holderRef ?? TITULAIRE_LEURRE)) && group !== undefined;
     if (group === undefined) return refusal('unknown_order');
-    if (group.holderRef !== args.holderRef) return refusal('reservation_held_by_another');
+    if (!titulaire) return refusal('reservation_held_by_another');
     const colis = group.colis?.find((c) => c.packageId === args.packageId);
     if (colis === undefined) return refusal('unknown_order');
     const set = [...new Set(args.orderIds)].sort();

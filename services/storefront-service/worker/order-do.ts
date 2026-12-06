@@ -496,6 +496,8 @@ const LOG_KEY = 'order-input-log';
 const ATTEMPTS_KEY = 'payment-attempts';
 const RESULTS_KEY = 'command-results';
 const RECEIPT_KEY = 'reservation-receipt';
+/** Compared against when no holder is stored, so a missing hold costs the same compare as a wrong one. */
+const TITULAIRE_LEURRE = 'titulaire-absent-decoy';
 /** COMPTES-PORTE-1 — sha256 of the keyed phone the first door attempt on this quote was made with. */
 const PORTE_TELEPHONE_KEY = 'porte-telephone';
 /** One provider idempotency key PER LEG, minted once, never re-minted. */
@@ -1239,6 +1241,9 @@ export class OrderDO {
        * attribution-lock await, before the origin existed — the recheck's
        * race) is overwritten by the creator's receipt it raced.
        */
+      // The holder compare below awaits, and the input gate holds other requests
+      // only across storage awaits: the read → decide → put runs as one.
+      return this.state.blockConcurrencyWhile(async () => {
       const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
       const existing = await this.state.storage.get<ReservationReceipt>(RECEIPT_KEY);
       if (existing !== undefined) {
@@ -1256,7 +1261,7 @@ export class OrderDO {
         // because her retry needs a live hold and her receipt had no writer —
         // the composition root's documented recovery, « the buyer's next
         // reserve writes it again », must stay true for HER).
-        if (origin !== undefined && receipt.holderRef !== existing.holderRef) {
+        if (origin !== undefined && !(await timingSafeEqual(receipt.holderRef, existing.holderRef))) {
           return Response.json({ ok: true, stored: false, reason: 'order_frozen' });
         }
         // A DIFFERENT hold (pre-order, or the owner's own refresh) must be a
@@ -1269,6 +1274,7 @@ export class OrderDO {
       }
       await this.state.storage.put(RECEIPT_KEY, receipt);
       return Response.json({ ok: true, stored: true });
+      });
     }
 
     if (request.method === 'POST' && pathname === '/entry/create') {
@@ -2894,8 +2900,11 @@ export class OrderDO {
      */
     grouped: { groupe: OrderGroupe; groupAttemptId: string; colis?: OrderPackage } | undefined = undefined,
   ): Promise<Response> {
-    const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
+    // The holder compare awaits before any other read, so nothing read below
+    // can go stale across it (the input gate holds only across storage awaits).
     const receipt = await this.state.storage.get<ReservationReceipt>(RECEIPT_KEY);
+    const titulaire = (await timingSafeEqual(holderRef, receipt?.holderRef ?? TITULAIRE_LEURRE)) && receipt !== undefined;
+    const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
     // PAYER-TOUT-1 — ONE ORDER, ONE PAYMENT ROAD, FOR EVER. An order born in a
     // group is paid, retried and confirmed by its group only: a single create
     // here would mint a second key for a leg the group's key already charged.
@@ -2918,13 +2927,13 @@ export class OrderDO {
       Object.prototype.hasOwnProperty.call(results, commandId) &&
       receipt !== undefined &&
       receipt.quoteId === quoteId &&
-      receipt.holderRef === holderRef
+      titulaire
     ) {
       return grouped !== undefined ? this.repondreAuGroupe() : Response.json(results[commandId]);
     }
     // SP6 — her money for this order is being given back: her own holder hears
     // that before any freshness check, whose names all say nothing was paid.
-    if (await this.rembourseApresEchec(origin, receipt, quoteId, holderRef)) {
+    if (await this.rembourseApresEchec(origin, receipt, quoteId, titulaire)) {
       return Response.json({ ok: false, reason: 'paiement_rembourse' }, { status: 409 });
     }
     // Everything past here can MOVE something, so the WHOLE gate runs — quote
@@ -2936,7 +2945,7 @@ export class OrderDO {
     const decision = decideCreateOrder({
       quoteBytes: bytes,
       quoteId,
-      holderRef,
+      holderMatches: titulaire,
       ...(receipt !== undefined ? { receipt } : { receipt: undefined }),
       now: new Date(),
     });
@@ -3550,19 +3559,22 @@ export class OrderDO {
     wireZoneTo: string | undefined,
     telephone: string | undefined,
   ): Promise<Response> {
+    // The holder compare awaits before any other read, so nothing read below
+    // can go stale across it (the input gate holds only across storage awaits).
+    const receipt = await this.state.storage.get<ReservationReceipt>(RECEIPT_KEY);
+    const titulaire = (await timingSafeEqual(holderRef, receipt?.holderRef ?? TITULAIRE_LEURRE)) && receipt !== undefined;
     const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
     if (origin !== undefined && origin.groupe?.groupId !== groupId) {
       return Response.json({ ok: false, reason: 'order_in_other_payment' }, { status: 409 });
     }
-    const receipt = await this.state.storage.get<ReservationReceipt>(RECEIPT_KEY);
     // SP6 — as in `create`: the refund speaks before any freshness check.
-    if (await this.rembourseApresEchec(origin, receipt, quoteId, holderRef)) {
+    if (await this.rembourseApresEchec(origin, receipt, quoteId, titulaire)) {
       return Response.json({ ok: false, reason: 'paiement_rembourse' }, { status: 409 });
     }
     const decision = decideCreateOrder({
       quoteBytes: origin?.quoteBytes ?? wireQuoteBytes,
       quoteId,
-      holderRef,
+      holderMatches: titulaire,
       ...(receipt !== undefined ? { receipt } : { receipt: undefined }),
       now: new Date(),
     });
@@ -5791,11 +5803,12 @@ export class OrderDO {
     if (origin.colis === undefined) return Response.json({ ok: false, reason: 'door_leg_not_expected' }, { status: 422 });
     const quote = parseStoredQuote(origin.quoteBytes);
     const receipt = await this.state.storage.get<ReservationReceipt>(RECEIPT_KEY);
+    const titulaire = (await timingSafeEqual(holderRef, receipt?.holderRef ?? TITULAIRE_LEURRE)) && receipt !== undefined;
     const log = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? [];
     const spine = quote === undefined ? undefined : rebuildOrderSpine(quote, origin, log);
     const decision = decideDoorCharge({
       quote,
-      holderRef,
+      holderMatches: titulaire,
       receipt,
       orderState: spine?.journey.state ?? '',
       doorLegState: spine?.doorLegState ?? 'none',
@@ -5811,19 +5824,22 @@ export class OrderDO {
   }
 
   private async startDoorCharge(holderRef: string, commandId: string): Promise<Response> {
+    // The holder compare awaits before any other read, so nothing read below
+    // can go stale across it (the input gate holds only across storage awaits).
+    const receipt = await this.state.storage.get<ReservationReceipt>(RECEIPT_KEY);
+    const titulaire = (await timingSafeEqual(holderRef, receipt?.holderRef ?? TITULAIRE_LEURRE)) && receipt !== undefined;
     const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
     if (origin === undefined) return Response.json({ ok: false, reason: 'unknown_order' }, { status: 404 });
     // COLIS-FOURNISSEUR-1 — a package's articles are paid at the door in ONE
     // payment, through the package (decision d); never one by one here.
     if (origin.colis !== undefined) return Response.json({ ok: false, reason: 'porte_du_colis' }, { status: 409 });
     const quote = parseStoredQuote(origin.quoteBytes);
-    const receipt = await this.state.storage.get<ReservationReceipt>(RECEIPT_KEY);
     const log = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? [];
     const spine = quote === undefined ? undefined : rebuildOrderSpine(quote, origin, log);
 
     const decision = decideDoorCharge({
       quote,
-      holderRef,
+      holderMatches: titulaire,
       ...(receipt !== undefined ? { receipt } : { receipt: undefined }),
       orderState: spine?.journey.state ?? '',
       doorLegState: spine?.doorLegState ?? 'none',
@@ -6206,9 +6222,10 @@ export class OrderDO {
     origin: StoredOrigin | undefined,
     receipt: ReservationReceipt | undefined,
     quoteId: string,
-    holderRef: string,
+    /** The caller's claim against the receipt's holder, compared in constant time. */
+    titulaire: boolean,
   ): Promise<boolean> {
-    if (origin === undefined || receipt === undefined || receipt.quoteId !== quoteId || receipt.holderRef !== holderRef) return false;
+    if (origin === undefined || receipt === undefined || receipt.quoteId !== quoteId || !titulaire) return false;
     const quote = parseStoredQuote(origin.quoteBytes);
     if (quote === undefined) return false;
     const log = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? [];
