@@ -78,7 +78,11 @@ onlyBuiltDependencies:
 # canon package moves together (contracts, kernel-types, certification, i18n,
 # ui-tokens, taxonomy), as Séra did in batch 19. Its packages declare zod
 # ^4.6.7, the version this workspace already runs.
+# CANON 3.35.0 (batch 20, founder's card 2026-12-06 « Yes, all of them ») — the 3.34.0
+# pins move to canon 3.35.0 (sha 508bb5a): the rule book carries his batch 20
+# rulings, the shared catalog the new delivery-fee words, and the shared shapes
+# the supplier number's form (letters without accents, digits, dashes).
 overrides:
-  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#8e5b0feac2c4f0902f2c660a265caae5552e9303&path:packages/kernel-types"
-  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#8e5b0feac2c4f0902f2c660a265caae5552e9303&path:packages/contracts"
-  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#8e5b0feac2c4f0902f2c660a265caae5552e9303&path:packages/ui-tokens"
+  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#508bb5a50df996633568c6d9ff8660f7169d2cfc&path:packages/kernel-types"
+  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#508bb5a50df996633568c6d9ff8660f7169d2cfc&path:packages/contracts"
+  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#508bb5a50df996633568c6d9ff8660f7169d2cfc&path:packages/ui-tokens"
