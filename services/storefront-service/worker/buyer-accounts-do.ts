@@ -373,8 +373,10 @@ export class BuyerAccountsDO {
       };
       const change = Object.keys(patch).length > 0 || nouveauMotDePasse !== null;
       if (change) {
-        await this.state.storage.put(`${COMPTE_PREFIX}${maj.accountId}`, maj);
+        // Her other sessions end BEFORE the new password is saved, so a change
+        // that stops half-way leaves the password she had.
         if (nouveauMotDePasse !== null) await this.effacerAutresSessions(maj.accountId, sessionHash);
+        await this.state.storage.put(`${COMPTE_PREFIX}${maj.accountId}`, maj);
       }
       return Response.json(profil(maj));
     }
@@ -432,7 +434,11 @@ export class BuyerAccountsDO {
       const saltHex = selNeuf();
       const hashNeuf = await derivePassword(nouveau, saltHex);
       const accountId = await this.state.storage.get<string>(`${TEL_PREFIX}${hashTel}`);
-      const record = accountId === undefined ? undefined : await this.compte(accountId);
+      if (accountId === undefined) return refus('bad_code', 401);
+      // Her new session is hashed BEFORE the record is read, so from that read
+      // to the code being spent below only storage awaits remain.
+      const { session, ecritures } = await this.minterSession(accountId);
+      const record = await this.compte(accountId);
       const vivant =
         record?.recoveryHash !== undefined &&
         record.recoveryExpiresAt !== undefined &&
@@ -452,15 +458,15 @@ export class BuyerAccountsDO {
         ...reste, firstName, lastName, phone, createdAt: new Date().toISOString(),
         passwordSaltHex: saltHex, passwordHashHex: hashNeuf, passwordIterations: PBKDF2_ITERATIONS,
       };
-      await this.state.storage.put(`${COMPTE_PREFIX}${maj.accountId}`, maj);
+      // The code is spent LAST, in one write with her new session: a recovery
+      // that stops before it leaves the code good for another try.
       await this.effacerAutresSessions(maj.accountId, '');
-      const { session, ecritures } = await this.minterSession(maj.accountId);
-      await this.state.storage.put(ecritures);
       await this.state.storage.delete([
         `${ECHECS_PREFIX}mdp:${maj.accountId}`, `${COMMANDES_PREFIX}${maj.accountId}`,
         `${PANIER_PREFIX}${maj.accountId}`, `${FAVORIS_PREFIX}${maj.accountId}`,
       ]);
       await this.effacerEchecsDuNumero(hashTel);
+      await this.state.storage.put({ [`${COMPTE_PREFIX}${maj.accountId}`]: maj, ...ecritures });
       return Response.json({ ...profil(maj), session });
     }
 
@@ -639,7 +645,8 @@ export class BuyerAccountsDO {
       if (hash === sauf) continue;
       cles.push(`${SESSION_PREFIX}${hash}`, cle);
     }
-    if (cles.length > 0) await this.state.storage.delete(cles);
+    // a delete takes at most 128 keys, and she may be signed in on many phones
+    for (let i = 0; i < cles.length; i += 128) await this.state.storage.delete(cles.slice(i, i + 128));
   }
 
   /** The reseller book's session life: refused and swept once idle past the
