@@ -2713,7 +2713,7 @@
  },
  {
   "key": "gains.locked_titre",
-  "fr": "Gain bloqué pour vous",
+  "fr": "Gain réservé pour vous",
   "register": "money",
   "screenClass": "label"
  },

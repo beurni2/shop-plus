@@ -206,7 +206,7 @@ describe('« Mes ventes » — paid, delivered and held sales, each told as it s
     await surAccueil(screen, netDeVente(4_000));
     expect(screen.canPress('Gains'), '« Mes gains » is one tap from home').toBe(true);
     await screen.press('Gains');
-    await attendre(screen, 'Gain bloqué pour vous');
+    await attendre(screen, 'Gain réservé pour vous');
     for (let i = 0; i < 25 && !screen.canPress('Contester'); i += 1) await screen.settle();
     expect(screen.canPress('Contester'), 'the held sale, with her way to contest it').toBe(true);
     screen.unmount();

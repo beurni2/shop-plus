@@ -98,7 +98,7 @@ async function attendre(screen: Screen, fragment: string): Promise<void> {
 async function attendreMontant(screen: Screen, n: number): Promise<string> {
   for (let i = 0; i < 40 && !montant(n).test(screen.texts().join(' | ')); i += 1) await screen.settle();
   const lu = screen.texts().join(' | ');
-  const ici = lu.indexOf('Gain bloqué pour vous');
+  const ici = lu.indexOf('Gain réservé pour vous');
   expect(lu, `expected ${n} FCFA on screen; around the hero: ${JSON.stringify(lu.slice(Math.max(0, ici - 10), ici + 120))}`).toMatch(montant(n));
   return lu;
 }
@@ -106,7 +106,7 @@ async function attendreMontant(screen: Screen, n: number): Promise<string> {
 async function surMesGains(screen: Screen): Promise<void> {
   for (let i = 0; i < 10 && !screen.canPress('Gains'); i += 1) await screen.settle();
   await screen.press('Gains');
-  await attendre(screen, 'Gain bloqué pour vous');
+  await attendre(screen, 'Gain réservé pour vous');
 }
 
 /** A franc figure as the screen prints it — `formatFcfa` in one text, or the hero's number and « FCFA » as two — whatever space it groups with. */
