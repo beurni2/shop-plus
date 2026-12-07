@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
-import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
+import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -107,11 +106,7 @@ function render(v: Vals): string {
     siVerifiee(v, `<div class="hb-verif"><span class="hb-verif-i">${iconCheckEnt(9, '#FFEEF0', 3.4)}</span><span>${verifieeBare()}</span></div>`),
     `<div class="hb-zone">${iconPinEnt(12, '#A81B41', 2.2)}<span><v>${v.zone}</v></span></div>`,
     v.showProof
-      ? `<div class="hb-proof-wrap"><span class="hb-proof">${fleurPreuve()}<span class="hb-proof-l" data-role="reputation">${ventesLine(v)}</span>${
-          v.showStars
-            ? `<span class="hb-stars" data-role="chip-avis">${iconStarEnt(10, '#F2C94C')}${avisChip(v)}</span>`
-            : ''
-        }</span></div>`
+      ? `<div class="hb-proof-wrap"><span class="hb-proof">${fleurPreuve()}<span class="hb-proof-l" data-role="reputation">${ventesLine(v)}</span></span></div>`
       : '',
     v.nouvelle
       ? `<div class="hb-nouv-wrap"><span class="hb-nouv" data-role="chip-nouvelle"><span class="hb-cocarde" aria-hidden="true"></span><span class="hb-coeur"><span class="hb-nouv-t"><v>${t('vit.nouvelle_vendeuse')}</v></span></span></span></div>`
@@ -204,7 +199,6 @@ const css = `
   .vt-hb .hb-mini { flex: none; display: block; }
   .vt-hb .hb-proof-l { font-size: 13px; color: #6E4A56; }
   .vt-hb .hb-proof-l b { font-family: 'Bricolage Grotesque', 'Instrument Sans', sans-serif; font-weight: 800; font-size: 19px; color: var(--hb-cram-d); }
-  .vt-hb .hb-stars { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: #9B7080; }
   /* THE COROLLA COCKADE — five petals at a 72° step around an ivory heart
      ringed in dotted pollen. In the column (ENTETES-K). */
   .vt-hb .hb-nouv-wrap { margin-top: 14px; }

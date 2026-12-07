@@ -85,6 +85,8 @@ export interface FeedVente {
   readonly livree?: true;
   /** The order ended before delivery: a refusal is recorded, whatever is due back. Present only when true. */
   readonly refusee?: true;
+  /** Paid at checkout on its delivery fee alone: the article is still to be paid at the door. Present only when true; never an amount. */
+  readonly porteDue?: true;
 }
 
 export type FeedResult =
@@ -157,6 +159,7 @@ export function readFeedVente(raw: unknown): FeedVente | null {
     // « not known » and the row stays whole.
     ...(r['livree'] === true ? { livree: true as const } : {}),
     ...(r['refusee'] === true ? { refusee: true as const } : {}),
+    ...(r['porteDue'] === true ? { porteDue: true as const } : {}),
     ...(() => {
       const lien = readLienProche(r['lienProche']);
       return lien !== undefined ? { lienProche: lien } : {};

@@ -8,6 +8,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WEBHOOK_KEY_HEADER, composeSandboxConfirmation } from '../../../scripts/sandbox-payment-confirm.mjs';
 import { GARDE, LOGISTIQUE, OFFRE, runtimeDe } from './bundle-voisin';
+import { photoOffre } from './photo-offre';
 import { OPS_SECRET, boutiqueDe, seance, type Boutique, type Seance } from './seance';
 
 /**
@@ -409,6 +410,7 @@ describe.skipIf(saut !== null)(titre('the rider\'s arrival reaches Shop+, on the
       },
       available: 20,
       asOf: new Date(maintenant).toISOString(),
+      assets: photoOffre('seed-at-1'),
     });
     exiger(seeded.status === 200, `seed ${seeded.status} ${JSON.stringify(seeded.json)}`);
     offerVersion = String(((await boutik(`/supply-projection/${PV}`, SUPPLY_READ)).json['value'] as Json)['offerVersion']);

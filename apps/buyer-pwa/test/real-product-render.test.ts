@@ -106,16 +106,16 @@ describe('(c) assetRefs → tile art: the first ref is the hero, empty is the wo
 });
 
 describe('THE FIFTH STATE — C1 never promises a photo it does not have', () => {
-  it('WITH a photo the promise is KEPT: « Photo réelle — ce que vous recevrez. » + the caps label are true', () => {
+  it("WITH a photo the promise is KEPT: « Photo réelle de l'article » + the caps label are true", () => {
     const c1 = renderC1(clienteProduitReel(SF, REAL_WITH_PHOTO, undefined).produit, { epuise: false, sansVoix: true });
-    expect(c1).toContain('Photo réelle — ce que vous recevrez.');
-    expect(c1).toContain('PHOTO RÉELLE DU PRODUIT');
+    expect(c1).toContain("Photo réelle de l'article");
+    expect(c1).toContain("PHOTO RÉELLE DE L'ARTICLE");
   });
 
   it('WITHOUT a photo the promise is NOT MADE — the exact lie this state removes', () => {
     const c1 = renderC1(clienteProduitReel(SF, REAL_NO_PHOTO, undefined).produit, { epuise: false, sansVoix: true });
-    expect(c1).not.toContain('Photo réelle — ce que vous recevrez.');
-    expect(c1).not.toContain('PHOTO RÉELLE DU PRODUIT');
+    expect(c1).not.toContain("Photo réelle de l'article");
+    expect(c1).not.toContain("PHOTO RÉELLE DE L'ARTICLE");
     // …and nothing promises a FUTURE photo either (the « à venir » class)
     expect(c1).not.toMatch(/À VENIR|A VENIR|BIENT[ÔO]T/i);
     // the seller attribution still stands
@@ -315,7 +315,7 @@ describe('CATEGORY-WIRE-1 r2 — the prototype chain, and the shop that must not
     const { inspectionPour, INSPECTION_PRUDENTE } = await import('../src/cliente/screens');
     for (const bad of [5, { a: 1 }, [], true, null]) {
       // The record SURVIVES the guard — rejecting here would drop the whole
-      // product and send her signed link to the not-found screen, which is the
+      // product and send her product link to the not-found screen, which is the
       // same shop-emptying failure by another route.
       expect(looksLikeProductForTest(wire({ category: bad })), `category ${JSON.stringify(bad)}`).toBe(true);
       // …and the boundary strips it, so downstream sees an ABSENT category.

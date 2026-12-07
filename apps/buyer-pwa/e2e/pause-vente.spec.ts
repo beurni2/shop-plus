@@ -74,7 +74,7 @@ test('the boutique link of a paused reseller draws the pause card with her name 
   expect(errors).toEqual([]);
 });
 
-test('the signed offer link of a paused reseller lands on the SAME pause card — no offer, no price', async ({ page }) => {
+test('the product link of a paused reseller lands on the SAME pause card — no offer, no price', async ({ page }) => {
   const errors = await service(page, 'pause');
   await page.goto('/?/s/aicha-4821&pid=p1');
   await expect(page.locator('.vt-root[data-etat="pause"]')).toBeVisible();

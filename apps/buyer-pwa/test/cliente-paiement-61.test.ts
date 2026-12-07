@@ -649,7 +649,7 @@ describe('§6.1’s copy, on the screen, word for word', () => {
   });
 
   it('the non-refundable-delivery warning is present, verbatim', () => {
-    expect(text).toContain('Frais de livraison non remboursables si vous annulez ou êtes absent(e).');
+    expect(text).toContain('Frais de livraison non remboursables si vous refusez à la porte un article\u00a0conforme.');
     expect(renderC5(ROBE, q, C5)).toContain('data-role="frais-non-remboursables"');
   });
 

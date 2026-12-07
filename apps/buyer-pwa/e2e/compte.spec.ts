@@ -394,7 +394,7 @@ test('a session the service no longer knows: her profile asks her to sign in aga
   expect(erreurs).toEqual([]);
 });
 
-test('no doors on a signed product link, on the reseller\'s own previews, or on the harness', async ({ page }) => {
+test('no doors on a product link, on the reseller\'s own previews, or on the harness', async ({ page }) => {
   const livre = new Livre();
   await ouvrir(page, livre, '/?/s/aicha-4821&pid=p1');
   await expect(page.locator('[data-screen="C1"]')).toBeVisible();

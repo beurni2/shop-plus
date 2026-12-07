@@ -521,6 +521,23 @@ describe('ledger door-leg law (append-only, amounts copied)', () => {
       expect(canonicalJsonStringify(replay.record)).toBe(canonicalJsonStringify(first.record));
     }
   });
+
+  it('a replay is the SAME leg under the same collectRef: another leg naming a recorded collectRef refuses closed, the record untouched', () => {
+    const ledger = new LedgerRecords();
+    ledger.recordEscrowFromProvider({ ...CONF, legType: 'checkout' });
+    const avant = canonicalJsonStringify(ledger.escrowFor('order-l-1'));
+    const porte = ledger.recordEscrowFromProvider({ ...CONF, legType: 'door', amount: 11_500 });
+    expect(porte).toEqual({ ok: false, reason: 'conflicting_escrow_for_order' });
+    expect(canonicalJsonStringify(ledger.escrowFor('order-l-1'))).toBe(avant);
+    // …and the other way round, once the door leg stands under its own reference.
+    ledger.recordEscrowFromProvider({ ...CONF, legType: 'door', collectRef: 'collect-d-1', amount: 11_500 });
+    const caisse = ledger.recordEscrowFromProvider({ ...CONF, legType: 'checkout', collectRef: 'collect-d-1' });
+    expect(caisse).toEqual({ ok: false, reason: 'conflicting_escrow_for_order' });
+    expect(ledger.escrowFor('order-l-1')!.paymentLegs.map((l) => [l.legType, l.collectRef])).toEqual([
+      ['checkout', 'collect-l-1'],
+      ['door', 'collect-d-1'],
+    ]);
+  });
 });
 
 /* ------------------------------ CATEGORY-WIRE-1 r2 — the §6.1 tier bypass -- */
@@ -778,6 +795,27 @@ describe('NB-3 — door webhook ids cross-checked against the chain', () => {
     expect(spine.doorLegState).toBe('due');
     expect(spine.onProviderDoorPaymentEvent(genuine, 'door-att-1')).toMatchObject({ applied: true, duplicate: false });
     expect(spine.doorLegState).toBe('paid');
+  });
+
+  it('NO DOOR CHARGE ON RECORD (null) refuses a door webhook whose payment_attempt_id is null too: door due, no door money', () => {
+    const { spine, quote, provider } = confirmedOptionBSpine();
+    const sansId = JSON.parse(JSON.stringify(doorWebhook(provider, quote.amountDueAtDelivery))) as { payload: Record<string, unknown> };
+    sansId.payload['payment_attempt_id'] = null;
+    expect(spine.onProviderDoorPaymentEvent(sansId, null)).toMatchObject({ applied: false, reason: 'attempt_mismatch' });
+    expect(spine.doorLegState).toBe('due');
+    expect(spine.ledger.escrowFor('order-b-1')!.paymentLegs.map((l) => l.legType)).toEqual(['checkout']);
+  });
+
+  it('a door webhook naming the CHECKOUT leg\'s collectRef is no replay: refused and alerted, door due, no door money', () => {
+    const { spine, quote, provider } = confirmedOptionBSpine();
+    const caisse = spine.ledger.escrowFor('order-b-1')!.paymentLegs[0]!.collectRef;
+    const meme = JSON.parse(JSON.stringify(doorWebhook(provider, quote.amountDueAtDelivery))) as { payload: Record<string, unknown> };
+    meme.payload['collectRef'] = caisse;
+    const out = spine.onProviderDoorPaymentEvent(meme, 'door-att-1');
+    expect(out).toMatchObject({ applied: false, reason: 'conflicting_escrow_for_order' });
+    expect(!out.applied && (out.alert?.payload as Record<string, unknown> | undefined)?.['alert']).toBe('conflicting_provider_confirmation');
+    expect(spine.doorLegState).toBe('due');
+    expect(spine.ledger.escrowFor('order-b-1')!.paymentLegs.map((l) => [l.legType, l.collectRef])).toEqual([['checkout', caisse]]);
   });
 
   it('a door payload order_id contradicting the chain refuses order_mismatch, door stays due', () => {

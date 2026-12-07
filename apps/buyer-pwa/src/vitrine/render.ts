@@ -52,8 +52,6 @@ export function fmtFcfa(n: number): string {
   return fmtFCFA(n);
 }
 
-const AVIS_FLOOR = 3; // §9.4 frozen: the review chip appears at ≥ 3 verified reviews
-
 /* ------------------------------------------------------------ components -- */
 
 /**
@@ -129,26 +127,16 @@ export function chips(sf: Storefront, trust: VitrineTrust): string {
   // sublines included — « Rapide & sécurisée », « 100% sécurisé », « Les
   // meilleurs prix garantis / Moins cher, toujours ». I flagged these as
   // commercial promises the platform does not yet measure; the founder reaffirmed
-  // them. They are HIS claims to make and they render as ordered. Real REVIEWS
-  // still appear only at the floor, as their own row under the cells.
+  // them. They are HIS claims to make and they render as ordered. No review
+  // row: stars wait for the Cercle gate, where reviews are proven.
   const cell = (icon: string, label: string, sub: string): string =>
     `<div class="vt-cell"><span class="vt-cell-icon">${icon}</span><span class="vt-cell-text"><span class="vt-cell-label">${label}</span><span class="vt-cell-sub">${sub}</span></span></div>`;
-  const avis =
-    trust.reviewCount >= AVIS_FLOOR
-      ? [
-          '<div class="vt-avisrow" data-role="chip-avis">',
-          iconStar(14, '#C89A3F'),
-          `<span class="vt-cell-label"><v>${esc(trust.rating)}</v> · <v>${trust.reviewCount}</v> ${t('vit.avis_verifies')}</span>`,
-          '</div>',
-        ].join('')
-      : '';
   return [
     '<div class="vt-trustrow" data-role="vitrine-trust">',
     cell(iconShieldCheck(15, th.deep, 2), t('vit.chip_sera'), t('vit.cell_sera_sub')),
     cell(iconLock(15, th.deep, 2), t('vit.chip_paiement'), t('vit.cell_paiement_sub')),
     cell(iconTag(15, '#C89A3F', 2), t('vit.cell_prix'), t('vit.cell_prix_sub')),
     '</div>',
-    avis,
   ].join('');
 }
 
@@ -160,8 +148,8 @@ export function chips(sf: Storefront, trust: VitrineTrust): string {
  *
  * HONESTY LINES HELD AGAINST THE MOCKUP: « +1,2k clientes satisfaites » is NOT
  * built — deliveredCount renders only when ≥ 1 and is real; zero history says
- * « Nouvelle vendeuse » (BUYER-REAL-HONESTY-1, unchanged). Star rows appear only
- * from real reviews at AVIS_FLOOR, in the trust band.
+ * « Nouvelle vendeuse » (BUYER-REAL-HONESTY-1, unchanged). No star row: stars
+ * wait for the Cercle gate, where reviews are proven.
  */
 export function hero(sf: Storefront, trust: VitrineTrust, opts: { compact?: boolean } = {}, floatBar = ''): string {
   const th = VITRINE_THEMES[sf.theme];
@@ -228,7 +216,7 @@ function sectionHead(glyph: string, title: string, linkLabel?: string, anchor?: 
  *
  * A woven, geometric, clearly ORNAMENTAL placeholder that fills the tile with
  * pattern — and is LABELLED « SANS PHOTO » so it can never be mistaken for the
- * product. The buyer flow promises « Photo réelle — ce que vous recevrez », so an
+ * product. The buyer flow promises « Photo réelle de l'article », so an
  * unlabelled ornament that read as the item itself would make the surface lie.
  * The label follows the C1 precedent (`cliente/screens.ts`: the caps label +
  * four corner ticks INSIDE the frame). « Sans photo » describes the state and

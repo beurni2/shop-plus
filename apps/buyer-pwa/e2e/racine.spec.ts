@@ -68,7 +68,7 @@ test('a refused paste keeps her on the card with the sentence and the field; the
   await expect(page.locator('.vt-root[data-screen="vitrine"]')).toBeVisible({ timeout: 10_000 });
 });
 
-test('the signed offer link opens THAT product on the cliente C1', async ({ page }) => {
+test('the product link opens THAT product on the cliente C1', async ({ page }) => {
   await page.goto(`${PAGES}/`);
   await page.locator('[data-role="racine-lien"]').fill('/s/aicha-4821?pid=p2');
   await page.locator('[data-action="racine-ouvrir"]').click();

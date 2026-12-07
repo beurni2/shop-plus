@@ -1,6 +1,6 @@
 // Full read pass with the CURRENT checkout's build over a seeded persist dir.
 // Covers: vitrine read, the directory (key C) and her own read, publish of a new
-// pid AS HER, stored-quote readback, order create against the OLD stored quote,
+// pid AS HER, order create against the OLD stored quote,
 // and a fresh quote issuance. ACCES-ARME-2: every reseller act rides the seat the
 // seed saved in `seance.json`; without it (a seed written by a pre-a2b build,
 // with the retired key) the reseller half of this pass cannot run and says so.
@@ -43,7 +43,6 @@ if (S !== null) {
 }
 
 if (oldQuoteId) {
-  await show(`GET /checkout/quote/${oldQuoteId} [${label}]`, await mf.dispatchFetch(`http://c/checkout/quote/${oldQuoteId}`));
   await show(
     `POST /checkout/order (old quote) [${label}]`,
     await mf.dispatchFetch('http://c/checkout/order', {

@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
 import { iconCheckEnt, iconLockEnt, iconPinSolid, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -62,11 +61,7 @@ function render(v: Vals): string {
     `<div class="br-name${v.longName ? ' vt-ent-long' : ''}">${weldSeal(v.tail, siVerifiee(v, `<span class="br-seal" aria-hidden="true">${iconCheckEnt(12, '#FFFFFF', 3.4)}</span>`))}</div>`,
     `<div class="br-zone-wrap"><span class="br-zone">${zoneLine(v, iconPinSolid(11, '#F0532D', '#17181A'))}</span></div>`,
     v.showProof
-      ? `<div class="br-proof"><span class="br-chip" data-role="reputation">${ventesLine(v)}</span>${
-          v.showStars
-            ? `<span class="br-stars" data-role="chip-avis">${iconStarEnt(11, '#FF8F70')}${avisChip(v)}</span>`
-            : ''
-        }</div>`
+      ? `<div class="br-proof"><span class="br-chip" data-role="reputation">${ventesLine(v)}</span></div>`
       : '',
     v.nouvelle
       ? `<div class="br-nouv-wrap"><span class="br-nouv" data-role="chip-nouvelle"><span class="br-nouv-i">${iconStarEnt(14, '#F0532D')}</span><span class="br-nouv-t"><v>${t('vit.nouvelle_vendeuse')}</v></span></span></div>`
@@ -177,8 +172,6 @@ const css = `
     font-family: 'Bricolage Grotesque', 'Instrument Sans', sans-serif; font-weight: 800;
     font-size: 13px; color: #FFFFFF;
   }
-  .vt-br .br-stars { font-size: 11px; font-weight: 600; color: #FF8F70; white-space: nowrap; }
-  .vt-br .br-stars svg { vertical-align: -1.5px; margin-right: 3px; }
   /* MINIMAL — the skewed coral banner; the inner pieces counter-skew */
   .vt-br .br-nouv-wrap { position: relative; margin-top: 12px; }
   .vt-br .br-nouv {

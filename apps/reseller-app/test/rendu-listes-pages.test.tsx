@@ -87,7 +87,7 @@ const combien = (lu: string, mot: string): number => lu.split(mot).length - 1;
 async function surMesGains(screen: Screen, total: number): Promise<string> {
   for (let i = 0; i < 20 && !screen.canPress('Gains'); i += 1) await screen.settle();
   await screen.press('Gains');
-  await attendre(screen, 'Gain bloqué pour vous');
+  await attendre(screen, 'Gain réservé pour vous');
   for (let i = 0; i < 60 && !montant(total).test(screen.texts().join(' | ')); i += 1) await screen.settle();
   const lu = screen.texts().join(' | ');
   expect(lu, `the hero carries ${total} FCFA`).toMatch(montant(total));

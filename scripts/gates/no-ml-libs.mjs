@@ -43,8 +43,14 @@ if (countScannedFiles(roots) === 0) {
 }
 const problems = [];
 
-// (a) dependency scan over workspace package manifests
-for (const root of roots) {
+/* The ROOT manifest sits under no product root, so a run that covers the
+   whole product reads it as well (the same test scan.mjs uses for its layout
+   check); a fixture run reads exactly what it names. */
+const wholeProduct = args.length === 0 || DEFAULT_ROOTS.every((r) => roots.includes(r));
+const manifestRoots = wholeProduct ? ['package.json', ...roots] : roots;
+
+// (a) dependency scan over the root manifest and the workspace package manifests
+for (const root of manifestRoots) {
   for (const file of walkFiles(root)) {
     if (!file.endsWith('package.json')) continue;
     let manifest;

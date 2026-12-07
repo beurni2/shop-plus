@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
 import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -68,11 +67,7 @@ function render(v: Vals): string {
     zigzag(),
     v.hasBio ? `<div class="in-bio"><v>${v.bio}</v></div>` : '',
     v.showProof
-      ? `<div class="in-proof"><span data-role="reputation">${ventesLine(v)}</span>${
-          v.showStars
-            ? `<span class="in-stars" data-role="chip-avis"> · ${iconStarEnt(11, '#FFD36E')}${avisChip(v)}</span>`
-            : ''
-        }</div>`
+      ? `<div class="in-proof"><span data-role="reputation">${ventesLine(v)}</span></div>`
       : '',
     v.nouvelle
       ? `<div class="in-nouv-wrap"><span class="in-nouv" data-role="chip-nouvelle">${iconStarEnt(12, '#0D133A')}<v>${t('vit.nouvelle_vendeuse')}</v></span></div>`
@@ -97,7 +92,6 @@ const css = `
   .vt-in {
     --in-fond: #0D133A; --in-motif: #16215C;
     --in-cyan: #4CC9F0; --in-cyan-2: #2BA6D9; --in-cyan-clair: #9BE0FA; --in-icone: #7FDBFF;
-    --in-etoile: #FFD36E;
     background: var(--in-fond);
   }
   /* THE PHOTO IS THE BACKGROUND. 300px band, full width, bleeding up under the
@@ -155,8 +149,6 @@ const css = `
   .vt-in .in-bio { margin-top: 8px; font-weight: 400; font-size: 12px; line-height: 1.5; color: rgba(255,255,255,.85); }
   .vt-in .in-proof { margin-top: 8px; font-size: 11.5px; line-height: 1.4; color: rgba(255,255,255,.9); }
   .vt-in .in-proof b { font-weight: 700; color: #FFFFFF; }
-  .vt-in .in-stars { color: var(--in-etoile); font-weight: 600; }
-  .vt-in .in-stars svg { vertical-align: -1px; margin-right: 3px; }
   .vt-in .in-nouv-wrap { margin-top: 12px; display: flex; justify-content: flex-end; }
   .vt-in .in-nouv {
     display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 16px;

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ORDER_ID_PREFIX } from '../src/order-core';
 import { cleC, seance, boutiqueDe } from './seance';
 
 /**
@@ -139,8 +140,8 @@ async function sonNumero(S: Seance): Promise<string> {
   return body['phone'];
 }
 
-/** A paid FULL_PREPAY order under HER attribution, with the buyer's own contact. */
-async function commandePayee(S: Seance, n: string, phoneAcheteuse: string): Promise<string> {
+/** A paid order under HER attribution (FULL_PREPAY unless another mode is named), with the buyer's own contact. */
+async function commandePayee(S: Seance, n: string, phoneAcheteuse: string, paymentMode = 'FULL_PREPAY'): Promise<string> {
   const B = boutiqueDe(S, 'RP');
   const created = await mf.dispatchFetch('http://c/storefronts', {
     method: 'POST', headers: S.bearer,
@@ -165,7 +166,7 @@ async function commandePayee(S: Seance, n: string, phoneAcheteuse: string): Prom
   const quoteRes = await mf.dispatchFetch('http://c/checkout/quote', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      slug: B.slug, pid: 'pv-rp-1', paymentMode: 'FULL_PREPAY', zoneTo: 'Ouagadougou',
+      slug: B.slug, pid: 'pv-rp-1', paymentMode, zoneTo: 'Ouagadougou',
       attributionResellerId: S.accountId, requestKey: freshKey(),
     }),
   });
@@ -479,5 +480,95 @@ describe('RELATED-PARTY-1 — §6.5 on the real Worker: her own number voids the
     expect(ligne(avant, 'reseller:')?.holds, 'one hold, not two').toEqual(['related_party:auto_void']);
     const lu = await lectureFondateur(orderId);
     expect((lu.body['decision'] as Record<string, unknown>)['outcome']).toBe('auto_void');
+  });
+});
+
+/**
+ * LE SUIVI — A SALE THAT ENDED BEFORE DELIVERY IS COUNTED NOWHERE on the
+ * founder's board: given back at her door with the fee kept, or refused with
+ * her refund opened, it is neither a sale nor a net, nor counted apart. Her
+ * own book already reads it so (the `refusee` mark on her row).
+ */
+describe('LE SUIVI — a sale that ended before delivery is counted nowhere', () => {
+  const refus = (orderId: string, payload: Record<string, unknown>) =>
+    mf.dispatchFetch('http://c/fulfillment/progress', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${PROGRESS_SECRET}` },
+      body: JSON.stringify({
+        name: 'delivery.refused.v1',
+        envelope: {
+          command_id: `refus-${orderId}`, correlation_id: `corr-${orderId}`,
+          aggregateVersion: 9, actor: 'custody-service:e1', serverTime: '2026-09-17T15:00:00.000Z', version: '1',
+        },
+        payload: { order_id: orderId, task_id: `task-${orderId}`, ...payload },
+      }),
+    });
+
+  it('a door sale given back with the fee kept and a prepaid sale refused are neither a sale nor a net, whole and page by page; her delivered sale still is', async () => {
+    const S = await seance(mf, 'rp9');
+    const porte = await commandePayee(S, '0010', '70 99 88 10', 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR');
+    const refusee = await commandePayee(S, '0011', '70 99 88 11');
+    const vendue = await commandePayee(S, '0012', '70 99 88 12');
+    expect((await refus(porte, { family: 'return', reason_code: 'change_of_mind', fault_class: 'buyer', fee_retained: true })).status).toBe(200);
+    expect((await refus(refusee, { rejection: 'valid_rejection', fault_class: 'seller' })).status).toBe(200);
+    expect((await livree(vendue)).status).toBe(200);
+    // Her own book already counts neither: both rows carry the mark.
+    expect((await saLigne(S, porte))?.['refusee']).toBe(true);
+    expect((await saLigne(S, refusee))?.['refusee']).toBe(true);
+    const net = Number((await saLigne(S, vendue))?.['resellerNet']);
+    expect(net > 0).toBe(true);
+
+    // The whole board, in one read.
+    const entiere = safeJson(await (await mf.dispatchFetch('http://c/reseller/suivi', { headers: cleC })).text()) as { lignes?: Record<string, unknown>[] };
+    const sienne = (entiere.lignes ?? []).find((l) => l['accountId'] === S.accountId);
+    expect(sienne).toMatchObject({ ventes: 1, netFcfa: net, incomplet: false });
+    expect(sienne !== undefined && 'misesDeCote' in sienne, 'nothing counted apart either').toBe(false);
+
+    // The board a page at a time, her parts summed as the console sums them.
+    let cursor: string | undefined;
+    const parPages = { ventes: 0, netFcfa: 0, apart: false };
+    for (let page = 0; page < 20; page += 1) {
+      const res = await mf.dispatchFetch(`http://c/reseller/suivi?paged=1${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`, { headers: cleC });
+      expect(res.status).toBe(200);
+      const body = safeJson(await res.text()) as { lignes?: Record<string, unknown>[]; next?: string };
+      for (const l of body.lignes ?? []) {
+        if (l['accountId'] !== S.accountId) continue;
+        parPages.ventes += Number(l['ventes']);
+        parPages.netFcfa += Number(l['netFcfa']);
+        parPages.apart ||= 'misesDeCote' in l;
+      }
+      if (body.next === undefined) break;
+      cursor = body.next;
+    }
+    expect(parPages).toEqual({ ventes: 1, netFcfa: net, apart: false });
+  });
+});
+
+/**
+ * LE DEVIS RANGÉ — a stored quote has no read door of its own: the request that
+ * issued it reads it again by its replay, and a GET by its id answers as for a
+ * quote never issued.
+ */
+describe('LE DEVIS RANGÉ — no door reads a stored quote by its id', () => {
+  it('a GET of an issued quote id answers exactly as a quote never issued: 404, no price, no quote', async () => {
+    const S = await seance(mf, 'rp10');
+    const orderId = await commandePayee(S, '0013', '70 99 88 13');
+    const ligne = await saLigne(S, orderId);
+    const idVente = String(ligne?.['orderId']);
+    expect(idVente).toBe(orderId);
+    const quoteId = idVente.slice(ORDER_ID_PREFIX.length);
+
+    const lire = async (id: string) => {
+      const res = await mf.dispatchFetch(`http://c/checkout/quote/${encodeURIComponent(id)}`);
+      return { status: res.status, body: await res.text() };
+    };
+    const emis = await lire(quoteId);
+    const jamais = await lire('quote-00000000-0000-4000-8000-000000000000');
+
+    expect(emis.status).toBe(404);
+    expect(safeJson(emis.body)).toEqual({ error: 'not_found' });
+    const champs = Object.keys(safeJson(emis.body));
+    expect(champs.filter((k) => /total|amount|subtotal|fee|quote|price|prix|montant/i.test(k)), 'no price field and no quote object').toEqual([]);
+    expect(emis, 'indistinguishable from a quote never issued').toEqual(jamais);
   });
 });

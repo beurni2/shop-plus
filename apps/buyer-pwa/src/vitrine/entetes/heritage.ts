@@ -52,15 +52,10 @@ function render(v: Vals): string {
       ? `<div class="he-tagrow"><span class="he-orn-l"><span class="he-orn-line"></span><span class="he-orn-dot"></span></span><span class="he-tag"><v>${v.tagline}</v></span><span class="he-orn-r"><span class="he-orn-dot"></span><span class="he-orn-line"></span></span></div>`
       : '',
     `<div class="he-zone">${zoneLine(v, iconPinSolid(14, '#C79A45', '#0B4638'))}</div>`,
-    v.showProof || v.showStars
+    v.showProof
       ? [
           '<div class="he-proof">',
-          v.showProof
-            ? `<span class="he-proof-l" data-role="reputation"><span class="he-pill"><v>${groupFr(v.delivN)}</v></span><span class="he-proof-t">${t(v.delivN === 1 ? 'vit.vente_livree' : 'vit.ventes_livrees')}</span></span>`
-            : '',
-          v.showStars
-            ? `<span class="he-stars" data-role="chip-avis">${iconStarEnt(12, '#C79A45')}<span><v>${v.rating}</v> · <v>${v.reviewCount}</v> ${t('vit.avis_verifies')}</span></span>`
-            : '',
+          `<span class="he-proof-l" data-role="reputation"><span class="he-pill"><v>${groupFr(v.delivN)}</v></span><span class="he-proof-t">${t(v.delivN === 1 ? 'vit.vente_livree' : 'vit.ventes_livrees')}</span></span>`,
           '</div>',
         ].join('')
       : '',
@@ -164,8 +159,6 @@ const css = `
     font-size: 13px; font-weight: 600; color: var(--he-or-clair); white-space: nowrap;
   }
   .vt-he .he-proof-t { font-size: 13px; font-weight: 500; color: var(--he-ivoire-tendre); }
-  .vt-he .he-stars { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-  .vt-he .he-stars span { font-size: 11.5px; font-weight: 600; color: var(--he-or-clair); }
   .vt-he .he-trust {
     position: relative; margin: -16px 10px 0; border-radius: 22px; background: var(--he-creme);
     box-shadow: 0 0 0 1.5px rgba(199,154,69,.4), 0 14px 30px -18px rgba(0,0,0,.5);

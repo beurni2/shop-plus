@@ -710,9 +710,11 @@ export class OrderSpine {
       // the leg already funded. A redelivery of the genuine webhook carries
       // the SAME command_id and was absorbed above, so what reaches here
       // naming our charge on a paid order is a confirmation that should not
-      // exist twice. The refusal stands; the alert is the point.
+      // exist twice. The refusal stands; the alert is the point. A refunded
+      // order is no exception: its money went back, and a second announcement
+      // of it is the same contradiction.
       if (
-        (this.journeyState.state === 'paid' || this.journeyState.state === 'confirmed') &&
+        (this.journeyState.state === 'paid' || this.journeyState.state === 'confirmed' || this.journeyState.state === 'refunded') &&
         this.checkWebhookIds(late, expectedProviderKey) === null
       ) {
         return {
@@ -862,7 +864,7 @@ export class OrderSpine {
         };
       }
       if (
-        (this.journeyState.state === 'paid' || this.journeyState.state === 'confirmed') &&
+        (this.journeyState.state === 'paid' || this.journeyState.state === 'confirmed' || this.journeyState.state === 'refunded') &&
         this.checkGroupWebhookIds(late, expectedProviderKey, groupe) === null
       ) {
         return {
@@ -1404,7 +1406,8 @@ export class OrderSpine {
     // `door_leg_not_expected` for a mode the leg does not exist in).
     expectedProviderKey: string | null | undefined,
   ): 'attempt_mismatch' | 'order_mismatch' | null {
-    if (expectedProviderKey !== undefined && p['payment_attempt_id'] !== expectedProviderKey) {
+    // `null` refuses before any comparison: a payload id of null would equal it.
+    if (expectedProviderKey === null || (expectedProviderKey !== undefined && p['payment_attempt_id'] !== expectedProviderKey)) {
       return 'attempt_mismatch';
     }
     const payloadOrder = p['order_id'];
@@ -1553,7 +1556,8 @@ export class OrderSpine {
     expectedProviderKey: string | null,
     groupe: GroupPaymentShares,
   ): 'attempt_mismatch' | 'order_mismatch' | null {
-    if (p['payment_attempt_id'] !== expectedProviderKey) return 'attempt_mismatch';
+    // No key on record: no charge was asked, so nothing names it — not even a payload id of null.
+    if (expectedProviderKey === null || p['payment_attempt_id'] !== expectedProviderKey) return 'attempt_mismatch';
     const ref = p['order_id'];
     if (typeof ref === 'string' && ref !== '' && ref !== groupe.groupId) return 'order_mismatch';
     return null;

@@ -18,7 +18,7 @@
  *    so a refresh can never promote « in flight » to « paid ».
  *  · NO amount — there is nothing here that can price anything.
  *
- * KEYED TO THE SIGNED LINK (`lien`, slug#pid): a DIFFERENT product or shop
+ * KEYED TO THE PRODUCT LINK (`lien`, slug#pid): a DIFFERENT product or shop
  * link never resumes another journey's state — a mismatched snapshot reads as
  * nothing.
  *
@@ -38,7 +38,7 @@ export type EcranReprise = 'C3' | 'C4' | 'C5' | 'C6' | 'C7' | 'C8' | 'C9';
 const ECRANS_REPRISE: readonly string[] = ['C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9'];
 
 export interface Reprise {
-  /** The signed link identity this journey belongs to — slug#pid. */
+  /** The product link identity this journey belongs to — slug#pid. */
   readonly lien: string;
   readonly ecran: EcranReprise;
   /* — what she entered on C3 — */

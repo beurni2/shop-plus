@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
-import { iconCheckEnt, iconLockEnt, iconPinSolid, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
+import { iconCheckEnt, iconLockEnt, iconPinSolid, iconShieldEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -81,11 +80,7 @@ function render(v: Vals): string {
     siVerifiee(v, `<div class="ka-verif"><span class="ka-verif-i">${iconCheckEnt(9, '#FFFFFF', 3.4)}</span><span>${verifieeBare()}</span></div>`),
     `<div class="ka-zone">${iconPinSolid(12, '#C98F2D', '#FCF6E8')}<span><v>${v.zone}</v></span></div>`,
     v.showProof
-      ? `<div class="ka-proof-wrap"><span class="ka-proof"><span class="ka-proof-l" data-role="reputation">${ventesLine(v)}</span>${
-          v.showStars
-            ? `<span class="ka-stars" data-role="chip-avis">${iconStarEnt(10, '#7C9A5C')}${avisChip(v)}</span>`
-            : ''
-        }</span></div>`
+      ? `<div class="ka-proof-wrap"><span class="ka-proof"><span class="ka-proof-l" data-role="reputation">${ventesLine(v)}</span></span></div>`
       : '',
     v.nouvelle
       ? `<div class="ka-nouv-wrap"><span class="ka-nouv" data-role="chip-nouvelle">${goutte(13)}<span class="ka-nouv-t"><v>${t('vit.nouvelle_vendeuse')}</v></span></span></div>`
@@ -191,8 +186,6 @@ const css = `
      so the card keeps the sentence and drops the ring. */
   .vt-ka .ka-proof-l { font-size: 11px; line-height: 1.35; color: var(--ka-cacao-2); }
   .vt-ka .ka-proof-l b { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; font-size: 13.5px; color: var(--ka-cacao); }
-  .vt-ka .ka-stars { font-size: 10.5px; font-weight: 600; color: #637B4A; /* CONFIANCE-LISIBLE-1 — was var(--ka-feuille) (3.17:1), now 4.69:1 */ white-space: nowrap; }
-  .vt-ka .ka-stars svg { vertical-align: -1px; margin-right: 3px; }
   /* MINIMAL — the POT LABEL: a tilted white card with a dotted honey rule
      inside it, not a chip like the rest of the set. « étiquette de pot
      artisanale » is the relevé's own intent. */

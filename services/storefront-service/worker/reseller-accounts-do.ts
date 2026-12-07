@@ -370,7 +370,9 @@ export class ResellerAccountsDO {
     for (const [cle, valeur] of lignes) {
       if (typeof valeur === 'string' && valeur === accountId && cle !== `${SESSION_PREFIX}${sauf}`) cles.add(cle);
     }
-    if (cles.size > 0) await this.state.storage.delete([...cles]);
+    const liste = [...cles];
+    // a delete takes at most 128 keys, and she may be signed in on many phones
+    for (let i = 0; i < liste.length; i += 128) await this.state.storage.delete(liste.slice(i, i + 128));
     return cles.size;
   }
 
@@ -752,16 +754,18 @@ export class ResellerAccountsDO {
 
       const change = Object.keys(patch).length > 0 || nouveauMotDePasse !== null;
       if (change) {
+        // SESSION-VIE-1 — a new password is the moment a lost phone is cut
+        // off: every session but the one that just proved the CURRENT password
+        // is gone, in the same act. The list read is the account's own index.
+        // They end BEFORE the new password is saved, so a change that stops
+        // half-way leaves the password she had.
+        if (nouveauMotDePasse !== null) await this.effacerAutresSessions(record.accountId, sessionHash);
         // No await but storage ops from the re-read to here, so the record and
         // its email index land in ONE atomic commit, never separately.
         const ecritures: Record<string, unknown> = { [`${ACCOUNT_PREFIX}${record.accountId}`]: maj };
         if (cleEmailNouvelle !== null) ecritures[cleEmailNouvelle] = record.accountId;
         await this.state.storage.put(ecritures);
         if (cleEmailAncienne !== null) await this.state.storage.delete(cleEmailAncienne);
-        // SESSION-VIE-1 — a new password is the moment a lost phone is cut
-        // off: every session but the one that just proved the CURRENT password
-        // is gone, in the same act. The list read is the account's own index.
-        if (nouveauMotDePasse !== null) await this.effacerAutresSessions(record.accountId, sessionHash);
       }
       return Response.json({
         ok: true,

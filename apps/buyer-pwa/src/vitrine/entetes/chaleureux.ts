@@ -46,15 +46,10 @@ function render(v: Vals): string {
     v.hasTag ? `<div class="ch-tag"><v>${v.tagline}</v></div>` : '',
     `<div class="ch-zone">${zoneLine(v, iconPinEnt(11, '#D95238', 2.3))}</div>`,
     v.hasBio ? `<div class="ch-bio"><v>${v.bio}</v></div>` : '',
-    v.showProof || v.showStars
+    v.showProof
       ? [
           '<div class="ch-proof">',
-          v.showProof
-            ? `<span data-role="reputation"><b><v>${groupFr(v.delivN)}</v></b> ${t(v.delivN === 1 ? 'vit.vente_livree' : 'vit.ventes_livrees')}</span>`
-            : '',
-          v.showStars
-            ? `<span class="ch-stars" data-role="chip-avis">&nbsp;·&nbsp;${iconStarEnt(11, '#E9A83C')} <v>${v.rating}</v> · <v>${v.reviewCount}</v> ${t('vit.avis_verifies')}</span>`
-            : '',
+          `<span data-role="reputation"><b><v>${groupFr(v.delivN)}</v></b> ${t(v.delivN === 1 ? 'vit.vente_livree' : 'vit.ventes_livrees')}</span>`,
           '</div>',
         ].join('')
       : '',
@@ -139,8 +134,6 @@ const css = `
   .vt-ch .ch-bio { text-wrap: pretty;  margin-top: 9px; font-size: 12px; line-height: 1.5; color: var(--ch-texte); }
   .vt-ch .ch-proof { margin-top: 10px; font-size: 11.5px; color: var(--ch-texte); line-height: 1.45; }
   .vt-ch .ch-proof b { font-weight: 700; color: var(--ch-encre); }
-  .vt-ch .ch-stars { white-space: nowrap; }
-  .vt-ch .ch-stars svg { vertical-align: -1.5px; }
   .vt-ch .ch-nouv-wrap { position: relative; margin-top: 12px; display: flex; justify-content: flex-end; }
   .vt-ch .ch-nouv {
     display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 15px; border-radius: 99px;

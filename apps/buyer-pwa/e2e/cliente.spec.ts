@@ -1349,7 +1349,24 @@ test('the four habillages drive the chrome, indigo is the themeless default, pro
 });
 
 test('danger prominence is GATE-LOCKED — never ghost, never themed, under any habillage', async ({ page }) => {
-  for (const theme of ['indigo', 'danfani']) {
+  // The laid-out box and the type the person actually sees, read off the live
+  // page. Computed sizes, not the client rect: the screen slides in, and a
+  // rect read mid-slide differs in the last float digits between two buttons.
+  const mesure = (sel: string) =>
+    page.locator(sel).evaluate((el) => {
+      const s = getComputedStyle(el);
+      return {
+        hauteur: parseFloat(s.height),
+        largeur: parseFloat(s.width),
+        poids: Number(s.fontWeight),
+        taille: parseFloat(s.fontSize),
+        // What a computed size cannot see: a button drawn smaller by a
+        // transform, or there but see-through.
+        transformation: s.transform,
+        opacite: Number(s.opacity),
+      };
+    });
+  for (const theme of Object.keys(THEMES)) {
     // C7: the problem banner + « Signaler un problème ».
     await page.goto(`/?demo-cliente=C7&theme=${theme}`);
     await page.locator('[data-action="signaler-c7"]').click();
@@ -1360,12 +1377,29 @@ test('danger prominence is GATE-LOCKED — never ghost, never themed, under any 
     const report = page.locator('.cl-c7-report');
     await expect(report).toHaveCSS('border-top-color', 'rgb(217, 164, 156)'); // #D9A49C
     await expect(report).toHaveCSS('color', 'rgb(140, 29, 24)'); // #8C1D18
+    // C7: « Signaler un problème » stands as tall, as wide, as bold and as
+    // large as its row sibling « Protections » — never the smaller of the two.
+    const signaler = await mesure('.cl-c7-actions .cl-c7-report');
+    const protections = await mesure('.cl-c7-actions [data-action="ouvrir-protections"]');
+    expect(signaler, `C7 (${theme}): the report button is not the equal of « Protections »`).toEqual(protections);
+    expect(signaler.transformation, `C7 (${theme}): the report button is drawn through a transform`).toBe('none');
+    expect(signaler.opacite, `C7 (${theme}): the report button is see-through`).toBe(1);
     // C8: « Un problème » holds equal weight with its danger border.
     await page.goto(`/?demo-cliente=C8&theme=${theme}`);
     const bad = page.locator('.cl-door-bad');
     await expect(bad).toBeVisible();
     await expect(bad).toHaveCSS('border-top-color', 'rgb(196, 87, 75)'); // #C4574B
     await expect(bad).toHaveCSS('color', 'rgb(140, 29, 24)'); // #8C1D18
+    // C8: « Un problème » is never smaller, narrower, lighter or finer than
+    // « Tout est bon » — she can see the way to say no as clearly as yes.
+    const probleme = await mesure('.cl-door-bad');
+    const toutBon = await mesure('.cl-door-good');
+    expect(probleme.hauteur, `C8 (${theme}): « Un problème » is shorter`).toBeGreaterThanOrEqual(toutBon.hauteur);
+    expect(probleme.largeur, `C8 (${theme}): « Un problème » is narrower`).toBeGreaterThanOrEqual(toutBon.largeur);
+    expect(probleme.poids, `C8 (${theme}): « Un problème » is lighter`).toBeGreaterThanOrEqual(toutBon.poids);
+    expect(probleme.taille, `C8 (${theme}): « Un problème » is set smaller`).toBeGreaterThanOrEqual(toutBon.taille);
+    expect(probleme.transformation, `C8 (${theme}): « Un problème » is drawn through a transform`).toBe('none');
+    expect(probleme.opacite, `C8 (${theme}): « Un problème » is see-through`).toBe(1);
     // C8 report note keeps the danger tint too.
     await bad.click();
     await page.locator('[data-action="motif"]').first().click();

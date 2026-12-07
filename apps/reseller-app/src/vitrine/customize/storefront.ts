@@ -14,7 +14,7 @@
  * the adapter, never this state shape.
  *
  * Personnalisation is PRESENTATION ONLY (loi 5): nothing here can touch a
- * price, a net, an attribution, or the signed link. System-locked: slug/QR,
+ * price, a net, an attribution, or the product link. System-locked: slug/QR,
  * prix signés, badge vérifié, protections, réputation, avis.
  */
 

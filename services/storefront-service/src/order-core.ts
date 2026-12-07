@@ -79,8 +79,9 @@ import { readStoredQuote } from './checkout-core.js';
  *     write in object B is precisely the shape that served one buyer another
  *     shop's price at SP3.2a round 3; it is not repeated here.
  *
- * The quote id rides inside the order id, and that is deliberate and harmless:
- * the only party holding an order id is the buyer who already holds the quote id.
+ * The quote id rides inside the order id, and that is deliberate. The stored
+ * quote's read door is retired: nothing called it, and a replay of the issuing
+ * request with its own key reads the stored record.
  */
 export const ORDER_ID_PREFIX = 'ord-';
 export function orderIdForQuote(quoteId: string): string {
@@ -234,8 +235,8 @@ export type DoorChargeDecision =
  * THE FIVE REFUSALS, each by its own name because each needs a different true
  * sentence on her screen:
  *   · `quote_not_reserved` / `reservation_held_by_another` — the caller's claim
- *     to this order, compared byte-for-byte against the receipt, exactly as
- *     order creation compares it. The reservation may have EXPIRED by now and
+ *     to this order against the receipt's holder, compared by the caller with
+ *     the house constant-time compare, exactly as for order creation. The reservation may have EXPIRED by now and
  *     that is fine: it is a hold on a price before an order exists, and this
  *     order already exists. What is being checked here is IDENTITY, not liveness.
  *   · `door_leg_not_expected` — the quote is FULL_PREPAY, so nothing is owed at
@@ -249,14 +250,15 @@ export type DoorChargeDecision =
  */
 export function decideDoorCharge(input: {
   readonly quote: Quote | undefined;
-  readonly holderRef: string;
+  /** The caller's claim against the receipt's holder, compared by the caller in constant time. */
+  readonly holderMatches: boolean;
   readonly receipt: ReservationReceipt | undefined;
   readonly orderState: string;
   readonly doorLegState: 'none' | 'due' | 'paid';
 }): DoorChargeDecision {
   if (input.quote === undefined) return { ok: false, reason: 'stored_quote_unreadable' };
   if (input.receipt === undefined) return { ok: false, reason: 'quote_not_reserved' };
-  if (input.receipt.holderRef !== input.holderRef) {
+  if (!input.holderMatches) {
     return { ok: false, reason: 'reservation_held_by_another' };
   }
   const derived = requiredLegsFor(input.quote);
@@ -380,8 +382,9 @@ export interface CreateOrderInput {
   readonly quoteBytes: string | undefined;
   /** The id the caller asked for — the stored quote must actually BE it. */
   readonly quoteId: string;
-  /** The caller's claim to the hold. Compared, never trusted. */
-  readonly holderRef: string;
+  /** The caller's claim to the hold against the receipt's holder, compared by
+   *  the caller with the house constant-time compare; never trusted. */
+  readonly holderMatches: boolean;
   /** The receipt read from THIS order's own object — a single-object read. */
   readonly receipt: ReservationReceipt | undefined;
   /** Injected server time — this core never reads a clock. */
@@ -431,7 +434,7 @@ export function decideCreateOrder(input: CreateOrderInput): CreateOrderDecision 
   if (receipt === undefined || receipt.quoteId !== input.quoteId) {
     return { ok: false, reason: 'quote_not_reserved' };
   }
-  if (receipt.holderRef !== input.holderRef) {
+  if (!input.holderMatches) {
     return { ok: false, reason: 'reservation_held_by_another' };
   }
   // The vault wrote `expiresAt` when it decided the hold; the comparison is the

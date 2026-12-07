@@ -149,10 +149,10 @@ describe('PARTAGER-PRO — real bytes where the mocks stood', () => {
     screen.unmount();
   });
 
-  it('the REAL links are on screen: the signed product link and the boutique link', async () => {
+  it('the REAL links are on screen: the product link and the boutique link', async () => {
     const screen = await surPartager();
     const lu = screen.texts().join(' | ');
-    expect(lu, 'the signed product link she sends').toContain(LIEN_PRODUIT);
+    expect(lu, 'the product link she sends').toContain(LIEN_PRODUIT);
     expect(lu, 'the boutique link — the durable one').toContain(LIEN_BOUTIQUE);
     screen.unmount();
   });
@@ -176,7 +176,7 @@ describe('PARTAGER-PRO — real bytes where the mocks stood', () => {
     screen.unmount();
   });
 
-  it('« Partager ce produit » hands the OS sheet the product name and the signed link', async () => {
+  it('« Partager ce produit » hands the OS sheet the product name and the product link', async () => {
     const screen = await surPartager();
     const { Share } = await natifs();
     await screen.press('Partager ce produit');
@@ -222,7 +222,7 @@ describe('PARTAGER-PRO — real bytes where the mocks stood', () => {
     await screen.press('Partager ce produit');
     const dernier = Share.shared[Share.shared.length - 1] as { message?: string } | undefined;
     const message = dernier?.message ?? '';
-    expect(message, 'the signed link no longer rides the card').toContain(LIEN_PRODUIT);
+    expect(message, 'the product link no longer rides the card').toContain(LIEN_PRODUIT);
     expect(message, 'the customer price is not on the card she sends').toContain(`Prix : ${prix}`);
     expect(message, 'the dated validity hint is not on the card she sends').toContain(
       `au ${frenchDate(new Date().toISOString())}. Le lien dit le prix du jour.`,

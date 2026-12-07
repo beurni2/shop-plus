@@ -12,7 +12,7 @@
  * (§0 « argent = render-only »). For the §3.2 demo article the composed bytes
  * ARE the decree's: 12 500 = 11 500 + 1 000 · 12 300 = 11 500 + 800.
  *
- * `clienteProduitReel` keeps the BUG 3 law: a real signed link resolves the
+ * `clienteProduitReel` keeps the BUG 3 law: a real product link resolves the
  * pid against the RESELLER'S ACTUAL vitrine catalog, never a demo fallback.
  */
 
@@ -147,7 +147,7 @@ function dureeLabel(ms: number): string {
 }
 
 /**
- * BUG 3 law — a REAL signed link (`/s/{slug}?pid={pid}`) resolves the pid
+ * BUG 3 law — a REAL product link (`/s/{slug}?pid={pid}`) resolves the pid
  * against the RESELLER'S ACTUAL vitrine catalog (`seedProduct`), NOT a demo
  * seed: name · HER price · stock · real voice note, mapped into the C1 model.
  */

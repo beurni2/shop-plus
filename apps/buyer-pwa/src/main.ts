@@ -27,7 +27,7 @@ import { createCliente, type ClienteEcran } from './cliente/flow';
  * watch that now HOLDS instead of expiring. Mounting a second flow without
  * stopping the first therefore left the first one polling the service every
  * twenty seconds, for ever, into a container already removed from the page —
- * the ordinary case being « Ma commande » tapped over a signed product page,
+ * the ordinary case being « Ma commande » tapped over a product page,
  * which doubles her data and battery cost on exactly the phone this app is for.
  *
  * So every mount goes through {@link monterCliente}, which stops whatever was
@@ -730,8 +730,8 @@ if (app) {
   // owns the §4.2 state machine (squelette → ready · offline · invalide · vide).
   const vitrineSlug = vitrineSlugFromPath(window.location.pathname) ?? (sitePublie ? null : params.get('demo-vitrine')) ?? undefined;
 
-  // THE SIGNED PRODUCT DEEP-LINK — `/s/{slug}`, « the one she sends » (§6.2.1
-  // Arrival; SP-I09). It opens the OFFER (the signed product page), never the
+  // THE PRODUCT DEEP-LINK — `/s/{slug}`, « the one she sends » (§6.2.1
+  // Arrival; SP-I09). It opens the OFFER (the product page), never the
   // directory. Resolved through the SAME storefront port as `/v/` — no second
   // scheme — so a vitrine that is not en ligne answers the same closed card
   // (EN-LIGNE-1, canon 3.27.0 §4.1).
@@ -808,7 +808,7 @@ if (app) {
     } catch (e) {
       retirerAttente();
       if (e instanceof VitrinePause) {
-        // PAUSE-VENTE-1 — the founder paused her: the signed offer link lands
+        // PAUSE-VENTE-1 — the founder paused her: the product link lands
         // on the SAME designed pause card the `/v/` road draws (the mount
         // resolves and reads the pause itself, exactly as the not-found road
         // below re-resolves). No offer, no price: she cannot sell.
@@ -1164,7 +1164,7 @@ if (app) {
        *
        * CATEGORY-WIRE-1 wired the REAL path (canon v3.0.0 → boutik's producer →
        * the supply projection → `/s/{slug}` → `clienteProduitReel`), so a real
-       * signed link now carries the supplier's own category and needs no lever.
+       * product link now carries the supplier's own category and needs no lever.
        * This one stays for the harness product, which has no supplier and so no
        * category to carry — it is how the three §6.2 rows are still walked on a
        * device without a live offer-service. An unknown value falls to the
@@ -1346,7 +1346,7 @@ if (app) {
    *
    * The order create stores `{orderId, buyerRef, at}` in the phone's order
    * list (`sp-commandes:v1`, COMMANDES-GARDEES-1). When one exists, every
-   * shell entry — the directory, a vitrine, a signed product page — carries a
+   * shell entry — the directory, a vitrine, a product page — carries a
    * quiet band at the head of the shell that reopens the REAL tracking: `createCliente`
    * mounted straight at C7 with a `suivi` source over the env-gated port, so
    * the re-entry polls the same service the checkout did. NOT offered on the

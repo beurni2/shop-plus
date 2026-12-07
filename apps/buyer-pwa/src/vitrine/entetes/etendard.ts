@@ -1,8 +1,7 @@
 import { t } from '../../i18n';
 import { groupFr } from '../../cliente/money';
-import { iconCheckEnt, iconLockEnt, iconPinSolid, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
+import { iconCheckEnt, iconLockEnt, iconPinSolid, iconShieldEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -66,9 +65,6 @@ function render(v: Vals): string {
           `<span class="et-pilule" data-role="reputation-count"><v>${groupFr(v.delivN)}</v></span>`,
           '<span class="et-proof-t">',
           `<span data-role="reputation">${ventesLine(v)}</span>`,
-          v.showStars
-            ? `<span class="et-stars" data-role="chip-avis">${iconStarEnt(10, '#D9A31C')}${avisChip(v)}</span>`
-            : '',
           '</span>',
           '</div>',
         ].join('')
@@ -149,7 +145,6 @@ const css = `
   .vt-et .et-proof { display: flex; align-items: center; gap: 8px; }
   .vt-et .et-pilule { flex: none; display: inline-flex; align-items: center; padding: 5px 11px; border-radius: 99px; background: var(--et-jaune); font-weight: 800; font-size: 13px; color: var(--et-noir); }
   .vt-et .et-proof-t { font-size: 10px; line-height: 1.35; font-weight: 600; color: #FFFFFF; }
-  .vt-et .et-stars { display: flex; align-items: center; gap: 3px; margin-top: 1px; color: var(--et-jaune); }
   .vt-et .et-nouv-wrap { margin-top: 12px; }
   .vt-et .et-nouv {
     position: relative; display: inline-flex; align-items: center; justify-content: center;

@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
-import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
+import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -83,11 +82,7 @@ function render(v: Vals): string {
     siVerifiee(v, `<div class="eg-verif"><span class="eg-verif-i">${iconCheckEnt(9, '#141117', 3.4)}</span><span>${verifieeBare()}</span></div>`),
     `<div class="eg-zone">${iconPinEnt(12, '#FFC24B', 2.2)}<span><v>${v.zone}</v></span></div>`,
     v.showProof
-      ? `<div class="eg-proof-wrap"><span class="eg-proof"><span class="eg-proof-l" data-role="reputation">${ventesLine(v)}</span>${
-          v.showStars
-            ? `<span class="eg-stars" data-role="chip-avis">${iconStarEnt(10, '#FFC24B')}${avisChip(v)}</span>`
-            : ''
-        }</span></div>`
+      ? `<div class="eg-proof-wrap"><span class="eg-proof"><span class="eg-proof-l" data-role="reputation">${ventesLine(v)}</span></span></div>`
       : '',
     v.nouvelle
       ? `<div class="eg-nouv-wrap"><span class="eg-nouv" data-role="chip-nouvelle"><span class="eg-fix" aria-hidden="true"></span><span class="eg-nouv-t"><v>${t('vit.nouvelle_vendeuse')}</v></span><span class="eg-fix" aria-hidden="true"></span></span><span class="eg-support" aria-hidden="true"></span></div>`
@@ -208,8 +203,6 @@ const css = `
     font-weight: 800; font-size: 19px; color: var(--eg-ambre-c);
     text-shadow: 0 0 6px rgba(255,194,75,.8);
   }
-  .vt-eg .eg-stars { font-size: 10.5px; font-weight: 700; color: var(--eg-ambre); white-space: nowrap; }
-  .vt-eg .eg-stars svg { vertical-align: -1px; margin-right: 3px; }
   /* MINIMAL — the calligraphed sign on its tube support, IN THE COLUMN */
   .vt-eg .eg-nouv-wrap { margin-top: 14px; }
   .vt-eg .eg-nouv { display: inline-flex; align-items: center; gap: 9px; }

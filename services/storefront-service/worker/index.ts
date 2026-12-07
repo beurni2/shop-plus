@@ -16,7 +16,7 @@ import {
   TransitMessageV1Schema,
 } from '@platform/contracts';
 import { DispatchIndexDO, DISPATCH_INDEX_NAME, PAGE_DISPATCH } from './dispatch-index-do.js';
-import { ResellerFeedDO, RESELLER_FEED_NAME } from './reseller-feed-do.js';
+import { ResellerFeedDO, RESELLER_FEED_NAME, compteCommeLivree } from './reseller-feed-do.js';
 import { WishlistDO, mintListeToken } from './wishlist-do.js';
 import { LISTE_REF, LISTE_TOKEN, validateListeCreate, validateListeUpdate } from '../src/wishlist-core.js';
 import { BuyerLadderDO, ladderName } from './buyer-ladder-do.js';
@@ -30,7 +30,7 @@ import {
 } from './reseller-accounts-do.js';
 import { DLQ_NAME, DeadLetterDO } from './dead-letter-do.js';
 import { BUYER_ACCOUNTS_NAME, BuyerAccountsDO } from './buyer-accounts-do.js';
-import { SERVICE_NAME, checkoutPreflight, handleRequest, origineAccordee, withReadCors, type StorefrontServiceEnv } from '../src/index.js';
+import { SERVICE_NAME, checkoutPreflight, handleRequest, origineAccordee, sansCacheParDefaut, withReadCors, type StorefrontServiceEnv } from '../src/index.js';
 import { CORRELATION_HEADER, CORRELATION_ID_MAX, correlationIdFrom, createLogger } from '@shop-plus/observability';
 import { SUPPLY_COLLECTION_ROUTE, SUPPLY_DIAGNOSTIC_ROUTE } from '../src/supply-collection.js';
 import { signPrice } from '../src/publish-price.js';
@@ -435,7 +435,6 @@ const ROUTES: readonly string[] = [
   '/listes/:liste/fermer',
   '/listes/:liste/cadeaux',
   '/checkout/quote',
-  '/checkout/quote/:quoteId',
   '/checkout/quote/:quoteId/reserve',
   '/checkout/order',
   '/checkout/order/:orderId',
@@ -524,7 +523,8 @@ const METHODES = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTI
 const STATUTS_AVERTIS = new Set([401, 403, 413, 429]);
 
 export default {
-  // ADRESSE-PROPRE — every answer leaves through the one origin rule.
+  // ADRESSE-PROPRE — every answer leaves through the one origin rule,
+  // and through the never-cache rule when it names no Cache-Control of its own.
   // THE SERVICE'S LOG — and every request writes ONE line; the answer leaves untouched.
   async fetch(request: Request, env: Env): Promise<Response> {
     const debut = Date.now();
@@ -535,7 +535,7 @@ export default {
     try {
       const brut = await repondre(request, env);
       restauration = VUE_RESTAURATION.get(brut);
-      res = origineAccordee(request, brut);
+      res = sansCacheParDefaut(origineAccordee(request, brut));
     } catch (e) {
       // Said once, then thrown on unchanged: the caller gets the runtime's own answer.
       createLogger({ service: SERVICE_NAME, correlationId: correlationIdFrom(request) }).error('request', {
@@ -1647,6 +1647,7 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       let illisibles = 0;
       const ventes: unknown[] = [];
       const livrees: string[] = [];
+      const retenues: string[] = [];
       for (const row of mine.orders) {
         try {
           const res = await env.ORDER.get(env.ORDER.idFromName(row.orderId)).fetch(
@@ -1657,7 +1658,10 @@ async function repondre(request: Request, env: Env): Promise<Response> {
           if (projected === null) illisibles += 1;
           else {
             ventes.push(projected);
-            if (v?.['livree'] === true) livrees.push(projected['orderId'] as string);
+            if (v?.['livree'] === true) {
+              const lien = projected['lienProche'] as { resolution?: unknown } | undefined;
+              (compteCommeLivree(true, lien) ? livrees : retenues).push(projected['orderId'] as string);
+            }
           }
         } catch {
           illisibles += 1;
@@ -1669,6 +1673,14 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       if (livrees.length > 0) {
         await feed
           .fetch(new Request('https://do/livrees/marquer', { method: 'POST', body: JSON.stringify({ resellerId: mine.resellerId, orderIds: livrees.slice(0, 50) }) }))
+          .catch(() => undefined);
+      }
+      // …and what she sees delivered under a standing §6.5 hold is taken back
+      // (`compteCommeLivree`): a mark left before that rule stops counting the
+      // next time she looks. One more hop, still under the platform's fifty.
+      if (retenues.length > 0) {
+        await feed
+          .fetch(new Request('https://do/livrees/retirer', { method: 'POST', body: JSON.stringify({ resellerId: mine.resellerId, orderIds: retenues.slice(0, 50) }) }))
           .catch(() => undefined);
       }
       // `suite=1` is a reader that follows `next`: for it, `incomplet` names
@@ -3115,6 +3127,8 @@ function compteSuivi(): { ajouter: (p: Record<string, unknown>) => void; champs:
   return {
     ajouter(p) {
       if (p['state'] !== 'confirmed' || typeof p['resellerNet'] !== 'number') return;
+      // A sale that ended before delivery is counted nowhere — her own book's rule.
+      if (p['refusee'] === true) return;
       const lien = p['lienProche'] as { resolution?: unknown } | undefined;
       if (lien !== undefined && lien.resolution !== 'clear') {
         misesDeCote += 1;
@@ -3171,6 +3185,9 @@ function projectVente(v: Record<string, unknown> | null): Record<string, unknown
     // `true` rides; anything else is « not known », never « no ».
     ...(v['livree'] === true ? { livree: true } : {}),
     ...(v['refusee'] === true ? { refusee: true } : {}),
+    // §5.5 Option B — the article is still to be paid at the door. A literal
+    // `true` or nothing: never an amount on her wire.
+    ...(v['porteDue'] === true ? { porteDue: true } : {}),
     // RELATED-PARTY-1 — §6.5 on her wire, only in the shape the order builds.
     ...(lienProche !== undefined ? { lienProche } : {}),
   };

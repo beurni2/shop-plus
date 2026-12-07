@@ -114,8 +114,8 @@ describe('LIMITE-ANONYME-1 — the anonymous create doors', () => {
     expect(trop.headers.get('retry-after')).toBe('60');
     expect((await de(A, '/checkout/order', corps)).status).toBe(429);
     expect((await de(A, '/listes', corps)).status).toBe(429);
-    // Reads are not creates: a quote read by id from the same address answers
-    // the door's own word (a 404 for an unknown quote), never the ceiling's.
+    // A path that is not a create is not under the ceiling: from the same
+    // address it gets the router's own answer (a 404), never the ceiling's.
     const lecture = await de(A, '/checkout/quote/zz-no-such-quote');
     expect(lecture.status).not.toBe(429);
     // Another address still creates.

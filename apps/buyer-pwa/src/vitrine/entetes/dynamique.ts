@@ -51,15 +51,10 @@ function render(v: Vals): string {
     '</div>',
     `<div class="dy-zone">${zoneLine(v, iconPinEnt(11, '#FF8FC2', 2.3))}</div>`,
     v.hasBio ? `<div class="dy-bio"><v>${v.bio}</v></div>` : '',
-    v.showProof || v.showStars
+    v.showProof
       ? [
           '<div class="dy-proof">',
-          v.showProof
-            ? `<span data-role="reputation"><b><v>${groupFr(v.delivN)}</v></b> ${t(v.delivN === 1 ? 'vit.vente_livree' : 'vit.ventes_livrees')}</span>`
-            : '',
-          v.showStars
-            ? `<span class="dy-stars" data-role="chip-avis">&nbsp;·&nbsp;${iconStarEnt(10, '#FFD36E')} <v>${v.rating}</v> · <v>${v.reviewCount}</v> ${t('vit.avis_verifies')}</span>`
-            : '',
+          `<span data-role="reputation"><b><v>${groupFr(v.delivN)}</v></b> ${t(v.delivN === 1 ? 'vit.vente_livree' : 'vit.ventes_livrees')}</span>`,
           '</div>',
         ].join('')
       : '',
@@ -141,8 +136,6 @@ const css = `
   .vt-dy .dy-bio { text-wrap: pretty;  margin-top: 7px; font-size: 11.5px; line-height: 1.45; color: rgba(255,240,248,.88); }
   .vt-dy .dy-proof { margin-top: 9px; font-size: 11px; color: rgba(255,240,248,.9); line-height: 1.45; }
   .vt-dy .dy-proof b { font-weight: 700; color: #FFFFFF; }
-  .vt-dy .dy-stars { white-space: nowrap; }
-  .vt-dy .dy-stars svg { vertical-align: -1px; }
   .vt-dy .dy-nouv-wrap { position: relative; margin-top: 10px; display: flex; justify-content: flex-end; }
   .vt-dy .dy-nouv {
     display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px; border-radius: 99px;

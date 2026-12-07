@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
-import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
+import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -89,11 +88,7 @@ function render(v: Vals): string {
     siVerifiee(v, `<div class="cb-verif"><span class="cb-verif-i">${iconCheckEnt(9, '#FFF6E3', 3.4)}</span><span>${verifieeBare()}</span></div>`),
     `<div class="cb-zone">${iconPinEnt(12, '#5C3A14', 2.2)}<span><v>${v.zone}</v></span></div>`,
     v.showProof
-      ? `<div class="cb-proof-wrap"><span class="cb-proof"><span class="cb-proof-l" data-role="reputation">${ventesLine(v)}</span>${
-          v.showStars
-            ? `<span class="cb-stars" data-role="chip-avis">${iconStarEnt(10, '#C08A38')}${avisChip(v)}</span>`
-            : ''
-        }</span></div>`
+      ? `<div class="cb-proof-wrap"><span class="cb-proof"><span class="cb-proof-l" data-role="reputation">${ventesLine(v)}</span></span></div>`
       : '',
     v.nouvelle
       ? `<div class="cb-nouv-wrap">${ficelle()}<span class="cb-nouv" data-role="chip-nouvelle"><span class="cb-oeillet" aria-hidden="true"></span><span class="cb-nouv-t"><v>${t('vit.nouvelle_vendeuse')}</v></span></span></div>`
@@ -216,8 +211,6 @@ const css = `
     font-family: 'Bricolage Grotesque', 'Instrument Sans', sans-serif;
     font-weight: 800; font-size: 19px; color: var(--cb-rebord);
   }
-  .vt-cb .cb-stars { font-size: 10.5px; font-weight: 700; color: #8E6629; /* CONFIANCE-LISIBLE-1 — was var(--cb-ambre-2) (2.82:1), now 4.78:1 */ white-space: nowrap; }
-  .vt-cb .cb-stars svg { vertical-align: -1px; margin-right: 3px; }
   /* MINIMAL — a market label on a dotted string, tilted two degrees */
   .vt-cb .cb-nouv-wrap { margin-top: 12px; }
   .vt-cb .cb-ficelle { display: block; margin-left: 16px; }

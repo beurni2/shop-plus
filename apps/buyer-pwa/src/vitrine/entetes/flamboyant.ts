@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
-import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
+import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -107,11 +106,7 @@ function render(v: Vals): string {
     siVerifiee(v, `<div class="fm-verif"><span class="fm-verif-i">${iconCheckEnt(9, '#FFEFCB', 3.4)}</span><span>${verifieeBare()}</span></div>`),
     `<div class="fm-zone">${iconPinEnt(12, '#B33520', 2.2)}<span><v>${v.zone}</v></span></div>`,
     v.showProof
-      ? `<div class="fm-proof-wrap"><span class="fm-proof">${fleurFeu()}<span class="fm-proof-l" data-role="reputation">${ventesLine(v)}</span>${
-          v.showStars
-            ? `<span class="fm-stars" data-role="chip-avis">${iconStarEnt(10, '#F2A93B')}${avisChip(v)}</span>`
-            : ''
-        }</span></div>`
+      ? `<div class="fm-proof-wrap"><span class="fm-proof">${fleurFeu()}<span class="fm-proof-l" data-role="reputation">${ventesLine(v)}</span></span></div>`
       : '',
     v.nouvelle
       ? `<div class="fm-nouv-wrap"><span class="fm-nouv" data-role="chip-nouvelle"><span class="fm-medaille" aria-hidden="true"></span><span class="fm-coeur"><span class="fm-nouv-t"><v>${t('vit.nouvelle_vendeuse')}</v></span></span></span></div>`
@@ -219,7 +214,6 @@ const css = `
   .vt-fm .fm-fleur { flex: none; display: block; }
   .vt-fm .fm-proof-l { font-size: 13px; color: #6E5240; }
   .vt-fm .fm-proof-l b { font-family: 'Bricolage Grotesque', 'Instrument Sans', sans-serif; font-weight: 800; font-size: 19px; color: var(--fm-verm-d); }
-  .vt-fm .fm-stars { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: #96714C; }
   /* THE SUN MEDAL — rays at 7°/18°, ivory heart set in vermilion. In the
      column, in the proof's own slot (ENTETES-K). */
   .vt-fm .fm-nouv-wrap { margin-top: 14px; }

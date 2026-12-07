@@ -15,7 +15,9 @@
  * softer (Ten Laws #2). A pid is marked offert only when an order that named
  * this liste at creation reaches its CONFIRMED transition — the webhook's
  * word, relayed by the order's own outbox wire. No screen, no tap, no
- * « j'ai payé » claim can set it.
+ * « j'ai payé » claim can set it. It is lifted the same way, from inside
+ * only: when that same order's refund is decided the gift will not arrive,
+ * and the wish is offered again.
  *
  * SHAPE DISCIPLINE — the same law as the order road: exact-key allowlists
  * that refuse unknown fields BY NAME (a caller sending an amount must learn
@@ -209,8 +211,9 @@ export const TELEPHONE_WIRE = /^[+\d][\d\s.\-()]{0,31}$/;
 export interface ListeArticle {
   readonly pid: string;
   /** Present the moment a CONFIRMED order for this pid named the liste —
-   *  first-wins forever (a gift cannot un-happen). The orderId is kept for
-   *  the audit; the PUBLIC projection reduces this to a boolean. */
+   *  first-wins, and kept until a refund of THAT order is decided (the gift
+   *  will not arrive). The orderId is kept for the audit and for that check;
+   *  the PUBLIC projection reduces this to a boolean. */
   readonly offert?: { readonly orderId: string; readonly at: string };
 }
 
@@ -429,4 +432,22 @@ export function applyOffert(
   if (record.articles[index]!.offert !== undefined) return { record, status: 'already' };
   const articles = record.articles.map((a, i) => (i === index ? { ...a, offert: { orderId, at } } : a));
   return { record: { ...record, articles }, status: 'marked' };
+}
+
+/**
+ * THE OFFERT MARK, lifted when its own order's refund is decided. Only the
+ * order that set it can lift it: a mark another order set is a gift still
+ * coming (`not_ours`). Like `applyOffert`, every outcome is complete for the
+ * wire — no retry can change `not_ours` or `absent`.
+ */
+export function retirerOffert(
+  record: ListeRecord,
+  pid: string,
+  orderId: string,
+): { readonly record: ListeRecord; readonly status: 'cleared' | 'not_ours' | 'absent' } {
+  const index = record.articles.findIndex((a) => a.pid === pid);
+  if (index === -1) return { record, status: 'absent' };
+  if (record.articles[index]!.offert?.orderId !== orderId) return { record, status: 'not_ours' };
+  const articles = record.articles.map((a, i) => (i === index ? { pid: a.pid } : a));
+  return { record: { ...record, articles }, status: 'cleared' };
 }

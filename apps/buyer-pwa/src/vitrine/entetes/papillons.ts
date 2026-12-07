@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
-import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
+import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -112,11 +111,7 @@ function render(v: Vals): string {
     siVerifiee(v, `<div class="pp-verif"><span class="pp-verif-i">${iconCheckEnt(9, '#F6F1FB', 3.4)}</span><span>${verifieeBare()}</span></div>`),
     `<div class="pp-zone">${iconPinEnt(12, '#7C4DC4', 2.2)}<span><v>${v.zone}</v></span></div>`,
     v.showProof
-      ? `<div class="pp-proof-wrap"><span class="pp-proof">${papillonPreuve()}<span class="pp-proof-l" data-role="reputation">${ventesLine(v)}</span>${
-          v.showStars
-            ? `<span class="pp-stars" data-role="chip-avis">${iconStarEnt(10, '#D4438C')}${avisChip(v)}</span>`
-            : ''
-        }</span></div>`
+      ? `<div class="pp-proof-wrap"><span class="pp-proof">${papillonPreuve()}<span class="pp-proof-l" data-role="reputation">${ventesLine(v)}</span></span></div>`
       : '',
     v.nouvelle
       ? `<div class="pp-nouv-wrap"><span class="pp-nouv" data-role="chip-nouvelle">${papillonPreuve()}<span class="pp-nouv-t"><v>${t('vit.nouvelle_vendeuse')}</v></span></span></div>`
@@ -215,7 +210,6 @@ const css = `
   .vt-pp .pp-mini { flex: none; display: block; }
   .vt-pp .pp-proof-l { font-size: 13px; color: #5E5270; }
   .vt-pp .pp-proof-l b { font-family: 'Bricolage Grotesque', 'Instrument Sans', sans-serif; font-weight: 800; font-size: 19px; color: var(--pp-vio-d); }
-  .vt-pp .pp-stars { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: #8A7A9E; }
   /* THE FLIGHT CARD — the one MINIMAL of the six on a single line, because the
      card is wide rather than round. In the column (ENTETES-K). */
   .vt-pp .pp-nouv-wrap { margin-top: 14px; }

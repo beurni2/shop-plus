@@ -83,6 +83,8 @@ import {
  */
 
 const GROUP_KEY = 'groupe';
+/** Compared against when no holder is stored, so a missing hold costs the same compare as a wrong one. */
+const TITULAIRE_LEURRE = 'titulaire-absent-decoy';
 const KEY_KEY = 'provider-key';
 const ATTEMPTS_KEY = 'attempts';
 const RESULTS_KEY = 'command-results';
@@ -417,13 +419,16 @@ export class PaymentGroupDO {
 
   private async pay(args: PayArgs): Promise<Response> {
     let group = await this.state.storage.get<StoredGroup>(GROUP_KEY);
+    // The holder compare awaits before any other read, so nothing read below
+    // can go stale across it (the input gate holds only across storage awaits).
+    const titulaire = (await timingSafeEqual(args.holderRef, group?.holderRef ?? TITULAIRE_LEURRE)) && group !== undefined;
     const results = (await this.state.storage.get<Record<string, unknown>>(RESULTS_KEY)) ?? {};
     // THE REPLAY ROAD: a command that already moved something answers again,
     // to its own holder, whatever the clock says (COMMANDE-REJOUER-1's law).
-    if (group !== undefined && group.holderRef === args.holderRef && Object.prototype.hasOwnProperty.call(results, args.commandId)) {
+    if (group !== undefined && titulaire && Object.prototype.hasOwnProperty.call(results, args.commandId)) {
       return Response.json(results[args.commandId]);
     }
-    if (group !== undefined && group.holderRef !== args.holderRef) return refusal('reservation_held_by_another');
+    if (group !== undefined && !titulaire) return refusal('reservation_held_by_another');
 
     const attempts = (await this.state.storage.get<GroupAttempt[]>(ATTEMPTS_KEY)) ?? [];
     const last = attempts[attempts.length - 1];
@@ -737,13 +742,19 @@ export class PaymentGroupDO {
       const view = res.json?.['view'] as BuyerOrderView | undefined;
       if (res.status === 200 && view !== undefined) views.set(orderId, view);
     }
-    if (still.length === 0) {
+    // Another pass may have written while these were carried: a newer
+    // attempt's notice is its own, and an order it reached stays reached.
+    const actuel = await this.state.storage.get<Notice>(NOTICE_KEY);
+    if (actuel === undefined) return { heard: true, views };
+    if (actuel.attemptId !== notice.attemptId) return { heard: false, views };
+    const reste = actuel.remaining.filter((orderId) => still.includes(orderId));
+    if (reste.length === 0) {
       await this.state.storage.delete(NOTICE_KEY);
       return { heard: true, views };
     }
-    const attempts = notice.attempts + 1;
-    await this.state.storage.put(NOTICE_KEY, { ...notice, remaining: still, attempts });
-    await this.nonLivre(NOTICE_KEY, attempts, { remaining: still.length });
+    const attempts = actuel.attempts + 1;
+    await this.state.storage.put(NOTICE_KEY, { ...actuel, remaining: reste, attempts });
+    await this.nonLivre(NOTICE_KEY, attempts, { remaining: reste.length });
     await this.armer(Date.now() + Math.min(3_600_000, 60_000 * 2 ** Math.min(attempts, 6)));
     return { heard: false, views };
   }
@@ -941,8 +952,9 @@ export class PaymentGroupDO {
 
   private async porteSeule(args: PorteArgs): Promise<Response> {
     const group = await this.state.storage.get<StoredGroup>(GROUP_KEY);
+    const titulaire = (await timingSafeEqual(args.holderRef, group?.holderRef ?? TITULAIRE_LEURRE)) && group !== undefined;
     if (group === undefined) return refusal('unknown_order');
-    if (group.holderRef !== args.holderRef) return refusal('reservation_held_by_another');
+    if (!titulaire) return refusal('reservation_held_by_another');
     const colis = group.colis?.find((c) => c.packageId === args.packageId);
     if (colis === undefined) return refusal('unknown_order');
     const set = [...new Set(args.orderIds)].sort();
@@ -1052,7 +1064,10 @@ export class PaymentGroupDO {
 
     // 2. THE COLLECTION AND ITS KEY ARE DURABLE BEFORE ANY ARTICLE ENTERS IT.
     if (collecte === undefined) {
-      const collectId = `${group.groupId}-porte-${Object.keys(portes).length + 1}`;
+      // Read again with nothing between it and the write: a confirmation that
+      // landed on another collection while the articles were asked stays.
+      const frais = (await this.state.storage.get<Record<string, PorteCollecte>>(PORTES_KEY)) ?? {};
+      const collectId = `${group.groupId}-porte-${Object.keys(frais).length + 1}`;
       collecte = {
         collectId,
         packageId: colis.packageId,
@@ -1064,7 +1079,7 @@ export class PaymentGroupDO {
         charged: false,
         attempts: [],
       };
-      await this.state.storage.put(PORTES_KEY, { ...portes, [collectId]: collecte });
+      await this.state.storage.put(PORTES_KEY, { ...frais, [collectId]: collecte });
     }
     const stored = ((await this.state.storage.get<Record<string, PorteCollecte>>(PORTES_KEY)) ?? {})[collecte.collectId];
     if (stored === undefined) return refusal('paiement_occupe');

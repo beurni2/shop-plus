@@ -73,10 +73,11 @@ export function signedHref(pathname: string, slug: string, pid: string): string 
 }
 
 /**
- * Parse a SIGNED PRODUCT slug from a `/s/{slug}` pathname — the reseller's
- * « the one she sends » link (§6.2.1 Arrival: it opens the offer and carries the
- * signed attribution). Same tolerance for the deployed base path as
- * `vitrineSlugFromPath` (the 404.html SPA-fallback restores the original
+ * Parse a PRODUCT slug from a `/s/{slug}` pathname — the reseller's
+ * « the one she sends » link (§6.2.1 Arrival: it opens the offer and names the
+ * shop it was opened from; that attribution is not signed today). Same
+ * tolerance for the deployed base path as `vitrineSlugFromPath` (the 404.html
+ * SPA-fallback restores the original
  * `/…/s/{slug}` before the app boots). Returns the slug (`aicha-4821`) or
  * undefined. The slug is the reseller's storefront slug — the SAME scheme as
  * `/v/{slug}`, resolved by the SAME port (no second scheme); the offer's product

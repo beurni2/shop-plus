@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
-import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
+import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -103,11 +102,7 @@ function render(v: Vals): string {
     siVerifiee(v, `<div class="pg-verif"><span class="pg-verif-i">${iconCheckEnt(9, '#FFFFFF', 3.4)}</span><span>${verifieeBare()}</span></div>`),
     `<div class="pg-zone">${iconPinEnt(12, '#178073', 2.2)}<span><v>${v.zone}</v></span></div>`,
     v.showProof
-      ? `<div class="pg-proof-wrap"><span class="pg-proof"><span class="pg-proof-l" data-role="reputation">${ventesLine(v)}</span>${
-          v.showStars
-            ? `<span class="pg-stars" data-role="chip-avis">${iconStarEnt(10, '#F28C28')}${avisChip(v)}</span>`
-            : ''
-        }</span></div>`
+      ? `<div class="pg-proof-wrap"><span class="pg-proof"><span class="pg-proof-l" data-role="reputation">${ventesLine(v)}</span></span></div>`
       : '',
     v.nouvelle
       ? `<div class="pg-nouv-wrap"><span class="pg-nouv" data-role="chip-nouvelle">${fleur()}<span class="pg-nouv-in">${etoile(
@@ -243,8 +238,6 @@ const css = `
     font-family: 'Bricolage Grotesque', 'Instrument Sans', sans-serif;
     font-weight: 800; font-size: 19px; color: var(--pg-fuchsia);
   }
-  .vt-pg .pg-stars { font-size: 10.5px; font-weight: 700; color: #9D5513; /* CONFIANCE-LISIBLE-1 — was var(--pg-orange-2) (3.20:1), now 4.64:1 */ white-space: nowrap; }
-  .vt-pg .pg-stars svg { vertical-align: -1px; margin-right: 3px; }
   /* MINIMAL — the scalloped wax flower, tilted four degrees */
   .vt-pg .pg-nouv-wrap { margin-top: 13px; }
   .vt-pg .pg-nouv {

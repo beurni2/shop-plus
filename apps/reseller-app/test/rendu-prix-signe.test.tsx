@@ -10,7 +10,7 @@ import { formatFcfa } from '../src/earnings';
  * The audit WALKED the bug (walk E): `GET /listings/by-pid/*` answering
  * `customerPriceFcfa: 12 000`; « Ma Vitrine » → « 10 000 » twice, no
  * « 12 000 », the by-pid route NEVER called; « Partager » → « Prix : 10 000
- * FCFA » while the signed link charged 12 000. Law 1 (every figure reconciles
+ * FCFA » while the product link charged 12 000. Law 1 (every figure reconciles
  * to the franc), SP-I19 (the price snapshot), the trust test.
  *
  * The double is contract-certified to `listing-do.ts`'s `/entry/economics` as

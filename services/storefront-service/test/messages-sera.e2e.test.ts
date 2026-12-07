@@ -7,6 +7,8 @@ import { Miniflare } from 'miniflare';
 import { MockPaymentProvider } from '@shop-plus/commerce-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OPS_SECRET, cleC, seance, boutiqueDe } from './seance';
+import { fichierDe } from './registre-stockage';
+import { alarmeMs, alarmeNamespaceNs } from './vieillir';
 
 /**
  * ═══ HER CODE REACHES SÉRA WHILE SHE WAITS AT HER DOOR, AND THE FOUNDER SEES
@@ -311,6 +313,19 @@ const sera = (path: string, body: unknown) =>
 /** HER code door, read with the token her order answered (or another). */
 const porte = (orderId: string, jeton: string | null) =>
   call(`/checkout/order/${encodeURIComponent(orderId)}/remise`, { headers: jeton === null ? {} : { Authorization: `Bearer ${jeton}` } });
+/**
+ * The alarm run that made a try has ENDED: the order's next wake, in both
+ * places the runtime keeps it (the object's own record and its namespace's
+ * alarm book), is later than now. Until then the stored wake is the one that
+ * started the run, and a world stopped inside the run gets that run again from
+ * the runtime when it comes back.
+ */
+const runFinie = (fichier: string): boolean => {
+  const maintenant = Date.now();
+  const propre = alarmeMs(fichier);
+  const livre = alarmeNamespaceNs(fichier);
+  return propre !== null && propre > maintenant && livre !== null && Number(BigInt(livre) / 1_000_000n) > maintenant;
+};
 /** The arm row has had `n` tries: the order's own record says so. */
 const essais = async (orderId: string, n: number): Promise<void> => {
   const b = await jusqua(() => boite(orderId), (x) => (x.custodyArm?.attempts ?? 0) >= n);
@@ -368,6 +383,10 @@ describe('her code reaches custody while she waits at her door', () => {
     expect(lue.text).toBe(JSON.stringify({ ok: false }));
     const une = await jusqua(() => actes(c.orderId).length, (n) => n >= n0 + 1, 5_000);
     expect(une, 'her read did not try custody').toBe(n0 + 1);
+    // The restart waits for the run that made this try to end, so it lands between her reads, not inside that run.
+    const ns = await mf.getDurableObjectNamespace('ORDER');
+    const fichier = fichierDe(persistCourant, 'OrderDO', ns.idFromName(c.orderId).toString());
+    expect(await jusqua(() => runFinie(fichier), (finie) => finie, 5_000), 'the run that made her try ended, its next wake stored').toBe(true);
 
     // Shop+ restarts between her two reads: the minute is kept in the order's own store.
     await mf.dispose();

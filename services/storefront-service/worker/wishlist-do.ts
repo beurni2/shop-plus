@@ -23,7 +23,9 @@
  * truth). No public route maps to it — the /entry/* internal-only law every
  * DO in this Worker keeps. `absent` and `already` answer 200 like `marked`,
  * deliberately: they are COMPLETE outcomes a retry cannot change, and a wire
- * that retried them forever would be a wire that never drains.
+ * that retried them forever would be a wire that never drains. The mark is
+ * lifted the same way, from inside only: /entry/plus-offert, reached by the
+ * same order's outbox once its refund is decided, and only by that order.
  */
 
 import { estRestauration, restauration } from './restauration.js';
@@ -32,6 +34,7 @@ import {
   applyOffert,
   listeCadeaux,
   projectListe,
+  retirerOffert,
   validateListeCreate,
   validateListeUpdate,
   LISTE_TOKEN,
@@ -234,6 +237,23 @@ export class WishlistDO {
       const applied = applyOffert(record, pid, orderId, new Date().toISOString());
       if (applied.status === 'marked') await this.state.storage.put(LISTE_KEY, applied.record);
       return Response.json({ ok: true, status: applied.status });
+    }
+
+    /** INTERNAL WIRE ONLY — the OrderDO's « plus offert » outbox, once that
+     *  order's refund is decided. The same answers as /entry/offert: every
+     *  outcome is a 200 the wire may mark delivered. */
+    if (request.method === 'POST' && pathname === '/entry/plus-offert') {
+      const body = (await request.json().catch(() => null)) as { pid?: unknown; orderId?: unknown } | null;
+      const pid = body?.pid;
+      const orderId = body?.orderId;
+      if (typeof pid !== 'string' || pid === '' || pid.length > 191 || typeof orderId !== 'string' || orderId === '' || orderId.length > 191) {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      const record = await this.state.storage.get<ListeRecord>(LISTE_KEY);
+      if (record === undefined) return Response.json({ ok: true, status: 'ignored' });
+      const retire = retirerOffert(record, pid, orderId);
+      if (retire.status === 'cleared') await this.state.storage.put(LISTE_KEY, retire.record);
+      return Response.json({ ok: true, status: retire.status });
     }
 
     return Response.json({ error: 'not_found' }, { status: 404 });

@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
-import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
+import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -70,11 +69,7 @@ function render(v: Vals): string {
     siVerifiee(v, `<div class="bz-verif"><span class="bz-verif-i">${iconCheckEnt(9, '#1B1F4E', 3.4)}</span><span>${verifieeBare()}</span></div>`),
     `<div class="bz-zone">${iconPinEnt(12, '#9BA6D8', 2.2)}<span><v>${v.zone}</v></span></div>`,
     v.showProof
-      ? `<div class="bz-proof-wrap"><span class="bz-proof"><span class="bz-proof-l" data-role="reputation">${ventesLine(v)}</span>${
-          v.showStars
-            ? `<span class="bz-stars" data-role="chip-avis">${iconStarEnt(10, '#8A93BE')}${avisChip(v)}</span>`
-            : ''
-        }</span></div>`
+      ? `<div class="bz-proof-wrap"><span class="bz-proof"><span class="bz-proof-l" data-role="reputation">${ventesLine(v)}</span></span></div>`
       : '',
     v.nouvelle
       ? `<div class="bz-nouv-wrap"><span class="bz-nouv" data-role="chip-nouvelle"><span class="bz-losange" aria-hidden="true"></span><span class="bz-nouv-t"><v>${t('vit.nouvelle_vendeuse')}</v></span></span></div>`
@@ -202,8 +197,6 @@ const css = `
     font-family: 'Bricolage Grotesque', 'Instrument Sans', sans-serif;
     font-weight: 800; font-size: 19px; color: #232858;
   }
-  .vt-bz .bz-stars { font-size: 10.5px; font-weight: 700; color: #4A5182; white-space: nowrap; }
-  .vt-bz .bz-stars svg { vertical-align: -1px; margin-right: 3px; }
   /* MINIMAL — the notched ribbon, IN THE COLUMN (ENTETES-K: never on her face) */
   .vt-bz .bz-nouv-wrap { margin-top: 12px; }
   .vt-bz .bz-nouv {

@@ -164,5 +164,35 @@ describe('the new strings live in the catalog with their register', () => {
       fr: 'Des ventes liées à une vérification : leurs gains ne sont pas comptés ici. Voyez « Mes gains ».',
       register: 'money',
     });
+    // A door sale's state speaks of what is paid and what is still owed: money.
+    expect(entree('ventes.etat_livraison_payee')).toMatchObject({
+      fr: "Livraison payée — l'article se paie à la porte",
+      register: 'money',
+    });
+  });
+});
+
+describe('her net keeps its room: on both sale rows the state sits under it', () => {
+  // An anatomy check, not a walk (a walk never claims appearance): WHERE the
+  // chip sits decides whether a long state can take the net's width. Beside
+  // the net, « Livraison payée — l'article se paie à la porte » left her net
+  // no room at all on a 360 dp phone.
+  const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+  for (const [ligne, net] of [['ligne', 'homeSaleTitle'], ['item', 'oppNet']] as const) {
+    it(`the ${ligne === 'ligne' ? 'home' : '« Mes ventes »'} row draws its chip inside the row body, after the net`, () => {
+      const chip = app.indexOf(`<StatusChip tone="ink" label={t(${ligne}.etatKey)} />`);
+      expect(chip, 'the chip is drawn').toBeGreaterThan(-1);
+      const corps = app.lastIndexOf('<View style={styles.homeSaleBody}>', chip);
+      expect(corps, 'the row body precedes the chip').toBeGreaterThan(-1);
+      const entre = app.slice(corps, chip);
+      const ouvertes = (entre.match(/<View\b[^>]*[^/]>/g) ?? []).length;
+      const fermees = (entre.match(/<\/View>/g) ?? []).length;
+      expect(ouvertes - fermees, 'the row body is still open where the chip is drawn').toBeGreaterThan(0);
+      expect(entre.includes(`styles.${net}`), 'the net is drawn before the chip, in the same body').toBe(true);
+    });
+  }
+  it('a chip label wraps inside its chip instead of running past it', () => {
+    const kit = readFileSync(new URL('../src/ui/kit.tsx', import.meta.url), 'utf8');
+    expect(kit).toMatch(/chipText: \{[^}]*flexShrink: 1/);
   });
 });

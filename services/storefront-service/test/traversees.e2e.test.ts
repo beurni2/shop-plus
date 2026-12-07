@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MockPaymentProvider } from '@shop-plus/commerce-core';
 import { WEBHOOK_KEY_HEADER, composeSandboxConfirmation } from '../../../scripts/sandbox-payment-confirm.mjs';
 import { GARDE, LOGISTIQUE, OFFRE, runtimeDe } from './bundle-voisin';
+import { photoOffre } from './photo-offre';
 import { OPS_SECRET, boutiqueDe, cleC, seance, type Boutique, type Seance } from './seance';
 
 /**
@@ -536,6 +537,7 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       },
       available: 20,
       asOf: new Date(maintenant).toISOString(),
+      assets: photoOffre('seed-p18-1'),
     });
     exiger(seeded.status === 200, `seed ${seeded.status} ${JSON.stringify(seeded.json)}`);
     const projection = await boutik(`/supply-projection/${PV}`, SUPPLY_READ);
@@ -904,6 +906,7 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
         },
         available: 20,
         asOf: new Date(maintenant).toISOString(),
+        assets: photoOffre('seed-p23-2'),
       });
       exiger(seeded.status === 200, `seed ${seeded.status} ${JSON.stringify(seeded.json)}`);
       const projection = await boutik(`/supply-projection/${PV2}`, SUPPLY_READ);
@@ -937,7 +940,7 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       expect(horsReseau).toEqual([]);
     }, 120_000);
 
-    it("R2 · THE SEAM: the rider refuses the parcel at custody's door, and Séra's own book reads the order cancelled — off « à préparer », refused at compose, let go by « Retirer »", async () => {
+    it("R2 · THE SEAM: the rider refuses the parcel at custody's door, and Séra's own book reads the order cancelled — off « à préparer », refused at compose, let go by « Reprendre », and « Retirer » finds nothing left", async () => {
       const c = await commander('p23-r2');
       await payer(c);
       const k = await auRamassage([{ orderId: c.orderId, pv: PV }], 'rider-p23-r2', 'p23r2');
@@ -956,8 +959,9 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       expect({ status: tache.status, admitted: tache.json['admitted'], reason: tache.json['reason'] }, JSON.stringify(tache.json)).toEqual({
         status: 422, admitted: false, reason: 'order_cancelled',
       });
+      // « Reprendre » on a cancelled order's course whose parcel no courier holds ends its waiting task itself, so « Retirer » finds nothing left.
       const ret = await retirer(c.orderId, 'p23r2');
-      expect({ status: ret.status, body: ret.json }, JSON.stringify(ret.json)).toMatchObject({ status: 200, body: { ok: true, status: 'retire' } });
+      expect({ status: ret.status, body: ret.json }, JSON.stringify(ret.json)).toEqual({ status: 200, body: { ok: true, status: 'inconnu' } });
       expect(horsReseau).toEqual([]);
     }, 240_000);
 

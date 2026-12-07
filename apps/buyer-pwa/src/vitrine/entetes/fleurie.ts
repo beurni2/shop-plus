@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
-import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
+import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -87,11 +86,7 @@ function render(v: Vals): string {
     `<div class="fl-filet" aria-hidden="true"><span></span>${iconCoeur(10, 9, '#C9B48A')}<span></span></div>`,
     `<div class="fl-zone">${zoneLine(v, iconPinEnt(12, '#8A9B6E', 2.2))}</div>`,
     v.showProof
-      ? `<div class="fl-proof"><span class="fl-pilule">${iconGroupe(14, '#B0785A')}<span data-role="reputation">${ventesLine(v)}</span></span>${
-          v.showStars
-            ? `<div class="fl-stars" data-role="chip-avis">${iconStarEnt(11, '#C9B48A')}${avisChip(v)}</div>`
-            : ''
-        }</div>`
+      ? `<div class="fl-proof"><span class="fl-pilule">${iconGroupe(14, '#B0785A')}<span data-role="reputation">${ventesLine(v)}</span></span></div>`
       : '',
     // PROOF AND BADGE SHARE ONE SLOT, inside the card. See the sheet.
     v.nouvelle
@@ -208,8 +203,6 @@ const css = `
   }
   .vt-fl .fl-pilule svg { flex: none; }
   .vt-fl .fl-pilule b { font-weight: 700; color: #4A3A32; }
-  .vt-fl .fl-stars { margin-top: 5px; font-size: 11px; font-weight: 600; color: #895E46; /* CONFIANCE-LISIBLE-1 (verifier, pattern-backed) — was #B0785A (3.15:1), now 4.78:1 */ }
-  .vt-fl .fl-stars svg { vertical-align: -1.5px; margin-right: 3px; }
   /* THE GALET — an organic blob, ribboned white, relevé top 44 + 60 */
   .vt-fl .fl-galet {
     position: absolute; top: 104px; right: -26px; width: 158px; height: 196px; overflow: hidden;

@@ -215,11 +215,6 @@ export const VITRINE_STYLES = `
      text on the page: labels floor at 11px, sublines at 10px (Aïcha, sunlight). */
   .vt-cell-label { font-size: 11px; font-weight: 700; line-height: 1.25; color: #1C1710; }
   .vt-cell-sub { font-size: 10px; font-weight: 400; line-height: 1.2; color: #6F6355; }
-  .vt-avisrow {
-    display: flex; align-items: center; justify-content: center; gap: 7px;
-    margin-top: 8px; padding: 9px 12px;
-    background: #FFFFFF; border: 1px solid #E5DCC9; border-radius: 99px;
-  }
   /* NORTH-STAR-1 — the REAL heart. 44px: the touch law (§5) is a floor, and the
      verifier caught this at 34px under a comment claiming compliance. */
   .vt-artwrap { position: relative; }

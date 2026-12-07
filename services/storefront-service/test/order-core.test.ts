@@ -182,7 +182,7 @@ describe('decideCreateOrder — the hold must be the caller\'s own', () => {
     const decision = decideCreateOrder({
       quoteBytes: bytes,
       quoteId: quote.id,
-      holderRef: 'holder-1',
+      holderMatches: true,
       receipt: receiptFor(quote.id),
       now,
     });
@@ -195,7 +195,7 @@ describe('decideCreateOrder — the hold must be the caller\'s own', () => {
   it('NO RESERVATION AT ALL is refused by name — an order is never created on a free quote', () => {
     const { quote, bytes } = fullPrepayQuote();
     expect(
-      decideCreateOrder({ quoteBytes: bytes, quoteId: quote.id, holderRef: 'holder-1', receipt: undefined, now }),
+      decideCreateOrder({ quoteBytes: bytes, quoteId: quote.id, holderMatches: false, receipt: undefined, now }),
     ).toEqual({ ok: false, reason: 'quote_not_reserved' });
   });
 
@@ -205,7 +205,7 @@ describe('decideCreateOrder — the hold must be the caller\'s own', () => {
       decideCreateOrder({
         quoteBytes: bytes,
         quoteId: quote.id,
-        holderRef: 'holder-1',
+        holderMatches: true,
         receipt: receiptFor('quote-someone-else'),
         now,
       }),
@@ -221,7 +221,7 @@ describe('decideCreateOrder — the hold must be the caller\'s own', () => {
       decideCreateOrder({
         quoteBytes: bytes,
         quoteId: quote.id,
-        holderRef: 'holder-2',
+        holderMatches: false,
         receipt: receiptFor(quote.id, 'holder-1'),
         now,
       }),
@@ -234,7 +234,7 @@ describe('decideCreateOrder — the hold must be the caller\'s own', () => {
       decideCreateOrder({
         quoteBytes: bytes,
         quoteId: quote.id,
-        holderRef: 'holder-1',
+        holderMatches: true,
         receipt: receiptFor(quote.id, 'holder-1', '2026-07-30T08:00:30.000Z'),
         now, // 08:01:00 — thirty seconds past the hold
       }),
@@ -247,7 +247,7 @@ describe('decideCreateOrder — the hold must be the caller\'s own', () => {
       decideCreateOrder({
         quoteBytes: bytes,
         quoteId: quote.id,
-        holderRef: 'holder-1',
+        holderMatches: true,
         receipt: receiptFor(quote.id, 'holder-1', '2026-07-30T09:00:00.000Z'),
         now: new Date('2026-07-30T08:16:00.000Z'), // one minute past the 15-min TTL
       }),
@@ -258,13 +258,13 @@ describe('decideCreateOrder — the hold must be the caller\'s own', () => {
     const { quote, bytes } = fullPrepayQuote();
     const receipt = receiptFor(quote.id);
     expect(
-      decideCreateOrder({ quoteBytes: undefined, quoteId: quote.id, holderRef: 'holder-1', receipt, now }),
+      decideCreateOrder({ quoteBytes: undefined, quoteId: quote.id, holderMatches: true, receipt, now }),
     ).toEqual({ ok: false, reason: 'quote_unknown' });
     expect(
-      decideCreateOrder({ quoteBytes: bytes, quoteId: 'quote-another', holderRef: 'holder-1', receipt, now }),
+      decideCreateOrder({ quoteBytes: bytes, quoteId: 'quote-another', holderMatches: true, receipt, now }),
     ).toEqual({ ok: false, reason: 'quote_unknown' });
     expect(
-      decideCreateOrder({ quoteBytes: '{not json', quoteId: quote.id, holderRef: 'holder-1', receipt, now }),
+      decideCreateOrder({ quoteBytes: '{not json', quoteId: quote.id, holderMatches: true, receipt, now }),
     ).toEqual({ ok: false, reason: 'stored_quote_unreadable' });
     // BYTES THAT PARSE TO A VALID QUOTE BUT ARE NOT ITS CANONICAL FORM. The
     // vault's store keeps the BYTES and re-checks that they ARE the quote, so a
@@ -273,13 +273,13 @@ describe('decideCreateOrder — the hold must be the caller\'s own', () => {
     // the whole immutable-quote design rests on.
     const drifted = `${canonicalJsonStringify(quote)}\n`;
     expect(
-      decideCreateOrder({ quoteBytes: drifted, quoteId: quote.id, holderRef: 'holder-1', receipt, now }),
+      decideCreateOrder({ quoteBytes: drifted, quoteId: quote.id, holderMatches: true, receipt, now }),
     ).toEqual({ ok: false, reason: 'stored_quote_unreadable' });
     // …and a quote whose SPLIT has drifted from its mode is a different, equally
     // named refusal — never a charge.
     const shifted = canonicalJsonStringify({ ...quote, amountPaidAtCheckout: 1, amountDueAtDelivery: 12_499 });
     expect(
-      decideCreateOrder({ quoteBytes: shifted, quoteId: quote.id, holderRef: 'holder-1', receipt, now }),
+      decideCreateOrder({ quoteBytes: shifted, quoteId: quote.id, holderMatches: true, receipt, now }),
     ).toEqual({ ok: false, reason: 'quote_split_incoherent' });
   });
 
@@ -822,7 +822,7 @@ describe('decideDoorCharge — §5.5’s boundary, one condition at a time', () 
     const { quote } = doorQuote('quote-door-charge');
     return decideDoorCharge({
       quote,
-      holderRef: HOLDER,
+      holderMatches: true,
       receipt: receiptFor('quote-door-charge', HOLDER),
       ...AT_THE_DOOR,
       ...over,
@@ -848,7 +848,7 @@ describe('decideDoorCharge — §5.5’s boundary, one condition at a time', () 
   });
 
   it('a caller who did not take the hold cannot make her pay — and cannot pay for her', () => {
-    expect(ask({ receipt: receiptFor('quote-door-charge', 'someone-else') })).toEqual({
+    expect(ask({ receipt: receiptFor('quote-door-charge', 'someone-else'), holderMatches: false })).toEqual({
       ok: false,
       reason: 'reservation_held_by_another',
     });

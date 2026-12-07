@@ -559,7 +559,7 @@ export function etatDeC6(state: string): ConfirmEtat {
  * twenty seconds for as long as the tab is open, rendering into a container
  * that is no longer in the document, its listener holding the whole closure
  * alive. Two of them, in the ordinary case where she opens « Ma commande » over
- * a signed product page.
+ * a product page.
  *
  * So the caller is handed the way to stop it, and `main.ts` stops the previous
  * instance before mounting the next.

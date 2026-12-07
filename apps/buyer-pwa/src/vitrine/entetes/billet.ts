@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
-import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
+import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -61,11 +60,7 @@ function render(v: Vals): string {
     siVerifiee(v, `<div class="bi-verif"><span class="bi-verif-i">${iconCheckEnt(9, '#EDE6D2', 3.4)}</span><span>${verifieeBare()}</span></div>`),
     `<div class="bi-zone">${iconPinEnt(12, '#1F5148', 2.2)}<span><v>${v.zone}</v></span></div>`,
     v.showProof
-      ? `<div class="bi-proof-wrap"><span class="bi-proof"><span class="bi-proof-l" data-role="reputation">${ventesLine(v)}</span>${
-          v.showStars
-            ? `<span class="bi-stars" data-role="chip-avis">${iconStarEnt(10, '#9C4A26')}${avisChip(v)}</span>`
-            : ''
-        }</span></div>`
+      ? `<div class="bi-proof-wrap"><span class="bi-proof"><span class="bi-proof-l" data-role="reputation">${ventesLine(v)}</span></span></div>`
       : '',
     v.nouvelle
       ? `<div class="bi-nouv-wrap"><span class="bi-nouv" data-role="chip-nouvelle"><span class="bi-nouv-k"><v>${t('vit.bi_specimen')}</v></span><span class="bi-nouv-t"><v>${t('vit.nouvelle_vendeuse')}</v></span></span></div>`
@@ -186,8 +181,6 @@ const css = `
     font-weight: 800; font-size: 20px; color: var(--bi-terre);
     border: 1px solid rgba(156,74,38,.4); border-radius: 50%;
   }
-  .vt-bi .bi-stars { font-size: 10.5px; font-weight: 700; color: var(--bi-terre); white-space: nowrap; }
-  .vt-bi .bi-stars svg { vertical-align: -1px; margin-right: 3px; }
   /* MINIMAL — the SPÉCIMEN overprint, IN THE COLUMN */
   .vt-bi .bi-nouv-wrap { margin-top: 13px; }
   .vt-bi .bi-nouv {

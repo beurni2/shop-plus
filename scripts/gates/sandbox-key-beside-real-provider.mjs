@@ -12,7 +12,10 @@ import ts from 'typescript';
  * while `PAYMENT_PROVIDER_KIND` (src/payment-port.ts) reads 'sandbox'. A key
  * that can say « paid » must never sit beside a provider that really takes
  * money, so the day a real provider is wired, the tool's key, its workflow and
- * that line go with the sandbox.
+ * that line go with the sandbox. So does the sandbox's delivery price table:
+ * Séra prices delivery (Build Spec §5, `DeliveryFeeQuote` « OWNER: Logistics
+ * (Séra) → Checkout »), and the table stands in for Séra only while no money
+ * is real.
  *
  * It FAILS (exit 1) when both hold:
  *   P — the storefront Worker builds, imports or defines a payment provider
@@ -21,7 +24,9 @@ import ts from 'typescript';
  *       or `scripts/sandbox-payment-confirm.mjs` exists, any workflow names
  *       `SANDBOX_CONFIRM_SECRET`, or the Worker's code (never its comments) names
  *       `SANDBOX_CONFIRM_SECRET` or `SANDBOX_CONFIRM_SECRET_NEXT`, or
- *       `PAYMENT_PROVIDER_KIND` still reads 'sandbox'.
+ *       `PAYMENT_PROVIDER_KIND` still reads 'sandbox', or the Worker's code
+ *       writes a delivery price itself: an object carrying every key of the
+ *       canon `DeliveryFeeQuote` (zoneFrom, zoneTo, fee, serviceable, version).
  *
  * IT READS MEANING, NEVER NAMES. The type checker reads the graph the bundle is
  * built from: the entry and the commerce-core alias are taken from the real
@@ -50,7 +55,9 @@ import ts from 'typescript';
  * in the Worker's own source. A real provider is seen only as a PaymentProvider
  * (one of the port verbs above): money taken by a plain function outside the
  * port is not seen here, so a real adapter MUST implement the port — say so at
- * the Real-Money Gate.
+ * the Real-Money Gate. A delivery price is seen only as an object written with
+ * all five keys by name; one whose keys arrive by spread is not. Séra's quote,
+ * once wired, is parsed whole from its answer, so it is never such an object.
  *
  * Usage: sandbox-key-beside-real-provider.mjs [root]   (default: this repository)
  */
@@ -67,6 +74,7 @@ const VERBS = ['initiateCharge', 'initiateRefund', 'chargeStatus'];
 const TOOL_KEYS = new Set(['SANDBOX_CONFIRM_SECRET', 'SANDBOX_CONFIRM_SECRET_NEXT']);
 const NETWORK = new Set(['fetch', 'connect', 'WebSocket']);
 const FACT = 'PAYMENT_PROVIDER_KIND';
+const DELIVERY_QUOTE_KEYS = ['zoneFrom', 'zoneTo', 'fee', 'serviceable', 'version'];
 
 const rel = (file) => relative(ROOT, file).split(sep).join('/');
 function blind(reason) {
@@ -353,6 +361,10 @@ for (const sf of own) {
       const type = checker.getTypeAtLocation(n.name);
       if (!type.isStringLiteral()) blind(`${where(n)}: ${FACT} is not one plain string, so the gate cannot read it`);
       if (type.value === 'sandbox') S.push(`${where(n)} ${FACT} reads 'sandbox'`);
+    }
+    if (ts.isObjectLiteralExpression(n)) {
+      const keys = new Set(n.properties.map((p) => (p.name === undefined ? undefined : memberName(p.name))));
+      if (DELIVERY_QUOTE_KEYS.every((k) => keys.has(k))) S.push(`${where(n)} writes a delivery price itself`);
     }
   });
 }

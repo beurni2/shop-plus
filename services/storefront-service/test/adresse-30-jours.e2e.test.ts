@@ -92,6 +92,7 @@ const LIVRE_BOUTIK = 'boutik-delivered-outbox';
 const REMBOURSEMENT = 'remboursement';
 const ALERTES = 'recon-alerts';
 const MARCHE = 'reveil-adresses';
+const A_DECIDER = 'lien-proche-a-decider';
 
 const tel = (i: number): string => `70 10 20 ${String(i).padStart(2, '0')}`;
 const contactDe = (i: number): Record<string, unknown> => ({ phone: tel(i), quartier: QUARTIER, repere: REPERE, pin: PIN });
@@ -631,6 +632,8 @@ describe('a buyer’s phone, landmark, exact point and voice note leave the orde
     await mf.dispose();
     Object.assign(S0, lireOrdres(W1, C));
     vu['listeS0'] = lireTout(fichierDe(W1, 'WishlistDO', listeHex));
+    // an order stored before this rule: no waiting row
+    effacer(fichierDe(W1, 'OrderDO', C['RP'].hex), [A_DECIDER]);
 
     /* ── day 0 + 20 minutes: the quotes' 15 minutes are over ── */
     vieillir(W1, 20 * MINUTE);
@@ -722,7 +725,7 @@ describe('a buyer’s phone, landmark, exact point and voice note leave the orde
   }, 900_000);
 
   it('day 0: the world rests — every wire delivered but the one Boutik+ is down for, her whole contact stored', () => {
-    for (const [k, m] of Object.entries(S0)) expect(enAttente(m), k).toEqual(k === 'W' ? [LIVRE_BOUTIK] : []);
+    for (const [k, m] of Object.entries(S0)) expect(enAttente(m), k).toEqual(k === 'W' ? [LIVRE_BOUTIK] : k === 'RP' ? [A_DECIDER] : []);
     expect(vu['noteL']).toBe('gardee');
     expect(S0['L']![CONTACT]).toEqual({ phone: tel(1), quartier: QUARTIER, repere: REPERE, pin: PIN, audioRef: expect.stringMatching(/^media\//) });
     expect(S0['X']![PORTE], 'the door quote holds her keyed number').toEqual(expect.any(String));

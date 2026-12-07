@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
-import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
+import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -90,11 +89,7 @@ function render(v: Vals): string {
     siVerifiee(v, `<div class="dt-verif"><span class="dt-verif-i">${iconCheckEnt(9, '#FBEFF0', 3.4)}</span><span>${verifieeBare()}</span></div>`),
     `<div class="dt-zone">${iconPinEnt(12, '#C46E7F', 2.2)}<span><v>${v.zone}</v></span></div>`,
     v.showProof
-      ? `<div class="dt-proof-wrap"><span class="dt-proof">${pointsCroix()}<span class="dt-proof-l" data-role="reputation">${ventesLine(v)}</span>${
-          v.showStars
-            ? `<span class="dt-stars" data-role="chip-avis">${iconStarEnt(10, '#B04A66')}${avisChip(v)}</span>`
-            : ''
-        }</span></div>`
+      ? `<div class="dt-proof-wrap"><span class="dt-proof">${pointsCroix()}<span class="dt-proof-l" data-role="reputation">${ventesLine(v)}</span></span></div>`
       : '',
     v.nouvelle
       ? `<div class="dt-nouv-wrap"><span class="dt-nouv" data-role="chip-nouvelle"><span class="dt-vis" aria-hidden="true"></span><span class="dt-toile"><span class="dt-nouv-t"><v>${t('vit.nouvelle_vendeuse')}</v></span></span></span></div>`
@@ -232,7 +227,6 @@ const css = `
   .vt-dt .dt-croix { flex: none; display: block; }
   .vt-dt .dt-proof-l { font-size: 13px; color: #6B4A54; }
   .vt-dt .dt-proof-l b { font-family: 'Bricolage Grotesque', 'Instrument Sans', sans-serif; font-weight: 800; font-size: 19px; color: var(--dt-prune); }
-  .vt-dt .dt-stars { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: #A56B79; }
   /* THE EMBROIDERY HOOP — wood ring, counter-ring, tensioning screw, canvas.
      It sits IN THE COLUMN, in the proof's own slot (ENTETES-K), never over
      her face. */

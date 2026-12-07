@@ -59,7 +59,7 @@ import { SERVICE_NAME } from '../src/index.js';
 /** SP6.3 — the one mode whose order consults the §6.4 ladder. Spelled once
  *  so the check and the vault agree on one string. */
 export const DOOR_MODE = 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR';
-import { RESELLER_FEED_NAME } from './reseller-feed-do.js';
+import { RESELLER_FEED_NAME, compteCommeLivree } from './reseller-feed-do.js';
 import { compteEnPause, RESELLER_ACCOUNTS_NAME, sha256Hex } from './reseller-accounts-do.js';
 import { DLQ_NAME, PARK_MAX_BYTES, storedBytes } from './dead-letter-do.js';
 
@@ -223,6 +223,15 @@ function finieAvantAcceptation(remboursement: RemboursementStocke | undefined, o
  * carry both a listeRef and a fulfillment record (the pid lives there).
  */
 const LISTE_OFFERT_KEY = 'liste-offert-outbox';
+/**
+ * The offert mark's way back: when THIS order's refund is decided the gift
+ * will not arrive, so the liste offers the wish again (`/entry/plus-offert`,
+ * which lifts the mark only if this order set it). Written in the SAME put as
+ * the decided refund, for the same orders as the offert row, and sent only
+ * once the offert row is no longer pending — a lift that overtook its mark
+ * would leave the wish marked by a gift that is not coming.
+ */
+const LISTE_PLUS_OFFERT_KEY = 'liste-plus-offert-outbox';
 /**
  * VRAI-SUIVI (founder rulings 2026-08-10, all approved) — THE BUYER'S OWN READ
  * TOKEN, minted at order create from the OS CSPRNG and served ON THE CREATE
@@ -487,6 +496,8 @@ const LOG_KEY = 'order-input-log';
 const ATTEMPTS_KEY = 'payment-attempts';
 const RESULTS_KEY = 'command-results';
 const RECEIPT_KEY = 'reservation-receipt';
+/** Compared against when no holder is stored, so a missing hold costs the same compare as a wrong one. */
+const TITULAIRE_LEURRE = 'titulaire-absent-decoy';
 /** COMPTES-PORTE-1 — sha256 of the keyed phone the first door attempt on this quote was made with. */
 const PORTE_TELEPHONE_KEY = 'porte-telephone';
 /** One provider idempotency key PER LEG, minted once, never re-minted. */
@@ -705,6 +716,48 @@ export interface BuyerContact {
 }
 
 const CONTACT_KEY = 'buyer-contact';
+
+/**
+ * §6.5 — THE RELATED-PARTY DECISION THIS ORDER STILL HAS TO MAKE. Written in
+ * the same batch as Séra's validated signal when the accounts book could not
+ * answer, because Séra marks its row delivered on our 200 and never sends the
+ * signal again: the order's own alarm asks the book again, on the wires'
+ * shared backoff, and logs the decision and deletes this row in one write.
+ */
+const LIEN_A_DECIDER_KEY = 'lien-proche-a-decider';
+interface LienADecider {
+  readonly status: 'pending';
+  readonly attempts: number;
+}
+
+/**
+ * What §6.5 can say about this order now: the decision; or why the book
+ * could not be asked (asked again); or why nothing can ever be decided — the
+ * book has no admitted account under her id, or the buyer's number on the
+ * order has been erased. Never her number.
+ */
+type LienProche =
+  | { readonly decision: RelatedPartyDecision }
+  | { readonly panne: Panne }
+  | { readonly fin: 'no_admitted_account' | 'contact_erased' };
+
+/**
+ * §6.5 — HER NUMBER AS IT STOOD WHEN THE SALE WAS PAID. Her number in the
+ * accounts book can change between the payment and Séra's validated signal
+ * (her profile, with her password). The confirmation batch writes this row;
+ * the order's alarm reads her number, compares it with the buyer's here, and
+ * keeps ONLY the yes or no (LIEN_AU_PAIEMENT_KEY) — never her number — in the
+ * same write that deletes the row. Asked again on the shared backoff until
+ * answered; ended with nothing kept, one line saying why, when the book has
+ * no admitted account under her id or the buyer's number has been erased.
+ * At delivery a yes voids the commission whatever her number is then.
+ */
+const LIEN_A_COMPARER_KEY = 'lien-proche-a-comparer';
+const LIEN_AU_PAIEMENT_KEY = 'lien-proche-au-paiement';
+interface LienAComparer {
+  readonly status: 'pending';
+  readonly attempts: number;
+}
 
 /**
  * ═══ ADRESSE-30-JOURS — HER DETAILS LEAVE 30 DAYS AFTER HER ORDER ENDS ═══
@@ -1188,6 +1241,9 @@ export class OrderDO {
        * attribution-lock await, before the origin existed — the recheck's
        * race) is overwritten by the creator's receipt it raced.
        */
+      // The holder compare below awaits, and the input gate holds other requests
+      // only across storage awaits: the read → decide → put runs as one.
+      return this.state.blockConcurrencyWhile(async () => {
       const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
       const existing = await this.state.storage.get<ReservationReceipt>(RECEIPT_KEY);
       if (existing !== undefined) {
@@ -1205,7 +1261,7 @@ export class OrderDO {
         // because her retry needs a live hold and her receipt had no writer —
         // the composition root's documented recovery, « the buyer's next
         // reserve writes it again », must stay true for HER).
-        if (origin !== undefined && receipt.holderRef !== existing.holderRef) {
+        if (origin !== undefined && !(await timingSafeEqual(receipt.holderRef, existing.holderRef))) {
           return Response.json({ ok: true, stored: false, reason: 'order_frozen' });
         }
         // A DIFFERENT hold (pre-order, or the owner's own refresh) must be a
@@ -1218,6 +1274,7 @@ export class OrderDO {
       }
       await this.state.storage.put(RECEIPT_KEY, receipt);
       return Response.json({ ok: true, stored: true });
+      });
     }
 
     if (request.method === 'POST' && pathname === '/entry/create') {
@@ -1432,6 +1489,12 @@ export class OrderDO {
         attempts?: number;
         deliveredAt?: string;
       }>(LISTE_OFFERT_KEY);
+      // …and its way back after a decided refund, STATUS ONLY likewise.
+      const plusOffert = await this.state.storage.get<{
+        status?: string;
+        attempts?: number;
+        deliveredAt?: string;
+      }>(LISTE_PLUS_OFFERT_KEY);
       // COLIS-2 — each collection reference's fate on its way to custody.
       const references = await this.state.storage.get<Record<string, DoorReferenceRow>>(DOOR_REFERENCE_KEY);
       return Response.json({
@@ -1495,6 +1558,15 @@ export class OrderDO {
                 status: offert.status,
                 attempts: offert.attempts,
                 ...(offert.deliveredAt !== undefined ? { deliveredAt: offert.deliveredAt } : {}),
+              },
+            }
+          : {}),
+        ...(plusOffert !== undefined
+          ? {
+              listePlusOffert: {
+                status: plusOffert.status,
+                attempts: plusOffert.attempts,
+                ...(plusOffert.deliveredAt !== undefined ? { deliveredAt: plusOffert.deliveredAt } : {}),
               },
             }
           : {}),
@@ -1932,9 +2004,11 @@ export class OrderDO {
         // stranded signal is a door payment custody never heard, which is a
         // drop the rider can never complete.
         const strandedPorte = await this.state.storage.get<{ status?: string }>(DOOR_SIGNAL_KEY);
+        // §6.5 — and the decision the first signal could not make.
+        const strandedLien = await this.state.storage.get<LienADecider>(LIEN_A_DECIDER_KEY);
         if (
           (strandedLivraison?.status === 'pending' || strandedRemise?.status === 'pending' ||
-            strandedPorte?.status === 'pending') &&
+            strandedPorte?.status === 'pending' || strandedLien !== undefined) &&
           (await this.alarmeARamener())
         ) {
           await this.state.storage.setAlarm(Date.now()).catch((e) => this.rearmeEchoue(e));
@@ -1942,7 +2016,7 @@ export class OrderDO {
         // RELATED-PARTY-1 — the redelivery also repairs an UNDECIDED order.
         await this.lienProcheSiAbsent(spine, quote, origin.orderId, log);
         // VITRINE-VRAIE-1 — and a delivered mark the first signal failed to leave.
-        await this.marquerLivree(quote.attributionResellerId, origin.orderId);
+        await this.ajusterLivree(quote.attributionResellerId, origin.orderId, spine);
         return Response.json({ ok: true, status: 'duplicate' });
       }
       // No payout line for an order being refunded (§6.3: a refund exists only
@@ -1977,21 +2051,26 @@ export class OrderDO {
       // numbers, and logged in the SAME batch as the signal that created the
       // commission it judges; a non-clear decision holds her line before any
       // read can see the line unheld. Undecided (the book unreachable): the
-      // signal is still recorded — Séra's redelivery decides later.
-      const decision = await this.deciderLienProche(quote, origin.orderId);
+      // signal is still recorded, and the row to decide enters the same batch
+      // — Séra hears 200 and never sends this again, so the order's own alarm
+      // decides, the first time the book answers (her line reads unheld until then).
+      const lien = await this.deciderLienProche(quote, origin.orderId);
       const entrees: OrderInput[] = [input];
-      if (decision !== undefined) {
-        const lien: OrderInput = { kind: 'related_party', decision };
-        if (applyOrderInput(spine, lien).applied) entrees.push(lien);
+      if ('decision' in lien) {
+        const entree: OrderInput = { kind: 'related_party', decision: lien.decision };
+        if (applyOrderInput(spine, entree).applied) entrees.push(entree);
       }
       await this.state.storage.put({
         [LOG_KEY]: [...log, ...entrees],
         [BOUTIK_DELIVERED_KEY]: { status: 'pending', event, attempts: 0 },
+        ...('panne' in lien ? { [LIEN_A_DECIDER_KEY]: { status: 'pending', attempts: 0 } satisfies LienADecider } : {}),
       });
       await this.state.storage.setAlarm(Date.now()).catch((e) => this.rearmeEchoue(e));
+      if ('fin' in lien) await this.finLienProche(origin.orderId, LIEN_A_DECIDER_KEY, lien.fin);
       // VITRINE-VRAIE-1 (SP8) — a validated delivery is one more « vente
-      // livrée » on HER boutique, counted once per order in her feed book.
-      await this.marquerLivree(quote.attributionResellerId, origin.orderId);
+      // livrée » on HER boutique, counted once per order in her feed book —
+      // unless the §6.5 decision just logged holds it.
+      await this.ajusterLivree(quote.attributionResellerId, origin.orderId, spine);
       return Response.json({
         ok: true,
         status: 'recorded',
@@ -2459,6 +2538,15 @@ export class OrderDO {
         ...(finieAvantAcceptation(remboursement, spine.ledger.obligationsFor(origin.orderId).length)
           ? { refusee: true }
           : {}),
+        // §5.5 Option B — the article is still to be paid at the door: her
+        // sale is confirmed on its delivery fee alone. A yes/no fact, never an
+        // amount, and only while the sale is live — a refused order stays
+        // `confirmed` for ever with its door leg never paid.
+        ...(spine.doorLegState === 'due' &&
+        spine.journey.state === 'confirmed' &&
+        !finieAvantAcceptation(remboursement, spine.ledger.obligationsFor(origin.orderId).length)
+          ? { porteDue: true }
+          : {}),
         /**
          * READINESS-RETURN-1c — the preparation facts, each present ONLY once
          * Boutik+ has actually said so. Absent means « not yet », never
@@ -2557,6 +2645,8 @@ export class OrderDO {
       const outcome = applyOrderInput(spine, entree);
       if (!outcome.applied) return Response.json({ ok: false, reason: outcome.reason }, { status: 409 });
       if (!outcome.duplicate) await this.state.storage.put(LOG_KEY, [...log, entree]);
+      // His ruling moves her delivered-sales count: counted on clear, taken back on a violation.
+      await this.ajusterLivree(quote.attributionResellerId, origin.orderId, spine);
       return Response.json(vueLienProche(spine, origin.orderId));
     }
 
@@ -2823,8 +2913,11 @@ export class OrderDO {
      */
     grouped: { groupe: OrderGroupe; groupAttemptId: string; colis?: OrderPackage } | undefined = undefined,
   ): Promise<Response> {
-    const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
+    // The holder compare awaits before any other read, so nothing read below
+    // can go stale across it (the input gate holds only across storage awaits).
     const receipt = await this.state.storage.get<ReservationReceipt>(RECEIPT_KEY);
+    const titulaire = (await timingSafeEqual(holderRef, receipt?.holderRef ?? TITULAIRE_LEURRE)) && receipt !== undefined;
+    const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
     // PAYER-TOUT-1 — ONE ORDER, ONE PAYMENT ROAD, FOR EVER. An order born in a
     // group is paid, retried and confirmed by its group only: a single create
     // here would mint a second key for a leg the group's key already charged.
@@ -2847,13 +2940,13 @@ export class OrderDO {
       Object.prototype.hasOwnProperty.call(results, commandId) &&
       receipt !== undefined &&
       receipt.quoteId === quoteId &&
-      receipt.holderRef === holderRef
+      titulaire
     ) {
       return grouped !== undefined ? this.repondreAuGroupe() : Response.json(results[commandId]);
     }
     // SP6 — her money for this order is being given back: her own holder hears
     // that before any freshness check, whose names all say nothing was paid.
-    if (await this.rembourseApresEchec(origin, receipt, quoteId, holderRef)) {
+    if (await this.rembourseApresEchec(origin, receipt, quoteId, titulaire)) {
       return Response.json({ ok: false, reason: 'paiement_rembourse' }, { status: 409 });
     }
     // Everything past here can MOVE something, so the WHOLE gate runs — quote
@@ -2865,7 +2958,7 @@ export class OrderDO {
     const decision = decideCreateOrder({
       quoteBytes: bytes,
       quoteId,
-      holderRef,
+      holderMatches: titulaire,
       ...(receipt !== undefined ? { receipt } : { receipt: undefined }),
       now: new Date(),
     });
@@ -3479,19 +3572,22 @@ export class OrderDO {
     wireZoneTo: string | undefined,
     telephone: string | undefined,
   ): Promise<Response> {
+    // The holder compare awaits before any other read, so nothing read below
+    // can go stale across it (the input gate holds only across storage awaits).
+    const receipt = await this.state.storage.get<ReservationReceipt>(RECEIPT_KEY);
+    const titulaire = (await timingSafeEqual(holderRef, receipt?.holderRef ?? TITULAIRE_LEURRE)) && receipt !== undefined;
     const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
     if (origin !== undefined && origin.groupe?.groupId !== groupId) {
       return Response.json({ ok: false, reason: 'order_in_other_payment' }, { status: 409 });
     }
-    const receipt = await this.state.storage.get<ReservationReceipt>(RECEIPT_KEY);
     // SP6 — as in `create`: the refund speaks before any freshness check.
-    if (await this.rembourseApresEchec(origin, receipt, quoteId, holderRef)) {
+    if (await this.rembourseApresEchec(origin, receipt, quoteId, titulaire)) {
       return Response.json({ ok: false, reason: 'paiement_rembourse' }, { status: 409 });
     }
     const decision = decideCreateOrder({
       quoteBytes: origin?.quoteBytes ?? wireQuoteBytes,
       quoteId,
-      holderRef,
+      holderMatches: titulaire,
       ...(receipt !== undefined ? { receipt } : { receipt: undefined }),
       now: new Date(),
     });
@@ -3720,6 +3816,10 @@ export class OrderDO {
     // PORTE-CUSTODY part B adds the FIFTH — the door-signal wire — likewise.
     // STOCK-VENDU-1b adds the SIXTH — the refused-course relay — likewise.
     // LISTE-ENVIES-1 adds the SEVENTH — the offert marker — likewise.
+    // §6.5 — first, her number as it stood at payment, compared before she can change it;
+    // then the decision Séra's signal could not make, which reads that answer.
+    const comparePending = await this.flushLienAComparer();
+    const lienPending = await this.flushLienADecider();
     const boutikPending = await this.flushBoutikOutbox();
     const seraPending = await this.flushSeraOutbox();
     // COLIS-FOURNISSEUR-1 — the cancel fact rides the same wire, its own row.
@@ -3732,7 +3832,7 @@ export class OrderDO {
     const referencePending = await this.flushDoorReferenceOutbox();
     const doorSignalPending = referencePending > 0 ? await this.doorSignalEnAttente() : await this.flushDoorSignalOutbox();
     const refusPending = await this.flushBoutikRefusedOutbox();
-    const offertPending = await this.flushListeOffertOutbox();
+    const offertPending = Math.max(await this.flushListeOffertOutbox(), await this.flushListePlusOffertOutbox());
     // RESERVATION-REGLE-1 adds the EIGHTH — the reservation release — likewise,
     // and the stuck-saga watch beside the wires.
     const releasePending = await this.flushReleaseOutbox();
@@ -3761,7 +3861,7 @@ export class OrderDO {
       journalService(orderId).error('adresse_erase_failed', { ...idJournal(orderId), error: nomErreur(e) });
       adresseDueAt = Date.now() + outboxBackoffMs(1);
     }
-    const stillPending = Math.max(boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending);
+    const stillPending = Math.max(comparePending, lienPending, boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending);
     // ONE alarm, six wants: the outbox backoff, the four watches' due
     // times (stuck payment, supplier notification, stuck refund, open charge)
     // and her details' erase. The nearest
@@ -4406,6 +4506,53 @@ export class OrderDO {
     const attempts = outbox.attempts + 1;
     await this.state.storage.put(LISTE_OFFERT_KEY, { ...outbox, attempts });
     await this.nonLivre(LISTE_OFFERT_KEY, attempts, panne);
+    return attempts;
+  }
+
+  /**
+   * The mark's way back, on the offert wire's own terms: every 200 is
+   * complete (`cleared`, `not_ours`, `absent`, `ignored`). It waits while the
+   * offert row is still pending — that row's own count keeps the alarm going.
+   */
+  private async flushListePlusOffertOutbox(): Promise<number> {
+    const outbox = await this.state.storage.get<{
+      status: 'pending' | 'delivered';
+      fact?: { listeRef: string; pid: string; orderId: string };
+      attempts: number;
+      deliveredAt?: string;
+    }>(LISTE_PLUS_OFFERT_KEY);
+    if (outbox === undefined || outbox.status !== 'pending' || outbox.fact === undefined) return 0;
+    if ((await this.state.storage.get<{ status?: string }>(LISTE_OFFERT_KEY))?.status === 'pending') return 0;
+
+    let delivered = false;
+    let panne: Panne = { reason: 'not_configured' };
+    const ns = this.env.WISHLIST;
+    if (ns !== undefined) {
+      const res = await ns
+        .get(ns.idFromName(`liste:${outbox.fact.listeRef}`))
+        .fetch(
+          new Request('https://do/entry/plus-offert', {
+            method: 'POST',
+            body: JSON.stringify({ pid: outbox.fact.pid, orderId: outbox.fact.orderId }),
+          }),
+        )
+        .catch(() => undefined);
+      delivered = res !== undefined && res.ok;
+      panne = panneDe(res);
+    }
+
+    if (delivered) {
+      await this.state.storage.put(LISTE_PLUS_OFFERT_KEY, {
+        ...outbox,
+        status: 'delivered',
+        attempts: outbox.attempts + 1,
+        deliveredAt: new Date().toISOString(),
+      });
+      return 0;
+    }
+    const attempts = outbox.attempts + 1;
+    await this.state.storage.put(LISTE_PLUS_OFFERT_KEY, { ...outbox, attempts });
+    await this.nonLivre(LISTE_PLUS_OFFERT_KEY, attempts, panne);
     return attempts;
   }
 
@@ -5400,6 +5547,7 @@ export class OrderDO {
         [CODE_REMISE_KEY]: codeRemise,
         [CUSTODY_ARM_KEY]: custodyArm,
         ...(listeOffert !== undefined ? { [LISTE_OFFERT_KEY]: listeOffert } : {}),
+        [LIEN_A_COMPARER_KEY]: { status: 'pending', attempts: 0 } satisfies LienAComparer,
       });
       // A scheduling throw must never 500 a confirmation that is already
       // durably stored (verifier MINOR); the duplicate-webhook re-arm above is
@@ -5443,11 +5591,16 @@ export class OrderDO {
    * validated signal, and replays from there — this read happens exactly once
    * per order, never at replay.
    *
+   * A YES KEPT WHEN THE SALE WAS PAID (her number as it stood then was the
+   * buyer's, LIEN_AU_PAIEMENT_KEY) decides it with no read: a number she
+   * changed since cannot clear it. Otherwise her number as it stands now.
+   *
    * UNDECIDED when the book cannot answer — the binding absent, the call
-   * failing, OR the book's mute 404 (no ADMITTED account: pending, unknown —
-   * its own rule): nothing is recorded, and Séra's redelivery of the
-   * validated signal asks again (the duplicate branch). §6.5 has no
-   * account-state carve-out.
+   * failing, any answer but 200 or 404, or a 200 out of its shape: the
+   * order's row to decide asks again on its alarm. The book's mute 404 (no
+   * ADMITTED account under her id: pending or unknown — its own rule) and a
+   * buyer's number already erased can never be decided on: nothing is
+   * recorded and nothing is asked again. §6.5 has no account-state carve-out.
    *
    * PAUSE-VENTE-1 (founder ruling 2026-09-17) — a PAUSED reseller's number
    * IS read (`/contact-of-admitted`, active or paused): she cannot sell while
@@ -5458,57 +5611,151 @@ export class OrderDO {
    * undecided — never held — exactly the loophole a pause for suspicion
    * would open.
    */
-  private async deciderLienProche(quote: Quote, orderId: string): Promise<RelatedPartyDecision | undefined> {
+  private async deciderLienProche(quote: Quote, orderId: string): Promise<LienProche> {
+    // Her number as it stood when the sale was paid was the buyer's: nothing she changed since can undo that.
+    const auPaiement = (await this.state.storage.get<boolean>(LIEN_AU_PAIEMENT_KEY)) === true;
+    let meme = auPaiement;
+    if (!meme) {
+      const lu = await this.sonNumero(quote);
+      if (!('sien' in lu)) return lu;
+      const contact = await this.state.storage.get<ContactStocke>(CONTACT_KEY);
+      // ADRESSE-30-JOURS — her number erased: nothing is decided on missing data; the order stays undecided.
+      if (contact !== undefined && !('phone' in contact)) return { fin: 'contact_erased' };
+      meme = contact !== undefined && lu.sien !== '' && memeNumero(contact.phone, lu.sien);
+    }
+    const identity: RelatedPartyDecision['signals']['identity'] = meme ? ['phone'] : [];
+    return {
+      decision: decideRelatedParty({
+        orderId,
+        signals: { identity, circumstantial: [] },
+        nowIso: new Date().toISOString(),
+      }),
+    };
+  }
+
+  /** Her number as the accounts book holds it now (any admitted account), or why it could not be read. */
+  private async sonNumero(quote: Quote): Promise<{ readonly sien: string } | { readonly panne: Panne } | { readonly fin: 'no_admitted_account' }> {
     const ns = this.env.COMPTES;
-    if (ns === undefined) return undefined;
-    let sien: string | undefined;
+    if (ns === undefined) return { panne: { reason: 'not_configured' } };
+    let res: Response | undefined;
     try {
-      const res = await ns.get(ns.idFromName(RESELLER_ACCOUNTS_NAME)).fetch(
+      res = await ns.get(ns.idFromName(RESELLER_ACCOUNTS_NAME)).fetch(
         new Request('https://do/contact-of-admitted', {
           method: 'POST',
           body: JSON.stringify({ accountId: quote.attributionResellerId }),
         }),
       );
-      if (res.status === 200) {
-        const body = (await res.json().catch(() => null)) as { ok?: boolean; phone?: unknown } | null;
-        if (body?.ok === true && typeof body.phone === 'string') sien = body.phone;
-      }
     } catch {
-      sien = undefined;
+      res = undefined;
     }
-    if (sien === undefined) return undefined;
-    const contact = await this.state.storage.get<ContactStocke>(CONTACT_KEY);
-    // ADRESSE-30-JOURS — her number erased: nothing is decided on missing data; the order stays undecided.
-    if (contact !== undefined && !('phone' in contact)) return undefined;
-    const identity: RelatedPartyDecision['signals']['identity'] =
-      contact !== undefined && sien !== '' && memeNumero(contact.phone, sien) ? ['phone'] : [];
-    return decideRelatedParty({
-      orderId,
-      signals: { identity, circumstantial: [] },
-      nowIso: new Date().toISOString(),
-    });
+    if (res?.status === 404) return { fin: 'no_admitted_account' };
+    if (res === undefined || res.status !== 200) return { panne: panneDe(res) };
+    const body = (await res.json().catch(() => null)) as { ok?: boolean; phone?: unknown } | null;
+    if (body?.ok !== true || typeof body.phone !== 'string') return { panne: { reason: 'shape_refused' } };
+    return { sien: body.phone };
   }
 
-  /** A redelivery repairs an UNDECIDED order: decide now, once, and log it. */
+  /** A redelivery repairs an UNDECIDED order: decide now, once, and log it — or, when nothing can ever be decided, end the row with its one line. */
   private async lienProcheSiAbsent(spine: OrderSpine, quote: Quote, orderId: string, log: readonly OrderInput[]): Promise<void> {
     if (spine.relatedPartyView() !== undefined) return;
-    const decision = await this.deciderLienProche(quote, orderId);
-    if (decision === undefined) return;
-    const entree: OrderInput = { kind: 'related_party', decision };
+    const lien = await this.deciderLienProche(quote, orderId);
+    if ('fin' in lien) {
+      await this.finLienProche(orderId, LIEN_A_DECIDER_KEY, lien.fin);
+      return;
+    }
+    if (!('decision' in lien)) return;
+    const entree: OrderInput = { kind: 'related_party', decision: lien.decision };
     if (!applyOrderInput(spine, entree).applied) return;
     await this.state.storage.put(LOG_KEY, [...log, entree]);
   }
 
+  /**
+   * §6.5 — the decision Séra's signal could not make, asked of the book again
+   * on the wires' shared backoff, one line per try that could not ask it. The
+   * book's call opens the input gate, so the log is read again inside the one
+   * write that appends the decision and deletes the row (an order a
+   * redelivery has decided meanwhile just loses its row). When nothing can
+   * ever be decided, the row ends with nothing decided and one line says why.
+   * Returns the attempt count while it waits, else 0.
+   */
+  private async flushLienADecider(): Promise<number> {
+    const row = await this.state.storage.get<LienADecider>(LIEN_A_DECIDER_KEY);
+    if (row === undefined) return 0;
+    const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
+    const quote = origin === undefined ? undefined : parseStoredQuote(origin.quoteBytes);
+    if (origin === undefined || quote === undefined) return 0;
+    const lien = await this.deciderLienProche(quote, origin.orderId);
+    if ('panne' in lien) {
+      const attempts = row.attempts + 1;
+      await this.state.storage.put(LIEN_A_DECIDER_KEY, { ...row, attempts } satisfies LienADecider);
+      await this.nonLivre(LIEN_A_DECIDER_KEY, attempts, lien.panne);
+      return attempts;
+    }
+    if ('fin' in lien) return this.finLienProche(origin.orderId, LIEN_A_DECIDER_KEY, lien.fin);
+    const spine = await this.state.storage.transaction(async (txn) => {
+      const log = (await txn.get<OrderInput[]>(LOG_KEY)) ?? [];
+      const entree: OrderInput = { kind: 'related_party', decision: lien.decision };
+      const s = rebuildOrderSpine(quote, origin, log);
+      const outcome = applyOrderInput(s, entree);
+      if (outcome.applied && !outcome.duplicate) await txn.put(LOG_KEY, [...log, entree]);
+      await txn.delete(LIEN_A_DECIDER_KEY);
+      return s;
+    });
+    // The delivery was counted while nothing was decided: a hold decided now takes it back.
+    await this.ajusterLivree(quote.attributionResellerId, origin.orderId, spine);
+    return 0;
+  }
+
+  /**
+   * §6.5 — her number as it stood when the sale was paid, compared with the
+   * buyer's here: the yes or no is kept and the row deleted in one write, her
+   * number never. Asked again on the shared backoff, one line per try that
+   * could not read it. Returns the attempt count while it waits, else 0.
+   */
+  private async flushLienAComparer(): Promise<number> {
+    const row = await this.state.storage.get<LienAComparer>(LIEN_A_COMPARER_KEY);
+    if (row === undefined) return 0;
+    const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
+    const quote = origin === undefined ? undefined : parseStoredQuote(origin.quoteBytes);
+    if (origin === undefined || quote === undefined) return 0;
+    const lu = await this.sonNumero(quote);
+    if ('panne' in lu) {
+      const attempts = row.attempts + 1;
+      await this.state.storage.put(LIEN_A_COMPARER_KEY, { ...row, attempts } satisfies LienAComparer);
+      await this.nonLivre(LIEN_A_COMPARER_KEY, attempts, lu.panne);
+      return attempts;
+    }
+    if ('fin' in lu) return this.finLienProche(origin.orderId, LIEN_A_COMPARER_KEY, lu.fin);
+    const contact = await this.state.storage.get<ContactStocke>(CONTACT_KEY);
+    if (contact !== undefined && !('phone' in contact)) return this.finLienProche(origin.orderId, LIEN_A_COMPARER_KEY, 'contact_erased');
+    const meme = contact !== undefined && lu.sien !== '' && memeNumero(contact.phone, lu.sien);
+    await this.state.storage.transaction(async (txn) => {
+      await txn.put(LIEN_AU_PAIEMENT_KEY, meme);
+      await txn.delete(LIEN_A_COMPARER_KEY);
+    });
+    return 0;
+  }
+
+  /** A related-party row nothing can ever answer: it ends, and one line says why — never a number. */
+  private async finLienProche(orderId: string, row: string, reason: 'no_admitted_account' | 'contact_erased'): Promise<0> {
+    await this.state.storage.delete(row);
+    journalService(orderId).warn('related_party_row_ended', { ...idJournal(orderId), row, reason });
+    return 0;
+  }
+
   /** VITRINE-VRAIE-1 — mark this order delivered in its reseller's book (SP8's
-   *  count). Best-effort and idempotent: the validation is already recorded,
-   *  a redelivery repairs a missed mark, and her sales read re-marks what it
-   *  sees delivered. An unattributed order marks nothing. */
-  private async marquerLivree(resellerId: string, orderId: string): Promise<void> {
+   *  count), or take the mark back when a §6.5 hold or a violation ruling
+   *  stands on it (`compteCommeLivree`, the one rule). Best-effort and
+   *  idempotent: the validation is already recorded, a redelivery repairs a
+   *  missed mark, and her sales read re-reads the same rule. An unattributed
+   *  order marks nothing. */
+  private async ajusterLivree(resellerId: string, orderId: string, spine: OrderSpine): Promise<void> {
     try {
       const ns = this.env.RESELLER;
       if (ns === undefined || typeof resellerId !== 'string' || resellerId === '') return;
+      const compte = compteCommeLivree(spine.ledger.obligationsFor(orderId).length > 0, lienProcheSurLeFil(spine));
       await ns.get(ns.idFromName(RESELLER_FEED_NAME)).fetch(
-        new Request('https://do/livrees/marquer', {
+        new Request(compte ? 'https://do/livrees/marquer' : 'https://do/livrees/retirer', {
           method: 'POST',
           body: JSON.stringify({ resellerId, orderIds: [orderId] }),
         }),
@@ -5581,11 +5828,12 @@ export class OrderDO {
     if (origin.colis === undefined) return Response.json({ ok: false, reason: 'door_leg_not_expected' }, { status: 422 });
     const quote = parseStoredQuote(origin.quoteBytes);
     const receipt = await this.state.storage.get<ReservationReceipt>(RECEIPT_KEY);
+    const titulaire = (await timingSafeEqual(holderRef, receipt?.holderRef ?? TITULAIRE_LEURRE)) && receipt !== undefined;
     const log = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? [];
     const spine = quote === undefined ? undefined : rebuildOrderSpine(quote, origin, log);
     const decision = decideDoorCharge({
       quote,
-      holderRef,
+      holderMatches: titulaire,
       receipt,
       orderState: spine?.journey.state ?? '',
       doorLegState: spine?.doorLegState ?? 'none',
@@ -5601,19 +5849,22 @@ export class OrderDO {
   }
 
   private async startDoorCharge(holderRef: string, commandId: string): Promise<Response> {
+    // The holder compare awaits before any other read, so nothing read below
+    // can go stale across it (the input gate holds only across storage awaits).
+    const receipt = await this.state.storage.get<ReservationReceipt>(RECEIPT_KEY);
+    const titulaire = (await timingSafeEqual(holderRef, receipt?.holderRef ?? TITULAIRE_LEURRE)) && receipt !== undefined;
     const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
     if (origin === undefined) return Response.json({ ok: false, reason: 'unknown_order' }, { status: 404 });
     // COLIS-FOURNISSEUR-1 — a package's articles are paid at the door in ONE
     // payment, through the package (decision d); never one by one here.
     if (origin.colis !== undefined) return Response.json({ ok: false, reason: 'porte_du_colis' }, { status: 409 });
     const quote = parseStoredQuote(origin.quoteBytes);
-    const receipt = await this.state.storage.get<ReservationReceipt>(RECEIPT_KEY);
     const log = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? [];
     const spine = quote === undefined ? undefined : rebuildOrderSpine(quote, origin, log);
 
     const decision = decideDoorCharge({
       quote,
-      holderRef,
+      holderMatches: titulaire,
       ...(receipt !== undefined ? { receipt } : { receipt: undefined }),
       orderState: spine?.journey.state ?? '',
       doorLegState: spine?.doorLegState ?? 'none',
@@ -5996,9 +6247,10 @@ export class OrderDO {
     origin: StoredOrigin | undefined,
     receipt: ReservationReceipt | undefined,
     quoteId: string,
-    holderRef: string,
+    /** The caller's claim against the receipt's holder, compared in constant time. */
+    titulaire: boolean,
   ): Promise<boolean> {
-    if (origin === undefined || receipt === undefined || receipt.quoteId !== quoteId || receipt.holderRef !== holderRef) return false;
+    if (origin === undefined || receipt === undefined || receipt.quoteId !== quoteId || !titulaire) return false;
     const quote = parseStoredQuote(origin.quoteBytes);
     if (quote === undefined) return false;
     const log = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? [];
@@ -6052,7 +6304,19 @@ export class OrderDO {
       retenu: plan.retenu,
       lignes: plan.lignes.map((l) => ({ ...l, refundKey: mintRefundKey(), etat: 'a_demander', essais: 0 })),
     };
-    await this.state.storage.put(REFUND_KEY, record);
+    // Decided: a gift from a liste will not arrive, so the wish is offered
+    // again. The row rides this refund's own alarm: a liste order is paid in
+    // full up front, so its decided refund always has a line to ask, and every
+    // caller arms for that line.
+    const plusOffert =
+      origin.listeRef !== undefined && origin.fulfillment !== undefined
+        ? {
+            status: 'pending' as const,
+            fact: { listeRef: origin.listeRef, pid: origin.fulfillment.productVersionId, orderId: origin.orderId },
+            attempts: 0,
+          }
+        : undefined;
+    await this.state.storage.put({ [REFUND_KEY]: record, ...(plusOffert !== undefined ? { [LISTE_PLUS_OFFERT_KEY]: plusOffert } : {}) });
     // A re-decided refund arrives on a redelivery branch, which re-arms only an
     // order with no alarm at all; an alarm booked later for another wire would
     // leave these new lines unasked until it fires.

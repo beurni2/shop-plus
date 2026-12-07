@@ -539,6 +539,17 @@ describe('NB-3 — webhook ids cross-checked against the chain', () => {
     expect(spine.journey.state).toBe('paid');
   });
 
+  it('NO KEY ON RECORD (null) refuses every webhook, even one whose payment_attempt_id is null too', () => {
+    const quote = issuedQuote();
+    const spine = spineAtPaymentPending(quote);
+    const { plan } = chargeAndPlan({}, quote);
+    const sansId = JSON.parse(JSON.stringify(plan[0]!.event)) as { payload: Record<string, unknown> };
+    sansId.payload['payment_attempt_id'] = null;
+    expect(spine.onProviderPaymentEvent(sansId, null)).toMatchObject({ applied: false, reason: 'attempt_mismatch' });
+    expect(spine.journey.state).toBe('payment_pending');
+    expect(spine.ledger.escrowFor('ord-1')).toBeUndefined();
+  });
+
   it('a webhook OMITTING payment_attempt_id refuses when an expected key is given — the certified provider always names it', () => {
     const quote = issuedQuote();
     const spine = spineAtPaymentPending(quote);

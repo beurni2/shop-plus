@@ -71,7 +71,7 @@ describe('reseller journey spine', () => {
     // PARTAGER-PRO (founder, 2026-08-15) — « remove all the mocks as well and
     // use the real data ». This pin asserted the OPPOSITE: `{DEMO_SHARE_LINK}`
     // and the « lien d'essai » hint on screen. Both inverted: the screen now
-    // renders the signed product link and the boutique link from HER storefront,
+    // renders the product link and the boutique link from HER storefront,
     // and neither demo byte may come back by accident.
     expect(source).not.toMatch(/DEMO_SHARE_LINK|lien\.hint/);
     expect(source).toMatch(/\{partage\.lienProduit\}/);

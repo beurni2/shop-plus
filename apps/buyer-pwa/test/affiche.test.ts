@@ -89,7 +89,7 @@ describe('the route — `affiche=qr` dresses the boutique page as the poster', (
   it('the poster branch guards on the vitrine slug AND the exact param, before the vitrine mounts', () => {
     /**
      * The anchor is the VITRINE-SLUG mount specifically — `mountVitrine(app…)`
-     * also serves the signed-link route far earlier in the file, and matching
+     * also serves the product-link route far earlier in the file, and matching
      * that one would compare the poster against the wrong branch.
      */
     const affiche = main.indexOf("vitrineSlug && params.get('affiche') === 'qr'");

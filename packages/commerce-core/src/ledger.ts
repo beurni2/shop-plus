@@ -53,7 +53,8 @@ export class LedgerRecords {
 
   /**
    * Provider payment confirmation → the order's EscrowTxn record. Idempotent
-   * on (orderId, collectRef): a replay returns the existing record untouched.
+   * on (orderId, legType, collectRef): a replay returns the existing record
+   * untouched; another leg naming a recorded collectRef refuses closed.
    *
    * Legs per §5.5/§5.6 `paymentLegs[{legType(checkout|door)...}]`:
    * the FIRST confirmation for an order MUST be its checkout leg; an Option-B
@@ -69,8 +70,13 @@ export class LedgerRecords {
     | { ok: false; reason: 'conflicting_escrow_for_order' | 'door_leg_before_checkout_leg' } {
     const existing = this.escrowByOrderId.get(confirmation.orderId);
     if (existing) {
-      const sameLeg = existing.paymentLegs.some((leg) => leg.collectRef === confirmation.collectRef);
-      if (sameLeg) return { ok: true, record: existing, replay: true };
+      // A replay is the same leg under the same reference. Another leg naming a
+      // recorded reference is a contradiction, never the leg already paid.
+      const sameRef = existing.paymentLegs.find((leg) => leg.collectRef === confirmation.collectRef);
+      if (sameRef !== undefined) {
+        if (sameRef.legType === confirmation.legType) return { ok: true, record: existing, replay: true };
+        return { ok: false, reason: 'conflicting_escrow_for_order' };
+      }
       const legOfSameType = existing.paymentLegs.some((leg) => leg.legType === confirmation.legType);
       if (legOfSameType) {
         // A DIFFERENT confirmation for a leg type already funded — refuse
@@ -167,7 +173,8 @@ export class LedgerRecords {
    * REMBOURSEMENT-1 — a provider-confirmed refund → the order's refund record.
    * Idempotent on the refund key (the same key and amount replays; the same key
    * with another amount refuses). It refuses a refund of a leg this order never
-   * had funded, or one that would take back more than that leg collected. The
+   * had funded, one that would take back more than that leg collected, and a
+   * second key on a leg already refunded — one refund per leg. The
    * amounts of the EscrowTxn are never touched: when every leg has been refunded
    * to the franc, the record's STATUS moves to the canon's `refunded` (and each
    * such leg's with it) — the money came back, and the record says so.
@@ -190,6 +197,9 @@ export class LedgerRecords {
     if (leg === undefined) return { ok: false, reason: 'refund_leg_unknown' };
     const dejaRendu = rows.filter((r) => r.legType === c.legType).reduce((s, r) => s + r.amount, 0);
     if (dejaRendu + c.amount > leg.amount) return { ok: false, reason: 'refund_exceeds_leg' };
+    // The order asks one refund per leg, under one key: a second key on a leg
+    // already refunded is a contradiction, whatever its amount.
+    if (rows.some((r) => r.legType === c.legType && r.collectRef === c.collectRef)) return { ok: false, reason: 'conflicting_refund' };
     const record: RefundRecord = {
       legType: c.legType,
       collectRef: c.collectRef,

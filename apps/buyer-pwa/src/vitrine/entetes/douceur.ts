@@ -1,8 +1,7 @@
 import { t } from '../../i18n';
 import { groupFr } from '../../cliente/money';
-import { iconCheckEnt, iconLockEnt, iconPinSolid, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
+import { iconCheckEnt, iconLockEnt, iconPinSolid, iconShieldEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -58,9 +57,6 @@ function render(v: Vals): string {
           `<span class="do-chip" data-role="reputation-count"><v>${groupFr(v.delivN)}</v></span>`,
           '<span class="do-proof-t">',
           `<span data-role="reputation">${ventesLine(v)}</span>`,
-          v.showStars
-            ? `<span class="do-stars" data-role="chip-avis">${iconStarEnt(10, '#C9A45C')}${avisChip(v)}</span>`
-            : '',
           '</span>',
           '</div>',
         ].join('')
@@ -140,7 +136,6 @@ const css = `
   .vt-do .do-proof { margin-top: 12px; display: flex; align-items: center; gap: 8px; }
   .vt-do .do-chip { flex: none; display: inline-flex; align-items: center; padding: 7px 12px; border-radius: 12px; background: var(--do-blush2); font-weight: 800; font-size: 14px; color: #FFFFFF; }
   .vt-do .do-proof-t { font-size: 10.5px; line-height: 1.35; font-weight: 600; color: var(--do-rose); }
-  .vt-do .do-stars { display: flex; align-items: center; gap: 3px; margin-top: 1px; color: var(--do-or2); }
   .vt-do .do-nouv-wrap { margin-top: 13px; }
   .vt-do .do-nouv {
     position: relative; display: inline-flex; align-items: center; justify-content: center;

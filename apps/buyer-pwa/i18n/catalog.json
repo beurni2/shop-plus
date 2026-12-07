@@ -108,12 +108,6 @@
   "screenClass": "label"
  },
  {
-  "key": "vit.avis_verifies",
-  "fr": "avis vérifiés",
-  "register": "neutral",
-  "screenClass": "label"
- },
- {
   "key": "vit.ventes_livrees",
   "fr": "ventes livrées par Séra",
   "register": "neutral",
@@ -237,12 +231,6 @@
   "key": "vit.bienvenue",
   "fr": "Bienvenue",
   "register": "selling",
-  "screenClass": "label"
- },
- {
-  "key": "vit.avis",
-  "fr": "avis",
-  "register": "neutral",
   "screenClass": "label"
  },
  {
@@ -1531,7 +1519,7 @@
  },
  {
   "key": "cl.paiement.avertissement_b",
-  "fr": "Frais de livraison non remboursables si vous annulez ou êtes absent(e).",
+  "fr": "Frais de livraison non remboursables si vous refusez à la porte un article\u00a0conforme.",
   "register": "money",
   "screenClass": "checkout"
  },
@@ -2725,7 +2713,7 @@
  },
  {
   "key": "cl.c1.photo_reelle_caps",
-  "fr": "PHOTO RÉELLE DU PRODUIT",
+  "fr": "PHOTO RÉELLE DE L'ARTICLE",
   "register": "selling",
   "screenClass": "label"
  },
@@ -2791,7 +2779,7 @@
  },
  {
   "key": "cl.c1.photo_reelle",
-  "fr": "Photo réelle — ce que vous recevrez.",
+  "fr": "Photo réelle de l'article",
   "register": "selling",
   "screenClass": "status"
  },

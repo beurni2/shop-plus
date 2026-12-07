@@ -50,15 +50,10 @@ function render(v: Vals): string {
     '</div>',
     '<div class="ry-filet"><span class="ry-filet-a"></span><span class="ry-filet-d"></span><span class="ry-filet-b"></span></div>',
     v.hasBio ? `<div class="ry-bio"><v>${v.bio}</v></div>` : '',
-    v.showProof || v.showStars
+    v.showProof
       ? [
           '<div class="ry-proof">',
-          v.showProof
-            ? `<span class="ry-proof-line" data-role="reputation"><b><v>${groupFr(v.delivN)}</v></b> ${t(v.delivN === 1 ? 'vit.vente_livree' : 'vit.ventes_livrees')}</span>`
-            : '',
-          v.showStars
-            ? `<span class="ry-stars" data-role="chip-avis">${iconStarEnt(12, '#D4A857')}<span><v>${v.rating}</v> · <v>${v.reviewCount}</v> ${t('vit.avis_verifies')}</span></span>`
-            : '',
+          `<span class="ry-proof-line" data-role="reputation"><b><v>${groupFr(v.delivN)}</v></b> ${t(v.delivN === 1 ? 'vit.vente_livree' : 'vit.ventes_livrees')}</span>`,
           '</div>',
         ].join('')
       : '',
@@ -152,8 +147,6 @@ const css = `
   .vt-ry .ry-proof { position: relative; margin-top: 13px; display: flex; align-items: center; flex-wrap: wrap; gap: 5px 12px; }
   .vt-ry .ry-proof-line { font-size: 13px; color: var(--ry-ivoire-doux); white-space: nowrap; }
   .vt-ry .ry-proof-line b { font-weight: 700; color: var(--ry-or-clair); font-size: 14.5px; }
-  .vt-ry .ry-stars { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-  .vt-ry .ry-stars span { font-size: 11.5px; font-weight: 600; color: var(--ry-rose); }
   .vt-ry .ry-nouv-wrap { position: relative; margin-top: 14px; display: flex; justify-content: flex-end; }
   .vt-ry .ry-nouv {
     display: inline-flex; align-items: center; gap: 9px; height: 44px; padding: 0 17px 0 6px;

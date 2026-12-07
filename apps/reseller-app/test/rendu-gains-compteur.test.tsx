@@ -26,7 +26,7 @@ const SLUG = 'boutique-0002';
 const NOM = 'Boutique test';
 const SESSION = 'SPS-AAAA-BBBB-CCCC-EEEE';
 const COMPTE = { accountId: 'rs-7778', name: 'Awa Traoré', state: 'active' } as const;
-const HERO = 'Gain bloqué pour vous';
+const HERO = 'Gain réservé pour vous';
 /** Paid, not yet delivered: the locked hero's one sale. */
 const VERROUILLEE = { state: 'confirmed', createdAt: '2026-11-26T09:00:00.000Z', productVersionId: PV, zoneTo: 'Ouagadougou', orderId: 'ord-gc-0001', resellerNet: 3_000 };
 
