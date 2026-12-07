@@ -2066,6 +2066,7 @@ export class OrderDO {
         ...('panne' in lien ? { [LIEN_A_DECIDER_KEY]: { status: 'pending', attempts: 0 } satisfies LienADecider } : {}),
       });
       await this.state.storage.setAlarm(Date.now()).catch((e) => this.rearmeEchoue(e));
+      if ('fin' in lien) await this.finLienProche(origin.orderId, LIEN_A_DECIDER_KEY, lien.fin);
       // VITRINE-VRAIE-1 (SP8) — a validated delivery is one more « vente
       // livrée » on HER boutique, counted once per order in her feed book —
       // unless the §6.5 decision just logged holds it.
@@ -5645,10 +5646,14 @@ export class OrderDO {
     return { sien: body.phone };
   }
 
-  /** A redelivery repairs an UNDECIDED order: decide now, once, and log it. */
+  /** A redelivery repairs an UNDECIDED order: decide now, once, and log it — or, when nothing can ever be decided, end the row with its one line. */
   private async lienProcheSiAbsent(spine: OrderSpine, quote: Quote, orderId: string, log: readonly OrderInput[]): Promise<void> {
     if (spine.relatedPartyView() !== undefined) return;
     const lien = await this.deciderLienProche(quote, orderId);
+    if ('fin' in lien) {
+      await this.finLienProche(orderId, LIEN_A_DECIDER_KEY, lien.fin);
+      return;
+    }
     if (!('decision' in lien)) return;
     const entree: OrderInput = { kind: 'related_party', decision: lien.decision };
     if (!applyOrderInput(spine, entree).applied) return;
@@ -5682,7 +5687,8 @@ export class OrderDO {
       const log = (await txn.get<OrderInput[]>(LOG_KEY)) ?? [];
       const entree: OrderInput = { kind: 'related_party', decision: lien.decision };
       const s = rebuildOrderSpine(quote, origin, log);
-      if (applyOrderInput(s, entree).applied) await txn.put(LOG_KEY, [...log, entree]);
+      const outcome = applyOrderInput(s, entree);
+      if (outcome.applied && !outcome.duplicate) await txn.put(LOG_KEY, [...log, entree]);
       await txn.delete(LIEN_A_DECIDER_KEY);
       return s;
     });

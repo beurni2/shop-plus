@@ -39,6 +39,8 @@ import { JOUR, MINUTE, vieillir } from './vieillir';
 const SCRIPT = 'dist/worker/worker.mjs';
 const persist = mkdtempSync(join(tmpdir(), 'lien-proche-reprise-'));
 const persistFin = mkdtempSync(join(tmpdir(), 'lien-proche-reprise-fin-'));
+const persistDouble = mkdtempSync(join(tmpdir(), 'lien-proche-reprise-double-'));
+const persistSignal = mkdtempSync(join(tmpdir(), 'lien-proche-reprise-signal-'));
 const T0 = '2026-12-06T08:00:00.000Z';
 const WEBHOOK_SECRET = 'test-payment-webhook-secret-lp001';
 const PROGRESS_SECRET = 'test-progress-write-secret-lp001';
@@ -120,6 +122,8 @@ afterAll(async () => {
   await mf?.dispose().catch(() => undefined);
   rmSync(persist, { recursive: true, force: true });
   rmSync(persistFin, { recursive: true, force: true });
+  rmSync(persistDouble, { recursive: true, force: true });
+  rmSync(persistSignal, { recursive: true, force: true });
 });
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -394,5 +398,89 @@ describe('§6.5 — the order makes its own related-party decision once the acco
       expect((valeur<{ kind: string }[]>(f, 'order-input-log') ?? []).map((e) => e.kind)).not.toContain('related_party');
     }
   });
-});
 
+  it('Séra sends the signal again once the book is back, before the order\'s own retry: the decision is on the log once, never twice', async () => {
+    mf = monter(true, persistDouble);
+    const S = await seance(monde(), 'lp4');
+    const { orderId, paye } = await commande(S, '0004', commeTape(await sonNumero(S)));
+    const hex = (await monde().getDurableObjectNamespace('ORDER')).idFromName(orderId).toString();
+    await mf.dispose();
+
+    // Paid and delivered where the book cannot be asked: the order keeps its row and books a retry.
+    mf = monter(false, persistDouble);
+    await payer(orderId, paye);
+    await attendre(() => confirmees.has(orderId), 'the confirmed sale at Boutik+');
+    expect((await livree(orderId)).status).toBe(200);
+    await attendre(() => livrees.has(orderId), 'the delivered fact at Boutik+');
+    await pause(1500);
+    await mf.dispose();
+    expect(valeur(fichierDe(persistDouble, 'OrderDO', hex), A_DECIDER), 'setup: the row waits').toMatchObject({ status: 'pending' });
+
+    // The book is back, the retry not yet due, and Séra sends the same signal again.
+    mf = monter(true, persistDouble);
+    const res = await livree(orderId);
+    expect(`${res.status} ${await res.text()}`).toBe('200 {"ok":true,"status":"duplicate"}');
+    await pause(3000);
+    await mf.dispose();
+
+    // An hour on, so every retry the order booked has run.
+    vieillir(persistDouble, 61 * MINUTE);
+    mf = monter(true, persistDouble);
+    const lu = await jusqua(() => lectureFondateur(orderId), (l) => l.body['decision'] !== null);
+    expect((lu.body['decision'] as Record<string, unknown> | null)?.['outcome']).toBe('auto_void');
+    await pause(1500);
+    await mf.dispose();
+    mf = undefined;
+
+    const f = fichierDe(persistDouble, 'OrderDO', hex);
+    const log = valeur<{ kind: string; decision?: { outcome?: string } }[]>(f, 'order-input-log') ?? [];
+    expect(log.filter((e) => e.kind === 'related_party').map((e) => e.decision?.outcome), 'one decision, once').toEqual(['auto_void']);
+    expect(valeur(f, A_DECIDER), 'nothing is left to decide').toBeUndefined();
+  });
+
+  it('nothing can be decided when Séra\'s signal lands — her account no longer admitted: nothing is decided, and each signal says why in one line with no number in it', async () => {
+    mf = monter(true, persistSignal);
+    const S = await seance(monde(), 'lp5');
+    // Someone else's number: the comparison made at payment says no.
+    const { orderId, paye } = await commande(S, '0005', '76 54 32 11');
+    const hex = (await monde().getDurableObjectNamespace('ORDER')).idFromName(orderId).toString();
+    const hexComptes = (await monde().getDurableObjectNamespace('COMPTES')).idFromName('reseller-accounts').toString();
+    await payer(orderId, paye);
+    await attendre(() => confirmees.has(orderId), 'the confirmed sale at Boutik+');
+    await pause(1000);
+    await mf.dispose();
+    expect(valeur(fichierDe(persistSignal, 'OrderDO', hex), 'lien-proche-au-paiement'), 'setup: compared at payment').toBe(false);
+
+    // Her account is no longer admitted: her record back to pending, a state no door gives a seller.
+    const fComptes = fichierDe(persistSignal, 'ResellerAccountsDO', hexComptes);
+    const compte = valeur<Record<string, unknown>>(fComptes, `account:${S.accountId}`);
+    if (compte === undefined) throw new Error('setup: no account record');
+    ecrire(fComptes, [[`account:${S.accountId}`, { ...compte, state: 'pending_access' }]]);
+
+    // With the book bound, Séra's signal lands, then lands again.
+    recus.length = 0;
+    mf = monter(true, persistSignal);
+    const res = await livree(orderId);
+    expect(`${res.status} ${await res.text()}`).toBe('200 {"ok":true,"status":"recorded","obligations":2}');
+    await jusqua(async () => lignesFin(), (l) => l.length >= 1, 5_000);
+    expect((await livree(orderId)).status).toBe(200);
+    await jusqua(async () => lignesFin(), (l) => l.length >= 2, 5_000);
+    const lu = await lectureFondateur(orderId);
+    expect(lu.body['decision'], 'nothing is decided').toBeNull();
+    const rows = (lu.body['obligations'] as Obligation[] | undefined) ?? [];
+    expect(rows.map((o) => [o.party.split(':')[0], o.state, o.holds])).toEqual([['supplier', 'Eligible', []], ['reseller', 'Eligible', []]]);
+    await pause(1500);
+    await mf.dispose();
+    mf = undefined;
+
+    const cles = ['correlation_id', 'level', 'msg', 'orderId', 'reason', 'row', 'service', 'ts'];
+    const ligne = { cles, level: 'warn', orderId, row: A_DECIDER, reason: 'no_admitted_account' };
+    expect(
+      lignesFin().map((l) => ({ cles: Object.keys(l).sort(), level: l['level'], orderId: l['orderId'], row: l['row'], reason: l['reason'] })),
+      'one line per signal that could not decide, with its reason and nothing else',
+    ).toEqual([ligne, ligne]);
+    const f = fichierDe(persistSignal, 'OrderDO', hex);
+    expect(valeur(f, A_DECIDER), 'no row is left waiting').toBeUndefined();
+    expect((valeur<{ kind: string }[]>(f, 'order-input-log') ?? []).map((e) => e.kind)).not.toContain('related_party');
+  });
+});
