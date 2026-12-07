@@ -315,7 +315,7 @@ describe('CATEGORY-WIRE-1 r2 — the prototype chain, and the shop that must not
     const { inspectionPour, INSPECTION_PRUDENTE } = await import('../src/cliente/screens');
     for (const bad of [5, { a: 1 }, [], true, null]) {
       // The record SURVIVES the guard — rejecting here would drop the whole
-      // product and send her signed link to the not-found screen, which is the
+      // product and send her product link to the not-found screen, which is the
       // same shop-emptying failure by another route.
       expect(looksLikeProductForTest(wire({ category: bad })), `category ${JSON.stringify(bad)}`).toBe(true);
       // …and the boundary strips it, so downstream sees an ABSENT category.

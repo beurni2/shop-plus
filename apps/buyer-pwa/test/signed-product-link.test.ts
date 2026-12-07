@@ -3,17 +3,17 @@ import { signedProductSlugFromPath, vitrineSlugFromPath } from '../src/vitrine-l
 import { demoStorefrontPort } from '../src/vitrine/profile';
 
 /**
- * WO-SIGNED-LINK — the signed product deep-link `/s/{slug}` (« the one she
+ * WO-SIGNED-LINK — the product deep-link `/s/{slug}` (« the one she
  * sends », §6.2.1 Arrival). These pin the two properties the route depends on:
  * (1) the SAME slug scheme as `/v/` is parsed from the pathname (no second
  * scheme, base-tolerant, cleanly separate from `/v/`); (2) resolution goes
  * through the storefront port, which resolves a privée vitrine too (loi 4 — a
  * privée vitrine isn't listed but its link resolves). The route mount, the
  * arrival attribution, and the three states are driven end-to-end at the REAL
- * `/s/{slug}` route in e2e/signed-link.spec.ts.
+ * `/s/{slug}` product-link route in e2e/signed-link.spec.ts.
  */
 
-describe('signed product deep-link — the /s/{slug} slug scheme (same as /v/, base-tolerant)', () => {
+describe('product deep-link — the /s/{slug} slug scheme (same as /v/, base-tolerant)', () => {
   it('parses the slug from the pathname, tolerant of the deployed base and a trailing slash', () => {
     expect(signedProductSlugFromPath('/s/aicha-4821')).toBe('aicha-4821');
     expect(signedProductSlugFromPath('/shop-plus/s/aicha-4821')).toBe('aicha-4821');
@@ -24,7 +24,7 @@ describe('signed product deep-link — the /s/{slug} slug scheme (same as /v/, b
     expect(signedProductSlugFromPath('/shop-plus/')).toBeUndefined();
     expect(signedProductSlugFromPath('/')).toBeUndefined();
     expect(signedProductSlugFromPath('/boutiques')).toBeUndefined();
-    // the signed PRODUCT link and the IDENTITY link never cross-match
+    // the PRODUCT link and the IDENTITY link never cross-match
     expect(signedProductSlugFromPath('/v/aicha-4821')).toBeUndefined();
   });
 
@@ -34,7 +34,7 @@ describe('signed product deep-link — the /s/{slug} slug scheme (same as /v/, b
   });
 });
 
-describe('signed product deep-link — resolution goes through the storefront port (loi 4)', () => {
+describe('product deep-link — resolution goes through the storefront port (loi 4)', () => {
   it('the demo slug resolves; an unknown/expired slug is honest not-found (undefined)', async () => {
     expect(await demoStorefrontPort().resolve('aicha-4821')).toBeDefined();
     expect(await demoStorefrontPort().resolve('inconnue-0000')).toBeUndefined();
@@ -44,7 +44,7 @@ describe('signed product deep-link — resolution goes through the storefront po
   it('a privée vitrine still resolves — its LINK works though the directory would hide her (loi 4)', async () => {
     const publique = await demoStorefrontPort('default').resolve('aicha-4821');
     const privee = await demoStorefrontPort('private').resolve('aicha-4821');
-    // both resolve — the signed link opens the offer either way
+    // both resolve — the product link opens the offer either way
     expect(publique).toBeDefined();
     expect(privee).toBeDefined();
     // the ONLY difference is the published flag: DECOUVERTE-RETIREE-1 left no

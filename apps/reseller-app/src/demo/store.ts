@@ -80,7 +80,7 @@ for (const o of SEED.opportunities) assertSeedMoneyHonest(o.id, o.input, o.money
 // PARTAGER-PRO (founder, 2026-08-15: « remove all the mocks ») — the demo share
 // link (`shop-plus.demo/s/aicha-4821`) and the o→p demo bridge (`sharePidFor`)
 // lived here for the mocked Partager screen; the screen now shares HER live
-// shop's signed link (`signedProductShareUrl(liveShop.slug, productVersionId)`),
+// shop's product link (`productShareUrl(liveShop.slug, productVersionId)`),
 // so both left with it.
 
 /**

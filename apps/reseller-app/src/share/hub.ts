@@ -11,7 +11,7 @@
  * SP-I19 survives the removal BY CONSTRUCTION: the screen cannot render the
  * card without `partage.lienProduit` — the `partage` derivation requires the
  * live shop and the live offer, and the walk (`test/rendu-partager.test.tsx`)
- * asserts the signed link is on screen and in the shared message.
+ * asserts the product link is on screen and in the shared message.
  *
  * METRO-SAFETY (repo law, demo/store.ts docblock + demo-store.test §Metro): the
  * RN bundle must NOT import the `@platform/contracts` barrel. So this module

@@ -47,7 +47,7 @@ test('the /v/{slug} deep link BOOTS the vitrine (404 → restore → assets load
   expect(failed, `assets 404'd during boot: ${failed.join(', ')}`).toEqual([]);
 });
 
-test('the signed /s/{slug} deep link BOOTS the cliente C1 (same restore path)', async ({ page }) => {
+test('the /s/{slug} product link BOOTS the cliente C1 (same restore path)', async ({ page }) => {
   const failed: string[] = [];
   page.on('response', (r) => {
     if (r.status() === 404 && /\.(js|css|woff2)$/.test(new URL(r.url()).pathname)) failed.push(r.url());

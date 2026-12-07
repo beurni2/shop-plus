@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 /**
- * WO-SIGNED-LINK — the signed product deep-link `/s/{slug}`, « the one she
+ * WO-SIGNED-LINK — the product deep-link `/s/{slug}`, « the one she
  * sends » (§6.2.1 Arrival; SP-I09). The signed offer now mounts the pixel-for-
  * pixel PWA CLIENTE C1 (Édition Indigo) in HER habillage. These lock the FROZEN
  * guarantees the redesign must preserve: (1) the offer's product page MOUNTS
@@ -29,7 +29,7 @@ async function arrivals(page: import('@playwright/test').Page) {
   }, ARRIVALS_KEY);
 }
 
-test('the signed link opens the offer — S1 mounts, arrival is locked to her, her vitrine is one tap away', async ({ page }) => {
+test('the product link opens the offer — S1 mounts, arrival is locked to her, her vitrine is one tap away', async ({ page }) => {
   await page.goto('/?demo-signed=aicha-4821');
 
   // (1) the OFFER mounts — the pixel C1 product page, in the cliente namespace.
@@ -63,7 +63,7 @@ test('the signed link opens the offer — S1 mounts, arrival is locked to her, h
   expect(new URL(request.url()).pathname).toMatch(/\/v\/aicha-4821$/);
 });
 
-test('the signed link renders INDIGO — always, whatever her vitrine habillage (founder ruling 2026-07-22)', async ({ page }) => {
+test('the product link renders INDIGO — always, whatever her vitrine habillage (founder ruling 2026-07-22)', async ({ page }) => {
   // Aïcha's vitrine is laterite; the buyer C1→C9 flow no longer inherits it.
   await page.goto('/?demo-signed=aicha-4821');
   await expect(page.locator('.cl-cta')).toHaveCSS('background-color', 'rgb(62, 75, 140)'); // indigo accent
@@ -73,7 +73,7 @@ test('the signed link renders INDIGO — always, whatever her vitrine habillage 
   expect(accent).toBe('#3E4B8C');
 });
 
-test('out-of-stock — the signed link still resolves and lands on the épuisé offer', async ({ page }) => {
+test('out-of-stock — the product link still resolves and lands on the épuisé offer', async ({ page }) => {
   // p3 (Sac cuir artisanal) is the real out-of-stock catalog product.
   await page.goto('/?demo-signed=aicha-4821&pid=p3');
 
@@ -89,7 +89,7 @@ test('out-of-stock — the signed link still resolves and lands on the épuisé 
 });
 
 test('BUG 3 (regression) — a REAL shared pid opens THAT real product, never the demo robe', async ({ page }) => {
-  // The reseller shares /s/{slug}?pid={vitrine-pid} (signedProductShareUrl +
+  // The reseller shares /s/{slug}?pid={vitrine-pid} (productShareUrl +
   // sharePidFor → p2/p5/…). p2 is « Pagne wax 6 yards » 20 500 — the cliente side
   // must resolve it against HER catalog, not fall back to the robe (11 500).
   await page.goto('/?demo-signed=aicha-4821&pid=p2');
@@ -107,7 +107,7 @@ test('BUG 3 (regression) — a REAL shared pid opens THAT real product, never th
   expect(amount5).toBe(`6${NNBSP}900`);
 });
 
-test('a bare signed link (no pid) lands on her first real curated product', async ({ page }) => {
+test('a bare product link (no pid) lands on her first real curated product', async ({ page }) => {
   await page.goto('/?demo-signed=aicha-4821');
   // curatedItems[0] = p1 (Robe brodée bogolan, 11 500) — her real default offer.
   await expect(page.locator('.cl-prodtitle')).toHaveText('Robe brodée bogolan');
@@ -135,7 +135,7 @@ test('unknown / expired slug — honest not-found, and it pays nobody (no arriva
   expect(await arrivals(page)).toHaveLength(0);
 });
 
-test('privée vitrine — her signed link still resolves the offer (loi 4; there is no directory to be listed in — DECOUVERTE-RETIREE-1)', async ({ page }) => {
+test('privée vitrine — her product link still resolves the offer (loi 4; there is no directory to be listed in — DECOUVERTE-RETIREE-1)', async ({ page }) => {
   await page.goto('/?demo-signed=aicha-4821&demo-signed-profil=prive');
 
   // « il n'y a pas de boutique fermée » — the private storefront's link opens

@@ -9,7 +9,7 @@
  * on land — the same seam as before, byte-unchanged (§0 loi 3: the attribution
  * is locked to the link; navigating vitrine → product keeps it).
  *
- * Tile tap → the SIGNED product page of THAT product under the SAME
+ * Tile tap → the product page of THAT product under the SAME
  * attribution (the existing journey spine is ENTERED, never modified).
  */
 

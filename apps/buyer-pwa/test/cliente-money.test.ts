@@ -235,7 +235,7 @@ describe('« Le code de remise fait foi » — never rendered before confirmatio
   });
 });
 
-describe('the real signed link maps HER real product — never the demo robe (BUG 3 law)', () => {
+describe('the real product link maps HER real product — never the demo robe (BUG 3 law)', () => {
   const SF = { name: 'Chez Aïcha Mode', slug: 'aicha-4821', theme: 'laterite' as const, zone: 'Rood Woko · Ouagadougou' };
   it('a real product renders as itself, price render-only', () => {
     const { produit, theme } = clienteProduitReel(

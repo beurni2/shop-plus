@@ -113,7 +113,7 @@ describe('demo world money law', () => {
   it('every seed name is obviously fictional (démo-marked) and the kit link is visibly a sandbox', () => {
     for (const o of seedFile.opportunities) expect(o.name).toContain('(démo)');
     // PARTAGER-PRO — DEMO_SHARE_LINK is retired with the mocked share screen;
-    // the live screen shares real signed links, pinned in rendu-partager.
+    // the live screen shares real product links, pinned in rendu-partager.
     // WO-7.2b — the media-kit link-out keeps the visibly-fictional sandbox form.
     expect(DEMO_KIT_LINK).toContain('shop-plus.demo/');
     expect(DEMO_KIT_LINK).not.toMatch(/^https?:/);

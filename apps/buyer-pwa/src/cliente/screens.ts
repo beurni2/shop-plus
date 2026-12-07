@@ -1311,7 +1311,7 @@ const REFUS: Readonly<Record<string, RefusVue>> = {
   /**
    * PAUSE-VENTE-1 (founder ruling 2026-09-17) — the founder paused the shop's
    * owner: she sells nothing until he reactivates her. Reached only from a
-   * stale page (the boutique and the signed link both draw the pause card
+   * stale page (the boutique and the product link both draw the pause card
    * before any price is asked). NO PRIMARY ACTION, like `no_secure_random`:
    * every in-app road — a new price, her boutique — meets the same pause, so
    * a button would promise what tapping it cannot do. The sentence says when

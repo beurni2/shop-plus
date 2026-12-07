@@ -14,7 +14,7 @@ import type { LigneRetenue } from './src/sales/gains-screen';
 import { JOURNEY, START, type Screen } from './src/journey';
 import { frenchDate } from './src/share/hub';
 import { QrCode } from './src/qr/QrCode';
-import { afficheQrUrl, boutiqueShareUrl, signedProductShareUrl } from './src/qr/identity';
+import { afficheQrUrl, boutiqueShareUrl, productShareUrl } from './src/qr/identity';
 import { FONTS_TO_LOAD } from './src/ui/fonts-load';
 import { foldVitrine, type VitrineEvent } from './src/vitrine/collection';
 import { marginBreakdown, markupCap, defaultMarkup, snapMarkup } from './src/vitrine/margin';
@@ -691,7 +691,7 @@ export const VitrineCard = memo(function VitrineCard({
       )}
       {/* FILE-ATTENTE-1 — a card that WAITS offers one act: take the intent
           back. « Partager » is withheld (an add that has not landed has no
-          signed link for a cliente to open; a product about to leave should
+          product link for a cliente to open; a product about to leave should
           not be shared), and « Retirer » gives way to « Annuler » — the way
           OUT of an act that will otherwise fire by itself when the network
           returns, which is the one thing an automatic act must always have. */}
@@ -947,7 +947,7 @@ export default function App() {
    * product she lists, keyed by pid, read on entering Ma Vitrine. Before this,
    * the card and the share preview printed `markups[pid] ?? defaultMarkup` —
    * React state that dies with the session — so after a relaunch they showed
-   * a cliente price the signed link did not charge (measured: « 10 000 »
+   * a cliente price the product link did not charge (measured: « 10 000 »
    * twice, the link charging 12 000, the by-pid route never asked).
    */
   const [prixSignes, setPrixSignes] = useState<Record<string, PrixSigne>>({});
@@ -2045,7 +2045,7 @@ export default function App() {
           offre: shareOffer,
           vue: viewOfOffer(shareOffer),
           nomBoutique: liveStorefront.name,
-          lienProduit: signedProductShareUrl(liveShop.slug, shareOffer.productVersionId),
+          lienProduit: productShareUrl(liveShop.slug, shareOffer.productVersionId),
           lienBoutique: boutiqueShareUrl(liveShop.slug),
           lienAffiche: afficheQrUrl(liveShop.slug),
           // The spoken no-scan fallback — the slug itself, said out loud.

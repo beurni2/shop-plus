@@ -73,7 +73,7 @@ export function signedHref(pathname: string, slug: string, pid: string): string 
 }
 
 /**
- * Parse a SIGNED PRODUCT slug from a `/s/{slug}` pathname — the reseller's
+ * Parse a PRODUCT slug from a `/s/{slug}` pathname — the reseller's
  * « the one she sends » link (§6.2.1 Arrival: it opens the offer and carries the
  * signed attribution). Same tolerance for the deployed base path as
  * `vitrineSlugFromPath` (the 404.html SPA-fallback restores the original

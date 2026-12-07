@@ -22,13 +22,13 @@ export const QR_BASE = '';
 export const DEMO_QR_URL = 'https://shop-plus.pages.dev/v/aicha-4821';
 
 /**
- * The signed PRODUCT share URL — the real origin + base + the canon `/s/{slug}`
+ * The PRODUCT share URL — the real origin + base + the canon `/s/{slug}`
  * buyer route + `?pid={productId}` (BUG 3 fix: « the one she sends », opens THAT
  * offer on the buyer PWA). The slug is the STOREFRONT; the pid names the product.
  * Reuses the buyer's ONE `/s/{slug}?pid=` route form — no second scheme — and is
  * base-aware by construction (QR_BASE), so it lands wherever the site is served.
  */
-export function signedProductShareUrl(storeSlug: string, pid: string): string {
+export function productShareUrl(storeSlug: string, pid: string): string {
   return `${QR_ORIGIN}${QR_BASE}/s/${storeSlug}?pid=${pid}`;
 }
 
@@ -56,7 +56,7 @@ export function apercuEnteteUrl(storeSlug: string, styleKey: string): string {
  * PARTAGER-PRO (founder, 2026-08-15) — her BOUTIQUE link, the durable one. The
  * canon `/v/{slug}` page: every product, her name, her header — and it never
  * changes, which is why it is the one she prints and puts in a bio. Base-aware
- * by construction, exactly like the signed product URL above.
+ * by construction, exactly like the product URL above.
  */
 export function boutiqueShareUrl(storeSlug: string): string {
   return `${QR_ORIGIN}${QR_BASE}/v/${encodeURIComponent(storeSlug)}`;

@@ -253,7 +253,7 @@ export function demoStorefrontPort(variant: 'default' | 'customised' | 'empty' |
       }
       const notes = await aichaVoiceNotes();
       if (variant === 'customised') return { storefront: AICHA_CUSTOMISED, trust: AICHA_TRUST, notes };
-      // privée (canon §5.6, loi 4): discoverable:false, and the SIGNED LINK still
+      // privée (canon §5.6, loi 4): discoverable:false, and the PRODUCT LINK still
       // resolves — there is no « boutique fermée ». The product page mounts
       // exactly as for a published store. DECOUVERTE-RETIREE-1 (SP-I05 amended):
       // there is no directory left for the flag to hide her from; the link is
@@ -277,7 +277,7 @@ export function demoStorefrontPort(variant: 'default' | 'customised' | 'empty' |
  * A MALFORMED CATEGORY IS NOT THE PRODUCT'S FAULT EITHER (verifier finding).
  * This function briefly rejected a non-string category — and rejecting HERE
  * means `filter` DROPS THE WHOLE RECORD, so `category: 5` deleted the product
- * from her grid and sent her signed link to the not-found screen. That is the
+ * from her grid and sent her product link to the not-found screen. That is the
  * same shop-emptying failure the paragraph above refuses, reached by a bad
  * value instead of an absent one, and the comment that used to sit here
  * claimed the opposite ("falls back to the conservative row"). It does not
