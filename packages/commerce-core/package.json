@@ -21,12 +21,12 @@
     "pretest": "pnpm bundle:worker"
   },
   "dependencies": {
-    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#806efdf75d915f7409dd717fd8b4e621685e7a98&path:packages/contracts",
-    "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#806efdf75d915f7409dd717fd8b4e621685e7a98&path:packages/kernel-types",
+    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#7650b3121935cdddd1e944c95fb8744a6dbf32a0&path:packages/contracts",
+    "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#7650b3121935cdddd1e944c95fb8744a6dbf32a0&path:packages/kernel-types",
     "@shop-plus/flags-client": "workspace:*"
   },
   "devDependencies": {
-    "@platform/certification": "git+https://github.com/beurni2/platform-contracts.git#806efdf75d915f7409dd717fd8b4e621685e7a98&path:packages/certification",
+    "@platform/certification": "git+https://github.com/beurni2/platform-contracts.git#7650b3121935cdddd1e944c95fb8744a6dbf32a0&path:packages/certification",
     "typescript": "^5.9.2",
     "vitest": "^3.2.4",
     "@cloudflare/workers-types": "^4.20250705.0",
