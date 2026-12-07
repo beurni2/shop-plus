@@ -3010,8 +3010,12 @@ export default function App() {
                       <Text style={styles.homeSaleTitle} numberOfLines={1}>
                         {tf('ventes.net_ligne', { amount: formatFcfa(ligne.netFcfa) })}
                       </Text>
+                      {/* The state sits UNDER her net, never beside it: a long
+                          state (« Livraison payée — l'article se paie à la
+                          porte ») beside it took the net's whole width on a
+                          360 dp phone. */}
+                      <StatusChip tone="ink" label={t(ligne.etatKey)} />
                     </View>
-                    <StatusChip tone="ink" label={t(ligne.etatKey)} />
                   </Pressable>
                 ))}
                 <Text style={styles.noteLine}>{t('accueil.apercu_suite')}</Text>
@@ -3782,8 +3786,9 @@ export default function App() {
                           reseller surface has never seen one and does not
                           start now. */}
                       <Text style={styles.oppNet}>{tf('ventes.net_ligne', { amount: formatFcfa(item.netFcfa) })}</Text>
+                      {/* Under the net, as on the home rows: a long state never takes the net's room. */}
+                      <StatusChip tone="ink" label={t(item.etatKey)} />
                     </View>
-                    <StatusChip tone="ink" label={t(item.etatKey)} />
                   </View>
                 </View>
               )}

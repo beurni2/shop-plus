@@ -562,7 +562,10 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   chipDot: { width: spacing.sm, height: spacing.sm, borderRadius: radius.pill },
-  chipText: { fontFamily: TEXT_FAMILY_BOLD, fontSize: t2.scale.pill.size, fontWeight: w(t2.scale.pill.wght) },
+  // `flexShrink: 1` because the text sits in the chip's ROW, where RN never
+  // shrinks a child by default: a label longer than the room left would run
+  // past the chip instead of wrapping inside it.
+  chipText: { fontFamily: TEXT_FAMILY_BOLD, fontSize: t2.scale.pill.size, fontWeight: w(t2.scale.pill.wght), flexShrink: 1 },
   skeleton: { backgroundColor: skeletonToken.bg, borderRadius: radius.tile, minHeight: spacing.xl },
   emptyState: { alignItems: 'center', paddingVertical: spacing.xxl },
   emptyGlyph: { alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xs },
