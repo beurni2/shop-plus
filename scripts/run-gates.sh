@@ -348,6 +348,22 @@ capture no-ml-libs-positive pass node scripts/gates/no-ml-libs.mjs
 log "gate: no-ml-libs — NEGATIVE FIXTURE (tensorflow dep + onnx import, must fail)"
 capture no-ml-libs-negative fail node scripts/gates/no-ml-libs.mjs gates/fixtures/negative/no-ml-libs
 
+# A run over the whole product reads the ROOT manifest too, and no fixture run
+# does. This builds a throwaway layout with stub product roots and a root
+# manifest carrying one banned dev dependency, and requires a refusal.
+log "gate: no-ML — a banned dependency in the ROOT manifest only (must fail)"
+NOML_TMP="$(mktemp -d)"
+cleanup_noml() { rm -rf "$NOML_TMP"; }
+trap cleanup_noml EXIT
+for dir in apps services packages; do
+  mkdir -p "$NOML_TMP/$dir"
+  printf 'export const stub = 0;\n' > "$NOML_TMP/$dir/stub.ts"
+done
+printf '{\n  "name": "root-manifest-probe",\n  "private": true,\n  "devDependencies": { "@tensorflow/tfjs": "4.22.0" }\n}\n' > "$NOML_TMP/package.json"
+capture no-ml-libs-negative-root-manifest fail bash -c 'cd "$1" && node "$2/scripts/gates/no-ml-libs.mjs"' _ "$NOML_TMP" "$ROOT"
+cleanup_noml
+trap - EXIT
+
 log "gate: no-drop-code-exposure — services + reseller app + packages (must pass)"
 capture no-drop-code-exposure-positive pass node scripts/gates/no-drop-code-exposure.mjs
 
