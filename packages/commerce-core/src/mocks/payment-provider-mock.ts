@@ -291,7 +291,14 @@ export class MockPaymentProvider {
         correlation_id: attempt.request.correlationId,
         aggregateVersion: 1,
         actor: 'payment-provider:sandbox',
-        serverTime: attempt.request.requestedAtIso,
+        // Canon 3.36.0: the door leg's serverTime is the instant the provider
+        // CONFIRMED it. In this mock's virtual time it confirms when its
+        // webhook goes out, `webhookDelayMs` after the ask; every copy is the
+        // same webhook, so every copy carries that one instant.
+        serverTime:
+          attempt.legType === 'door'
+            ? new Date(Date.parse(attempt.request.requestedAtIso) + (this.config.webhookDelayMs ?? 0)).toISOString()
+            : attempt.request.requestedAtIso,
         version: '1',
       },
       payload: {

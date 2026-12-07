@@ -598,7 +598,7 @@ export class PaymentGroupDO {
       const tenue = await resolveProducerHold(this.env).hold(t.productVersionId, t.reservationId, t.orderId);
       if (tenue.kind === 'refused') {
         await this.endAttempt(nextAttempts, attempt, 'out_of_stock');
-        return refusal('out_of_stock', { quoteId: t.quoteId });
+        return refusal(tenue.motif === 'hors_vente' ? 'product_unavailable' : 'out_of_stock', { quoteId: t.quoteId });
       }
     }
 

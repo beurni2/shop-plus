@@ -19,6 +19,7 @@
 
 import {
   httpQuotePort,
+  LECTURE_COMMANDE_TIMEOUT_MS,
   looksLikeServerOrder,
   mintUuid,
   type ContactLivraison,
@@ -207,14 +208,21 @@ function refus(body: unknown): { reason: string; quoteId?: string } | undefined 
 export function httpPanierPort(baseUrl: string): PanierPort {
   const base = baseUrl.replace(/\/+$/, '');
   const unique = httpQuotePort(base);
-  async function poster(path: string, corps: string): Promise<{ res: Response; body: unknown } | 'unreachable'> {
+  async function poster(path: string, corps: string, borne = false): Promise<{ res: Response; body: unknown } | 'unreachable'> {
     let res: Response;
+    // `borne` — her package door, at her door: bounded like the single door's
+    // request, and a late answer is `unreachable`, which the screen watches.
+    const ctrl = borne && typeof AbortController === 'function' ? new AbortController() : null;
+    const stall = ctrl === null ? null : setTimeout(() => ctrl.abort(), LECTURE_COMMANDE_TIMEOUT_MS);
     try {
-      res = await fetch(`${base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: corps });
+      const init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: corps };
+      res = await fetch(`${base}${path}`, ctrl === null ? init : { ...init, signal: ctrl.signal });
+      return { res, body: await res.json().catch(() => undefined) };
     } catch {
       return 'unreachable';
+    } finally {
+      if (stall !== null) clearTimeout(stall);
     }
-    return { res, body: await res.json().catch(() => undefined) };
   }
   return {
     request: (intent, key) => unique.request(intent, key),
@@ -282,7 +290,7 @@ export function httpPanierPort(baseUrl: string): PanierPort {
       } catch {
         return { status: 'unreadable' };
       }
-      const lu = await poster(chemin, corps);
+      const lu = await poster(chemin, corps, true);
       if (lu === 'unreachable') return { status: 'unreachable' };
       if (!lu.res.ok) {
         const r = refus(lu.body);

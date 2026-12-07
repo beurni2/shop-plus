@@ -43,7 +43,9 @@ const SERA_SECRET = 'test-progress-sera-secret-o2-0001';
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 /** The certified Boutik+ door; `supplier` is its own outage knob, flipped once below. */
-const porte = { supplier: false, refusals: 0 };
+// Boutik+ knows the product and has units to set aside: a product it does not
+// know is now refused by name. Enough units that no walk here runs out.
+const porte = { supplier: false, refusals: 0, stock: new Map([['pv-rr-1', 100]]) };
 const base = offerDouble(porte);
 const { mf, persist } = regleWorker({
   persistPrefix: 'a-verifier-',

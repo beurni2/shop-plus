@@ -361,6 +361,10 @@ interface FlowState {
   montants: ModeSplit | null;
   /** Which DOOR-charge attempt this is — +1 per deliberate retry. */
   essaiPorte: number;
+  /** The door watch ran out of reads with the leg still owed: C8 keeps its
+   *  waiting screen and offers « Vérifier à nouveau » and « Réessayer le
+   *  paiement ». Never a failure — only the operator's silence. */
+  relancePorte: boolean;
   /** COLIS-FOURNISSEUR-1 — the package's articles still hers to pay for: all but those the rider recorded as given back. */
   gardes: string[];
   /** COLIS-FOURNISSEUR-1 — the articles the rider recorded as given back (each order's own refund says so). */
@@ -618,6 +622,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     doorLeg: null,
     montants: null,
     essaiPorte: 0,
+    relancePorte: false,
     gardes: init.suivi?.colis?.articles.map((a) => a.orderId) ?? [],
     rendus: [],
     montantPorte: null,
@@ -666,6 +671,8 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     state.live !== null
       ? state.live.payerALaPorte
       : (init.suivi?.payerALaPorte ?? (state.orderId !== null ? init.reprise?.porte?.(state.orderId) : undefined) ?? null);
+  /** A door she can pay at: her order's own, or — for an article in a package — the package's one door. */
+  const porteOuverte = (): boolean => porteHandle() !== null || init.suivi?.colis !== undefined;
 
   /**
    * THE ONE QUOTE EVERY SCREEN READS. The server's answer wins the moment it
@@ -1338,7 +1345,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
             // the door whenever the arrival fact lagged. Only `livree` still
             // closes the road: a delivered order has no code left to give.
             voirCode: !state.livree,
-            porte: porteHandle() !== null,
+            porte: porteOuverte(),
             relance: state.suiviRelance,
             horsPortee: state.suiviHorsPortee,
             terminee: (state.livree || state.remboursement?.etat === 'fait' || state.remboursement?.etat === 'rien') && !state.termineeVue,
@@ -1351,8 +1358,9 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         // PAYER-TOUT-1 — a panier article's tracking has no quote, and needs
         // none: what she owes at this door is her ORDER's own amount, as the
         // server last carried it.
-        return q === null && porteHandle() === null ? renderRefus('') : renderC8(m, q, {
+        return q === null && !porteOuverte() ? renderRefus('') : renderC8(m, q, {
           door: state.door,
+          relance: state.relancePorte,
           pay: state.pay ?? 'B',
           reason: state.reason,
           // THE SERVER'S SPLIT for her chosen mode, or NO figure at all. Same
@@ -1661,6 +1669,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     const id = state.orderId;
     if (payer === null || id === null) return;
     state.door = 'accepted';
+    state.relancePorte = false;
     render();
     void payer(id, state.essaiPorte).then((r) => {
       if (gen !== generation) return;
@@ -1672,10 +1681,11 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         return;
       }
       if (r.status !== 'order') {
-        // The service refused to start the collection, or we could not read the
-        // answer. NOTHING was paid — the charge lives past this point.
-        state.door = 'echec';
-        render();
+        // NO ANSWER IS NOT « NOT PAID ». Her request may have reached the
+        // operator, or her door may already be paid: only her order can say,
+        // so it is watched. A refusal by name is checked against her order
+        // once before anything is said (see `suivreLaPorte`).
+        suivreLaPorte(id, gen, 0, refusParNom(r));
         return;
       }
       // A 200 IS NOT A PAYMENT. The order comes back with the door leg still
@@ -1683,6 +1693,18 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       state.doorLeg = r.order.doorLeg ?? null;
       suivreLaPorte(id, gen, 0);
     });
+  }
+
+  /**
+   * A DOOR REQUEST THE SERVICE REFUSED BY NAME — the only answer after which
+   * « pas abouti » may be said, and only once her order confirms the door is
+   * still owed. Silence (her request timed out, the operator did not answer
+   * the service in time — `timeout` —, no network, an unreadable answer),
+   * « the door is not due » (it may be paid already) and « a payment is still
+   * finishing » say nothing about her money: those are watched.
+   */
+  function refusParNom(r: { readonly status: string; readonly reason?: string }): boolean {
+    return r.status === 'refused' && r.reason !== 'timeout' && r.reason !== 'door_leg_not_due' && r.reason !== 'paiement_occupe';
   }
 
   /**
@@ -1730,6 +1752,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     const gardes = [...state.gardes];
     if (colis === undefined || gardes.length === 0) return;
     state.door = 'accepted';
+    state.relancePorte = false;
     state.montantPorte = null;
     render();
     void colis.payer(gardes, state.essaiPorte).then((r) => {
@@ -1739,22 +1762,27 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         demarrerSuivi();
         return;
       }
+      /** The tracking follows an article this payment is for — the one she opened when it is. */
+      const suivre = (payes: readonly string[]): string => {
+        const cible = state.orderId !== null && payes.includes(state.orderId) ? state.orderId : payes[0] ?? gardes[0]!;
+        const article = colis.articles.find((a) => a.orderId === cible);
+        if (article !== undefined && cible !== state.orderId) {
+          state.orderId = article.orderId;
+          state.buyerRef = article.buyerRef;
+          state.codeRemise = null;
+        }
+        return cible;
+      };
       if (r.status !== 'porte') {
-        state.door = 'echec';
-        render();
+        // The single door's law on the package road: silence is watched, a
+        // refusal by name is checked against her order once.
+        suivreLaPorte(suivre(gardes), gen, 0, refusParNom(r));
         return;
       }
       state.montantPorte = r.montant;
       // What the ONE payment is for, as the service says it (an article given
       // back since leaves it); the tracking follows one of those.
-      const payes = r.articles.map((a) => a.orderId);
-      const cible = state.orderId !== null && payes.includes(state.orderId) ? state.orderId : payes[0] ?? gardes[0]!;
-      const article = colis.articles.find((a) => a.orderId === cible);
-      if (article !== undefined && cible !== state.orderId) {
-        state.orderId = article.orderId;
-        state.buyerRef = article.buyerRef;
-        state.codeRemise = null;
-      }
+      const cible = suivre(r.articles.map((a) => a.orderId));
       state.doorLeg = r.articles.find((a) => a.orderId === cible)?.doorLeg ?? state.doorLeg;
       render();
       suivreLaPorte(cible, gen, 0);
@@ -1767,9 +1795,14 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
    *
    * A FAILED READ IS NOT A FAILED PAYMENT: the loop keeps its state and simply
    * asks again. Running out of reads leaves her on the waiting screen with the
-   * money owed and nothing claimed — never on a drop code.
+   * money owed and nothing claimed — never on a drop code, and never on
+   * « pas abouti »: the operator's silence is not a refusal. She can ask again,
+   * or retry the payment.
+   *
+   * `refusee` — the service refused her request by name: the first read that
+   * lands decides. Paid ⇒ her code; still owed ⇒ only now the failure card.
    */
-  function suivreLaPorte(orderId: string, gen: number, etape: number): void {
+  function suivreLaPorte(orderId: string, gen: number, etape: number, refusee = false): void {
     const lire = lireCommande();
     if (lire === null) return;
     void lire(orderId, state.buyerRef ?? '').then((r) => {
@@ -1798,17 +1831,23 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
           demarrerSuivi();
           return;
         }
+        if (refusee) {
+          // Refused by name, and her order says the door is still owed.
+          state.door = 'echec';
+          render();
+          return;
+        }
       }
       const attente = SUIVI_PAIEMENT_MS[etape];
       if (attente === undefined) {
         // Out of scheduled reads. She stays where she is — owed, unconfirmed,
-        // and told so — with the retry under her thumb.
-        state.door = 'echec';
+        // and told so — with « Vérifier à nouveau » and the retry under her thumb.
+        state.relancePorte = true;
         render();
         return;
       }
       render();
-      tSuivi = setTimeout(() => suivreLaPorte(orderId, gen, etape + 1), attente);
+      tSuivi = setTimeout(() => suivreLaPorte(orderId, gen, etape + 1, refusee), attente);
     });
   }
 
@@ -2855,7 +2894,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         // code » takes her to the DOOR — the SAME screen « Je suis à la porte »
         // opens — where she pays and the code reveals on confirmation. Full
         // prepay and an already-paid door keep the direct reveal below.
-        if (porteHandle() !== null && state.confirmState === 'confirmed' && state.doorLeg === 'due') {
+        if (porteOuverte() && state.confirmState === 'confirmed' && state.doorLeg === 'due') {
           allerALaPorte();
           return;
         }
@@ -2974,7 +3013,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         // The order must exist and be confirmed before anything at the door
         // happens at all. Then: money owed ⇒ COLLECT IT; nothing owed ⇒ the
         // reveal, still behind `revelationPermise`.
-        if (porteHandle() !== null && state.confirmState !== 'confirmed') return;
+        if (porteOuverte() && state.confirmState !== 'confirmed') return;
         // COLIS-FOURNISSEUR-1 — a package's door is paid ONCE, for what she keeps.
         if (init.suivi?.colis !== undefined && state.doorLeg === 'due') {
           payerLeColis(generation);
@@ -3007,19 +3046,44 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         return;
       // SP4.2b — a NEW attempt, and therefore a new command id, exactly as C6's
       // retry works. The provider key belongs to the LEG and is reused, so a
-      // retry cannot collect twice.
-      case 'reessayer-porte':
-        if (init.suivi?.colis !== undefined) {
-          clearT();
+      // retry cannot collect twice. HER ORDER IS READ FIRST: the operator may
+      // have confirmed while she waited, and then nothing is asked again — the
+      // watch takes her to her code.
+      case 'reessayer-porte': {
+        const colisPorte = init.suivi?.colis !== undefined;
+        const id = state.orderId;
+        if (id === null || (!colisPorte && porteHandle() === null)) return;
+        clearT();
+        state.door = 'accepted';
+        state.relancePorte = false;
+        render();
+        const gen = generation;
+        const relancer = (): void => {
           state.essaiPorte += 1;
-          payerLeColis(generation);
+          if (colisPorte) payerLeColis(gen);
+          else payerALaPorte(gen);
+        };
+        const lire = lireCommande();
+        if (lire === null) {
+          relancer();
           return;
         }
-        if (porteHandle() === null || state.orderId === null) return;
-        clearT();
-        state.essaiPorte += 1;
-        payerALaPorte(generation);
+        void lire(id, state.buyerRef ?? '').then((r) => {
+          if (gen !== generation) return;
+          if (r.status === 'order' && r.order.doorLeg === 'paid') suivreLaPorte(id, gen, SUIVI_PAIEMENT_MS.length);
+          else relancer();
+        });
         return;
+      }
+      // « VÉRIFIER À NOUVEAU » at the door — ONE read, on her word, the C6 shape.
+      case 'verifier-porte': {
+        const id = state.orderId;
+        if (id === null) return;
+        state.relancePorte = false;
+        render();
+        suivreLaPorte(id, generation, SUIVI_PAIEMENT_MS.length);
+        return;
+      }
       case 'porte-probleme':
         state.door = 'report'; state.reason = null; render(); return;
       case 'motif':

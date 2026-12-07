@@ -923,7 +923,9 @@ test('SP4.2b · a REFUSED door charge gets an honest screen and a retry — neve
     doorAvailable: true,
     orderStates: ['confirmed'],
     doorLegs: ['due'],
-    doorChargeRefusal: 'door_leg_not_due',
+    // A refusal BY NAME, her order still owing the door: the one road to « pas
+    // abouti ». (« door_leg_not_due » no longer is: her door may be paid, so it is watched.)
+    doorChargeRefusal: 'provider_amount_divergence',
     marques: [MARQUES_ARRIVEE],
   });
   await askForPrice(page);

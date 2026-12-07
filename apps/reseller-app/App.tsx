@@ -32,7 +32,7 @@ import { resolveOfferSource, type Offer, type OfferFeed } from './src/vitrine/of
 import { categoriesPresentes, filtrerOffres, filtrerParSelection, labelCategorie, rayonsDuLivre, RAYONS, autresRayons } from './src/vitrine/rayons';
 import type { ResellerIdentity } from './src/identity/mint';
 import { expoIdentityStore, expoRandomBytes } from './src/identity/expoStore';
-import { FileAttente, PID_BOUTIQUE, type QueueEntry } from './src/offline/queue';
+import { FileAttente, PID_BOUTIQUE, type QueueEntry, type Titulaire } from './src/offline/queue';
 import { expoFileAttenteStore } from './src/offline/expoStore';
 import { useVoiceNotes, VoiceCardRow, VoiceNoteSheet, voiceCardLabel, type VoiceNotesController, type VoiceRemover, type VoiceUploader } from './src/vitrine/customize/voice-sheet';
 import { noteOf } from './src/vitrine/customize/voice';
@@ -895,7 +895,38 @@ function LienProcheLigne({
   );
 }
 
+/** Why her session ended — the sentence the fresh entrance opens with. */
+type FinDeSession = 'session.finie' | 'session.deconnectee';
+
+/**
+ * ONE PHONE, MORE THAN ONE RESELLER: AN ENDED SESSION IS A FRESH APP.
+ *
+ * When her session ends — she signs out, or the book says it is over — every
+ * piece of her state in memory (her shop, her prices, her sales, the session
+ * the sales screen remembers) must be gone before the next reseller signs in
+ * on this phone. Resetting each one by hand is a list that is never complete,
+ * so the whole app starts again under a new key: the next mount reads only
+ * what is on the phone, which the sign-out has already cleared. Her outbox is
+ * closed first and its entries stay on the phone, hers (`src/offline/queue.ts`).
+ *
+ * Only the screen she was on carries over, and only when the BOOK ended her
+ * session: she logs back in where she was, and that screen reads afresh with
+ * the new session. A sign-out she chose starts at the beginning.
+ */
 export default function App() {
+  const [session, setSession] = useState<{ n: number; fin: FinDeSession | null; pile: Screen[] | null }>({ n: 0, fin: null, pile: null });
+  const finirSessionApp = useCallback(
+    (fin: FinDeSession, pile: Screen[] | null) => setSession((s) => ({ n: s.n + 1, fin, pile })),
+    [],
+  );
+  return <AppSession key={session.n} fin={session.fin} pile={session.pile} onFin={finirSessionApp} />;
+}
+
+function AppSession({ fin, pile, onFin }: {
+  fin: FinDeSession | null;
+  pile: Screen[] | null;
+  onFin: (fin: FinDeSession, pile: Screen[] | null) => void;
+}) {
   // COLD-START LAW, CORRECTED (POLICE-MESURE, founder 2026-08-17): the result
   // is READ now. Its premise — a « metrics-close » system fallback — was false
   // on his phone, and painting before the faces land measures every line in the
@@ -915,8 +946,11 @@ export default function App() {
     const minuteur = setTimeout(() => setAttenteExpiree(true), PLAFOND_ATTENTE_POLICES_MS);
     return () => clearTimeout(minuteur);
   }, [facesPretes]);
-  const [stack, setStack] = useState<Screen[]>([START]);
+  const [stack, setStack] = useState<Screen[]>(pile ?? [START]);
   const screen = stack[stack.length - 1] ?? START;
+  /** The screens as they stand now — read when her session ends, from callbacks minted on earlier renders. */
+  const pileActuelle = useRef(stack);
+  pileActuelle.current = stack;
   /**
    * THE RE-READ TRIGGERS, NAMED (not inlined into the dep arrays below).
    *
@@ -995,7 +1029,14 @@ export default function App() {
   const rafraichirAttentes = useCallback(() => setAttentes(fileAttente.current?.tout() ?? []), []);
   useEffect(() => {
     let live = true;
-    void FileAttente.ouvrir(expoFileAttenteStore()).then(
+    // The file opens once the phone has said whose session this is: only
+    // that account's entries are shown and sent (none, with nobody signed in
+    // behind an armed gate; the entries no account owns, with the gate disarmed).
+    void (async () => {
+      const connu = await compteStore.read().catch(() => null);
+      const titulaire: Titulaire = connu !== null ? { compte: connu.accountId } : gateArme() ? 'personne' : 'telephone';
+      return FileAttente.ouvrir(expoFileAttenteStore(), { titulaire });
+    })().then(
       (q) => {
         if (!live) return;
         fileAttente.current = q;
@@ -2155,11 +2196,11 @@ export default function App() {
     recalculerClipActif();
   }, [recalculerClipActif]);
   const [compteEnvoi, setCompteEnvoi] = useState(false);
-  const [compteErreurKey, setCompteErreurKey] = useState<string | null>(null);
+  const [compteErreurKey, setCompteErreurKey] = useState<string | null>(fin);
   /** SESSION-VIE-1 — which form the entrance opens on. « Connexion » once a
    *  session has ended on this phone: she has an account, and the sentence
    *  above the form says why she is here. */
-  const [entreeMode, setEntreeMode] = useState<'creer' | 'connexion'>('creer');
+  const [entreeMode, setEntreeMode] = useState<'creer' | 'connexion'>(fin !== null ? 'connexion' : 'creer');
   /** F-46 — the coupe screen's « Vérifier à nouveau » failure sentence. */
   const [coupeMessageKey, setCoupeMessageKey] = useState<string | null>(null);
 
@@ -2185,6 +2226,9 @@ export default function App() {
     compteSeq.current += 1;
     if (session !== undefined) await accessCodeStore.write(session);
     await compteStore.write(nouveau);
+    // Her outbox is hers from this moment: another reseller's entries stay held.
+    fileAttente.current?.pour({ compte: nouveau.accountId });
+    rafraichirAttentes();
     setCompte(nouveau);
     setCompteErreurKey(null);
     const digits = /^rs-(\d{4})$/.exec(nouveau.accountId)?.[1];
@@ -2217,13 +2261,14 @@ export default function App() {
    * own word ends a session (`invalide` — a 401 from /reseller/session or
    * /reseller/profile); a dead network never does (Ten Laws #7).
    */
-  const finirSession = async (raisonKey: 'session.finie' | 'session.deconnectee'): Promise<void> => {
+  const finirSession = async (raisonKey: FinDeSession): Promise<void> => {
     compteSeq.current += 1;
+    // Nothing more of hers leaves from this file; her entries stay on the phone.
+    await fileAttente.current?.fermer();
     await accessCodeStore.write('');
     await compteStore.clear();
-    setEntreeMode('connexion');
-    setCompteErreurKey(raisonKey);
-    setCompte(null);
+    // The app starts again: the entrance opens on the connexion form, saying why.
+    onFin(raisonKey, raisonKey === 'session.finie' ? pileActuelle.current : null);
   };
   /** A 401 on her money feed is a REASON TO ASK, never the verdict: the
    *  session read is the door that says whether her session has ended. */

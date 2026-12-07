@@ -113,6 +113,13 @@ describe('applyOffert — first-wins forever', () => {
     expect(second.record.articles[0]!.offert?.orderId).toBe('ord-a');
   });
 
+  it('the order that holds the mark, asking again, is told the wish is its own — never given to someone else', () => {
+    const first = applyOffert(record([{ pid: 'pv-1' }]), 'pv-1', 'ord-a', '2026-08-25T09:00:00.000Z');
+    const encore = applyOffert(first.record, 'pv-1', 'ord-a', '2026-08-25T10:00:00.000Z');
+    expect(encore.status).toBe('mine');
+    expect(encore.record.articles[0]!.offert).toEqual({ orderId: 'ord-a', at: '2026-08-25T09:00:00.000Z' });
+  });
+
   it('a pid not on the liste is a COMPLETE outcome, not an error', () => {
     const out = applyOffert(record([{ pid: 'pv-1' }]), 'pv-autre', 'ord-a', '2026-08-25T09:00:00.000Z');
     expect(out.status).toBe('absent');

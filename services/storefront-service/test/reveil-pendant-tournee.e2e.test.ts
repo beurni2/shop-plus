@@ -151,7 +151,9 @@ async function offer(request: Request): Promise<Response> {
 /* ─────────────────────────── the second case: the producer's release, held on demand ─────────────────────────── */
 
 const RELEASE_PRODUCTEUR = '/fulfillment/stock-hold/release';
-const porteStock: PorteBoutik = { supplier: false, refusals: 0 };
+// Boutik+ knows the product and has units to set aside: a product it does not
+// know is now refused by name. Enough units that no walk here runs out.
+const porteStock: PorteBoutik = { supplier: false, refusals: 0, stock: new Map([['pv-rr-1', 100]]) };
 const doubleStock = offerDouble(porteStock);
 const liberationsRecues: Record<string, unknown>[] = [];
 let liberationTenue: Retenue | undefined;

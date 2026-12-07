@@ -36,7 +36,9 @@ import { offerDouble, porteRegle, regleWorker, sha256Hex, type PorteBoutik } fro
  */
 
 const STUCK_TTL_MS = 1_500;
-const porte: PorteBoutik = { supplier: false, refusals: 0 };
+// Boutik+ knows the product and has units to set aside: a product it does not
+// know is now refused by name. Enough units that no walk here runs out.
+const porte: PorteBoutik = { supplier: false, refusals: 0, stock: new Map([['pv-rr-1', 100]]) };
 const { mf, persist } = regleWorker({
   persistPrefix: 'reservation-regle-2-',
   bindings: {
@@ -165,7 +167,7 @@ describe('RESERVATION-REGLE-2 — (5) a failed RETRY releases the hold it was au
   // Its own Worker: TWO timeouts (the create AND the retry fail), no release
   // fault — the verifier's MAJOR on the first cut, which named the BIRTH hold
   // and would have left the retry's fresh hold to die by the TTL.
-  const porteBis: PorteBoutik = { supplier: false, refusals: 0 };
+  const porteBis: PorteBoutik = { supplier: false, refusals: 0, stock: new Map([['pv-rr-1', 100]]) };
   const bis = regleWorker({
     persistPrefix: 'reservation-regle-2-bis-',
     bindings: {

@@ -151,6 +151,8 @@ interface Porte {
   commandes: string[];
   /** the door attempts the order's book holds */
   tentatives: number;
+  /** set: the service refuses every NEW door command by this name (the order stays owed) */
+  refus?: string;
 }
 
 function worker(porte: Porte): typeof fetch {
@@ -169,8 +171,13 @@ function worker(porte: Porte): typeof fetch {
       const cmd = String(body['commandId']);
       porte.commandes.push(cmd);
       const deja = stockees.get(cmd);
-      if (deja !== undefined) return reponse(200, deja);
+      if (deja !== undefined) return reponse(deja === VUE ? 200 : 422, deja);
       porte.tentatives += 1;
+      if (porte.refus !== undefined) {
+        const refusee = { ok: false, reason: porte.refus };
+        stockees.set(cmd, refusee);
+        return reponse(422, refusee);
+      }
       stockees.set(cmd, VUE);
       return reponse(200, VUE);
     }
@@ -197,13 +204,16 @@ function rienNeDitPaye(c: FauxConteneur): void {
   expect(lisible(c.innerHTML)).not.toContain('confirmé par l’opérateur');
 }
 
-/** The door payment runs its whole watch without a confirmation: the failure card, « Réessayer » pressable. */
-async function jusquALEchec(c: FauxConteneur): Promise<void> {
+/** The door payment runs its whole watch without a confirmation: the operator's silence is not a refusal — she
+ *  stays on the waiting screen, never « pas abouti », with « Vérifier à nouveau » and « Réessayer » pressable. */
+async function jusquALaRelance(c: FauxConteneur): Promise<void> {
   await souffler();
   expect(c.innerHTML).toContain('data-etat="paiement-porte"');
   rienNeDitPaye(c);
   await vi.advanceTimersByTimeAsync(180_000);
-  expect(c.innerHTML).toContain('data-etat="porte-echec"');
+  expect(c.innerHTML).toContain('data-etat="paiement-porte"');
+  expect(c.innerHTML).not.toContain('data-etat="porte-echec"');
+  expect(c.innerHTML).toContain('data-action="verifier-porte"');
   expect(c.innerHTML).toContain('data-action="reessayer-porte"');
   rienNeDitPaye(c);
 }
@@ -226,7 +236,7 @@ describe('LA PORTE, MÊME ESSAI — the same attempt sends the same command; onl
     vi.useRealTimers();
   });
 
-  it('accepted then never confirmed, she goes back and presses « Tout est bon » again: the same command, the failure card with « Réessayer », nothing says paid; « Réessayer » sends a new command', async () => {
+  it('accepted then never confirmed, she goes back and presses « Tout est bon » again: the same command, still waiting with « Réessayer », nothing says paid; « Réessayer » sends a new command, and only a refusal by name, her order still owed, brings the failure card', async () => {
     const porte: Porte = { commandes: [], tentatives: 0 };
     globalThis.fetch = worker(porte);
     const session = memoire();
@@ -265,10 +275,10 @@ describe('LA PORTE, MÊME ESSAI — the same attempt sends the same command; onl
 
     // attempt 0: « Tout est bon » — accepted, never confirmed
     presser(c, 'porte-bon');
-    await jusquALEchec(c);
+    await jusquALaRelance(c);
     // attempt 1: « Réessayer » — accepted, never confirmed
     presser(c, 'reessayer-porte');
-    await jusquALEchec(c);
+    await jusquALaRelance(c);
     expect(porte.commandes).toHaveLength(2);
     expect(porte.commandes[1], 'a deliberate retry is a new command').not.toBe(porte.commandes[0]);
 
@@ -279,18 +289,22 @@ describe('LA PORTE, MÊME ESSAI — the same attempt sends the same command; onl
     presser(c, 'porte');
     expect(c.innerHTML).toContain('data-etat="inspection"');
     presser(c, 'porte-bon');
-    await jusquALEchec(c);
+    await jusquALaRelance(c);
     expect(porte.commandes, 'one press, one request').toHaveLength(3);
     expect(porte.commandes[2], 'the same attempt: the same command').toBe(porte.commandes[1]);
     expect(porte.tentatives, 'the service answered it as it stands: no new attempt').toBe(2);
 
-    // « Réessayer » — a deliberate new try — is a new command
+    // « Réessayer » — a deliberate new try — is a new command; the service
+    // refuses it by name and her order still says owed: the failure card.
+    porte.refus = 'provider_amount_divergence';
     presser(c, 'reessayer-porte');
     await souffler();
     expect(porte.commandes).toHaveLength(4);
     expect(porte.commandes[3]).not.toBe(porte.commandes[2]);
     expect(porte.commandes[3]).not.toBe(porte.commandes[0]);
     expect(porte.tentatives).toBe(3);
+    expect(c.innerHTML).toContain('data-etat="porte-echec"');
+    expect(c.innerHTML).toContain('data-action="reessayer-porte"');
     rienNeDitPaye(c);
   });
 });

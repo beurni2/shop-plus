@@ -439,7 +439,8 @@ describe('a delivery that fails writes ONE line per attempt — and nothing abou
     // PAYER-TIENT-1 added one: the create's watch, set in the same turn as its one save.
     // RESTAURATION-TRACE-2 added one: « send this order to Séra again » wakes the alarm now.
     // ADRESSE-30-JOURS added none: the erase's arm is answered at its wake door and logged around its call on the refund road.
-    for (const [file, sites] of [['worker/order-do.ts', 21], ['worker/payment-group-do.ts', 1]] as const) {
+    // A gift paid twice added one: the second friend's refund opening wakes the alarm.
+    for (const [file, sites] of [['worker/order-do.ts', 22], ['worker/payment-group-do.ts', 1]] as const) {
       const src = readFileSync(file, 'utf8');
       expect(src.match(new RegExp(`${appelArme}\\.catch\\(\\(\\) => undefined\\)`, 'g')) ?? [], file).toEqual([]);
       expect((src.match(new RegExp(`${appelArme}\\.catch\\(\\(e\\) => this\\.rearmeEchoue\\(e\\)\\)`, 'g')) ?? []).length, file).toBe(sites);

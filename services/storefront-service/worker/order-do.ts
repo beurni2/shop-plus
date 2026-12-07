@@ -673,7 +673,15 @@ interface CreateArgs {
    *  object hands them to the media door ITSELF, after its hold check passes:
    *  a create the gate refuses never costs Boutik+ a byte. Absent = no note. */
   audioB64?: string;
+  /** A gift that can no longer be given, as the router read the list: judged
+   *  by the object past its replay road (see `create`). Absent = none. */
+  listeRefus?: ListeRefus;
 }
+
+/** The two ways a gift can no longer be given: its list closed after a gift
+ *  price, or the wish already given to another friend. */
+type ListeRefus = 'liste_hors_boutique' | 'liste_deja_offert';
+const LISTE_REFUS: readonly string[] = ['liste_hors_boutique', 'liste_deja_offert'];
 
 /**
  * ═══ BC-1a — THE BUYER'S DISPATCH CONTACT (founder-approved, 2026-08-02) ═══
@@ -1327,7 +1335,13 @@ export class OrderDO {
         }
         audioB64 = args.audioB64;
       }
-      return this.create(args.quoteId, args.holderRef, args.commandId, args.quoteBytes, args.fulfillment ?? undefined, contact, listeRef, audioB64);
+      if (args.listeRefus !== undefined && !LISTE_REFUS.includes(args.listeRefus)) {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      return this.create(
+        args.quoteId, args.holderRef, args.commandId, args.quoteBytes, args.fulfillment ?? undefined, contact, listeRef, audioB64,
+        undefined, args.listeRefus ?? null,
+      );
     }
 
     /**
@@ -2912,6 +2926,7 @@ export class OrderDO {
      * this create belongs to. The group charges; this object never does.
      */
     grouped: { groupe: OrderGroupe; groupAttemptId: string; colis?: OrderPackage } | undefined = undefined,
+    listeRefus: ListeRefus | null = null,
   ): Promise<Response> {
     // The holder compare awaits before any other read, so nothing read below
     // can go stale across it (the input gate holds only across storage awaits).
@@ -3007,6 +3022,24 @@ export class OrderDO {
      */
     if (await compteEnPause(this.env, quote.attributionResellerId)) {
       return Response.json({ ok: false, reason: 'reseller_paused' }, { status: 422 });
+    }
+
+    /**
+     * A GIFT THAT CAN NO LONGER BE GIVEN — her list closed after her friend's
+     * gift price (no place left to deliver), or the wish already went to
+     * another friend — refuses a first order and a retry after a failed
+     * payment, by name, before anything is claimed or charged. Judged here,
+     * past the replay road and her refund's own answer: an order that already
+     * stands is answered as it stands, never told « Rien n'a été payé ».
+     */
+    if (listeRefus !== null) {
+      const etat =
+        origin === undefined
+          ? undefined
+          : rebuildOrderSpine(quote, origin, (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? []).journey.state;
+      if (etat === undefined || etat === 'payment_failed') {
+        return Response.json({ ok: false, reason: listeRefus }, { status: 422 });
+      }
     }
 
     /**
@@ -3424,7 +3457,12 @@ export class OrderDO {
       return this.repondreCommeElleEst();
     }
     if (tenue?.kind === 'refused') {
-      return this.endAttemptOnFault(quote, stored, relu, attemptId, 'out_of_stock', decision.reservationId);
+      // One fault on her order's book either way; she is told « épuisé » only
+      // when no unit is left, and « not on sale » for Boutik+'s other refusals.
+      return this.endAttemptOnFault(
+        quote, stored, relu, attemptId, 'out_of_stock', decision.reservationId,
+        tenue.motif === 'hors_vente' ? 'product_unavailable' : undefined,
+      );
     }
 
     const charge = await this.charge({
@@ -3711,6 +3749,8 @@ export class OrderDO {
     fault: ChargeFault,
     /** the hold this attempt was authorized on — the release names it */
     reservationId: string,
+    /** what she is told, when it is not the fault's own name */
+    annonce?: string,
   ): Promise<Response> {
     const ended = chargeFaultInput({
       fault,
@@ -3736,7 +3776,7 @@ export class OrderDO {
       // B5.1 — and the producer's unit, under the same hold id.
       await this.queueHoldRelease(stored, `hrel-${attemptId}`, reservationId);
     }
-    return Response.json({ ok: false, reason: fault }, { status: 422 });
+    return Response.json({ ok: false, reason: annonce ?? fault }, { status: 422 });
   }
 
   /** The provider seam, wired to the ONE implementation this slice has. */
@@ -5276,6 +5316,59 @@ export class OrderDO {
     return attend(panneDe(res));
   }
 
+  /**
+   * Asks the list to mark the wish for this order (the offert door, first
+   * wins). `already` — another order holds it — is the one answer that stops
+   * this sale. Every other outcome leaves the payment as it was before this
+   * rule: the wish marked for this order, edited away, a closed list, or a
+   * list that does not answer (a list never blocks a payment; the confirmed
+   * order's outbox marks it later, as it always has).
+   */
+  private async reclamerLeCadeau(listeRef: string, pid: string, orderId: string): Promise<'autre' | 'libre'> {
+    const ns = this.env.WISHLIST;
+    if (ns === undefined) return 'libre';
+    const res = await ns
+      .get(ns.idFromName(`liste:${listeRef}`))
+      .fetch(new Request('https://do/entry/offert', { method: 'POST', body: JSON.stringify({ pid, orderId }) }))
+      .catch(() => undefined);
+    const corps = res?.ok === true ? ((await res.json().catch(() => null)) as { status?: unknown } | null) : null;
+    return corps?.status === 'already' ? 'autre' : 'libre';
+  }
+
+  /**
+   * The wish went to another friend first: this attempt ends by name, and the
+   * payment that arrived for it is recorded as money paid after its attempt
+   * ended — the order is never confirmed, Boutik+ and Séra hear nothing, and
+   * her money comes back in full on the existing refund road. Her slot and
+   * the unit set aside for her are given back like any failed payment's.
+   */
+  private async cadeauDejaOffert(
+    origin: StoredOrigin,
+    log: readonly OrderInput[],
+    spine: OrderSpine,
+    event: unknown,
+    chkLegKey: string | null,
+  ): Promise<Response> {
+    const attemptId = spine.journey.chain.payment_attempt_id ?? '';
+    const fin = chargeFaultInput({ fault: 'liste_deja_offert', attemptId, actor: ORDER_ACTOR, serverTime: new Date().toISOString() });
+    const finie = applyOrderInput(spine, fin);
+    if (!finie.applied) return Response.json({ ok: false, reason: finie.reason }, { status: statusForWebhook(finie.reason) });
+    const tardif: OrderInput = { kind: 'provider_apres_echec', event, expectedProviderKey: chkLegKey };
+    const garde = applyOrderInput(spine, tardif);
+    if (!garde.applied) return Response.json({ ok: false, reason: garde.reason }, { status: statusForWebhook(garde.reason) });
+    await this.state.storage.put(LOG_KEY, [...log, fin, tardif]);
+    const reservationId = spine.journey.chain.reservation_id;
+    if (reservationId !== undefined) {
+      await this.queueReservationRelease(origin, `rel-${attemptId}`, reservationId);
+      await this.queueHoldRelease(origin, `hrel-${attemptId}`, reservationId);
+    }
+    await this.ouvrirRemboursementAvec({ nature: 'paiement_apres_echec' }, null);
+    if (await this.remboursementADemander()) {
+      await this.state.storage.setAlarm(Date.now()).catch((e) => this.rearmeEchoue(e));
+    }
+    return Response.json({ ok: true, status: 'applied', state: spine.journey.state });
+  }
+
   private async sinkReconAlerts(alerts: readonly PlatformEvent[]): Promise<void> {
     if (alerts.length === 0) return;
     const held =
@@ -5302,7 +5395,12 @@ export class OrderDO {
     }
   }
 
-  private async onProviderEvent(event: unknown, codeColis?: string): Promise<Response> {
+  private async onProviderEvent(
+    event: unknown,
+    codeColis?: string,
+    /** A gift order's list, once asked: `autre` = the wish went to another order first. */
+    cadeau?: 'autre' | 'libre',
+  ): Promise<Response> {
     const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
     /**
      * ⚠ CARRIED, NOT CLOSED (verifier note, round 2 — for the provider decision):
@@ -5352,6 +5450,26 @@ export class OrderDO {
       origin.groupe !== undefined
         ? { kind: 'group_provider', event, expectedProviderKey: chkLegKey, groupe: origin.groupe }
         : { kind: 'provider', event, expectedProviderKey: chkLegKey };
+    /**
+     * A GIFT IS PAID ONCE — the first payment wins the wish (founder rule).
+     * When this payment would pay a gift order, its list is asked to mark the
+     * wish for THIS order before anything is confirmed; the list answers one
+     * request at a time, so of two friends paying together the first marks
+     * it. The ask leaves the input gate open, so the handler then runs again
+     * on what storage holds. A wish another order already holds ends this
+     * attempt by name, and the money takes the road of a payment that came
+     * after its attempt ended: recorded, never confirming, refunded in full.
+     */
+    if (origin.listeRef !== undefined && origin.fulfillment !== undefined && origin.groupe === undefined) {
+      const essai = applyOrderInput(rebuildOrderSpine(quote, origin, log), providerInput);
+      if (essai.applied && !essai.duplicate) {
+        if (cadeau === undefined) {
+          const reponse = await this.reclamerLeCadeau(origin.listeRef, origin.fulfillment.productVersionId, origin.orderId);
+          return this.onProviderEvent(event, codeColis, reponse);
+        }
+        if (cadeau === 'autre') return this.cadeauDejaOffert(origin, log, spine, event, chkLegKey);
+      }
+    }
     const outcome = applyOrderInput(spine, providerInput);
     if (!outcome.applied) {
       // RAPPROCHEMENT-1 (audit B4): a Contract-§6 contradiction refusal
@@ -6854,7 +6972,7 @@ export default {
         new Request('https://do/entry'),
       );
       const quoteBody = (await quoteRes.json().catch(() => null)) as
-        | { ok?: boolean; reason?: string; canonicalBytes?: string; fulfillment?: unknown; quote?: { paymentMode?: unknown }; colis?: unknown }
+        | { ok?: boolean; reason?: string; canonicalBytes?: string; fulfillment?: unknown; quote?: { paymentMode?: unknown }; colis?: unknown; liste?: unknown }
         | null;
       if (quoteBody === null) return refuse('quote_unknown');
       // COLIS-FOURNISSEUR-1 — an article priced inside a package carries only
@@ -6950,6 +7068,14 @@ export default {
        * An absent WISHLIST binding also changes nothing — the quote road is
        * already gated on it, so no address-priced quote can exist to attach.
        */
+      /**
+       * A gift that can no longer be given, judged by the object past its
+       * replay road so a friend whose order already stands keeps it: her list
+       * closed after a GIFT price (her address is gone, so the order would
+       * have no place), or the wish already given. One fixed name for a
+       * closed list, whatever closed it.
+       */
+      let listeRefus: 'liste_hors_boutique' | 'liste_deja_offert' | null = null;
       if (listeRef !== null && env.WISHLIST !== undefined && !quoteExpiree) {
         // VITRINE-VRAIE-1 — a liste belongs to ONE boutique and lists HER
         // articles: an order on another boutique, or for another article, is
@@ -6957,16 +7083,24 @@ export default {
         // « offert » (SP-I05). A quote minted before the boutique rode its
         // facts carries no slug; the article check still stands.
         const faits = (quoteBody.fulfillment ?? {}) as { slug?: unknown; productVersionId?: unknown };
+        // Was this price asked by naming THIS list (the vault's mark)? Only a
+        // gift price may carry her address; an ordinary price never does.
+        const prixListe = quoteBody.liste === listeRef;
         const luListe = await env.WISHLIST.get(env.WISHLIST.idFromName(`liste:${listeRef}`)).fetch(new Request('https://do/entry'));
         const laListe =
           luListe.status === 200
-            ? ((await luListe.json().catch(() => null)) as { liste?: { slug?: unknown; articles?: { pid?: unknown }[] } } | null)?.liste
+            ? ((await luListe.json().catch(() => null)) as { liste?: { slug?: unknown; articles?: { pid?: unknown; offert?: unknown }[] } } | null)?.liste
             : undefined;
         if (laListe !== undefined) {
           const pidsListe = Array.isArray(laListe.articles) ? laListe.articles.map((a) => a.pid) : [];
           if ((typeof faits.slug === 'string' && faits.slug !== laListe.slug) || !pidsListe.includes(faits.productVersionId)) {
             return refuse('liste_hors_boutique');
           }
+          if ((laListe.articles ?? []).some((a) => a.pid === faits.productVersionId && a.offert === true)) {
+            listeRefus = 'liste_deja_offert';
+          }
+        } else if (prixListe) {
+          listeRefus = 'liste_hors_boutique';
         }
         const luLivraison = await env.WISHLIST.get(env.WISHLIST.idFromName(`liste:${listeRef}`)).fetch(
           new Request('https://do/entry/livraison'),
@@ -6984,7 +7118,9 @@ export default {
           ) {
             if (contact !== null) return refuse('liste_contact_conflit');
             const quoteZone = (quoteBody.fulfillment as { zoneTo?: unknown } | null | undefined)?.zoneTo;
-            if (quoteZone !== livraison.zone) return refuse('liste_zone_incoherente');
+            // The same refusal for an ordinary price whatever quartier it
+            // named: a right guess and a wrong one must look alike.
+            if (!prixListe || quoteZone !== livraison.zone) return refuse('liste_zone_incoherente');
             // GEO-ACHAT-1 (liste half) — re-read through the pin validator as
             // belt and braces; the stored-contact validator would refuse a
             // malformed one anyway.
@@ -7043,6 +7179,7 @@ export default {
             // NOTE-VOCALE-APRES-GARDE-1 — the bytes, for the object to upload
             // past its gate (never on the expired road).
             ...(contact !== null && audioB64 !== undefined && !quoteExpiree ? { audioB64 } : {}),
+            ...(listeRefus !== null ? { listeRefus } : {}),
           }),
         }),
       );
