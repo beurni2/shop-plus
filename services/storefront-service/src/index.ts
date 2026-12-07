@@ -755,6 +755,18 @@ export function origineAccordee(request: Request, res: Response): Response {
   headers.set('Access-Control-Allow-Origin', CORS_ANCIENNE_ORIGINE);
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
+/**
+ * The same exit keeps every answer out of every cache: one that names no
+ * Cache-Control leaves `private, no-store` — her contacts, codes and account,
+ * the founder's lists, every refusal and the router's own 404. Health, the
+ * map tiles and the media name their own, and keep it.
+ */
+export function sansCacheParDefaut(res: Response): Response {
+  if (res.headers.has('Cache-Control')) return res;
+  const headers = new Headers(res.headers);
+  headers.set('Cache-Control', 'private, no-store');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
 export function withReadCors(res: Response): Response {
   const headers = new Headers(res.headers);
   headers.set('Access-Control-Allow-Origin', CORS_READ_ORIGIN);
@@ -924,4 +936,4 @@ export const handleRequest = async (request: Request, env?: StorefrontServiceEnv
   return withReadCors(await healthWithProvenance(request, env?.CUSTODY_WIRES, env?.PBKDF2_SONDE));
 };
 
-export default { fetch: async (request: Request, env?: StorefrontServiceEnv): Promise<Response> => origineAccordee(request, await handleRequest(request, env)) };
+export default { fetch: async (request: Request, env?: StorefrontServiceEnv): Promise<Response> => sansCacheParDefaut(origineAccordee(request, await handleRequest(request, env))) };

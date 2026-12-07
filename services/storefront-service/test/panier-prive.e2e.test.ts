@@ -229,7 +229,10 @@ describe('PANIER-PRIVE-1 — the basket payment’s read answers only its buyer'
     const sans = await call(path);
     expect(sans.status, sans.text).toBe(404);
     expect(sans.json).toEqual({ ok: false });
-    expect(sans.headers.get('Cache-Control'), 'a refusal is not stamped').toBeNull();
+    expect(sans.headers.get('Cache-Control'), 'a refusal is stamped never-cache like every answer').toBe('private, no-store');
+    const nulle = await call('/pas-une-route/du-tout');
+    expect(nulle.status, nulle.text).toBe(404);
+    expect(nulle.headers.get('Cache-Control'), 'the router’s own 404 is stamped like the refusals').toBe(sans.headers.get('Cache-Control'));
     const refus = [
       ['an empty bearer', await call(path, { headers: { Authorization: 'Bearer ' } })],
       ['a stranger’s token', await call(path, porteur('jeton-qui-ne-vaut-rien-0000000000'))],
@@ -239,7 +242,7 @@ describe('PANIER-PRIVE-1 — the basket payment’s read answers only its buyer'
     for (const [nom, r] of refus) {
       expect(r.status, nom).toBe(404);
       expect(r.text, `${nom} is refused exactly like no header`).toBe(sans.text);
-      expect(r.headers.get('Cache-Control'), nom).toBeNull();
+      expect(r.headers.get('Cache-Control'), `${nom}: a refusal is stamped never-cache like every answer`).toBe('private, no-store');
     }
     // A segment that is not a payment id stays the named 400 it always was.
     expect((await call('/checkout/group/pas-un-paiement', porteur(A.jetons[0]!))).status).toBe(400);

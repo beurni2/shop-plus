@@ -30,7 +30,7 @@ import {
 } from './reseller-accounts-do.js';
 import { DLQ_NAME, DeadLetterDO } from './dead-letter-do.js';
 import { BUYER_ACCOUNTS_NAME, BuyerAccountsDO } from './buyer-accounts-do.js';
-import { SERVICE_NAME, checkoutPreflight, handleRequest, origineAccordee, withReadCors, type StorefrontServiceEnv } from '../src/index.js';
+import { SERVICE_NAME, checkoutPreflight, handleRequest, origineAccordee, sansCacheParDefaut, withReadCors, type StorefrontServiceEnv } from '../src/index.js';
 import { CORRELATION_HEADER, CORRELATION_ID_MAX, correlationIdFrom, createLogger } from '@shop-plus/observability';
 import { SUPPLY_COLLECTION_ROUTE, SUPPLY_DIAGNOSTIC_ROUTE } from '../src/supply-collection.js';
 import { signPrice } from '../src/publish-price.js';
@@ -523,7 +523,8 @@ const METHODES = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTI
 const STATUTS_AVERTIS = new Set([401, 403, 413, 429]);
 
 export default {
-  // ADRESSE-PROPRE — every answer leaves through the one origin rule.
+  // ADRESSE-PROPRE — every answer leaves through the one origin rule,
+  // and through the never-cache rule when it names no Cache-Control of its own.
   // THE SERVICE'S LOG — and every request writes ONE line; the answer leaves untouched.
   async fetch(request: Request, env: Env): Promise<Response> {
     const debut = Date.now();
@@ -534,7 +535,7 @@ export default {
     try {
       const brut = await repondre(request, env);
       restauration = VUE_RESTAURATION.get(brut);
-      res = origineAccordee(request, brut);
+      res = sansCacheParDefaut(origineAccordee(request, brut));
     } catch (e) {
       // Said once, then thrown on unchanged: the caller gets the runtime's own answer.
       createLogger({ service: SERVICE_NAME, correlationId: correlationIdFrom(request) }).error('request', {
