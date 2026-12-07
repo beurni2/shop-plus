@@ -159,7 +159,7 @@ export const CLIENTE_STYLES = `
 
      "z-index: 1" IS LOAD-BEARING. ".cl-photo-caps" is an in-flow flex child that
      the absolutely-positioned media used to paint over — that is why « PHOTO
-     RÉELLE DU PRODUIT » is not visible on a card that has a photo. Now that the
+     RÉELLE DE L'ARTICLE » is not visible on a card that has a photo. Now that the
      media is in flow, the caption is pushed OUT of flow (below) and the media
      is lifted above it, so the frame looks exactly as it did. Without this the
      caption would suddenly appear across his product photo. */

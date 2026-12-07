@@ -606,8 +606,8 @@ export function heroPhoto(src: string, idx: number, fondu: boolean): string {
  * vitrine did: the frame drew a `VITRINE_SEED` glyph, which a real product does
  * not have).
  *
- * WITH a hero ref: the real photograph fills the frame, and « PHOTO RÉELLE DU
- * PRODUIT » + « Photo réelle — ce que vous recevrez. » are TRUE — the promise is
+ * WITH a hero ref: the real photograph fills the frame, and « PHOTO RÉELLE DE
+ * L'ARTICLE » + « Photo réelle de l'article » are TRUE — the promise is
  * kept, not made on credit.
  * WITHOUT one: the same woven, theme-derived ornament the tiles use, labelled
  * « SANS PHOTO », and the « photo réelle » sentence is NOT rendered. Promising a

@@ -192,7 +192,7 @@ describe('C1 — the product page frame plays the clip when there is one', () =>
     }
     // the frame is STILL the gallery tap target — the clip took nothing away
     expect(html).toContain('data-action="photo-galerie"');
-    expect(html).toContain('PHOTO RÉELLE DU PRODUIT');
+    expect(html).toContain("PHOTO RÉELLE DE L'ARTICLE");
   });
 
   it('WITHOUT a clip: the photograph, byte-for-byte as before — no <video> anywhere', () => {
@@ -206,6 +206,6 @@ describe('C1 — the product page frame plays the clip when there is one', () =>
     // with a clip but no photo must not borrow the promise the photo earns.
     const html = renderC1({ ...base, assetRefs: [], videoRef: CLIP } as never, { epuise: false, sansVoix: true });
     expect(html).toContain('data-role="photo-sans"');
-    expect(html.includes('PHOTO RÉELLE DU PRODUIT')).toBe(false);
+    expect(html.includes("PHOTO RÉELLE DE L'ARTICLE")).toBe(false);
   });
 });

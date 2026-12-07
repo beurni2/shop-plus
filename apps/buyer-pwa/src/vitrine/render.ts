@@ -228,7 +228,7 @@ function sectionHead(glyph: string, title: string, linkLabel?: string, anchor?: 
  *
  * A woven, geometric, clearly ORNAMENTAL placeholder that fills the tile with
  * pattern — and is LABELLED « SANS PHOTO » so it can never be mistaken for the
- * product. The buyer flow promises « Photo réelle — ce que vous recevrez », so an
+ * product. The buyer flow promises « Photo réelle de l'article », so an
  * unlabelled ornament that read as the item itself would make the surface lie.
  * The label follows the C1 precedent (`cliente/screens.ts`: the caps label +
  * four corner ticks INSIDE the frame). « Sans photo » describes the state and

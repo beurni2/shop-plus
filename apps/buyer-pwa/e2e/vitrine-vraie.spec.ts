@@ -552,3 +552,36 @@ test.describe('B-06 — by keyboard alone', () => {
     expect(errors).toEqual([]);
   });
 });
+
+/* ═══ The product page names its photograph for what it is (B+I-09) ═══
+ * The photograph proves one article was photographed; it never promises the
+ * very unit she will receive. Her product page, on the published build, says
+ * « Photo réelle de l'article » under it and « PHOTO RÉELLE DE L'ARTICLE » on
+ * its frame — and, with no photograph, neither line. She can still order. */
+test.describe('the product page names its photograph for what it is', () => {
+  test("with a photo: both lines name « l'article »; no line promises what she will receive; without one: neither line, and she can order either way", async ({ page }) => {
+    const errors = await service(page, (url) => {
+      const r = repondre(2, url);
+      return { ...r, products: (r['products'] as ReturnType<typeof produit>[]).map((p) => (p.pid === 'p1' ? { ...p, assetRefs: ['https://media.example/photo.jpg'] } : p)) };
+    });
+    await page.route('**/photo.jpg', (route) => route.fulfill({ status: 200, contentType: 'image/jpeg', body: '' }));
+
+    await page.goto(`/?/s/${SLUG}&pid=p1`);
+    const c1 = page.locator('main.cl-root [data-screen="C1"]');
+    await expect(c1).toBeVisible();
+    await expect(c1.locator('[data-role="photo-reelle"] .cl-photo-caps')).toHaveText("PHOTO RÉELLE DE L'ARTICLE");
+    await expect(c1.locator('.cl-caption-row')).toContainText("Photo réelle de l'article");
+    await expect(c1).not.toContainText('ce que vous recevrez');
+    await expect(c1).not.toContainText('PHOTO RÉELLE DU PRODUIT');
+    await expect(c1.locator('[data-action="commander"]'), 'her primary action').toBeEnabled();
+
+    await page.goto(`/?/s/${SLUG}&pid=p2`);
+    await expect(page.locator('main.cl-root [data-screen="C1"] .cl-prodtitle')).toHaveText('Article 2');
+    const sans = page.locator('main.cl-root [data-screen="C1"]');
+    await expect(sans.locator('[data-role="photo-sans"]')).toBeVisible();
+    await expect(sans).not.toContainText('Photo réelle');
+    await expect(sans).not.toContainText('PHOTO RÉELLE');
+    await expect(sans.locator('[data-action="commander"]'), 'her primary action').toBeEnabled();
+    expect(errors).toEqual([]);
+  });
+});

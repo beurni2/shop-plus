@@ -2725,7 +2725,7 @@
  },
  {
   "key": "cl.c1.photo_reelle_caps",
-  "fr": "PHOTO RÉELLE DU PRODUIT",
+  "fr": "PHOTO RÉELLE DE L'ARTICLE",
   "register": "selling",
   "screenClass": "label"
  },
@@ -2791,7 +2791,7 @@
  },
  {
   "key": "cl.c1.photo_reelle",
-  "fr": "Photo réelle — ce que vous recevrez.",
+  "fr": "Photo réelle de l'article",
   "register": "selling",
   "screenClass": "status"
  },
