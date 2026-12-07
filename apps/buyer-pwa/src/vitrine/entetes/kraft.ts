@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
 import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -69,11 +68,7 @@ function render(v: Vals): string {
     `<div class="kr-tampon"><span>${zoneLine(v, iconPinEnt(10, '#A73625', 2.6))}</span></div>`,
     v.hasBio ? `<div class="kr-bio"><v>${v.bio}</v></div>` : '',
     v.showProof
-      ? `<div class="kr-proof"><span data-role="reputation">${ventesLine(v)}</span>${
-          v.showStars
-            ? `<span class="kr-stars" data-role="chip-avis"> · ${iconStarEnt(11, '#D98E32')}${avisChip(v)}</span>`
-            : ''
-        }</div>`
+      ? `<div class="kr-proof"><span data-role="reputation">${ventesLine(v)}</span></div>`
       : '',
     v.nouvelle
       ? `<div class="kr-nouv-wrap"><span class="kr-nouv" data-role="chip-nouvelle">${iconStarEnt(15, '#BE3D2A')}<v>${t('vit.nouvelle_vendeuse')}</v></span></div>`
@@ -174,8 +169,6 @@ const css = `
   .vt-kr .kr-bio { margin-top: 9px; font-size: 12px; line-height: 1.5; color: var(--kr-t1); }
   .vt-kr .kr-proof { margin-top: 9px; font-size: 11.5px; line-height: 1.45; color: var(--kr-t1); }
   .vt-kr .kr-proof b { font-weight: 700; color: var(--kr-encre); }
-  .vt-kr .kr-stars { white-space: nowrap; }
-  .vt-kr .kr-stars svg { vertical-align: -1.5px; margin-right: 3px; }
   /* « alignée gauche (le polaroïd occupe la droite) » */
   .vt-kr .kr-nouv-wrap { margin-top: 12px; display: flex; justify-content: flex-start; }
   .vt-kr .kr-nouv {

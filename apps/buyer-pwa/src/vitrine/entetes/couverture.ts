@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
-import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
+import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -72,11 +71,7 @@ function render(v: Vals): string {
     siVerifiee(v, `<div class="cv-verif"><span class="cv-verif-i">${iconCheckEnt(9, '#F4EFE6', 3.4)}</span><span>${verifieeBare()}</span></div>`),
     `<div class="cv-zone">${iconPinEnt(12, '#C8332A', 2.2)}<span><v>${v.zone}</v></span></div>`,
     v.showProof
-      ? `<div class="cv-proof-wrap"><span class="cv-proof"><span class="cv-proof-l" data-role="reputation">${ventesLine(v)}</span>${
-          v.showStars
-            ? `<span class="cv-stars" data-role="chip-avis">${iconStarEnt(10, '#C8332A')}${avisChip(v)}</span>`
-            : ''
-        }<span class="cv-codebarre" aria-hidden="true"></span></span></div>`
+      ? `<div class="cv-proof-wrap"><span class="cv-proof"><span class="cv-proof-l" data-role="reputation">${ventesLine(v)}</span><span class="cv-codebarre" aria-hidden="true"></span></span></div>`
       : '',
     v.nouvelle
       ? `<div class="cv-nouv-wrap"><span class="cv-nouv" data-role="chip-nouvelle"><span class="cv-nouv-k"><v>${t('vit.cv_edition')}</v></span><span class="cv-nouv-t"><v>${t('vit.nouvelle_vendeuse')}</v></span></span></div>`
@@ -178,8 +173,6 @@ const css = `
     font-family: 'Bricolage Grotesque', 'Instrument Sans', sans-serif;
     font-weight: 800; font-size: 19px; color: var(--cv-encre);
   }
-  .vt-cv .cv-stars { font-size: 10.5px; font-weight: 700; color: var(--cv-rouge); white-space: nowrap; }
-  .vt-cv .cv-stars svg { vertical-align: -1px; margin-right: 3px; }
   .vt-cv .cv-codebarre {
     width: 30px; height: 26px; flex: none;
     background-image: repeating-linear-gradient(90deg, var(--cv-encre) 0 1px, transparent 1px 2px, var(--cv-encre) 2px 3.5px, transparent 3.5px 6px);

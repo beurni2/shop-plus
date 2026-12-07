@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
-import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
+import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -70,11 +69,7 @@ function render(v: Vals): string {
     siVerifiee(v, `<div class="ho-verif"><span class="ho-verif-i">${iconCheckEnt(9, '#17171E', 3.4)}</span><span>${verifieeBare()}</span></div>`),
     `<div class="ho-zone">${iconPinEnt(12, '#B9AAE8', 2.2)}<span><v>${v.zone}</v></span></div>`,
     v.showProof
-      ? `<div class="ho-proof-wrap"><span class="ho-proof">${puce()}<span class="ho-proof-l" data-role="reputation">${ventesLine(v)}</span>${
-          v.showStars
-            ? `<span class="ho-stars" data-role="chip-avis">${iconStarEnt(10, '#F2E3A0')}${avisChip(v)}</span>`
-            : ''
-        }</span></div>`
+      ? `<div class="ho-proof-wrap"><span class="ho-proof">${puce()}<span class="ho-proof-l" data-role="reputation">${ventesLine(v)}</span></span></div>`
       : '',
     v.nouvelle
       ? `<div class="ho-nouv-wrap"><span class="ho-nouv" data-role="chip-nouvelle"><span class="ho-nouv-t"><v>${t('vit.nouvelle_vendeuse')}</v></span></span></div>`
@@ -99,7 +94,7 @@ const css = `
   .vt-ho {
     --ho-g1: #1B1B22; --ho-g2: #141419; --ho-g3: #17171E; --ho-rangee: #0C0C10; --ho-chip: #1E1E26;
     --ho-lilas: #B9AAE8; --ho-nacre: #ECECF4; --ho-nacre-2: #C9CBE8;
-    --ho-or: #D9A93F; --ho-sous: #8F93B8; --ho-jaune: #F2E3A0;
+    --ho-or: #D9A93F; --ho-sous: #8F93B8;
     background: var(--ho-g2);
   }
   /* padding-top 74 = the relevé's 14 + the shell's 60 status pad */
@@ -191,8 +186,6 @@ const css = `
     font-family: 'Bricolage Grotesque', 'Instrument Sans', sans-serif;
     font-weight: 800; font-size: 19px; color: var(--ho-nacre);
   }
-  .vt-ho .ho-stars { font-size: 10.5px; font-weight: 700; color: var(--ho-jaune); white-space: nowrap; }
-  .vt-ho .ho-stars svg { vertical-align: -1px; margin-right: 3px; }
   /* MINIMAL — the holographic sticker, IN THE COLUMN */
   .vt-ho .ho-nouv-wrap { margin-top: 13px; }
   .vt-ho .ho-nouv {

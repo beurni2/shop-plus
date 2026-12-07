@@ -1,8 +1,7 @@
 import { t } from '../../i18n';
 import { groupFr } from '../../cliente/money';
-import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
+import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -56,9 +55,6 @@ function render(v: Vals): string {
           `<span class="ti-rond" data-role="reputation-count"><v>${groupFr(v.delivN)}</v></span>`,
           '<span class="ti-proof-t">',
           `<span data-role="reputation">${ventesLine(v)}</span>`,
-          v.showStars
-            ? `<span class="ti-stars" data-role="chip-avis">${iconStarEnt(10, '#D9A441')}${avisChip(v)}</span>`
-            : '',
           '</span>',
           '</div>',
         ].join('')
@@ -144,7 +140,6 @@ const css = `
   .vt-ti .ti-rond { min-width: 38px; width: auto; padding: 0 8px; height: 38px; flex: none; border-radius: 99px; border-radius: 50%; border: 1.4px solid var(--ti-or); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; color: var(--ti-or); }
   /* Relevé — la ligne de preuve est en italique doré sur ce visuel. */
   .vt-ti .ti-proof-t { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 11px; line-height: 1.35; color: var(--ti-or); }
-  .vt-ti .ti-stars { display: flex; align-items: center; gap: 3px; margin-top: 1px; font-style: normal; font-family: 'Instrument Sans', system-ui, sans-serif; font-weight: 600; font-size: 10.5px; }
   .vt-ti .ti-nouv-wrap { margin-top: 12px; }
   .vt-ti .ti-nouv {
     position: relative; display: inline-flex; align-items: center; justify-content: center;

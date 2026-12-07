@@ -195,7 +195,7 @@ describe('ENTETES-A — the frozen honesty rules hold, per style, on executed ou
       expect(html).not.toContain('data-role="reputation"');
       expect(html).not.toContain('data-role="chip-avis"');
       expect(html).not.toContain(t('vit.ventes_livrees'));
-      expect(html).not.toContain(t('vit.avis_verifies'));
+      expect(html).not.toContain('avis vérifiés');
       // Shop+ law 5 — and the visuals' « +1,2k clientes satisfaites » does not exist
       expect(html).not.toMatch(/clientes satisfaites/i);
       expect(html).not.toMatch(/1[,.]?2\s?k/i);
@@ -210,7 +210,7 @@ describe('ENTETES-A — the frozen honesty rules hold, per style, on executed ou
         .split(t('vit.cell_paiement_sub'))
         .join(' ');
       expect(withHistory).toMatch(/12/);
-      expect(withHistory).toMatch(/4,8/);
+      expect(withHistory).not.toMatch(/4,8/);
     });
 
     it(`${key}: REAL history ⇒ her true counts, and the badge is gone`, () => {
@@ -221,9 +221,11 @@ describe('ENTETES-A — the frozen honesty rules hold, per style, on executed ou
       // line split the catalog phrase across two lines. It went with the cut, so
       // every surviving style states the phrase contiguously.
       expect(html).toContain(t('vit.ventes_livrees'));
-      expect(html).toContain('data-role="chip-avis"');
-      expect(html).toContain('<v>4,8</v>');
-      expect(html).toContain('<v>17</v>');
+      // 17 reviews at 4,8 — and still no rating: stars wait for the Cercle gate
+      expect(html).not.toContain('data-role="chip-avis"');
+      expect(html).not.toContain('4,8');
+      expect(html).not.toContain('<v>17</v>');
+      expect(html).not.toContain('avis vérifiés');
       // §2.3 — proof and the badge NEVER coexist
       expect(html).not.toContain('data-role="chip-nouvelle"');
       expect(html).not.toContain(t('vit.nouvelle_vendeuse'));
@@ -233,7 +235,7 @@ describe('ENTETES-A — the frozen honesty rules hold, per style, on executed ou
       const html = head(key, WITH_COVER, BELOW_FLOOR);
       expect(html).not.toContain('data-role="chip-avis"');
       expect(html).not.toContain('4,8'); // not in a chip, not in an attribute, not anywhere
-      expect(html).not.toContain(t('vit.avis_verifies'));
+      expect(html).not.toContain('avis vérifiés');
       expect(html).not.toContain('<v>2</v>'); // and never the count that did not qualify
       // …while the deliveries she DID earn still render (the two rules are separate)
       expect(html).toContain('data-role="reputation"');
@@ -242,12 +244,12 @@ describe('ENTETES-A — the frozen honesty rules hold, per style, on executed ou
       expect(html).not.toContain('data-role="chip-nouvelle"');
     });
 
-    it(`${key}: exactly 1 delivery is proof; exactly 3 reviews earns the stars (the boundaries)`, () => {
+    it(`${key}: exactly 1 delivery is proof; exactly 3 reviews still shows no stars (the boundaries)`, () => {
       const one = head(key, WITH_COVER, { deliveredCount: 1, rating: '5,0', reviewCount: 3, demo: false });
       expect(one).toContain('data-role="reputation"');
       expect(one).toContain('<v>1</v>');
-      expect(one).toContain('data-role="chip-avis"');
-      expect(one).toContain('<v>3</v>');
+      expect(one).not.toContain('data-role="chip-avis"');
+      expect(one).not.toContain('5,0');
       // and one review short of the floor is still no stars
       const two = head(key, WITH_COVER, { deliveredCount: 1, rating: '5,0', reviewCount: 2, demo: false });
       expect(two).not.toContain('data-role="chip-avis"');

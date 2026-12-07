@@ -171,13 +171,15 @@ describe('ENTETES-F — each unit renders her identity and the exact handoff str
 
 describe('ENTETES-F — the frozen honesty rules, per style, on executed output', () => {
   for (const key of FIVE) {
-    it(`${key}: F1 (COMPLET + AVIS) — « 128 ventes livrées par Séra » and « 4,9 · 28 avis », no badge`, () => {
+    it(`${key}: F1 (COMPLET + AVIS) — « 128 ventes livrées par Séra », no rating, no badge`, () => {
       const html = head(key, BASE, F1);
       expect(html).toContain('data-role="reputation"');
       expect(html).toContain('<v>128</v>');
       expect(visible(html)).toContain(t('vit.ventes_livrees'));
-      expect(html).toContain('data-role="chip-avis"');
-      expect(html).toContain(`<v>4,9</v> · <v>28</v> ${t('vit.avis')}`);
+      // 28 reviews at 4,9 — and still no rating: stars wait for the Cercle gate
+      expect(html).not.toContain('data-role="chip-avis"');
+      expect(html).not.toContain('4,9');
+      expect(visible(html)).not.toMatch(/\bavis\b/);
       expect(html).not.toContain('data-role="chip-nouvelle"');
       expect(html).not.toContain(t('vit.nouvelle_vendeuse'));
     });
@@ -199,7 +201,7 @@ describe('ENTETES-F — the frozen honesty rules, per style, on executed output'
       // negative control — the same extractor DOES find real history
       const withHistory = visible(head(key, BASE, F1)).split(t('vit.cell_paiement_sub')).join(' ');
       expect(withHistory).toMatch(/128/);
-      expect(withHistory).toMatch(/4,9/);
+      expect(withHistory).not.toMatch(/4,9/);
     });
 
     it(`${key}: F3 (COMPLET SANS AVIS) — proof at 1 delivery, NO rating chip at 2 reviews, no badge`, () => {
@@ -209,15 +211,16 @@ describe('ENTETES-F — the frozen honesty rules, per style, on executed output'
       expect(html).not.toContain('data-role="chip-avis"');
       expect(visible(html)).not.toContain('5 ·'); // the rating leaks nowhere
       expect(html).not.toContain('data-role="chip-nouvelle"');
-      // the boundary the floor freezes: exactly 3 reviews EARNS the chip
+      // even exactly 3 reviews shows no chip
       const at3 = head(key, BASE, { ...F3, reviewCount: 3, rating: '5' });
-      expect(at3).toContain('data-role="chip-avis"');
+      expect(at3).not.toContain('data-role="chip-avis"');
     });
 
     it(`${key}: F4 — 1287 deliveries group as « 1 287 » (NNBSP, the byte-stable formatter)`, () => {
       const html = head(key, LONGUE, F4);
       expect(html).toContain(`<v>1${NNBSP}287</v>`);
-      expect(html).toContain(`<v>4,75</v> · <v>307</v> ${t('vit.avis')}`);
+      expect(html).not.toContain('4,75');
+      expect(html).not.toContain('<v>307</v>');
     });
   }
 });

@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
 import { iconCheckEnt, iconLockEnt, iconPinSolid, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -70,11 +69,7 @@ function render(v: Vals): string {
     `<div class="gr-zone">${zoneLine(v, iconPinSolid(12, '#C25E75', '#FBEFF1'))}</div>`,
     v.hasBio ? `<div class="gr-bio"><v>${v.bio}</v></div>` : '',
     v.showProof
-      ? `<div class="gr-proof"><span data-role="reputation">${ventesLine(v)}</span>${
-          v.showStars
-            ? `<span class="gr-stars" data-role="chip-avis"> · ${iconStarEnt(11, '#C25E75')}${avisChip(v)}</span>`
-            : ''
-        }</div>`
+      ? `<div class="gr-proof"><span data-role="reputation">${ventesLine(v)}</span></div>`
       : '',
     v.nouvelle
       ? `<div class="gr-nouv-wrap"><span class="gr-nouv" data-role="chip-nouvelle">${iconStarEnt(15, '#C25E75')}<v>${t('vit.nouvelle_vendeuse')}</v></span></div>`
@@ -177,8 +172,6 @@ const css = `
   .vt-gr .gr-bio { margin: 9px auto 0; max-width: 280px; font-size: 12.5px; line-height: 1.55; color: var(--gr-t1); }
   .vt-gr .gr-proof { margin-top: 10px; font-size: 12px; line-height: 1.45; color: var(--gr-t1); }
   .vt-gr .gr-proof b { font-weight: 700; color: var(--gr-titre); }
-  .vt-gr .gr-stars { white-space: nowrap; }
-  .vt-gr .gr-stars svg { vertical-align: -1.5px; margin-right: 3px; }
   .vt-gr .gr-nouv-wrap { margin-top: 12px; display: flex; justify-content: center; }
   .vt-gr .gr-nouv {
     display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px;

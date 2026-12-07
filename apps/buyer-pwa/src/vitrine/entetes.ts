@@ -12,10 +12,11 @@
  *      container, in its exact place and style, renders « {N} ventes livrées
  *      par Séra » and ONLY at `deliveredCount >= 1`. Shop+ law 5: never a fake
  *      count. The founder explicitly ordered that row excluded.
- *   2. Star + « {rating} · {N} avis » only at `reviewCount >= 3` (AVIS_FLOOR).
- *      Never a grey « pending » star.
+ *   2. No star rating and no review count, at any number of reviews: stars
+ *      wait for the Cercle gate, where reviews are proven. Never a grey
+ *      « pending » star either.
  *   3. « Nouvelle vendeuse » only at ZERO history. Proof and the badge never
- *      coexist — the three conditions above are mutually exclusive by data.
+ *      coexist — the two are mutually exclusive by data.
  *   4. An absent optional field is REMOVED FROM THE FLOW: no reserved space,
  *      no placeholder, no skeleton where a tagline or a bio would have been.
  *   5. The visuals' « ⋯ » IS the back button (same style, same corner), and it
@@ -112,8 +113,6 @@ export const ENTETE_KEYS = [
 ] as const;
 export type EnteteKey = (typeof ENTETE_KEYS)[number];
 
-/** §9.4 frozen — the review row appears at ≥ 3 verified reviews, never below. */
-const AVIS_FLOOR = 3;
 /** HANDOFF §4 — the split-column layouts drop to a fixed reduced size here. */
 const LONG_NAME = 14;
 
@@ -170,9 +169,6 @@ export interface Vals {
    *  vérifiée mark are EARNED: at least one sale delivered by Séra. A count the
    *  service did not give is 0 here, so it claims nothing. */
   readonly verifiee: boolean;
-  readonly rating: string;
-  readonly reviewCount: number;
-  readonly showStars: boolean;
   readonly nouvelle: boolean;
   readonly longName: boolean;
   /** ENTETES-E — the anti-orphan name HTML (tail wrapped nowrap, nbsp joint). */
@@ -211,9 +207,6 @@ export function vals(sf: Storefront, trust: VitrineTrust, opts: EnteteOpts): Val
     delivN: trust.deliveredCount,
     showProof: !compact && trust.deliveredCount >= 1,
     verifiee: trust.deliveredCount >= 1,
-    rating: esc(trust.rating),
-    reviewCount: trust.reviewCount,
-    showStars: !compact && trust.reviewCount >= AVIS_FLOOR,
     // VITRINE-VRAIE-1 — a count the service did not give is not zero.
     nouvelle: trust.inconnu !== true && trust.deliveredCount === 0 && trust.reviewCount === 0,
     longName: sf.name.length > LONG_NAME,
@@ -281,11 +274,6 @@ export const hasPhoto = (v: Vals): boolean => v.hasCover || v.hasAvatar;
 export const etatPhoto = (v: Vals): string => (hasPhoto(v) ? 'live' : 'none');
 /** The frame's <img>: the cover at this style's §5 crop bias, else the portrait. */
 export const framePhoto = (v: Vals, pos: string): string => (v.hasCover ? coverImg(v, pos) : avatarImg(v));
-
-/** « {rating} · {N} avis » — the handoff's exact review chip (its « Chaînes
- *  exactes » list), NNBSP-grouped count, star drawn by the caller's style. */
-export const avisChip = (v: Vals): string =>
-  `<span><v>${v.rating}</v> · <v>${groupFr(v.reviewCount)}</v> ${t('vit.avis')}</span>`;
 
 /** « {N} ventes livrées par Séra » with the count grouped the repo's byte-stable
  *  way (manual NNBSP grouping — ICU is banned; the handoff's fr-FR intent). */

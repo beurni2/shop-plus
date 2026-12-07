@@ -209,8 +209,8 @@ for (const width of [360, 320] as const) {
         const { trust: tr } = FIXTURES[fixture];
         expect(proof, fixture).toBe(tr.deliveredCount >= 1 ? 1 : 0);
         expect(badge, fixture).toBe(tr.deliveredCount === 0 && tr.reviewCount === 0 ? 1 : 0);
-        // the rating chip obeys the floor of 3
-        expect(await page.locator('[data-role="chip-avis"]').count(), fixture).toBe(tr.reviewCount >= 3 ? 1 : 0);
+        // no rating chip at any number of reviews — 28 and 307 included
+        expect(await page.locator('[data-role="chip-avis"]').count(), fixture).toBe(0);
 
         // the seller portrait is the ONLY runtime image inside the header
         const imgs = await unit.locator('img').count();

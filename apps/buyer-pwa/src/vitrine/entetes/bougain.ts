@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
-import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
+import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -106,11 +105,7 @@ function render(v: Vals): string {
     siVerifiee(v, `<div class="bg-verif"><span class="bg-verif-i">${iconCheckEnt(9, '#FFF6EC', 3.4)}</span><span>${verifieeBare()}</span></div>`),
     `<div class="bg-zone">${iconPinEnt(12, '#8A5A3B', 2.2)}<span><v>${v.zone}</v></span></div>`,
     v.showProof
-      ? `<div class="bg-proof-wrap"><span class="bg-proof">${feuille()}<span class="bg-proof-l" data-role="reputation">${ventesLine(v)}</span>${
-          v.showStars
-            ? `<span class="bg-stars" data-role="chip-avis">${iconStarEnt(10, '#C7326E')}${avisChip(v)}</span>`
-            : ''
-        }</span></div>`
+      ? `<div class="bg-proof-wrap"><span class="bg-proof">${feuille()}<span class="bg-proof-l" data-role="reputation">${ventesLine(v)}</span></span></div>`
       : '',
     v.nouvelle
       ? `<div class="bg-nouv-wrap"><span class="bg-nouv" data-role="chip-nouvelle"><span class="bg-couronne" aria-hidden="true"></span><span class="bg-nouv-t"><v>${t('vit.nouvelle_vendeuse')}</v></span></span></div>`
@@ -217,7 +212,6 @@ const css = `
   .vt-bg .bg-feuille { flex: none; display: block; }
   .vt-bg .bg-proof-l { font-size: 13px; color: #6E5560; }
   .vt-bg .bg-proof-l b { font-family: 'Bricolage Grotesque', 'Instrument Sans', sans-serif; font-weight: 800; font-size: 19px; color: var(--bg-fu); }
-  .vt-bg .bg-stars { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: #9B7A89; }
   /* THE CROWN — ten bracts in a ring with four cardinal leaves, drawn as one
      conic + one repeating-conic so it costs no SVG. In the column (ENTETES-K). */
   .vt-bg .bg-nouv-wrap { margin-top: 14px; }

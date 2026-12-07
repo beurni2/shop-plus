@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
-import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
+import { iconCheckEnt, iconLockEnt, iconPinEnt, iconShieldEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -121,11 +120,7 @@ function render(v: Vals): string {
     siVerifiee(v, `<div class="gu-verif"><span class="gu-verif-i">${iconCheckEnt(9, '#FFF8EE', 3.4)}</span><span>${verifieeBare()}</span></div>`),
     `<div class="gu-zone">${iconPinEnt(12, '#B0396A', 2.2)}<span><v>${v.zone}</v></span></div>`,
     v.showProof
-      ? `<div class="gu-proof-wrap"><span class="gu-proof">${miniGuirlande()}<span class="gu-proof-l" data-role="reputation">${ventesLine(v)}</span>${
-          v.showStars
-            ? `<span class="gu-stars" data-role="chip-avis">${iconStarEnt(10, '#F2A93B')}${avisChip(v)}</span>`
-            : ''
-        }</span></div>`
+      ? `<div class="gu-proof-wrap"><span class="gu-proof">${miniGuirlande()}<span class="gu-proof-l" data-role="reputation">${ventesLine(v)}</span></span></div>`
       : '',
     v.nouvelle
       ? `<div class="gu-nouv-wrap"><span class="gu-nouv" data-role="chip-nouvelle"><span class="gu-ruban gu-ruban--a" aria-hidden="true"></span><span class="gu-ruban gu-ruban--b" aria-hidden="true"></span><span class="gu-disque" aria-hidden="true"></span><span class="gu-coeur-r"><span class="gu-nouv-t"><v>${t('vit.nouvelle_vendeuse')}</v></span></span></span></div>`
@@ -238,7 +233,6 @@ const css = `
   .vt-gu .gu-mini { flex: none; display: block; }
   .vt-gu .gu-proof-l { font-size: 13px; color: #6E5560; }
   .vt-gu .gu-proof-l b { font-family: 'Bricolage Grotesque', 'Instrument Sans', sans-serif; font-weight: 800; font-size: 19px; color: var(--gu-rose-d); }
-  .vt-gu .gu-stars { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: #96707F; }
   /* THE PRIZE ROSETTE — pleated crown, cream heart with a dotted sun ring, and
      two dovetailed ribbons cut with clip-path. In the column (ENTETES-K). */
   .vt-gu .gu-nouv-wrap { margin-top: 14px; }

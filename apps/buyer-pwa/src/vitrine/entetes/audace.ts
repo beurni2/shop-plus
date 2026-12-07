@@ -1,7 +1,6 @@
 import { t } from '../../i18n';
-import { iconCheckEnt, iconLockEnt, iconPinSolid, iconShieldEnt, iconStarEnt, iconTagEnt } from '../icons';
+import { iconCheckEnt, iconLockEnt, iconPinSolid, iconShieldEnt, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -77,11 +76,7 @@ function render(v: Vals): string {
     v.hasTag ? `<div class="au-bienv"><v>${v.tagline}</v><span class="au-barre" aria-hidden="true"></span></div>` : '',
     `<div class="au-zone">${zoneLine(v, iconPinSolid(12, '#2563EB', '#0F1D2B'))}</div>`,
     v.showProof
-      ? `<div class="au-proof"><span class="au-proof-i">${iconGroupe(17, '#FFFFFF')}</span><span class="au-proof-t"><span data-role="reputation">${ventesLine(v)}</span>${
-          v.showStars
-            ? `<span class="au-stars" data-role="chip-avis"> · ${iconStarEnt(10, '#F97316')}${avisChip(v)}</span>`
-            : ''
-        }</span></div>`
+      ? `<div class="au-proof"><span class="au-proof-i">${iconGroupe(17, '#FFFFFF')}</span><span class="au-proof-t"><span data-role="reputation">${ventesLine(v)}</span></span></div>`
       : '',
     v.nouvelle
       ? `<div class="au-nouv-wrap"><span class="au-nouv" data-role="chip-nouvelle"><span class="au-nouv-i">${iconFlamme(15, '#F97316')}</span><span class="au-nouv-t"><v>${t('vit.nouvelle_vendeuse')}</v></span></span></div>`
@@ -202,8 +197,6 @@ const css = `
   }
   .vt-au .au-proof-t { font-size: 11.5px; line-height: 1.35; color: var(--au-sourd); }
   .vt-au .au-proof-t b { font-weight: 800; font-size: 14px; color: #FFFFFF; }
-  .vt-au .au-stars { white-space: nowrap; }
-  .vt-au .au-stars svg { vertical-align: -1px; margin-right: 3px; }
   /* MINIMAL — the skewed banner, right-aligned as the board places it. The
      inner pieces counter-skew so the type and the disc stay upright. */
   .vt-au .au-nouv-wrap { position: relative; margin-top: 14px; display: flex; justify-content: flex-end; }

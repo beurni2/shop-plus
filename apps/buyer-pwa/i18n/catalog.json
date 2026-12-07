@@ -108,12 +108,6 @@
   "screenClass": "label"
  },
  {
-  "key": "vit.avis_verifies",
-  "fr": "avis vérifiés",
-  "register": "neutral",
-  "screenClass": "label"
- },
- {
   "key": "vit.ventes_livrees",
   "fr": "ventes livrées par Séra",
   "register": "neutral",
@@ -237,12 +231,6 @@
   "key": "vit.bienvenue",
   "fr": "Bienvenue",
   "register": "selling",
-  "screenClass": "label"
- },
- {
-  "key": "vit.avis",
-  "fr": "avis",
-  "register": "neutral",
   "screenClass": "label"
  },
  {

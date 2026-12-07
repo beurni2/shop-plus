@@ -1,8 +1,7 @@
 import { t } from '../../i18n';
 import { groupFr } from '../../cliente/money';
-import { iconLockEnt, iconPinSolid, iconShieldEnt, iconSparkle, iconStarEnt, iconTagEnt } from '../icons';
+import { iconLockEnt, iconPinSolid, iconShieldEnt, iconSparkle, iconTagEnt } from '../icons';
 import {
-  avisChip,
   controls,
   etatPhoto,
   framePhoto,
@@ -57,9 +56,6 @@ function render(v: Vals): string {
           `<span class="te-chip" data-role="reputation-count"><v>${groupFr(v.delivN)}</v></span>`,
           '<span class="te-proof-t">',
           `<span data-role="reputation">${ventesLine(v)}</span>`,
-          v.showStars
-            ? `<span class="te-stars" data-role="chip-avis">${iconStarEnt(10, '#FBD98A')}${avisChip(v)}</span>`
-            : '',
           '</span>',
           '</div>',
         ].join('')
@@ -153,7 +149,6 @@ const css = `
   .vt-te .te-proof { margin-top: 12px; display: flex; align-items: center; gap: 8px; }
   .vt-te .te-chip { flex: none; display: inline-flex; align-items: center; padding: 8px 12px; border-radius: 10px; background: var(--te-chip); font-weight: 800; font-size: 15px; color: var(--te-ivoire); }
   .vt-te .te-proof-t { font-size: 10.5px; line-height: 1.35; font-weight: 600; color: var(--te-txt); }
-  .vt-te .te-stars { display: flex; align-items: center; gap: 3px; margin-top: 1px; color: #FEF3DA; /* CONFIANCE-LISIBLE-1 (verifier, pattern-backed) — was var(--te-etoile) (3.73:1), now 4.60:1 */ }
   .vt-te .te-nouv-wrap { margin-top: 14px; }
   .vt-te .te-nouv {
     position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;

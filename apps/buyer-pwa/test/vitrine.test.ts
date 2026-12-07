@@ -434,19 +434,19 @@ describe('NORTH-STAR-1 — the mockup layout renders; the invented numbers do no
     expect(html).toContain('data-role="chip-nouvelle"');
     expect(html).not.toMatch(/clientes satisfaites/i);
     expect(html).not.toMatch(/1[,.]?2\s?k/i);
-    // no star row at zero reviews — stars come only from real reviews at the floor
+    // no star row at any number of reviews
     expect(html).not.toContain('data-role="chip-avis"');
   });
 
-  it('REAL REVIEWS AT THE FLOOR RENDER THE REAL NUMBERS — and only then', () => {
+  it('REAL REVIEWS NEVER RENDER A RATING — the deliveries still do', () => {
     const withReviews = renderVitrineReady(
       sfNS as never,
       { deliveredCount: 12, rating: '4,8', reviewCount: 5, demo: false },
       { fromProduct: false }, {}, products,
     );
-    expect(withReviews).toContain('data-role="chip-avis"');
-    expect(withReviews).toContain('<v>4,8</v>');
-    expect(withReviews).toContain('<v>5</v>');
+    expect(withReviews).not.toContain('data-role="chip-avis"');
+    expect(withReviews).not.toContain('4,8');
+    expect(withReviews).not.toContain('<v>5</v>');
     expect(withReviews).toContain('data-role="reputation"');
     expect(withReviews).toContain('<v>12</v>');
     expect(withReviews).not.toContain('data-role="chip-nouvelle"');
