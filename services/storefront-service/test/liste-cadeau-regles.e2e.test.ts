@@ -187,7 +187,7 @@ describe('her quartier stays hers: a list price and an ordinary price never answ
     const b = await boutique('0001');
     const { token } = await creerListe(b.slug, ['pv-lr-1'], LIVRAISON);
 
-    // List first, then an ordinary price under the SAME key: a wrong guess and the right one.
+    // List first, then an ordinary price under the SAME key: another quartier, then hers.
     const k1 = cle();
     const l1 = await prixListe(b, 'pv-lr-1', token, k1);
     expect(l1.status, l1.text).toBe(200);
@@ -209,8 +209,8 @@ describe('her quartier stays hers: a list price and an ordinary price never answ
     const o4 = await prixOrdinaire(b, 'pv-lr-1', AUTRE_ZONE, k4);
     expect(o4.status, o4.text).toBe(200);
     const l4 = await prixListe(b, 'pv-lr-1', token, k4);
-    expect([l3.status, l4.status], 'the list answers the same after a right and a wrong guess').toEqual([200, 200]);
-    expect(l3.json['quoteId'], 'her list price is never the guesser’s ordinary price').not.toBe(o3.json['quoteId']);
+    expect([l3.status, l4.status], 'the list answers the same after an ordinary price for her quartier and for another').toEqual([200, 200]);
+    expect(l3.json['quoteId'], 'her list price is never an ordinary price').not.toBe(o3.json['quoteId']);
     expect(l4.json['quoteId']).not.toBe(o4.json['quoteId']);
   });
 

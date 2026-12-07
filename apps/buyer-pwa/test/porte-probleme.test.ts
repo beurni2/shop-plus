@@ -154,7 +154,7 @@ function vue(quoteId: string): Record<string, unknown> {
 }
 
 /** `rendus`: the articles the rider re-sealed for home — their order carries its refund (the certified package view, e2e/colis.spec.ts). */
-function worker(opts: { readonly rendus?: ReadonlySet<string> } = {}): { appels: Appel[]; fetch: typeof fetch } {
+function worker(opts: { readonly rendus?: ReadonlySet<string>; readonly porte?: { readonly status: number; readonly body: unknown } } = {}): { appels: Appel[]; fetch: typeof fetch } {
   const appels: Appel[] = [];
   const impl = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const path = String(input).slice(BASE.length);
@@ -173,6 +173,10 @@ function worker(opts: { readonly rendus?: ReadonlySet<string> } = {}): { appels:
     if (lecture && method === 'GET') {
       const rendu = opts.rendus?.has(lecture[1]!) === true;
       return reponse(200, { ...vue(lecture[1]!), ...(rendu ? { remboursement: { etat: 'en_cours', montant: 1_000, motif: 'retour' } } : {}) });
+    }
+    // the door charge, when a walk scripts it: the Worker's own `{ error }` frame
+    if (opts.porte !== undefined && /^\/checkout\/order\/ord-[^/]+\/door-charge$/.test(path) && method === 'POST') {
+      return reponse(opts.porte.status, opts.porte.body);
     }
     // the remise route: the code only when nothing is owed at the door (§6.3)
     const remise = /^\/checkout\/order\/ord-([^/]+)\/remise$/.exec(path);
@@ -386,6 +390,30 @@ describe('« UN PROBLÈME » — she shows the rider, who records it; nothing is
     expect(c.innerHTML).toContain('data-etat="inspection"');
     expect(c.innerHTML.match(/data-etat="rendu"/g) ?? [], 'what the rider recorded reaches her screen').toHaveLength(1);
     expect(c.innerHTML.match(/data-etat="a-payer"/g) ?? []).toHaveLength(1);
+  });
+
+  it('mode B — « Tout est bon », and the door answers that a payment is still finishing (`paiement_occupe`, 503): she is never told it failed; the watch reads her order, then leaves « Vérifier à nouveau » and « Réessayer le paiement »', async () => {
+    const w = worker({ porte: { status: 503, body: { error: 'paiement_occupe' } } });
+    const c = monter(w);
+    await jusquAuSuivi(c, 'B');
+    presser(c, 'porte');
+    const debut = w.appels.length;
+    presser(c, 'porte-bon');
+    await souffler();
+    expect(w.appels.slice(debut).map((a) => `${a.method} ${a.path}`), 'the door charge was asked').toContain('POST /checkout/order/ord-q-pagne-porte/door-charge');
+    expect(c.innerHTML).toContain('data-etat="paiement-porte"');
+
+    // her order keeps saying the door is owed — the whole scheduled watch runs
+    const lectures = (): number => w.appels.filter((a) => a.method === 'GET' && a.path === '/checkout/order/ord-q-pagne-porte').length;
+    const avant = lectures();
+    for (let i = 0; i < 12; i += 1) {
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(c.innerHTML, 'a payment still finishing is never « pas abouti »').not.toContain('data-etat="porte-echec"');
+    }
+    expect(lectures() - avant, 'her order was read, more than once').toBeGreaterThan(1);
+    expect(c.innerHTML).toContain('data-etat="paiement-porte"');
+    expect(c.innerHTML, 'she can ask again').toContain('data-action="verifier-porte"');
+    expect(c.innerHTML, 'or try the payment again').toContain('data-action="reessayer-porte"');
   });
 
   it('on the tracking, « Signaler un problème » tells her to show the rider and never takes « Je suis à la porte » or « Voir mon code » away', async () => {

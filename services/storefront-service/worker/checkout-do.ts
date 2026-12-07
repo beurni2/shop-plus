@@ -508,9 +508,8 @@ interface Env {
    * A GIFT PRICE — the list token the composition root resolved this price
    * for (it priced her zone without telling the friend). Its request keys
    * live in the list's OWN space: a list price and an ordinary price never
-   * share a key, so neither can replay or refuse the other — an ordinary
-   * price under her friend's key would otherwise tell a guesser whether he
-   * named her quartier. Absent ⇒ an ordinary price, as before.
+   * share a key, so neither can replay or refuse the other. Absent ⇒ an
+   * ordinary price, as before.
    */
   LISTE?: string;
 }

@@ -7118,8 +7118,7 @@ export default {
           ) {
             if (contact !== null) return refuse('liste_contact_conflit');
             const quoteZone = (quoteBody.fulfillment as { zoneTo?: unknown } | null | undefined)?.zoneTo;
-            // The same refusal for an ordinary price whatever quartier it
-            // named: a right guess and a wrong one must look alike.
+            // One refusal for an ordinary price on a list, whatever quartier it named.
             if (!prixListe || quoteZone !== livraison.zone) return refuse('liste_zone_incoherente');
             // GEO-ACHAT-1 (liste half) — re-read through the pin validator as
             // belt and braces; the stored-contact validator would refuse a
