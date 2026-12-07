@@ -59,7 +59,7 @@ import { SERVICE_NAME } from '../src/index.js';
 /** SP6.3 — the one mode whose order consults the §6.4 ladder. Spelled once
  *  so the check and the vault agree on one string. */
 export const DOOR_MODE = 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR';
-import { RESELLER_FEED_NAME } from './reseller-feed-do.js';
+import { RESELLER_FEED_NAME, compteCommeLivree } from './reseller-feed-do.js';
 import { compteEnPause, RESELLER_ACCOUNTS_NAME, sha256Hex } from './reseller-accounts-do.js';
 import { DLQ_NAME, PARK_MAX_BYTES, storedBytes } from './dead-letter-do.js';
 
@@ -2016,7 +2016,7 @@ export class OrderDO {
         // RELATED-PARTY-1 — the redelivery also repairs an UNDECIDED order.
         await this.lienProcheSiAbsent(spine, quote, origin.orderId, log);
         // VITRINE-VRAIE-1 — and a delivered mark the first signal failed to leave.
-        await this.marquerLivree(quote.attributionResellerId, origin.orderId);
+        await this.ajusterLivree(quote.attributionResellerId, origin.orderId, spine);
         return Response.json({ ok: true, status: 'duplicate' });
       }
       // No payout line for an order being refunded (§6.3: a refund exists only
@@ -2067,8 +2067,9 @@ export class OrderDO {
       });
       await this.state.storage.setAlarm(Date.now()).catch((e) => this.rearmeEchoue(e));
       // VITRINE-VRAIE-1 (SP8) — a validated delivery is one more « vente
-      // livrée » on HER boutique, counted once per order in her feed book.
-      await this.marquerLivree(quote.attributionResellerId, origin.orderId);
+      // livrée » on HER boutique, counted once per order in her feed book —
+      // unless the §6.5 decision just logged holds it.
+      await this.ajusterLivree(quote.attributionResellerId, origin.orderId, spine);
       return Response.json({
         ok: true,
         status: 'recorded',
@@ -2634,6 +2635,8 @@ export class OrderDO {
       const outcome = applyOrderInput(spine, entree);
       if (!outcome.applied) return Response.json({ ok: false, reason: outcome.reason }, { status: 409 });
       if (!outcome.duplicate) await this.state.storage.put(LOG_KEY, [...log, entree]);
+      // His ruling moves her delivered-sales count: counted on clear, taken back on a violation.
+      await this.ajusterLivree(quote.attributionResellerId, origin.orderId, spine);
       return Response.json(vueLienProche(spine, origin.orderId));
     }
 
@@ -5675,12 +5678,16 @@ export class OrderDO {
       return attempts;
     }
     if ('fin' in lien) return this.finLienProche(origin.orderId, LIEN_A_DECIDER_KEY, lien.fin);
-    await this.state.storage.transaction(async (txn) => {
+    const spine = await this.state.storage.transaction(async (txn) => {
       const log = (await txn.get<OrderInput[]>(LOG_KEY)) ?? [];
       const entree: OrderInput = { kind: 'related_party', decision: lien.decision };
-      if (applyOrderInput(rebuildOrderSpine(quote, origin, log), entree).applied) await txn.put(LOG_KEY, [...log, entree]);
+      const s = rebuildOrderSpine(quote, origin, log);
+      if (applyOrderInput(s, entree).applied) await txn.put(LOG_KEY, [...log, entree]);
       await txn.delete(LIEN_A_DECIDER_KEY);
+      return s;
     });
+    // The delivery was counted while nothing was decided: a hold decided now takes it back.
+    await this.ajusterLivree(quote.attributionResellerId, origin.orderId, spine);
     return 0;
   }
 
@@ -5722,15 +5729,18 @@ export class OrderDO {
   }
 
   /** VITRINE-VRAIE-1 — mark this order delivered in its reseller's book (SP8's
-   *  count). Best-effort and idempotent: the validation is already recorded,
-   *  a redelivery repairs a missed mark, and her sales read re-marks what it
-   *  sees delivered. An unattributed order marks nothing. */
-  private async marquerLivree(resellerId: string, orderId: string): Promise<void> {
+   *  count), or take the mark back when a §6.5 hold or a violation ruling
+   *  stands on it (`compteCommeLivree`, the one rule). Best-effort and
+   *  idempotent: the validation is already recorded, a redelivery repairs a
+   *  missed mark, and her sales read re-reads the same rule. An unattributed
+   *  order marks nothing. */
+  private async ajusterLivree(resellerId: string, orderId: string, spine: OrderSpine): Promise<void> {
     try {
       const ns = this.env.RESELLER;
       if (ns === undefined || typeof resellerId !== 'string' || resellerId === '') return;
+      const compte = compteCommeLivree(spine.ledger.obligationsFor(orderId).length > 0, lienProcheSurLeFil(spine));
       await ns.get(ns.idFromName(RESELLER_FEED_NAME)).fetch(
-        new Request('https://do/livrees/marquer', {
+        new Request(compte ? 'https://do/livrees/marquer' : 'https://do/livrees/retirer', {
           method: 'POST',
           body: JSON.stringify({ resellerId, orderIds: [orderId] }),
         }),

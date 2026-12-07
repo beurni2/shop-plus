@@ -99,6 +99,17 @@ export interface ResellerFeedEnv {
   readonly RATTRAPAGE_LOT?: string;
 }
 
+/**
+ * THE ONE RULE every road that counts a « vente livrée » reads (founder's
+ * ruling, safest default): a delivered sale counts unless a §6.5 hold stands
+ * on it — not counted while held, counted once he clears it, never counted
+ * on a violation. `lienProche` is the order's own wire field: present only
+ * while a non-clear decision stands, with his ruling once there is one.
+ */
+export function compteCommeLivree(livree: boolean, lienProche: { readonly resolution?: unknown } | undefined): boolean {
+  return livree && (lienProche === undefined || lienProche.resolution === 'clear');
+}
+
 /** ONE MARK PER ORDER; her count moves only by the marks that are new. */
 async function marquerLivrees(storage: DurableObjectStorage, resellerId: string, orderIds: readonly string[]): Promise<number> {
   const qui = encodeURIComponent(resellerId);
@@ -113,6 +124,19 @@ async function marquerLivrees(storage: DurableObjectStorage, resellerId: string,
     await storage.put(ecrire);
   }
   return nouvelles.length;
+}
+
+/** The marks of sales that no longer count; her count moves only by the marks that were there. */
+async function retirerLivrees(storage: DurableObjectStorage, resellerId: string, orderIds: readonly string[]): Promise<number> {
+  const qui = encodeURIComponent(resellerId);
+  const cles = [...new Set(orderIds)].map((o) => `${LIVREE_PREFIX}${qui}:${o}`);
+  const presentes = [...(await storage.get(cles)).keys()];
+  if (presentes.length > 0) {
+    const compte = (await storage.get<number>(`${LIVREES_PREFIX}${qui}`)) ?? 0;
+    await storage.delete(presentes);
+    await storage.put(`${LIVREES_PREFIX}${qui}`, Math.max(0, compte - presentes.length));
+  }
+  return presentes.length;
 }
 
 /** What the retired `SP-` mint wrote — erased, never written again. */
@@ -255,10 +279,10 @@ export class ResellerFeedDO {
         const res = await ns.get(ns.idFromName(ligne.orderId)).fetch(
           new Request(`https://do/entry/reseller/${encodeURIComponent(resellerId)}`),
         );
-        const v = (await res.json().catch(() => null)) as { ok?: unknown; exists?: unknown; livree?: unknown } | null;
+        const v = (await res.json().catch(() => null)) as { ok?: unknown; exists?: unknown; livree?: unknown; lienProche?: { resolution?: unknown } } | null;
         // Read exactly as her sales read reads it: anything but an existing order of hers is unreadable.
         if (v === null || res.status >= 500 || v.ok !== true || v.exists !== true) illisibles += 1;
-        else if (v.livree === true) parRevendeuse.set(resellerId, [...(parRevendeuse.get(resellerId) ?? []), ligne.orderId]);
+        else if (compteCommeLivree(v.livree === true, v.lienProche)) parRevendeuse.set(resellerId, [...(parRevendeuse.get(resellerId) ?? []), ligne.orderId]);
       } catch {
         illisibles += 1;
       }
@@ -422,6 +446,23 @@ export class ResellerFeedDO {
       }
       const nouvelles = await marquerLivrees(this.state.storage, resellerId, orderIds as string[]);
       return Response.json({ ok: true, nouvelles });
+    }
+
+    /** The other way: a delivered sale a §6.5 hold or a violation ruling no
+     *  longer lets count (`compteCommeLivree`). Same bounds, INTERNAL ONLY. */
+    if (request.method === 'POST' && pathname === '/livrees/retirer') {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const resellerId = body?.['resellerId'];
+      const orderIds = body?.['orderIds'];
+      if (
+        typeof resellerId !== 'string' || resellerId === '' || resellerId.length > 128 ||
+        !Array.isArray(orderIds) || orderIds.length === 0 || orderIds.length > 50 ||
+        !orderIds.every((o) => typeof o === 'string' && o !== '' && o.length <= 191)
+      ) {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      const retirees = await retirerLivrees(this.state.storage, resellerId, orderIds as string[]);
+      return Response.json({ ok: true, retirees });
     }
 
     if (request.method === 'POST' && pathname === '/livrees') {

@@ -16,7 +16,7 @@ import {
   TransitMessageV1Schema,
 } from '@platform/contracts';
 import { DispatchIndexDO, DISPATCH_INDEX_NAME, PAGE_DISPATCH } from './dispatch-index-do.js';
-import { ResellerFeedDO, RESELLER_FEED_NAME } from './reseller-feed-do.js';
+import { ResellerFeedDO, RESELLER_FEED_NAME, compteCommeLivree } from './reseller-feed-do.js';
 import { WishlistDO, mintListeToken } from './wishlist-do.js';
 import { LISTE_REF, LISTE_TOKEN, validateListeCreate, validateListeUpdate } from '../src/wishlist-core.js';
 import { BuyerLadderDO, ladderName } from './buyer-ladder-do.js';
@@ -1646,6 +1646,7 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       let illisibles = 0;
       const ventes: unknown[] = [];
       const livrees: string[] = [];
+      const retenues: string[] = [];
       for (const row of mine.orders) {
         try {
           const res = await env.ORDER.get(env.ORDER.idFromName(row.orderId)).fetch(
@@ -1656,7 +1657,10 @@ async function repondre(request: Request, env: Env): Promise<Response> {
           if (projected === null) illisibles += 1;
           else {
             ventes.push(projected);
-            if (v?.['livree'] === true) livrees.push(projected['orderId'] as string);
+            if (v?.['livree'] === true) {
+              const lien = projected['lienProche'] as { resolution?: unknown } | undefined;
+              (compteCommeLivree(true, lien) ? livrees : retenues).push(projected['orderId'] as string);
+            }
           }
         } catch {
           illisibles += 1;
@@ -1668,6 +1672,14 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       if (livrees.length > 0) {
         await feed
           .fetch(new Request('https://do/livrees/marquer', { method: 'POST', body: JSON.stringify({ resellerId: mine.resellerId, orderIds: livrees.slice(0, 50) }) }))
+          .catch(() => undefined);
+      }
+      // …and what she sees delivered under a standing §6.5 hold is taken back
+      // (`compteCommeLivree`): a mark left before that rule stops counting the
+      // next time she looks. One more hop, still under the platform's fifty.
+      if (retenues.length > 0) {
+        await feed
+          .fetch(new Request('https://do/livrees/retirer', { method: 'POST', body: JSON.stringify({ resellerId: mine.resellerId, orderIds: retenues.slice(0, 50) }) }))
           .catch(() => undefined);
       }
       // `suite=1` is a reader that follows `next`: for it, `incomplet` names
