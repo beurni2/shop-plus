@@ -27,7 +27,7 @@ describe('routeDepuisLien — what she pastes', () => {
     expect(routeDepuisLien('Mariam-2170')).toEqual({ kind: 'vitrine', slug: 'mariam-2170' });
   });
 
-  it('the signed offer link keeps its pid; a shared liste keeps its token bytes', () => {
+  it('the product link keeps its pid; a shared liste keeps its token bytes', () => {
     expect(routeDepuisLien('https://beurni2.github.io/shop-plus/s/aicha-4821?pid=p2')).toEqual({ kind: 'offre', slug: 'aicha-4821', pid: 'p2' });
     expect(routeDepuisLien('/s/aicha-4821')).toEqual({ kind: 'offre', slug: 'aicha-4821' });
     expect(routeDepuisLien(`/shop-plus/v/aicha-4821?liste=${TOKEN}`)).toEqual({ kind: 'vitrine', slug: 'aicha-4821', liste: TOKEN });

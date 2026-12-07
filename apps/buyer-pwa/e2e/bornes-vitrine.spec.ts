@@ -73,7 +73,7 @@ test('F-55 — the boutique: the shop the audit blanked now draws, every product
   await expect(p2.locator('[data-role="tile-photo"]')).toHaveCount(1);
   expect(errors, 'no pageerror while the shop drew').toEqual([]);
 
-  // the primary action is wired: the tile carries her to HER signed offer —
+  // the primary action is wired: the tile carries her to HER offer page —
   // the same `/s/{slug}?pid=` link the reseller shares. The preview server on
   // this port has no 404 restore for a deep path (the Pages host does), so the
   // offer itself is walked below through the `?/s/` form the host hands the app.

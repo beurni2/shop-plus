@@ -1360,9 +1360,13 @@ test('danger prominence is GATE-LOCKED — never ghost, never themed, under any 
         largeur: parseFloat(s.width),
         poids: Number(s.fontWeight),
         taille: parseFloat(s.fontSize),
+        // What a computed size cannot see: a button drawn smaller by a
+        // transform, or there but see-through.
+        transformation: s.transform,
+        opacite: Number(s.opacity),
       };
     });
-  for (const theme of ['indigo', 'danfani']) {
+  for (const theme of Object.keys(THEMES)) {
     // C7: the problem banner + « Signaler un problème ».
     await page.goto(`/?demo-cliente=C7&theme=${theme}`);
     await page.locator('[data-action="signaler-c7"]').click();
@@ -1378,6 +1382,8 @@ test('danger prominence is GATE-LOCKED — never ghost, never themed, under any 
     const signaler = await mesure('.cl-c7-actions .cl-c7-report');
     const protections = await mesure('.cl-c7-actions [data-action="ouvrir-protections"]');
     expect(signaler, `C7 (${theme}): the report button is not the equal of « Protections »`).toEqual(protections);
+    expect(signaler.transformation, `C7 (${theme}): the report button is drawn through a transform`).toBe('none');
+    expect(signaler.opacite, `C7 (${theme}): the report button is see-through`).toBe(1);
     // C8: « Un problème » holds equal weight with its danger border.
     await page.goto(`/?demo-cliente=C8&theme=${theme}`);
     const bad = page.locator('.cl-door-bad');
@@ -1392,6 +1398,8 @@ test('danger prominence is GATE-LOCKED — never ghost, never themed, under any 
     expect(probleme.largeur, `C8 (${theme}): « Un problème » is narrower`).toBeGreaterThanOrEqual(toutBon.largeur);
     expect(probleme.poids, `C8 (${theme}): « Un problème » is lighter`).toBeGreaterThanOrEqual(toutBon.poids);
     expect(probleme.taille, `C8 (${theme}): « Un problème » is set smaller`).toBeGreaterThanOrEqual(toutBon.taille);
+    expect(probleme.transformation, `C8 (${theme}): « Un problème » is drawn through a transform`).toBe('none');
+    expect(probleme.opacite, `C8 (${theme}): « Un problème » is see-through`).toBe(1);
     // C8 report note keeps the danger tint too.
     await bad.click();
     await page.locator('[data-action="motif"]').first().click();

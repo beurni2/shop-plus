@@ -808,7 +808,7 @@ if (app) {
     } catch (e) {
       retirerAttente();
       if (e instanceof VitrinePause) {
-        // PAUSE-VENTE-1 — the founder paused her: the signed offer link lands
+        // PAUSE-VENTE-1 — the founder paused her: the product link lands
         // on the SAME designed pause card the `/v/` road draws (the mount
         // resolves and reads the pause itself, exactly as the not-found road
         // below re-resolves). No offer, no price: she cannot sell.
