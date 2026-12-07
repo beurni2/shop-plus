@@ -23,9 +23,10 @@ import { T0, offerDouble, porteRegle, regleWorker, safeJson, sleep } from './reg
  * buyer's own doors; the certified sandbox provider times out every order's
  * FIRST charge (the same knob a deploy could set). The rows are read through
  * the Boutik+ console's OWN dispatch port and its fetch (imported from the
- * Boutik+ clone), never by a hand-built row. When the clone is absent — as in
- * this repository's CI, which checks out one repository — the console half
- * SKIPS with the reason in its title, and a green run never reads as proven.
+ * Boutik+ clone), never by a hand-built row. When the clone is absent on a
+ * laptop, the console half SKIPS with the reason in its title, so a green run
+ * never reads as proven; under CI, which places the clone beside this one,
+ * nothing skips and an absent clone FAILS with the same reason.
  *
  * What the test controls is pinned: every provider webhook carries the test's
  * own fixed clock, so those times are asserted exactly. Order numbers (minted
@@ -73,9 +74,12 @@ const BOUTIK = (() => {
 })();
 const PORT_CONSOLE = join(BOUTIK, 'apps/supplier-app/src/operations/dispatch-service.ts');
 const CAPTURE = join(BOUTIK, 'apps/supplier-app/test/fixtures/a-verifier-lignes.json');
-const raisonSaut = existsSync(PORT_CONSOLE)
+const absent = existsSync(PORT_CONSOLE)
   ? null
   : `pas de clone boutik-plus à ${BOUTIK} (clone boutik-plus à côté de ce dépôt ou BOUTIK_PLUS_REPO)`;
+// The house rule of test/bundle-voisin.ts: a CI run that skipped the console
+// half would read as proven, so under CI it is never skipped.
+const raisonSaut = (process.env['CI'] ?? '').trim() !== '' ? null : absent;
 const titre = (t: string): string => (raisonSaut === null ? t : `${t} — SAUTÉ : ${raisonSaut}`);
 
 interface ConsolePort {
@@ -85,6 +89,7 @@ interface ConsolePort {
 /** The console's own source, bundled as it stands in its clone (this runner
  *  will not load a file outside its own root), then imported unchanged. */
 function consolePort(): ConsolePort {
+  if (absent !== null) throw new Error(absent);
   const out = join(mkdtempSync(join(tmpdir(), 'console-port-')), 'dispatch-service.cjs');
   buildSync({ entryPoints: [PORT_CONSOLE], bundle: true, format: 'cjs', platform: 'node', outfile: out, logLevel: 'silent' });
   const mod = createRequire(import.meta.url)(out) as { resolveDispatchService: () => ConsolePort | null };
