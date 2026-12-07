@@ -264,6 +264,12 @@
   "screenClass": "label"
  },
  {
+  "key": "ventes.etat_livraison_payee",
+  "fr": "Livraison payée — l'article se paie à la porte",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
   "key": "ventes.etat_prete",
   "fr": "PRÊTE",
   "register": "neutral",

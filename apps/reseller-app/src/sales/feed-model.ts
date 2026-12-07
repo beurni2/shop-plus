@@ -129,6 +129,7 @@ const ETAT_PAYEE_KEY = 'ventes.etat_payee';
 const ETAT_PREPARATION_KEY = 'ventes.etat_preparation';
 const ETAT_PRETE_KEY = 'ventes.etat_prete';
 export const ETAT_LIVREE_KEY = 'ventes.etat_livree';
+const ETAT_LIVRAISON_PAYEE_KEY = 'ventes.etat_livraison_payee';
 
 /** The furthest fact proven, and nothing beyond it. Read newest first: Séra's
  *  validated delivery outranks Boutik+'s news, and readiness implies
@@ -137,7 +138,8 @@ function etatKeyPour(r: FeedVente): string {
   if (r.livree === true) return ETAT_LIVREE_KEY;
   if (r.readyAt !== undefined) return ETAT_PRETE_KEY;
   if (r.acceptedAt !== undefined) return ETAT_PREPARATION_KEY;
-  return ETAT_PAYEE_KEY;
+  // Only the delivery fee is paid: « PAYÉE » would say the article is too.
+  return r.porteDue === true ? ETAT_LIVRAISON_PAYEE_KEY : ETAT_PAYEE_KEY;
 }
 
 /**
