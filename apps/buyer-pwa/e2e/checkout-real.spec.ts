@@ -2747,3 +2747,20 @@ test('A-03 — a reload that resumes on the delivery step says no price change, 
   await page.locator('[data-action="continuer-c4"]').click();
   await expect(page.locator('[data-screen="C5"]')).toBeVisible();
 });
+
+/* ═══ §6.1 · option B's warning says which refusal keeps the delivery fee ═══
+ * The fee is kept when she refuses at the door an article that is as
+ * described; an absence whose parcel goes back gives it back (the 2026-09-17
+ * rule, canon §6.1). On the real-path build she chooses « Payer le produit à
+ * la livraison » and reads that sentence, and her primary action still pays. */
+test('§6.1 · option B warns that the fee stays only when she refuses at the door an article as described — and she can still pay', async ({ page }) => {
+  await scriptService(page, { doorAvailable: true });
+  await askForPrice(page);
+  await toPayer(page, 'B');
+  const c5 = page.locator('[data-screen="C5"]');
+  await expect(c5.locator('[data-role="frais-non-remboursables"]')).toHaveText(
+    'Frais de livraison non remboursables si vous refusez à la porte un article conforme.',
+  );
+  await expect(c5, 'no line promises to keep the fee of an absent buyer').not.toContainText('absent(e)');
+  await expect(c5.locator('[data-action="payer"]'), 'her primary action').toBeEnabled();
+});
