@@ -1519,7 +1519,7 @@
  },
  {
   "key": "cl.paiement.avertissement_b",
-  "fr": "Frais de livraison non remboursables si vous refusez à la porte un article conforme.",
+  "fr": "Frais de livraison non remboursables si vous refusez à la porte un article\u00a0conforme.",
   "register": "money",
   "screenClass": "checkout"
  },
