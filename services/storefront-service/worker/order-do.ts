@@ -2538,6 +2538,15 @@ export class OrderDO {
         ...(finieAvantAcceptation(remboursement, spine.ledger.obligationsFor(origin.orderId).length)
           ? { refusee: true }
           : {}),
+        // §5.5 Option B — the article is still to be paid at the door: her
+        // sale is confirmed on its delivery fee alone. A yes/no fact, never an
+        // amount, and only while the sale is live — a refused order stays
+        // `confirmed` for ever with its door leg never paid.
+        ...(spine.doorLegState === 'due' &&
+        spine.journey.state === 'confirmed' &&
+        !finieAvantAcceptation(remboursement, spine.ledger.obligationsFor(origin.orderId).length)
+          ? { porteDue: true }
+          : {}),
         /**
          * READINESS-RETURN-1c — the preparation facts, each present ONLY once
          * Boutik+ has actually said so. Absent means « not yet », never

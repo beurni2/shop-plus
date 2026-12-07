@@ -137,18 +137,30 @@ async function saBoutique(m: Miniflare, S: Seance, stem: string): Promise<string
 }
 
 let seq = 0;
-/** One sale under HER attribution, confirmed by the provider's webhook. Answers its order id. */
-async function vendre(m: Miniflare, S: Seance, slug: string): Promise<string> {
+/**
+ * One sale under HER attribution, confirmed by the provider's webhook. Answers
+ * its order id. Paid in full unless asked otherwise; a door sale pays its
+ * delivery fee here and names a buyer contact, which the door road requires.
+ */
+async function vendre(
+  m: Miniflare,
+  S: Seance,
+  slug: string,
+  mode: 'FULL_PREPAY' | 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR' = 'FULL_PREPAY',
+): Promise<string> {
   const n = String((seq += 1)).padStart(4, '0');
   const q = await poste(m, '/checkout/quote', {
-    slug, pid: 'pv-lp-1', paymentMode: 'FULL_PREPAY', zoneTo: 'Ouagadougou',
+    slug, pid: 'pv-lp-1', paymentMode: mode, zoneTo: 'Ouagadougou',
     attributionResellerId: S.accountId, requestKey: `rk-lp-${n}-${'x'.repeat(10)}`,
   });
   const quoteId = q.json['quoteId'];
   if (typeof quoteId !== 'string') throw new Error(`setup: quote ${q.status} ${q.text}`);
   const held = await poste(m, `/checkout/quote/${encodeURIComponent(quoteId)}/reserve`, { commandId: `cmd-lp-r${n}`, holderRef: `holder-lp-${n}` });
   if (held.status !== 200) throw new Error(`setup: reserve ${held.status} ${held.text}`);
-  const o = await poste(m, '/checkout/order', { quoteId, holderRef: `holder-lp-${n}`, commandId: `cmd-lp-o${n}` });
+  const o = await poste(m, '/checkout/order', {
+    quoteId, holderRef: `holder-lp-${n}`, commandId: `cmd-lp-o${n}`,
+    ...(mode === 'FULL_PREPAY' ? {} : { contact: { phone: '76 00 99 88', quartier: 'Gounghin', repere: 'en face de la pharmacie' } }),
+  });
   if (o.status !== 200) throw new Error(`setup: order ${o.status} ${o.text}`);
   const orderId = `ord-${quoteId}`;
   const ns = await m.getDurableObjectNamespace('ORDER');
@@ -546,5 +558,47 @@ describe('LISTES-PAGES-1 — sales registered on ONE millisecond across a page e
       expect(valeur<{ fin?: string }>(fichier, RECU_VENTES)?.fin).toEqual(expect.any(String));
       demarrer();
     });
+  });
+});
+
+/**
+ * The stand-in's door sale — paid at checkout on its delivery fee alone, the
+ * article still to be paid at the door — held to the row the real Worker
+ * serves for that road: a paid sale's keys plus `porteDue`, and `porteDue` a
+ * literal `true`, never an amount. Its own small world, so the 45-sale counts
+ * above stay what they are.
+ */
+describe("the walk's stand-in answers a door sale's row the way the real Worker does", () => {
+  const persist = mkdtempSync(join(tmpdir(), 'listes-pages-porte-'));
+  let mf: Miniflare;
+  let S: Seance;
+
+  beforeAll(async () => {
+    mf = ouvrir(persist);
+    cible = mf;
+    S = await seance(mf, 'porte');
+    const slug = await saBoutique(mf, S, 'PORTE');
+    await vendre(mf, S, slug, 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR');
+  }, 60_000);
+  afterAll(async () => {
+    await mf?.dispose();
+    rmSync(persist, { recursive: true, force: true });
+  });
+
+  it('a sale still to be paid at the door: the same keys, and `porteDue: true` on both', async () => {
+    const double = await import('../../../apps/reseller-app/test/ventes-du-worker');
+    const route = double.pagesDuWorker([double.aLaPorte(double.ventes(1, 'pv-lp-1')[0]!)]);
+    const faux = (await route('/reseller/ventes', null, '?suite=1'))!;
+    const vrai = await page(mf, S, '?suite=1');
+
+    expect(vrai.status).toBe(200);
+    expect(vrai.ventes.length, 'her one sale on the real wire').toBe(1);
+    const reel = vrai.ventes[0] as unknown as Record<string, unknown>;
+    const doublee = (faux.json['ventes'] as Record<string, unknown>[])[0]!;
+    const LIGNE_PORTE = ['createdAt', 'orderId', 'porteDue', 'productVersionId', 'resellerNet', 'state', 'zoneTo'];
+    expect(Object.keys(reel).sort(), 'a door sale on the real wire').toEqual(LIGNE_PORTE);
+    expect(Object.keys(doublee).sort(), 'a door sale on the stand-in').toEqual(LIGNE_PORTE);
+    expect(reel['porteDue']).toBe(true);
+    expect(doublee['porteDue']).toBe(true);
   });
 });

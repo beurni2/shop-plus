@@ -16,7 +16,10 @@ import type { Route } from './rendu';
  *     row of THIS page that could not be read; without it, `incomplet` is
  *     true while more remain;
  *   · a cursor that is not « clock|id » is refused 400 `malformed`;
- *   · each row carries exactly the keys a paid sale carries on the wire.
+ *   · each row carries exactly the keys a paid sale carries on the wire;
+ *     a sale whose article is still to be paid at the door (`aLaPorte`)
+ *     carries those keys plus `porteDue: true` — a yes/no fact, never an
+ *     amount.
  * Its bound: it holds no clock of its own — the clock in `next` is the row's
  * `createdAt`. Her app never reads that text; it only sends it back.
  */
@@ -30,6 +33,7 @@ export interface Vente {
   readonly resellerNet: number;
   readonly productVersionId: string;
   readonly zoneTo: '';
+  readonly porteDue?: true;
 }
 
 /** `n` paid sales of 2 500 net each, newest first, one minute apart. */
@@ -44,6 +48,9 @@ export function ventes(n: number, productVersionId = 'pv-bazin'): Vente[] {
     zoneTo: '' as const,
   }));
 }
+
+/** The same sale, paid at checkout on its delivery fee alone: the article is still to be paid at the door. */
+export const aLaPorte = (v: Vente): Vente => ({ ...v, porteDue: true });
 
 export const curseur = (v: Vente): string => `${encodeURIComponent(v.createdAt)}|${encodeURIComponent(v.orderId)}`;
 

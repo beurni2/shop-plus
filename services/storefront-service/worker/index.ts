@@ -3185,6 +3185,9 @@ function projectVente(v: Record<string, unknown> | null): Record<string, unknown
     // `true` rides; anything else is « not known », never « no ».
     ...(v['livree'] === true ? { livree: true } : {}),
     ...(v['refusee'] === true ? { refusee: true } : {}),
+    // §5.5 Option B — the article is still to be paid at the door. A literal
+    // `true` or nothing: never an amount on her wire.
+    ...(v['porteDue'] === true ? { porteDue: true } : {}),
     // RELATED-PARTY-1 — §6.5 on her wire, only in the shape the order builds.
     ...(lienProche !== undefined ? { lienProche } : {}),
   };
