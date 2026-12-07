@@ -195,9 +195,27 @@ test('REAL · one supplier, one package: « 1 livraison », every quote asks wit
   const colis = page.locator('[data-role="panier-colis"]');
   await expect(colis).toContainText('Ces 2 articles arrivent ensemble, dans un seul colis.');
   await expect(colis.locator('[data-action="suivre-article"]')).toHaveCount(2);
-  // No amount crossed the wire.
-  for (const b of [...w.quotes, ...w.groupes]) expect(JSON.stringify(b)).not.toMatch(/amount|total|fcfa|prix/i);
+  // No amount crossed the wire: no field names a sum, and no field carries a
+  // number. The field names are read, never the whole body's text: her
+  // request keys are random hex, and « fcfa » is a run of hex letters.
+  for (const b of [...w.quotes, ...w.groupes]) {
+    const { noms, feuilles } = deplier(b);
+    expect(noms.filter((n) => /amount|total|fcfa|prix/i.test(n)), JSON.stringify(b)).toEqual([]);
+    expect(feuilles.filter((f) => typeof f === 'number'), JSON.stringify(b)).toEqual([]);
+  }
 });
+
+/** A request body's field names and its leaf values, at any depth. */
+function deplier(v: unknown, noms: string[] = [], feuilles: unknown[] = []): { noms: string[]; feuilles: unknown[] } {
+  if (Array.isArray(v)) for (const x of v) deplier(x, noms, feuilles);
+  else if (v !== null && typeof v === 'object') {
+    for (const [k, x] of Object.entries(v)) {
+      noms.push(k);
+      deplier(x, noms, feuilles);
+    }
+  } else feuilles.push(v);
+  return { noms, feuilles };
+}
 
 test('REAL · at the door she gives one article back TO THE RIDER: her screen shows his record, and she pays ONCE for the one she keeps; her code follows', async ({ page }) => {
   const w = await service(page);
