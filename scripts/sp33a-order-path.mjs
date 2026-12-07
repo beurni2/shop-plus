@@ -124,11 +124,14 @@ async function runMode(mode, quoteId) {
     expiresAt: reserved.state.expiresAt,
   };
 
-  // 2. THE DECISION — refuses for a stranger, decides for the holder.
+  // 2. THE DECISION — refuses for a stranger, decides for the holder. The
+  //    Worker compares the caller's claim with the receipt's holder (its house
+  //    constant-time compare) and hands the decision only the answer.
+  const tient = (claim) => claim === receipt.holderRef;
   const stranger = decideCreateOrder({
     quoteBytes: canonicalBytes,
     quoteId: quote.id,
-    holderRef: 'holder-quelquun-dautre',
+    holderMatches: tient('holder-quelquun-dautre'),
     receipt,
     now: NOW,
   });
@@ -141,7 +144,7 @@ async function runMode(mode, quoteId) {
   const decision = decideCreateOrder({
     quoteBytes: canonicalBytes,
     quoteId: quote.id,
-    holderRef: 'holder-sp33a',
+    holderMatches: tient('holder-sp33a'),
     receipt,
     now: NOW,
   });
