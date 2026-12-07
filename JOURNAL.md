@@ -1,6 +1,18 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-07 · Batch 20 on Shop+ — DEPLOYED, MERGED, buyer site and reseller app published
+
+**Founder.** « Go » (2026-12-07 12:00 UTC): release in the report's order, Shop+ last: its service, then the buyer site and the reseller app. The deploy waited for his approval in the `production` environment.
+
+**Deployed from the designated branch at `85ce216`, before the merge.** storefront-deploy 147 green at 14:42 UTC: « PROVENANCE OK — live Worker is 85ce216… speaking canon 3.35.0 », « CUSTODY ARMED — all four wires present on the live Worker », « SMOKE OK — CheckoutDO is live and refuses by name ».
+
+**Merge.** PR #25 (ci 793 green) merged as `256c507` (merge commit) at 14:43 UTC. On main: ci 794 green. pwa-preview 552 green at 15:16 UTC: « publish allowed — 256c507… is main's newest commit and ci is green on it », « NEW ADDRESS OK », and the buyer site now serves its release stamp. expo-preview 585 green at 15:16 UTC: the reseller app update was published (preview branch, message `main@256c507…`).
+
+**Live check.** service-canon-drift 517 (on the merge push) was red only on the buyer site, whose release stamp did not exist until this publish; storefront was already « OK: live runs main ». service-canon-drift 518, dispatched on main after the publish, green at 15:17 UTC: storefront « OK: live runs main », buyer site « canon=3.35.0 live=256c507 main=256c507 — OK ». The scheduled board on the old main had failed on 2026-12-05 and 2026-12-06 on one crossing test against Séra's newer main (the rider-refusal crossing); this batch's test change for it is on main now, and ci 794 ran the crossings green against Séra main and Boutik+ main. Batch 20 is fully released on Shop+.
+
+---
+
 ## 2026-12-07 · Batch 20 on Shop+ — canon 3.35.0, the shared checks, the live check three times a day, the order's money, doors, accounts and checks, and the screens' approved words · coordinator + lanes P37 and P39 · on the branch, NOT merged, NOT deployed
 
 **Founder.** « You can start working on the next batch » (2026-12-06 17:07 UTC): build only; nothing merges or deploys before his word on the batch report. His batch 19 choices card (« Yes, all of them », 2026-12-03 18:39 UTC) gave the library check and the live check three times a day; his batch 20 choices card (« Yes, all of them », 2026-12-06 17:58 UTC) gave canon 3.35.0, including « no photo means not on sale » on the Boutik+ side, which the crossing tests here now meet.
