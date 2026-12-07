@@ -376,4 +376,36 @@ describe('provider confirmations the order refuses — nothing reaches the book,
     expect({ status: res.status, error: res.body['error'] }).toEqual({ status: 409, error: 'out_of_order' });
     expect((await audit(t.orderId)).reconAlerts.map((a) => [a.payload['alert'], a.payload['local_state']])).toEqual([['conflicting_provider_confirmation', 'confirmed']]);
   });
+
+  it('a door confirmation one franc short or one franc over is refused by its amount and alerted; door still due, no door money, no door signal; the right franc then pays the door', async () => {
+    mf ??= monter();
+    const S = await seance(monde(), 'cr5');
+    const c = await commande(S, '0005', '76 10 20 35', PORTE);
+    await payer(c.orderId, c.paye);
+    await chargerPorte(c.orderId, '0005');
+    const cle = (await audit(c.orderId)).legKeys['door'];
+    expect(typeof cle).toBe('string');
+
+    // Her door charge's own id; only the franc is wrong. Each is its own delivery from the provider.
+    for (const [montant, envoi] of [[c.du - 1, 'court'], [c.du + 1, 'plus']] as const) {
+      const event = confirmationPorte(c.orderId, montant, { payment_attempt_id: cle }) as { envelope: Record<string, unknown> };
+      event.envelope = { ...event.envelope, command_id: `whk-porte-${envoi}-${c.orderId}` };
+      const res = await webhookPorte(event);
+      expect({ montant, status: res.status, error: res.body['error'] }).toEqual({ montant, status: 422, error: 'amount_mismatch' });
+    }
+
+    const apres = await audit(c.orderId);
+    expect(apres.doorLeg).toBe('due');
+    expect(apres.escrow?.paymentLegs.map((l) => [l.legType, l.amount])).toEqual([['checkout', c.paye]]);
+    expect(apres.reconAlerts.map((a) => [a.payload['alert'], a.payload['leg'], a.payload['provider_amount'], a.payload['expected_amount']])).toEqual([
+      ['provider_amount_contradicts_quote', 'door', c.du - 1, c.du],
+      ['provider_amount_contradicts_quote', 'door', c.du + 1, c.du],
+    ]);
+    expect('doorSignal' in (await auDo(c.orderId, '/entry/outbox'))).toBe(false);
+
+    // Control: the same charge, the right franc.
+    const juste = await webhookPorte(confirmationPorte(c.orderId, c.du, { payment_attempt_id: cle }));
+    expect(juste.status).toBe(200);
+    expect((await audit(c.orderId)).doorLeg).toBe('paid');
+  });
 });
