@@ -20,7 +20,9 @@ import { JOUR, sansCleNiAlarme, vieillir } from './vieillir';
  *   · the end of an order is read on the Worker's own clock: a time written
  *     by Séra or the provider later than it cannot push her erase away;
  *   · the number a pay-at-door attempt is tried with, kept (as a fingerprint)
- *     by an order that is never born, leaves with the quote's own erase;
+ *     by an order that is never born, leaves with the quote's own erase — and
+ *     one an older release kept with no end of its own takes the quote's end
+ *     the next time the quote is used;
  *   · the founder recording a doorstep refusal is answered with the rung,
  *     never with her number;
  *   · an order that ended while an older release ran is still woken by the
@@ -47,6 +49,7 @@ const CONTACT = 'buyer-contact';
 const NOTE = 'note-vocale-a-effacer';
 const PORTE = 'porte-telephone';
 const FIN = 'adresse-fin';
+const PORTE_FIN = 'porte-telephone-fin';
 const MARCHE = 'reveil-adresses';
 
 const SUPPLY = [
@@ -321,6 +324,16 @@ describe('every copy of her private data is reached by its erase', () => {
     vu['nonNee'] = orderId;
   }, LIMITE);
 
+  it('another pay-at-door attempt the ladder turns away (a fact for the erase below: an older release will have kept it)', async () => {
+    const q = await devis('pv-ce-2', DOOR);
+    const holderRef = 'holder-ce-porte-ancienne';
+    await reserver(q.quoteId, holderRef, 'cmd-rsv-ce-porte-ancienne-1');
+    const refus = await post('/checkout/order', { quoteId: q.quoteId, holderRef, commandId: 'cmd-order-ce-porte-ancienne-1', contact: contact(vu['refusPhone']!) });
+    expect(`${refus.status} ${String(refus.json['error'] ?? refus.json['reason'])}`, refus.text).toMatch(/^4\d\d pay_at_door_not_eligible$/);
+    vu['nonNeeAncienne'] = `ord-${q.quoteId}`;
+    vu['nonNeeAncienneQuote'] = q.quoteId;
+  }, LIMITE);
+
   it('an order that ended while an older release ran (a fact for the walk below)', async () => {
     const q = await devis('pv-ce-1');
     const holderRef = 'holder-ce-ancienne';
@@ -338,10 +351,12 @@ describe('every copy of her private data is reached by its erase', () => {
   }, LIMITE);
 
   it('31 days on: each copy is gone from where it was kept', async () => {
-    const hex = Object.fromEntries(await Promise.all(['retry', 'panierA', 'panierB', 'echec', 'futur', 'nonNee', 'ancienne'].map(async (k) => [k, await hexDe(vu[k]!)])));
+    const hex = Object.fromEntries(await Promise.all(['retry', 'panierA', 'panierB', 'echec', 'futur', 'nonNee', 'nonNeeAncienne', 'ancienne'].map(async (k) => [k, await hexDe(vu[k]!)])));
     await arreter();
     // The older release: it never armed this order's erase, and its walk reached the end of the book.
     sansCleNiAlarme(fichierDe(persist, 'OrderDO', hex['ancienne']!), FIN);
+    // The older release kept her number's fingerprint with no end of its own, and armed no erase.
+    sansCleNiAlarme(fichierDe(persist, 'OrderDO', hex['nonNeeAncienne']!), PORTE_FIN);
     const marche = valeur<Record<string, unknown>>(fichierDe(persist, 'DispatchIndexDO', vu['index']!), MARCHE);
     expect(marche?.['fin'], 'the walk had reached the end of the book').toEqual(expect.any(String));
     ecrire(fichierDe(persist, 'DispatchIndexDO', vu['index']!), [[MARCHE, { lignes: Number(marche!['lignes']), passages: Number(marche!['passages']), fin: marche!['fin'] }]]);
@@ -351,13 +366,17 @@ describe('every copy of her private data is reached by its erase', () => {
     // A newer release starts: the founder opens his console.
     monter();
     expect((await call('/checkout/dispatch?limit=40', { headers: cleC })).status).toBe(200);
+    // Her quote is used again (its slot still hers): the ladder turns it away again, and the fingerprint takes the quote's end.
+    const encore = await post('/checkout/order', { quoteId: vu['nonNeeAncienneQuote'], holderRef: 'holder-ce-porte-ancienne', commandId: 'cmd-order-ce-porte-ancienne-2', contact: contact(vu['refusPhone']!) });
+    expect(`${encore.status} ${String(encore.json['error'] ?? encore.json['reason'])}`, encore.text).toMatch(/^4\d\d pay_at_door_not_eligible$/);
     await sleep(3_000);
     await arreter();
+    expect(valeur(fichierDe(persist, 'OrderDO', hex['nonNeeAncienne']!), PORTE_FIN), 'used again, the fingerprint took its quote\'s end').toEqual(expect.any(String));
 
     vieillir(persist, 31 * JOUR);
     monter();
     // Each object is woken (a request loads it; its own alarm, now due, runs).
-    for (const k of ['echec', 'futur', 'nonNee', 'ancienne']) await ordre(vu[k]!, '/entry/audit');
+    for (const k of ['echec', 'futur', 'nonNee', 'nonNeeAncienne', 'ancienne']) await ordre(vu[k]!, '/entry/audit');
     await sleep(4_000);
     await arreter();
 
@@ -372,6 +391,7 @@ describe('every copy of her private data is reached by its erase', () => {
     ).toEqual([{ quartier: 'Secteur 99' }, vu['echecRef'], true]);
     expect.soft(magasin(hex['futur']!, CONTACT), 'the order delivered « in the future »: her address erased').toEqual({ quartier: 'Secteur 99' });
     expect.soft(valeur(fichierDe(persist, 'OrderDO', hex['nonNee']!), PORTE) ?? null, 'the order never born: her number\'s fingerprint erased').toBeNull();
+    expect.soft(valeur(fichierDe(persist, 'OrderDO', hex['nonNeeAncienne']!), PORTE) ?? null, 'the order never born, kept by an older release: her number\'s fingerprint erased').toBeNull();
     expect.soft(magasin(hex['ancienne']!, CONTACT), 'the order that ended under an older release: her address erased').toEqual({ quartier: 'Secteur 99' });
     monter();
   }, LIMITE);

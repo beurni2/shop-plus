@@ -3617,14 +3617,20 @@ export class OrderDO {
   private async telephoneDeLaPorte(phone: string, expiry: string): Promise<boolean> {
     const empreinte = await sha256Hex(cleAcheteur(phone) ?? phone);
     const tenu = await this.state.storage.get<string>(PORTE_TELEPHONE_KEY);
-    if (tenu !== undefined) return tenu === empreinte;
-    // Its own write, before the rung is read: the pin must stand even when this attempt is refused, so it stays outside the order's saves.
-    await this.state.storage.put({ [PORTE_TELEPHONE_KEY]: empreinte, [PORTE_TELEPHONE_FIN_KEY]: expiry });
+    if (tenu === undefined) {
+      // Its own write, before the rung is read: the pin must stand even when this attempt is refused, so it stays outside the order's saves.
+      await this.state.storage.put({ [PORTE_TELEPHONE_KEY]: empreinte, [PORTE_TELEPHONE_FIN_KEY]: expiry });
+    } else if ((await this.state.storage.get<string>(PORTE_TELEPHONE_FIN_KEY)) === undefined) {
+      // A pin an older release wrote has no end of its own: it takes this quote's.
+      await this.state.storage.put(PORTE_TELEPHONE_FIN_KEY, expiry);
+    } else {
+      return tenu === empreinte;
+    }
     // Its erase, should the order never be born (`veillerAdresse`).
     const du = (instantLu(expiry) ?? Date.now()) + DELAI_ADRESSE_MS;
     const existing = await this.state.storage.getAlarm().catch(() => null);
     if (existing === null || existing > du) await this.state.storage.setAlarm(du).catch((e) => this.rearmeEchoue(e));
-    return true;
+    return tenu === undefined || tenu === empreinte;
   }
 
   /** The single door's refusal, if any: the pin, then the §6.4 rung. A rung
