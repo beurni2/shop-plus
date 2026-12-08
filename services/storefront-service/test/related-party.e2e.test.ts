@@ -313,6 +313,23 @@ describe('RELATED-PARTY-1 — §6.5 on the real Worker: her own number voids the
     expect((lu.body['obligations'] as Obligation[]).find((o) => o.party.startsWith('reseller:'))?.state).toBe('Held');
   });
 
+  for (const [n, nom, ecrire] of [
+    ['0011', 'with the trunk 0 the buyer site keeps', (d: string) => `0${d.slice(0, 1)} ${d.slice(1, 3)} ${d.slice(3, 5)} ${d.slice(5, 7)} ${d.slice(7)}`],
+    ['0012', '« +226 (0) … »', (d: string) => `+226 (0) ${d.slice(0, 2)} ${d.slice(2, 4)} ${d.slice(4, 6)} ${d.slice(6)}`],
+  ] as const) {
+    it(`HER OWN NUMBER written ${nom} is still her own number ⇒ auto-void, her line held`, async () => {
+      const S = await seance(mf, `rp${n}`);
+      const huit = (await sonNumero(S)).replace(/\D/g, '').replace(/^226(?=\d{8}$)/, '');
+      expect(huit).toMatch(/^\d{8}$/);
+      const orderId = await commandePayee(S, n, ecrire(huit));
+      const res = await livree(orderId);
+      expect(res.status, await res.text()).toBe(200);
+      const lu = await lectureFondateur(orderId);
+      expect((lu.body['decision'] as Record<string, unknown>)['outcome']).toBe('auto_void');
+      expect(ligne(await obligations(orderId), 'reseller:')?.state, 'her commission is HELD').toBe('Held');
+    });
+  }
+
   it('A DIFFERENT number ⇒ clear: nothing held, nothing on her wire, and there is nothing to contest', async () => {
     const S = await seance(mf, 'rp2');
     const orderId = await commandePayee(S, '0002', '76 00 99 88');

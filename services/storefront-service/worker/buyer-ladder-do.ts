@@ -2,7 +2,10 @@ import { estRestauration, restauration } from './restauration.js';
 import {
   appliquerRefus,
   cleAcheteur,
+  decideBuyerRung,
   eligibiliteInitiale,
+  familleDuNumero,
+  PREPAY_ONLY_WINDOW_DAYS,
   REFUSAL_REASONS,
   type RefusalReason,
 } from '@shop-plus/commerce-core';
@@ -89,12 +92,47 @@ interface RefusApplique {
   readonly record: unknown;
   readonly rung: string;
   readonly escalated: boolean;
+  /** When it was recorded. Absent on entries an earlier release wrote. */
+  readonly at?: string;
+  /** « Annuler ce signalement »: when the founder took it back. It then counts for nothing. */
+  readonly annuleLe?: string;
 }
 
 /** The DO name for a buyer, or `null` when her phone cannot be keyed. */
 export function ladderName(phone: string): string | null {
   const key = cleAcheteur(phone);
   return key === null ? null : `ladder:${key}`;
+}
+
+/**
+ * Every ladder her number can be stored under (`familleDuNumero`), the one
+ * she typed first, or `null` when it cannot be keyed. A reader asks them all;
+ * a writer keeps the one that already holds her record.
+ */
+export function ladderNames(phone: string): readonly string[] | null {
+  const key = cleAcheteur(phone);
+  return key === null ? null : familleDuNumero(key).map((k) => `ladder:${k}`);
+}
+
+const MAX_ID = 191;
+const idsLus = (v: unknown): string[] | null =>
+  Array.isArray(v) && v.length > 0 && v.length <= 64 && v.every((x) => typeof x === 'string' && x !== '' && x.length <= MAX_ID)
+    ? (v as string[])
+    : null;
+
+/**
+ * When a fault happened, for recomputing her record without one taken back:
+ * its own instant; on an entry an earlier release wrote at the second rung,
+ * the instant its window was opened from; otherwise the instant the router
+ * read on the order's own stored Séra event (`instants`).
+ */
+function instantDe(orderId: string, e: RefusApplique, instants: Record<string, string>): string | undefined {
+  if (e.at !== undefined) return e.at;
+  const fin = (e.record as { prepayOnlyUntil?: unknown } | null)?.prepayOnlyUntil;
+  if (e.rung === 'prepay_only_window' && typeof fin === 'string' && !Number.isNaN(Date.parse(fin))) {
+    return new Date(Date.parse(fin) - PREPAY_ONLY_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  }
+  return instants[orderId];
 }
 
 interface Env {
@@ -131,7 +169,7 @@ export class BuyerLadderDO {
      */
     if (request.method === 'POST' && pathname === '/entry/refusal') {
       const body = (await request.json().catch(() => null)) as
-        | { buyerRef?: unknown; reason?: unknown; at?: unknown; orderId?: unknown }
+        | { buyerRef?: unknown; reason?: unknown; at?: unknown; orderId?: unknown; colis?: unknown }
         | null;
       if (body === null) return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
 
@@ -155,6 +193,9 @@ export class BuyerLadderDO {
       if (typeof at !== 'string' || Number.isNaN(Date.parse(at))) {
         return Response.json({ ok: false, reason: 'bad_field', field: 'at' }, { status: 400 });
       }
+      // The orders that left in one bag with this one: one refused doorstep.
+      const colis = body.colis === undefined ? [orderId] : idsLus(body.colis);
+      if (colis === null) return Response.json({ ok: false, reason: 'bad_field', field: 'colis' }, { status: 400 });
 
       // ═══ THE KEY IS CONSULTED BEFORE ANYTHING IS DECIDED ═══
       //
@@ -163,7 +204,8 @@ export class BuyerLadderDO {
       // rule that changes between deploys can never make a retry disagree with
       // the note that is already on her record.
       const deja = await this.state.storage.get<RefusApplique>(refusKey(orderId));
-      if (deja !== undefined) {
+      // A fault the founder took back counts for nothing: a new « Signaler » replaces it.
+      if (deja !== undefined && deja.annuleLe === undefined) {
         if (deja.reason !== reason) {
           return Response.json(
             { ok: false, reason: 'already_recorded', recorded: deja.reason },
@@ -181,6 +223,19 @@ export class BuyerLadderDO {
           replay: true,
         });
       }
+      // ONE DOORSTEP, ONE FAULT (founder choice 14): a fault standing on
+      // another article of the same bag answers for the whole bag, and
+      // nothing is recorded again.
+      for (const autre of colis) {
+        if (autre === orderId) continue;
+        const surLeColis = await this.state.storage.get<RefusApplique>(refusKey(autre));
+        if (surLeColis !== undefined && surLeColis.annuleLe === undefined) {
+          return Response.json(
+            { ok: false, reason: 'already_recorded_for_package', recorded: surLeColis.reason, orderId: autre },
+            { status: 409 },
+          );
+        }
+      }
 
       const stored = await this.state.storage.get<Parameters<typeof appliquerRefus>[0]>(RECORD_KEY);
       const current = stored ?? eligibiliteInitiale(buyerRef);
@@ -197,9 +252,91 @@ export class BuyerLadderDO {
           record: decision.record,
           rung: decision.rung,
           escalated: decision.escalated,
+          at,
         } satisfies RefusApplique,
       });
       return Response.json({ ok: true, record: decision.record, rung: decision.rung, escalated: decision.escalated });
+    }
+
+    /**
+     * THE BAG'S FAULT IN FORCE, for the founder's dispatch rows: the order it
+     * stands on and its reason, or null. INTERNAL ONLY.
+     */
+    if (request.method === 'POST' && pathname === '/entry/signalement') {
+      const body = (await request.json().catch(() => null)) as { orderIds?: unknown } | null;
+      const ids = idsLus(body?.orderIds);
+      if (ids === null) return Response.json({ ok: false, reason: 'bad_field', field: 'orderIds' }, { status: 400 });
+      for (const id of ids) {
+        const e = await this.state.storage.get<RefusApplique>(refusKey(id));
+        if (e !== undefined && e.annuleLe === undefined) {
+          return Response.json({ ok: true, signalement: { orderId: id, reason: e.reason } });
+        }
+      }
+      return Response.json({ ok: true, signalement: null });
+    }
+
+    /**
+     * « ANNULER CE SIGNALEMENT » (founder choice 16) — the fault standing on
+     * the named order, or else on its bag, is taken back: kept and marked,
+     * never erased, and her record is worked out again by `appliquerRefus`
+     * from the faults still standing, in the order they happened. A second
+     * press answers the same, as a replay. INTERNAL ONLY: the founder's
+     * key-C door names the bag from the order's own record.
+     *
+     * An entry an earlier release wrote carries no instant; the second rung's
+     * is read off its own window, and any other is asked of the router
+     * (`instants_needed`), which reads it on that order's stored Séra event.
+     */
+    if (request.method === 'POST' && pathname === '/entry/refusal/cancel') {
+      const body = (await request.json().catch(() => null)) as { orderIds?: unknown; at?: unknown; instants?: unknown } | null;
+      const ids = idsLus(body?.orderIds);
+      if (ids === null) return Response.json({ ok: false, reason: 'bad_field', field: 'orderIds' }, { status: 400 });
+      const at = body?.at;
+      if (typeof at !== 'string' || Number.isNaN(Date.parse(at))) {
+        return Response.json({ ok: false, reason: 'bad_field', field: 'at' }, { status: 400 });
+      }
+      const brut = body?.instants ?? {};
+      if (brut === null || typeof brut !== 'object' || Array.isArray(brut) || Object.values(brut).some((v) => typeof v !== 'string' || Number.isNaN(Date.parse(v)))) {
+        return Response.json({ ok: false, reason: 'bad_field', field: 'instants' }, { status: 400 });
+      }
+      const instants = brut as Record<string, string>;
+
+      let cible: { id: string; e: RefusApplique } | undefined;
+      let dejaPris: { id: string; e: RefusApplique } | undefined;
+      for (const id of ids) {
+        const e = await this.state.storage.get<RefusApplique>(refusKey(id));
+        if (e === undefined) continue;
+        if (e.annuleLe === undefined) {
+          cible = { id, e };
+          break;
+        }
+        if (dejaPris === undefined || e.annuleLe > (dejaPris.e.annuleLe ?? '')) dejaPris = { id, e };
+      }
+      if (cible === undefined) {
+        if (dejaPris === undefined) return Response.json({ ok: false, reason: 'nothing_recorded' }, { status: 404 });
+        const record = await this.state.storage.get<unknown>(RECORD_KEY);
+        return Response.json({ ok: true, cancelled: dejaPris.e.reason, orderId: dejaPris.id, record, replay: true });
+      }
+
+      const debout: { id: string; e: RefusApplique; instant: string | undefined }[] = [];
+      for (const [cle, e] of await this.state.storage.list<RefusApplique>({ prefix: 'refus:' })) {
+        const id = cle.slice('refus:'.length);
+        if (id === cible.id || e.annuleLe !== undefined) continue;
+        debout.push({ id, e, instant: instantDe(id, e, instants) });
+      }
+      const manquants = debout.filter((d) => d.instant === undefined).map((d) => d.id);
+      if (manquants.length > 0) {
+        return Response.json({ ok: false, reason: 'instants_needed', orderIds: manquants }, { status: 409 });
+      }
+      debout.sort((a, b) => (a.instant! < b.instant! ? -1 : a.instant! > b.instant! ? 1 : a.id < b.id ? -1 : 1));
+      const buyerRef = (await this.state.storage.get<string>('buyerRef')) ?? 'anonyme';
+      let record = eligibiliteInitiale(buyerRef);
+      for (const d of debout) record = appliquerRefus(record, d.e.reason, d.instant!).record;
+      await this.state.storage.put({
+        [RECORD_KEY]: record,
+        [refusKey(cible.id)]: { ...cible.e, annuleLe: at } satisfies RefusApplique,
+      });
+      return Response.json({ ok: true, cancelled: cible.e.reason, orderId: cible.id, record });
     }
 
     return Response.json({ ok: false, reason: 'not_found' }, { status: 404 });
@@ -214,13 +351,36 @@ export class BuyerLadderDO {
  * mode, the same way an unreadable supply projection does.
  */
 export async function lireEligibilite(env: Env, phone: string): Promise<unknown | undefined> {
-  const name = ladderName(phone);
-  if (name === null || env.LADDER === undefined) return undefined;
-  const res = await env.LADDER.get(env.LADDER.idFromName(name))
-    .fetch(new Request('https://do/entry'))
-    .catch(() => null);
-  if (res === null) return undefined;
-  const body = (await res.json().catch(() => null)) as { ok?: boolean; record?: unknown } | null;
-  if (body?.ok !== true) return undefined;
-  return body.record;
+  const names = ladderNames(phone);
+  if (names === null || env.LADDER === undefined) return undefined;
+  // ONE NUMBER, ANY SPELLING: every ladder it can be stored under is read,
+  // and the first one whose rung refuses the door is the answer; otherwise
+  // the one she typed. One that cannot be read refuses, as it always has.
+  const records: unknown[] = [];
+  for (const name of names) {
+    const res = await env.LADDER.get(env.LADDER.idFromName(name))
+      .fetch(new Request('https://do/entry'))
+      .catch(() => null);
+    if (res === null) return undefined;
+    const body = (await res.json().catch(() => null)) as { ok?: boolean; record?: unknown } | null;
+    if (body?.ok !== true) return undefined;
+    records.push(body.record);
+  }
+  const now = new Date().toISOString();
+  return records.find((r) => !decideBuyerRung(r, now).allowed) ?? records[0];
+}
+
+/**
+ * THE LADDER A NEW FAULT IS WRITTEN ON: of every ladder her number can be
+ * stored under, the first that already holds a record; otherwise the one she
+ * typed. `undefined` when one cannot be read.
+ */
+export async function ladderTenu(ladder: DurableObjectNamespace, names: readonly string[]): Promise<string | undefined> {
+  for (const name of names) {
+    const res = await ladder.get(ladder.idFromName(name)).fetch(new Request('https://do/entry')).catch(() => null);
+    const body = res === null ? null : ((await res.json().catch(() => null)) as { ok?: boolean; known?: boolean } | null);
+    if (body?.ok !== true) return undefined;
+    if (body.known === true) return name;
+  }
+  return names[0];
 }

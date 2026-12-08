@@ -10,11 +10,11 @@
 //
 //   node scripts/certifier-reponses.mjs [--garder <releve.jsonl>]      run the suites, check
 //   node scripts/certifier-reponses.mjs --releve <releve.jsonl> [--portes <json>]   check a relevé already taken
-//   node scripts/certifier-reponses.mjs --enregistrer <out.json>       run the suites, write the recording
+//   node scripts/certifier-reponses.mjs --enregistrer <out.json> [--portes <json>]   run the suites, write the recording
 import { execSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -34,7 +34,9 @@ if (releve === undefined) {
   writeFileSync(releve, '');
   // vitest exits non-zero on any failing test, which throws here: a relevé is
   // only ever taken from a green run.
-  execSync('pnpm exec vitest run e2e', { cwd: SERVICE, env: { ...process.env, REPONSES_RELEVE: releve }, stdio: 'inherit' });
+  // a door named by --portes is watched too, even before it is recorded
+  const enPlus = opt('--portes') === undefined ? {} : { REPONSES_PORTES: resolve(opt('--portes')) };
+  execSync('pnpm exec vitest run e2e', { cwd: SERVICE, env: { ...process.env, REPONSES_RELEVE: releve, ...enPlus }, stdio: 'inherit' });
 }
 const portes =
   opt('--portes') === undefined

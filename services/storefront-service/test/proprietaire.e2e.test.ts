@@ -178,7 +178,7 @@ const publier = (storefrontId: string | undefined, listingId: string, headers: R
     body: JSON.stringify({
       commandId, listingId, ...(storefrontId === undefined ? {} : { storefrontId }), resellerId,
       productVersionId: PID, offerVersion: 'ov-own-1', markup: 1_000,
-      stockAssurance: { source: 'hub' }, correlationId: `corr-${listingId}`, at: T0,
+      correlationId: `corr-${listingId}`, at: T0,
     }),
   });
 
@@ -201,7 +201,7 @@ const publierPid = (storefrontId: string, listingId: string, headers: Record<str
     body: JSON.stringify({
       commandId: `cmd-${listingId}`, listingId, storefrontId, resellerId,
       productVersionId: pid, offerVersion, markup: 1_000,
-      stockAssurance: { source: 'hub' }, correlationId: `corr-${listingId}`, at: T0,
+      correlationId: `corr-${listingId}`, at: T0,
     }),
   });
 
@@ -338,7 +338,7 @@ describe('RESELLER-AUTH-1 — a session creates, and creates only as herself', (
       headers: B.bearer,
       body: JSON.stringify({
         commandId: 'cmd-reecrit', listingId: LST_A, storefrontId: SF_B, resellerId: B.accountId,
-        productVersionId: PID, offerVersion: 'ov-own-1', markup: 500, stockAssurance: { source: 'hub' }, correlationId: 'corr-reecrit', at: T0,
+        productVersionId: PID, offerVersion: 'ov-own-1', markup: 500, correlationId: 'corr-reecrit', at: T0,
       }),
     });
     expect(reecrit.status, reecrit.text).toBe(403);
@@ -350,7 +350,7 @@ describe('RESELLER-AUTH-1 — a session creates, and creates only as herself', (
       headers: B.bearer,
       body: JSON.stringify({
         commandId: `cmd-${LST_A}`, listingId: LST_A, storefrontId: SF_B, resellerId: B.accountId,
-        productVersionId: PID, offerVersion: 'ov-own-1', markup: 1_000, stockAssurance: { source: 'hub' }, correlationId: 'corr-rejoue', at: T0,
+        productVersionId: PID, offerVersion: 'ov-own-1', markup: 1_000, correlationId: 'corr-rejoue', at: T0,
       }),
     });
     expect(rejoue.status).toBe(403);

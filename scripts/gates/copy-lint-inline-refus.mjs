@@ -136,7 +136,7 @@ const TABLES = [
     echec_titre: L(), echec_corps: C(), echec_action: L(), reference: L(), etape_suivre: C(),
   }],
   ['cl.merci', 'selling', { titre_avant: L(), corps: G(), prenom_label: L(), prenom_manque: S(), action: L(), message: G(['{prenom}', '{article}', '{lien}']) }],
-  ['cl.porte', 'money', { reste_apayer: L(), echec_titre: L(), echec_corps: C(), echec_action: L() }],
+  ['cl.porte', 'money', { reste_apayer: L(), echec_titre: L(), echec_corps: C(), epuise_corps: C(), echec_action: L() }],
   ['cl.operateur', 'money', { titre: L(), corps: C(['{X}']), cle: L(), attente: S(), loi: C(), porte_titre: L(), porte_loi: C() }],
 ];
 
@@ -285,7 +285,7 @@ const ECRANS = {
   // COLIS-FOURNISSEUR-1 — one package per supplier: « 1 livraison », and what the rider recorded at the package's door
   'cl.panier.livraison_une': M('money', L()), 'cl.panier.colis_ensemble': M('money', S(['{n}'])),
   'cl.c8.colis_titre': M('money', L()), 'cl.c8.colis_sous': M('money', S()), 'cl.c8.colis_a_payer': M('money', L()),
-  'cl.c8.colis_rendu': M('money', L()), 'cl.c8.colis_aucun': M('money', S()),
+  'cl.c8.colis_rendu': M('money', L()), 'cl.c8.colis_aucun': M('money', S()), 'cl.c8.colis_indisponible': M('money', L()), 'cl.c8.colis_rien_a_payer': M('money', S()),
   // REMBOURSEMENT-1 — her refund on the tracking: the sum, where it goes, and
   // why the delivery fee stays paid when she refused a parcel that came.
   'cl.remboursement.overline': M('money', L()), 'cl.remboursement.en_cours': M('money', C(['{X}'])),

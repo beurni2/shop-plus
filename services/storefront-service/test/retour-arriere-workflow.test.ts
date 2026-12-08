@@ -27,7 +27,7 @@ import { API, BASE, MARQUE, COURRIEL, RACINE, V, bascules, etapeRetour, etapes, 
  */
 
 /** The founder's floor for this service, and the releases deployed before the stamp existed. */
-const PLANCHER = { sha: '85ce216a5c31fa7f43a1b21b7de7935d6ad3a695', label: 'storefront-deploy 147' };
+const PLANCHER = { sha: '2a73b1a12e9324d681a44cca801c17c2bc4f41c4', label: 'storefront-deploy 149' };
 const CONNUES = [
   { id: 'c5844651-55ed-419f-907e-d4d3958b8043', sha: '85ce216a5c31fa7f43a1b21b7de7935d6ad3a695', label: 'storefront-deploy 147' },
   { id: 'd20c62b0-45ae-490c-b4dd-23172057545e', sha: '0e14ebc940cc2476369a64e52213be588ac7c095', label: 'storefront-deploy 148' },
@@ -82,8 +82,8 @@ describe('the floor, the shared decision and the stamp, as written', () => {
 describe('the page the founder reads before a rollback', () => {
   it('says the floor and why, what pauses there, that nothing goes below it, the keys rule and the reader-first rule', () => {
     const page = lire('docs/runbooks/ROLLBACK.md');
-    expect(page).toContain('storefront-deploy 147');
-    expect(page).toContain('85ce216');
+    expect(page).toContain('storefront-deploy 149');
+    expect(page).toContain('2a73b1a');
     expect(page).toMatch(/never below the floor/i);
     expect(page).toMatch(/only the founder raises it/i);
     expect(page).toMatch(/keys_go_back/);

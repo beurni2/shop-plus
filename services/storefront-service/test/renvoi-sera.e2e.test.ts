@@ -178,6 +178,9 @@ async function garde(request: Request): Promise<Response> {
 
 const livre = new Map<string, { status: string; asOf: string }>();
 const livreEnPanne = new Set<string>();
+/** Séra's answer for this order is held open until `lacherSera` is called (then a 503), so a test can act while a send is on the wire. */
+let tenue: { orderId: string; lacher: Promise<void> } | null = null;
+let tenuesEnVol = 0;
 const rembobinerLivre = (orderId: string): void => {
   livre.delete(orderId);
 };
@@ -192,6 +195,12 @@ async function reseau(request: Request): Promise<Response> {
     return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
   }
   const orderId = fait['orderId'] as string;
+  if (tenue !== null && tenue.orderId === orderId) {
+    tenuesEnVol += 1;
+    traces.push({ porte: 'funding', orderId, corps, status: 503, reponse: { ok: false } });
+    await tenue.lacher;
+    return Response.json({ ok: false }, { status: 503 });
+  }
   if (livreEnPanne.has(orderId)) return Response.json({ ok: false }, { status: 503 });
   const arrive = { status: fait['status'] as string, asOf: fait['asOf'] as string };
   const garde_ = livre.get(orderId);
@@ -699,4 +708,26 @@ describe('RENVOI-SERA — her code is in no answer and no log line; the service 
       expect(l[0]).toMatchObject({ route: ROUTE, method: 'POST', status: 202, orderId: c.orderId });
     }
   });
+});
+
+describe('RENVOI-SERA — a parcel declared lost while its fact is on the wire: the loss stands', () => {
+  it('the send that was out when the loss landed never writes its copy back, and no « funded » leaves after the loss', async () => {
+    const c = await payeeEtLivree('31');
+    let lacher!: () => void;
+    tenue = { orderId: c.orderId, lacher: new Promise<void>((r) => { lacher = r; }) };
+    tenuesEnVol = 0;
+    expect((await renvoyer(c.orderId, { commandId: 'renvoi-perte-31' })).status).toBe(202);
+    await jusqua(() => tenuesEnVol, (n) => n >= 1);
+    expect(tenuesEnVol, 'a send is on the wire').toBeGreaterThanOrEqual(1);
+    expect((await progres(SERA_SECRET, perdu(c.orderId))).json).toMatchObject({ ok: true, status: 'recorded' });
+    expect((await boite(c.orderId)).seraOutbox?.status).toBe('abandoned');
+    const envoisALaPerte = tracesDe(c.orderId, 'funding').length;
+
+    tenue = null;
+    lacher();
+    await pause(3_000);
+    // Asked of the order's own row, and of what reached Séra.
+    expect((await boite(c.orderId)).seraOutbox?.status, 'the loss still stands on the row').toBe('abandoned');
+    expect(tracesDe(c.orderId, 'funding').length, 'nothing left for Séra after the loss').toBe(envoisALaPerte);
+  }, 60_000);
 });

@@ -355,3 +355,28 @@ describe('CHANGER-MARGE-1 — the verifier’s findings, walked', () => {
     screen.unmount();
   });
 });
+
+describe('a price she signed but could not read back is never quoted', () => {
+  it('the read-back and Partager’s own read both fail: the preview and the message carry the product and her link, no price; she is told to reopen Ma vitrine', async () => {
+    const m = monde({ mode: 'ok', envois: [] }, { lecturesEnPanne: 2 });
+    const screen = await surVitrine(m.routes);
+    const rn = (await import('react-native')) as unknown as { Share: { shared: { message?: string }[] } };
+    rn.Share.shared.length = 0;
+    await ouvrirEtTaper(screen, '2400');
+    await screen.press('Signer ce nouveau prix');
+    await laisser(screen);
+    expect(m.etat.signe?.prix, 'the service now signs 12 400').toBe(12_400);
+    await screen.press('Partager');
+    await laisser(screen);
+    const apercu = screen.texts().join(' | ');
+    expect(apercu, 'no price the link no longer charges').not.toContain(formatFcfa(12_000));
+    expect(apercu, 'no price at all while it is unread').not.toMatch(/Prix\s:/);
+    expect(screen.shows('Nouveau prix envoyé. Rouvrez Ma vitrine pour le voir.')).toBe(true);
+    expect(screen.canPress('Partager ce produit'), 'she can still share the product').toBe(true);
+    await screen.press('Partager ce produit');
+    await laisser(screen);
+    expect(rn.Share.shared, 'the message left').toHaveLength(1);
+    expect(String(rn.Share.shared[0]?.message ?? '')).toMatch(/^Regardez « Bazin riche » sur ma vitrine : \S+\/s\/boutique-0001\?pid=pv-bazin$/);
+    screen.unmount();
+  });
+});

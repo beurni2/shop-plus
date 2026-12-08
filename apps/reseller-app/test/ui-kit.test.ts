@@ -57,9 +57,11 @@ describe('WO-4.2R visual layer (reseller-app)', () => {
     // anyone. The claim is rewritten, not dropped: the hero survives, the label
     // still comes from the catalog (never inline), and the amount is now the
     // « Locked » rung — the one net that is settled and unambiguously hers.
+    // The hero is the KIT's count-up (its tokens, its clock, the catalog's
+    // money template), never a component of the switched-off Cercle code.
     const app = read('App.tsx');
-    expect(app).toMatch(/<PendingHero/);
-    expect(app).toMatch(/label=\{t\(p\.titreKey\)\} amount=\{p\.netFcfa\}/);
+    expect(app).toMatch(/<CountUpAmount label=\{t\(p\.titreKey\)\} amount=\{p\.netFcfa\} template=\{t\('gains\.hero_montant'\)\}/);
+    expect(app).not.toMatch(/PendingHero/);
     // …and the retired fiction is GONE, asserted directly so it cannot return.
     expect(app).not.toMatch(/ce\.gains_paye_semaine/);
     expect(app).not.toMatch(/amount=\{enAttenteNet\(\)\}/);

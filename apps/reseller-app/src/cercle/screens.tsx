@@ -204,38 +204,6 @@ function ArtTile({ name, size, radius }: { name: string; size: number; radius: n
 
 /* --------------------------------------------- §5-D delta components ------ */
 
-/** D4a — the composed pending hero (montant BG800/38 + FCFA BG700/17) with the
- * §7 800 ms ease-out-cubic count-up on arrival (reduced motion ⇒ static). */
-export function PendingHero({ label, amount }: { label: string; amount: number }) {
-  const reduced = useReducedMotion();
-  const [shown, setShown] = useState(reduced ? amount : 0);
-  React.useEffect(() => {
-    if (reduced) { setShown(amount); return; }
-    const t0 = Date.now();
-    // Each frame asks for the next: the cleanup must cancel the last one asked, not the first.
-    let raf = 0;
-    const tick = (): void => {
-      const p = Math.min(1, (Date.now() - t0) / 800);
-      const eased = 1 - Math.pow(1 - p, 3);
-      setShown(Math.round(amount * eased));
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [amount, reduced]);
-  return (
-    <View>
-      <Text style={[S.statCaps, { color: '#FCF4EE', opacity: 0.85 }]}>{label}</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 4 }}>
-        <Text style={{ fontFamily: S.reputNote.fontFamily, fontSize: 38, fontWeight: '800', color: '#FCF4EE', fontVariant: ['tabular-nums'] }}>
-          {fmt(shown).replace(/\u202fFCFA$/, '')}
-        </Text>
-        <Text style={{ fontFamily: S.reputNote.fontFamily, fontSize: 17, fontWeight: '700', color: '#FCF4EE' }}>FCFA</Text>
-      </View>
-    </View>
-  );
-}
-
 /** D4b — a « Détail par vente » card. NET-FIRST: the net renders first (deep,
  * BG800/16); the brut/−Cercle derivation renders under it on campaign
  * orders only (SP-I04/I12 over the planche's ledger order — flagged).

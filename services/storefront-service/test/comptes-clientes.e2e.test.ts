@@ -126,6 +126,25 @@ describe('COMPTE-CLIENTE — signup', () => {
     expect(elle.body['firstName']).toBe('Awa');
   });
 
+  it('one number, one account — with or without its trunk 0 — and she finds it whichever way she writes it', async () => {
+    const premier = await inscrire();
+    const chiffres = premier.phone.replace(/\s/g, '');
+    for (const variante of [`0 ${premier.phone}`, `+226 (0) ${premier.phone}`, `002260${chiffres}`]) {
+      const second = await poste(mf, '/buyer/signup', {
+        firstName: 'Intruse', lastName: 'X', phone: variante, password: 'un-autre-mot-de-passe',
+      });
+      expect(second.status, variante).toBe(409);
+      expect(await second.json()).toEqual({ ok: false, reason: 'phone_taken' });
+    }
+    // Written WITH the 0 at signup, she still opens it written without.
+    const avecZero = await inscrire({ phone: `0 ${numero()}` });
+    expect(avecZero.res.status, avecZero.text).toBe(200);
+    const sansZero = avecZero.phone.replace(/^0\s*/, '');
+    const elle = await connecter(`+226 ${sansZero}`, avecZero.password);
+    expect(elle.res.status, elle.text).toBe(200);
+    expect(elle.body['firstName']).toBe('Awa');
+  });
+
   it('refuses each bad field by name, and a smuggled one', async () => {
     const cas: [Record<string, unknown>, string, string][] = [
       [{ firstName: '  ' }, 'bad_field', 'firstName'],

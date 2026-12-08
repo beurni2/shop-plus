@@ -365,10 +365,14 @@ interface FlowState {
    *  waiting screen and offers « Vérifier à nouveau » and « Réessayer le
    *  paiement ». Never a failure — only the operator's silence. */
   relancePorte: boolean;
+  /** The service refused the door payment because every try is used: no retry from here, only the read. */
+  porteEpuisee: boolean;
   /** COLIS-FOURNISSEUR-1 — the package's articles still hers to pay for: all but those the rider recorded as given back. */
   gardes: string[];
   /** COLIS-FOURNISSEUR-1 — the articles the rider recorded as given back (each order's own refund says so). */
   rendus: string[];
+  /** Of those, the articles the supplier did not have: refunded before the package left, never handed back by her. */
+  indisponibles: string[];
   /** COLIS-FOURNISSEUR-1 — the one amount the service asked the operator for, once it answered. */
   montantPorte: number | null;
   /* ── VRAI-SUIVI — the delivery's facts, and her code ───────────────────── */
@@ -623,8 +627,10 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     montants: null,
     essaiPorte: 0,
     relancePorte: false,
+    porteEpuisee: false,
     gardes: init.suivi?.colis?.articles.map((a) => a.orderId) ?? [],
     rendus: [],
+    indisponibles: [],
     montantPorte: null,
     buyerRef: null,
     merci: null,
@@ -1381,6 +1387,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         return q === null && !porteOuverte() ? renderRefus('') : renderC8(m, q, {
           door: state.door,
           relance: state.relancePorte,
+          epuisee: state.porteEpuisee,
           pay: state.pay ?? 'B',
           reason: state.reason,
           // THE SERVER'S SPLIT for her chosen mode, or NO figure at all. Same
@@ -1391,7 +1398,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
             : state.montants?.dueAtDelivery,
           // COLIS-FOURNISSEUR-1 — her package, and what she keeps of it.
           ...(init.suivi?.colis !== undefined
-            ? { colis: { articles: init.suivi.colis.articles, rendus: state.rendus }, montantPorte: state.montantPorte ?? undefined }
+            ? { colis: { articles: init.suivi.colis.articles, rendus: state.rendus, indisponibles: state.indisponibles }, montantPorte: state.montantPorte ?? undefined }
             : {}),
         });
       case 'C10':
@@ -1728,10 +1735,13 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
    * still owed. Silence (her request timed out, the operator did not answer
    * the service in time — `timeout` —, no network, an unreadable answer),
    * « the door is not due » (it may be paid already) and « a payment is still
-   * finishing » say nothing about her money: those are watched.
+   * finishing » say nothing about her money: those are watched. The name is
+   * kept: the failure card depends on it.
    */
-  function refusParNom(r: { readonly status: string; readonly reason?: string }): boolean {
-    return r.status === 'refused' && r.reason !== 'timeout' && r.reason !== 'door_leg_not_due' && r.reason !== 'paiement_occupe';
+  function refusParNom(r: { readonly status: string; readonly reason?: string }): string | null {
+    return r.status === 'refused' && r.reason !== 'timeout' && r.reason !== 'door_leg_not_due' && r.reason !== 'paiement_occupe'
+      ? (r.reason ?? '')
+      : null;
   }
 
   /**
@@ -1757,8 +1767,14 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     void Promise.all(colis.articles.map((a) => lire(a.orderId, a.buyerRef).then((r) => ({ id: a.orderId, r }), () => ({ id: a.orderId, r: null })))).then((lus) => {
       if (gen !== generation || state.screen !== 'C8') return;
       const rendus = lus.filter((x) => x.r?.status === 'order' && x.r.order.remboursement !== undefined).map((x) => x.id);
-      if (rendus.length !== state.rendus.length || rendus.some((id) => !state.rendus.includes(id))) {
+      // The refund's own reason tells « the supplier had none » from « she gave it back ».
+      const indisponibles = lus.filter((x) => x.r?.status === 'order' && x.r.order.remboursement?.motif === 'indisponible').map((x) => x.id);
+      if (
+        rendus.length !== state.rendus.length || rendus.some((id) => !state.rendus.includes(id)) ||
+        indisponibles.length !== state.indisponibles.length || indisponibles.some((id) => !state.indisponibles.includes(id))
+      ) {
         state.rendus = rendus;
+        state.indisponibles = indisponibles;
         state.gardes = colis.articles.map((a) => a.orderId).filter((id) => !rendus.includes(id));
         render();
       }
@@ -1826,10 +1842,11 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
    * « pas abouti »: the operator's silence is not a refusal. She can ask again,
    * or retry the payment.
    *
-   * `refusee` — the service refused her request by name: the first read that
-   * lands decides. Paid ⇒ her code; still owed ⇒ only now the failure card.
+   * `refusee` — the name the service refused her request by: the first read
+   * that lands decides. Paid ⇒ her code; still owed ⇒ only now the failure
+   * card, which offers no retry once every try is used.
    */
-  function suivreLaPorte(orderId: string, gen: number, etape: number, refusee = false): void {
+  function suivreLaPorte(orderId: string, gen: number, etape: number, refusee: string | null = null): void {
     const lire = lireCommande();
     if (lire === null) return;
     void lire(orderId, state.buyerRef ?? '').then((r) => {
@@ -1858,9 +1875,10 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
           demarrerSuivi();
           return;
         }
-        if (refusee) {
+        if (refusee !== null) {
           // Refused by name, and her order says the door is still owed.
           state.door = 'echec';
+          state.porteEpuisee = refusee === 'door_attempts_exhausted';
           render();
           return;
         }
@@ -2124,6 +2142,31 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     if (live === null || state.orderId === null || state.buyerRef === null) return false;
     const lu = await live.etatCommande(state.orderId, state.buyerRef).catch(() => null);
     return lu?.status === 'order' && lu.order.state === 'payment_failed';
+  }
+
+  /**
+   * A price that ran out: a fresh price is a new order, so it is asked for
+   * only when `nouvelleCommandePermise` allows it. Otherwise she lands on the
+   * cut-off card, whose « Vérifier » replays the same command on the same
+   * price — the order already sent is the only one.
+   */
+  function prixNeufSiPermis(auto: boolean): void {
+    if (!chargeEnvoyee) {
+      void demanderLePrix(true, auto);
+      return;
+    }
+    const gen = generation;
+    void nouvelleCommandePermise().then((oui) => {
+      if (gen !== generation) return;
+      if (oui) {
+        void demanderLePrix(true, auto);
+        return;
+      }
+      state.refus = null;
+      state.refusArticle = null;
+      state.envoiCoupe = true;
+      render();
+    });
   }
 
   function passerLaCommande(mode: ModePaiement, gen: number): void {
@@ -2739,7 +2782,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       case 'prix-a-jour':
         // An expired price is dead. A NEW price needs a NEW request key, or the
         // server hands back the same expired quote forever.
-        void demanderLePrix(true); return;
+        prixNeufSiPermis(false); return;
       // — C4 —
       case 'choix-livraison':
         state.delivery = (el.getAttribute('data-choix') as Livraison) ?? 'today'; render(); return;
@@ -2778,7 +2821,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
               state.paying = 'idle';
               // AUTOMATIC: a new key, a new price, a word on screen, and she
               // lands back on C5 with her mode intact (verifier ITEM 3).
-              void demanderLePrix(true, true);
+              prixNeufSiPermis(true);
               return;
             }
             state.paying = 'idle'; state.refus = 'expired'; render(); return;

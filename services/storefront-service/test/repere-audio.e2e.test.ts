@@ -63,6 +63,8 @@ const mintedRefs: string[] = [];
 /** F-64 — when set, the media door awaits this before answering (a barrier a
  *  test raises to hold two uploads open at once, then lowers). */
 let barriereMedia: (() => Promise<void>) | null = null;
+/** The unit requests that reached Boutik+'s hold door (answered as before: unknown here). */
+const demandesUnite: Record<string, unknown>[] = [];
 
 const mf = new Miniflare({
   modules: true,
@@ -87,6 +89,10 @@ const mf = new Miniflare({
       const path = new URL(request.url).pathname;
       if (request.method === 'POST' && path === '/fulfillment/order-confirmed') {
         return Response.json({ ok: true, status: 'registered' });
+      }
+      if (request.method === 'POST' && path === '/fulfillment/stock-hold') {
+        demandesUnite.push((await request.json().catch(() => ({}))) as Record<string, unknown>);
+        return Response.json({ service: 'offer-service', status: 'not_found' }, { status: 404 });
       }
       const single = /^\/supply-projection\/([^/]+)$/.exec(path);
       if (single) {
@@ -496,6 +502,10 @@ describe('F-64 — two creates in the same window birth ONE order and ONE charge
       // The journey's own attempt id is the one on the record: a log written
       // over by a second birth would name an attempt the record never held.
       expect(record.chain!['payment_attempt_id']).toBe(record.attempts![0]!.attemptId);
+      // ONE BIRTH, SEEN FROM BOUTIK+: the order that is born asks for its unit
+      // once. A command that read « no order yet » before the window and wrote
+      // anyway would be a second birth, and it asks again.
+      expect(demandesUnite.filter((d) => d['orderId'] === orderId), 'one birth asks Boutik+ for the unit once').toHaveLength(1);
     } finally {
       barriereMedia = null;
     }
