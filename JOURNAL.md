@@ -1,6 +1,18 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-08 · Batch 22 on Shop+ — DEPLOYED, MERGED, buyer site and reseller app published
+
+**Founder.** His card « Yes, release batch 22 » (2026-12-08 10:16 UTC): release batch 22 in the report's order, Shop+ last: its service after the new media door was live, then the buyer site and the reseller app. The deploy waited for his approval in the `production` environment.
+
+**Deployed from the designated branch at `2a73b1a`, before the merge.** storefront-deploy 149 green at 11:52 UTC: « PROVENANCE OK — live Worker is 2a73b1a… speaking canon 3.37.0 », « CUSTODY ARMED — all four wires present on the live Worker », and three « SMOKE OK » lines (checkout, tile road, password hashing). This release is Shop+'s new rollback floor from batch 23 on (the founder's card, 2026-12-08 11:13 UTC).
+
+**Merge.** PR #27 merged as `4c18e88` (merge commit) at 12:07 UTC. On main: ci 799 green. pwa-preview 555 green at 12:45 UTC: « publish allowed — 4c18e88… is main's newest commit and ci is green on it », « NEW ADDRESS OK ». expo-preview 588 green at 12:45 UTC: the reseller app update was published.
+
+**Live check.** service-canon-drift 522 (on the merge push) was red only on the buyer site, not yet published then; storefront was already « OK: live runs main ». service-canon-drift 523, dispatched on main after the publish, green at 12:48 UTC: « IN SYNC » (3.37.0), storefront « OK: live runs main », buyer site « canon=3.37.0 live=4c18e88 main=4c18e88 — OK ». Batch 22 is fully released on Shop+.
+
+---
+
 ## 2026-12-08 · Batch 22 on Shop+ — canon 3.37.0, a payment that never gets its confirmation ends at the usual time, every copy of her details reaches its erase, a shared phone starts fresh, a rollback never goes below its floor · coordinator + lane P41 · on the branch, NOT merged, NOT deployed
 
 **Founder.** « go » (2026-12-08 01:01 UTC): build batch 22. His cards (02:57 UTC): « Yes, raise all four » (the rollback floors; Shop+ stays at storefront-deploy 147) and « Yes, all of them » (the batch's words). Build only: nothing merges or deploys before his word on the batch report.
