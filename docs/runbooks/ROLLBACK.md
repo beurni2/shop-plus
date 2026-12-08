@@ -22,9 +22,14 @@ The rollback goes **never below the floor**. The floor only goes up, and **only 
 
 - What storefront-deploy 148 added: for example, a gift held for a payment that came after its attempt ended is not offered again yet.
 - A payment the provider accepted but never confirmed does not end by itself after the usual wait: the order stays « waiting for payment » and her items stay held.
-- A phone number a buyer typed at the door for an order that was never created is not erased on its own clock.
-- After each release, the service walks its orders once to set the date each buyer's address is erased; an older release does not walk again, so orders it handled get their date when the service moves forward.
-- A voice note sent again on a payment retry is stored again instead of reusing the first one.
+- A basket payment the provider accepted, that a newer release then ended at the usual wait, can be read by 147 as a payment still open. Its address erase then waits until the service moves forward again. This is a pause, not a misreading.
+- A basket paid at the door that the provider never answered is not asked again after the usual wait: her « Payer » keeps waiting for the provider.
+- A door payment cut off while the provider was being asked is not watched, so it does not come up on « À vérifier » by itself.
+- A phone number a buyer typed at the door for an order that was never created is not erased on its own clock. Once the service moves forward, such a number gets its erase date the next time a door payment is tried on that same price; a number never tried again keeps no erase date of its own.
+- When a refusal at the door is recorded, the answer carries her phone number again, in its coded form.
+- A voice note sent again on a payment retry is stored again, and the first recording is left without its erase date.
+- Voice notes: storefront-deploy 147 and 148 send them by the older road, which needs the key `MEDIA_WRITE_KEY`. Keep that key on `storefront-service` until a later release closes that road; without it, a note sent after a rollback is not kept (the order still goes through).
+- After each release, the service walks its orders once to set the date each buyer's address is erased; an older release does not walk again. The walk remembers only the commit its release was built from. So the orders the older release handled get their date only from a release built from a newer commit of `main`: running storefront-deploy again on the same commit does not walk again.
 
 ### The easy road: the « rollback » workflow
 
