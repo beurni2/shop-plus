@@ -224,7 +224,10 @@ describe('BC-1a — the contact travels to exactly one reader', () => {
     expect(row['zoneTo']).toBe('Ouagadougou');
     expect(row['productVersionId']).toBe('pv-dispatch-1');
     // the projection is an allowlist: no quote bytes, no attempts, no amounts
-    expect(Object.keys(row).sort()).toEqual(['aVerifier', 'contact', 'createdAt', 'exists', 'ok', 'orderId', 'productVersionId', 'remboursement', 'state', 'zoneTo']);
+    expect(Object.keys(row).sort()).toEqual(['aVerifier', 'colis', 'contact', 'createdAt', 'exists', 'ok', 'orderId', 'productVersionId', 'refusParAcheteuse', 'remboursement', 'signalement', 'state', 'zoneTo']);
+    expect(row['refusParAcheteuse']).toBe(false);
+    expect(row['colis']).toBeNull();
+    expect(row['signalement']).toBeNull();
     // REMBOURSEMENT-2 — the refund status rides the row; nothing to refund here.
     expect(row['remboursement']).toBeNull();
     // What the founder must check on this order: nothing yet.
@@ -1172,6 +1175,22 @@ describe('SP6.3 — recording a refusal from the console: the buyer is named by 
    */
   const acheteuse = (phone: string) => ({ ...CONTACT, phone });
 
+  /** Séra recorded the parcel refused BY THE BUYER at her door: a fault is recorded only on such an order. */
+  const refuseeParElle = async (...orderIds: string[]) => {
+    const ns = await mf.getDurableObjectNamespace('ORDER');
+    for (const orderId of orderIds) {
+      const r = await ns.get(ns.idFromName(orderId)).fetch('https://do/entry/course-refusee', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: 'delivery.refused.v1',
+          envelope: { command_id: `refus-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 9, actor: 'custody-service:e1', serverTime: new Date().toISOString(), version: '1' },
+          payload: { order_id: orderId, task_id: `task-${orderId}`, family: 'return', reason_code: 'change_of_mind', fault_class: 'buyer', fee_retained: true },
+        }),
+      });
+      if (r.status !== 200) throw new Error(`setup: Séra's refusal ${r.status}`);
+    }
+  };
+
   const refuse = async (orderId: string, body: unknown, bearer: string | null = OPS_SECRET) => {
     const res = await mf.dispatchFetch(`http://c/checkout/dispatch/${encodeURIComponent(orderId)}/refusal`, {
       method: 'POST',
@@ -1201,6 +1220,7 @@ describe('SP6.3 — recording a refusal from the console: the buyer is named by 
     const phone = '76 00 00 02';
     const { orderId: premier } = await orderWith('6002', acheteuse(phone));
     const { orderId: second } = await orderWith('6012', acheteuse(phone));
+    await refuseeParElle(premier, second);
     const first = await refuse(premier, { reason: 'change_of_mind' });
     expect(first.status, first.text).toBe(200);
     expect(first.json['rung']).toBe('first_fault_recorded');
@@ -1223,6 +1243,7 @@ describe('SP6.3 — recording a refusal from the console: the buyer is named by 
    */
   it('A REPLAY OF THE SAME REFUSAL MOVES NOTHING — same order, same reason, byte-identical answer', async () => {
     const { orderId } = await orderWith('6006', acheteuse('76 00 00 06'));
+    await refuseeParElle(orderId);
     const first = await refuse(orderId, { reason: 'change_of_mind' });
     expect(first.status, first.text).toBe(200);
     expect(first.json['rung']).toBe('first_fault_recorded');
@@ -1246,6 +1267,7 @@ describe('SP6.3 — recording a refusal from the console: the buyer is named by 
     // replays had counted, this next real refusal would land on the prepay
     // rung instead of being only her second.
     const { orderId: autre } = await orderWith('6016', acheteuse('76 00 00 06'));
+    await refuseeParElle(autre);
     const vrai = await refuse(autre, { reason: 'change_of_mind' });
     expect(vrai.json['rung']).toBe('prepay_only_window');
     expect((vrai.json['record'] as Record<string, unknown>)['buyerRefusalCount']).toBe(2);
@@ -1253,6 +1275,7 @@ describe('SP6.3 — recording a refusal from the console: the buyer is named by 
 
   it('A DIFFERENT REASON FOR THE SAME ORDER IS 409, NAMING WHAT IS RECORDED — a correction is never silently swallowed', async () => {
     const { orderId } = await orderWith('6007', acheteuse('76 00 00 07'));
+    await refuseeParElle(orderId);
     expect((await refuse(orderId, { reason: 'change_of_mind' })).status).toBe(200);
     // He now presses « Fraude » on the same row. Answering 200 with the old
     // record would show « premier manquement noté » and let him believe the
@@ -1264,6 +1287,7 @@ describe('SP6.3 — recording a refusal from the console: the buyer is named by 
     // AND THE REFUSED CALL CHANGED NOTHING — she is not restricted, and her
     // count is still one, verified through a second order.
     const { orderId: autre } = await orderWith('6017', acheteuse('76 00 00 07'));
+    await refuseeParElle(autre);
     const suite = await refuse(autre, { reason: 'change_of_mind' });
     expect(suite.json['rung']).toBe('prepay_only_window');
     const record = suite.json['record'] as Record<string, unknown>;
@@ -1277,6 +1301,7 @@ describe('SP6.3 — recording a refusal from the console: the buyer is named by 
     const phone = '76 00 00 08';
     const { orderId: a } = await orderWith('6008', acheteuse(phone));
     const { orderId: b } = await orderWith('6018', acheteuse(phone));
+    await refuseeParElle(a, b);
     expect((await refuse(a, { reason: 'change_of_mind' })).json['rung']).toBe('first_fault_recorded');
     const second = await refuse(b, { reason: 'change_of_mind' });
     expect(second.json['rung']).toBe('prepay_only_window');
@@ -1288,6 +1313,7 @@ describe('SP6.3 — recording a refusal from the console: the buyer is named by 
     // ORDER's own contact, server-side. A client that believes it may name the
     // buyer must be told, not quietly overruled.
     const { orderId } = await orderWith('6003', acheteuse('76 00 00 03'));
+    await refuseeParElle(orderId);
     const res = await refuse(orderId, { reason: 'fraud', phone: '76 99 99 99' });
     expect(res.status).toBe(400);
     expect(res.json['error'] ?? res.json['reason']).toBe('unknown_field');
@@ -1300,6 +1326,7 @@ describe('SP6.3 — recording a refusal from the console: the buyer is named by 
 
   it('AN UNKNOWN §6.4 REASON IS REFUSED — no guessing which rung a typo belongs on', async () => {
     const { orderId } = await orderWith('6004', acheteuse('76 00 00 04'));
+    await refuseeParElle(orderId);
     for (const reason of ['il-na-pas-voulu', '', 'CHANGE_OF_MIND', 42, null]) {
       const res = await refuse(orderId, { reason });
       expect(res.status, JSON.stringify(reason)).toBe(400);

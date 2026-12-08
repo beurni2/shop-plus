@@ -7,6 +7,7 @@ import {
   DropCodeArmMessageV1Schema,
   FundingMessageV1Schema,
   OrderPackageSchema,
+  PackageLostEventSchema,
   PlatformEventSchema,
   StockReleaseMessageV1Schema,
   assertQuoteReconciles,
@@ -18,6 +19,7 @@ import {
 import { FLUSHER_TIMEOUT_MS } from '../src/delais.js';
 import {
   cleAcheteur,
+  familleDuNumero,
   decideBuyerRung,
   decideRelatedParty,
   lireRefusCourse,
@@ -180,6 +182,15 @@ const REFUND_KEY = 'remboursement';
 const FOURNISSEUR_REFUS_KEY = 'fournisseur-refus';
 /** COLIS-PERDU-1 — Séra's declaration that this order's parcel was lost on the road, first-wins. */
 const COLIS_PERDU_KEY = 'colis-perdu';
+/**
+ * A LOST PARCEL REACHES EVERY BOOK (founder choice 4) — Séra's `package.lost.v1`
+ * relayed to Boutik+ WORD FOR WORD, on the delivered and refused relays'
+ * terms: the OFFER binding, the fulfillment write secret, canon's strict
+ * shape checked where it leaves, `res.ok` alone decides. First-wins, written
+ * with the declaration; the supplier's order then ends, and nothing is taken
+ * from him.
+ */
+const BOUTIK_LOST_KEY = 'boutik-lost-outbox';
 interface LigneRemboursementStockee extends RemboursementAttendu {
   etat: 'a_demander' | 'demande' | 'refuse';
   essais: number;
@@ -1145,15 +1156,16 @@ export interface OrderDOEnv {
 
 /**
  * RELATED-PARTY-1 — two numbers as people type them (with or without +226 or
- * 00226, with spaces or dots of their own) are the SAME number when their
- * eight digits agree. Anything shorter than eight digits is no number to
- * match: it never matches, so a half-typed contact can never void a sale.
+ * 00226, with or without the trunk 0, with spaces or dots of their own) are
+ * the SAME number when their eight digits agree (`familleDuNumero`). Anything
+ * shorter than eight digits is no number to match: it never matches, so a
+ * half-typed contact can never void a sale.
  */
 export function memeNumero(a: string, b: string): boolean {
   const huit = (s: string): string => s.replace(/\D/g, '').replace(/^00/, '').replace(/^226(?=\d{8}$)/, '');
   const x = huit(a);
   const y = huit(b);
-  return x.length >= 8 && x === y;
+  return x.length >= 8 && familleDuNumero(x).includes(y);
 }
 
 /**
@@ -1539,6 +1551,12 @@ export class OrderDO {
         attempts?: number;
         deliveredAt?: string;
       }>(LISTE_PLUS_OFFERT_KEY);
+      // The lost-parcel relay's fate, STATUS ONLY, like the refused relay's.
+      const perduBoutik = await this.state.storage.get<{
+        status?: string;
+        attempts?: number;
+        deliveredAt?: string;
+      }>(BOUTIK_LOST_KEY);
       // COLIS-2 — each collection reference's fate on its way to custody.
       const references = await this.state.storage.get<Record<string, DoorReferenceRow>>(DOOR_REFERENCE_KEY);
       return Response.json({
@@ -1593,6 +1611,15 @@ export class OrderDO {
                 status: refus.status,
                 attempts: refus.attempts,
                 ...(refus.deliveredAt !== undefined ? { deliveredAt: refus.deliveredAt } : {}),
+              },
+            }
+          : {}),
+        ...(perduBoutik !== undefined
+          ? {
+              boutikPerdu: {
+                status: perduBoutik.status,
+                attempts: perduBoutik.attempts,
+                ...(perduBoutik.deliveredAt !== undefined ? { deliveredAt: perduBoutik.deliveredAt } : {}),
               },
             }
           : {}),
@@ -1838,6 +1865,11 @@ export class OrderDO {
         zoneTo: origin.fulfillment?.zoneTo ?? '',
         remboursement,
         aVerifier: aVerifierAffiche,
+        // One true fault per doorstep (founder choices 14 and 16): whether Séra
+        // recorded this order refused by the buyer, and the bag it left in. The
+        // fault standing on the bag is the router's to add (her ladder).
+        refusParAcheteuse: await this.refuseeParAcheteuse(),
+        colis: origin.colis ?? null,
       });
     }
 
@@ -1852,6 +1884,28 @@ export class OrderDO {
       if (origin === undefined) return Response.json({ ok: true, exists: false });
       const contact = await this.state.storage.get<ContactStocke>(CONTACT_KEY);
       return Response.json({ ok: true, exists: true, phone: contact !== undefined && 'phone' in contact ? contact.phone : null });
+    }
+
+    /**
+     * ONE TRUE FAULT PER DOORSTEP (founder choices 14 and 16) — what the
+     * founder's refusal doors need beside her number: whether Séra recorded
+     * this order refused by the buyer, the bag it left in (this order first,
+     * then the others), and when Séra said so, for working her record out
+     * again after a fault is taken back (the order's own creation when Séra
+     * never said). INTERNAL ONLY: read by those doors alone; no number in it.
+     */
+    if (request.method === 'GET' && pathname === '/entry/refus-colis') {
+      const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
+      if (origin === undefined) return Response.json({ ok: true, exists: false });
+      const refus = await this.state.storage.get<{ event?: { envelope?: { serverTime?: unknown } } }>(BOUTIK_REFUSED_KEY);
+      const refusAt = refus?.event?.envelope?.serverTime;
+      return Response.json({
+        ok: true,
+        exists: true,
+        refuseeParAcheteuse: await this.refuseeParAcheteuse(),
+        colis: [origin.orderId, ...(origin.colis?.orderIds ?? []).filter((id) => id !== origin.orderId)],
+        refusAt: typeof refusAt === 'string' ? refusAt : origin.createdAt,
+      });
     }
 
     /**
@@ -2217,7 +2271,7 @@ export class OrderDO {
      * refusal stays as it was (one refund per order). A redelivery re-arms.
      */
     if (request.method === 'POST' && pathname === '/entry/colis-perdu') {
-      const body = (await request.json().catch(() => null)) as { at?: unknown } | null;
+      const body = (await request.json().catch(() => null)) as { at?: unknown; event?: unknown } | null;
       if (body === null || typeof body.at !== 'string') return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
       const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
       if (origin === undefined) return Response.json({ ok: false, reason: 'unknown_order' }, { status: 404 });
@@ -2231,6 +2285,8 @@ export class OrderDO {
         const financement = await this.state.storage.get<{ status?: string }>(SERA_OUTBOX_KEY);
         await this.state.storage.put({
           [COLIS_PERDU_KEY]: { at: body.at },
+          // The supplier's book hears it in the same write as the declaration.
+          ...(body.event !== undefined ? { [BOUTIK_LOST_KEY]: { status: 'pending', event: body.event, attempts: 0 } } : {}),
           ...(await this.custodyRowsAbandoned('colis_perdu')),
           ...(financement?.status === 'pending'
             ? { [SERA_OUTBOX_KEY]: { ...financement, status: 'abandoned', reason: 'colis_perdu', abandonedAt: new Date().toISOString() } }
@@ -2238,7 +2294,7 @@ export class OrderDO {
         });
       }
       await this.ouvrirRemboursementAvec({ nature: 'colis_perdu' }, null);
-      if (await this.remboursementADemander()) {
+      if ((await this.remboursementADemander()) || (deja === undefined && body.event !== undefined)) {
         await this.state.storage.setAlarm(Date.now()).catch((e) => this.rearmeEchoue(e));
       }
       return Response.json({ ok: true, status: deja === undefined ? 'recorded' : 'duplicate' });
@@ -3492,7 +3548,11 @@ export class OrderDO {
     const relu = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? log;
     const attendue = rebuildOrderSpine(quote, stored, relu).journey;
     if (attendue.state !== 'payment_pending' || attendue.chain.payment_attempt_id !== attemptId) {
-      if (tenue !== undefined && tenue.kind !== 'refused' && (attendue.state === 'payment_failed' || attendue.state === 'cancelled')) {
+      if (
+        tenue !== undefined && tenue.kind !== 'refused' && (attendue.state === 'payment_failed' || attendue.state === 'cancelled') &&
+        // never over a release still on its way: this unit then lapses on its own expiry
+        !(await this.liberationEnRoute())
+      ) {
         await this.queueHoldRelease(stored, `hrel-${attemptId}`, decision.reservationId);
       }
       return this.repondreCommeElleEst();
@@ -3564,7 +3624,10 @@ export class OrderDO {
     } else {
       record.outcome = charge.reason;
     }
-    if (!charge.accepted && attendCetteTentative) {
+    // A release of an earlier attempt still on its way is never replaced: this
+    // attempt then stays pending and the stuck watch ends it once that one
+    // has left (`finirSansConfirmation` waits for it).
+    if (!charge.accepted && attendCetteTentative && !(await this.liberationEnRoute())) {
       // LOCAL KNOWLEDGE, NOT AN EVENT: no canon event exists for a provider
       // charge that timed out or was rejected — the webhook is the only provider
       // truth and it never came. The vault's `failPayment` records exactly that.
@@ -3776,9 +3839,9 @@ export class OrderDO {
     if (walked.journey.state !== 'payment_failed') {
       return Response.json({ ok: true, ended: false, view: vue(spine) });
     }
-    // The usual-time ending never replaces a release of an earlier attempt still
-    // on its way: the payment tells this order again later (its notice waits).
-    if (acceptee && (await this.liberationEnRoute())) return Response.json({ ok: false, reason: 'paiement_occupe' }, { status: 503 });
+    // No ending replaces a release of an earlier attempt still on its way: the
+    // payment tells this order again later (its notice waits).
+    if (await this.liberationEnRoute()) return Response.json({ ok: false, reason: 'paiement_occupe' }, { status: 503 });
     await this.state.storage.put(LOG_KEY, next);
     const attempts = (await this.state.storage.get<AttemptRecord[]>(ATTEMPTS_KEY)) ?? [];
     const last = attempts[attempts.length - 1];
@@ -3832,7 +3895,10 @@ export class OrderDO {
     if (
       attente.state === 'payment_pending' &&
       attente.chain.payment_attempt_id === attemptId &&
-      rebuildOrderSpine(quote, stored, next).journey.state === 'payment_failed'
+      rebuildOrderSpine(quote, stored, next).journey.state === 'payment_failed' &&
+      // Never over a release of an earlier attempt still on its way: the
+      // attempt stays pending and the stuck watch ends it after that one left.
+      !(await this.liberationEnRoute())
     ) {
       await this.state.storage.put(LOG_KEY, next);
       // RESERVATION-REGLE-1 — a defence fault ends the attempt through the
@@ -3937,6 +4003,8 @@ export class OrderDO {
     const referencePending = await this.flushDoorReferenceOutbox();
     const doorSignalPending = referencePending > 0 ? await this.doorSignalEnAttente() : await this.flushDoorSignalOutbox();
     const refusPending = await this.flushBoutikRefusedOutbox();
+    // A lost parcel reaches the supplier's book — on the same terms.
+    const perduPending = await this.flushBoutikLostOutbox();
     const offertPending = Math.max(await this.flushListeOffertOutbox(), await this.flushListePlusOffertOutbox());
     // RESERVATION-REGLE-1 adds the EIGHTH — the reservation release — likewise,
     // and the stuck-saga watch beside the wires.
@@ -3966,7 +4034,7 @@ export class OrderDO {
       journalService(orderId).error('adresse_erase_failed', { ...idJournal(orderId), error: nomErreur(e) });
       adresseDueAt = Date.now() + outboxBackoffMs(1);
     }
-    const stillPending = Math.max(comparePending, lienPending, boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending);
+    const stillPending = Math.max(comparePending, lienPending, boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, perduPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending);
     // ONE alarm, six wants: the outbox backoff, the four watches' due
     // times (stuck payment, supplier notification, stuck refund, open charge)
     // and her details' erase. The nearest
@@ -4058,6 +4126,12 @@ export class OrderDO {
     return attempts;
   }
 
+  /** Séra's stored refusal of this order is the form the buyer's own refusal at her door takes. */
+  private async refuseeParAcheteuse(): Promise<boolean> {
+    const refus = await this.state.storage.get<{ event?: { payload?: unknown } }>(BOUTIK_REFUSED_KEY);
+    return refus?.event !== undefined && lireRefusCourse(refus.event.payload)?.nature === 'refus_acheteur';
+  }
+
   /**
    * SE-LIVE-2a — the funding fact to Séra's intake door. Delivered means the
    * door answered 2xx and NOTHING else: a 401 (secret not yet set) and a 422
@@ -4096,17 +4170,22 @@ export class OrderDO {
       panne = panneDe(res);
     }
 
+    // Read again after the call, as the refund's wire does: a row the loss of
+    // the parcel closed while the call was out stays closed, and is never
+    // written back to wait for another try.
+    const frais = await this.state.storage.get<typeof outbox>(key);
+    if (frais === undefined || frais.status !== 'pending') return 0;
     if (delivered) {
       await this.state.storage.put(key, {
-        ...outbox,
+        ...frais,
         status: 'delivered',
-        attempts: outbox.attempts + 1,
+        attempts: frais.attempts + 1,
         deliveredAt: new Date().toISOString(),
       });
       return 0;
     }
-    const attempts = outbox.attempts + 1;
-    await this.state.storage.put(key, { ...outbox, attempts });
+    const attempts = frais.attempts + 1;
+    await this.state.storage.put(key, { ...frais, attempts });
     await this.nonLivre(key, attempts, panne);
     return attempts;
   }
@@ -4220,6 +4299,54 @@ export class OrderDO {
     const attempts = outbox.attempts + 1;
     await this.state.storage.put(BOUTIK_REFUSED_KEY, { ...outbox, attempts });
     await this.nonLivre(BOUTIK_REFUSED_KEY, attempts, panne);
+    return attempts;
+  }
+
+  /** The lost-parcel fact to Boutik+, the refused relay's discipline to the letter. */
+  private async flushBoutikLostOutbox(): Promise<number> {
+    const outbox = await this.state.storage.get<{
+      status: 'pending' | 'delivered';
+      event?: unknown;
+      attempts: number;
+      deliveredAt?: string;
+    }>(BOUTIK_LOST_KEY);
+    if (outbox === undefined || outbox.status !== 'pending' || outbox.event === undefined) return 0;
+
+    let delivered = false;
+    let panne: Panne = { reason: 'not_configured' };
+    // Relayed word for word only inside its canon shape.
+    if (!PackageLostEventSchema.safeParse(outbox.event).success) {
+      panne = { reason: 'shape_refused' };
+    } else if (this.env.OFFER !== undefined) {
+      const res = await this.env.OFFER.fetch(
+        new Request('https://offer/fulfillment/package-lost', {
+          method: 'POST',
+          signal: AbortSignal.timeout(FLUSHER_TIMEOUT_MS),
+          headers: {
+            'Content-Type': 'application/json',
+            ...(this.env.FULFILLMENT_WRITE_SECRET !== undefined && this.env.FULFILLMENT_WRITE_SECRET !== ''
+              ? { Authorization: `Bearer ${this.env.FULFILLMENT_WRITE_SECRET}` }
+              : {}),
+          },
+          body: JSON.stringify(outbox.event),
+        }),
+      ).catch(() => undefined);
+      delivered = res !== undefined && res.ok;
+      panne = panneDe(res);
+    }
+
+    if (delivered) {
+      await this.state.storage.put(BOUTIK_LOST_KEY, {
+        ...outbox,
+        status: 'delivered',
+        attempts: outbox.attempts + 1,
+        deliveredAt: new Date().toISOString(),
+      });
+      return 0;
+    }
+    const attempts = outbox.attempts + 1;
+    await this.state.storage.put(BOUTIK_LOST_KEY, { ...outbox, attempts });
+    await this.nonLivre(BOUTIK_LOST_KEY, attempts, panne);
     return attempts;
   }
 
@@ -5509,7 +5636,10 @@ export class OrderDO {
     if (!garde.applied) return Response.json({ ok: false, reason: garde.reason }, { status: statusForWebhook(garde.reason) });
     await this.state.storage.put(LOG_KEY, [...log, fin, tardif]);
     const reservationId = spine.journey.chain.reservation_id;
-    if (reservationId !== undefined) {
+    // Her money never waits: the ending and her refund stand. A release of an
+    // earlier attempt still on its way is not replaced; this attempt's hold
+    // then lapses on its own expiry.
+    if (reservationId !== undefined && !(await this.liberationEnRoute())) {
       await this.queueReservationRelease(origin, `rel-${attemptId}`, reservationId);
       await this.queueHoldRelease(origin, `hrel-${attemptId}`, reservationId);
     }
@@ -7020,6 +7150,8 @@ export function statusForRefusal(reason: string): number {
   // COLIS-FOURNISSEUR-1 — a package's article on the single road, an article
   // already in another door payment of its package: states, never money.
   if (reason === 'colis_paye_ensemble' || reason === 'porte_du_colis' || reason === 'porte_deja_choisie') return 409;
+  // A door payment that leaves out an article she keeps: a state, never money.
+  if (reason === 'article_garde_absent') return 409;
   if (reason === 'paiement_occupe') return 503;
   return 422;
 }

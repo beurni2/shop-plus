@@ -38,7 +38,7 @@ import { useVoiceNotes, VoiceCardRow, VoiceNoteSheet, voiceCardLabel, type Voice
 import { noteOf } from './src/vitrine/customize/voice';
 import {
   useCercle, CercleHub, CampWizard, CampaignActive, CampaignFunding, CercleReputation,
-  CercleMembres, PendingHero,
+  CercleMembres,
 } from './src/cercle/screens';
 import { produit as cercleProduit, partagerBadge } from './src/cercle/model';
 import { useVentesReelles } from './src/sales/use-ventes-reelles';
@@ -57,6 +57,7 @@ import { ecranAccueil } from './src/sales/accueil-model';
 import {
   AppHeader,
   Card,
+  CountUpAmount,
   EmptyState,
   GhostButton,
   LumiereBouton,
@@ -2096,6 +2097,10 @@ function AppSession({ fin, pile, onFin }: {
       : null;
   const partagerProduit = useCallback(async () => {
     if (partage === null) return;
+    // A new price was signed but never read back: the price held here is the
+    // old one, which her link no longer charges, so the message carries the
+    // product and the link only — the link says the live price itself.
+    const prixIncertain = aRelireRef.current.has(partage.offre.productVersionId);
     try {
       await Share.share({
         // SP2.2 — the price-validity hint rides the card the cliente RECEIVES,
@@ -2104,10 +2109,14 @@ function AppSession({ fin, pile, onFin }: {
         // the live truth. A stale card then says so itself.
         message: [
           tf('partager.message_produit', { nom: partage.offre.productName, url: partage.lienProduit }),
-          tf('partager.message_prix', {
-            amount: formatFcfa(partage.vue.client),
-            date: frenchDate(new Date().toISOString()),
-          }),
+          ...(prixIncertain
+            ? []
+            : [
+                tf('partager.message_prix', {
+                  amount: formatFcfa(partage.vue.client),
+                  date: frenchDate(new Date().toISOString()),
+                }),
+              ]),
         ].join('\n'),
       });
     } catch {
@@ -3666,17 +3675,28 @@ function AppSession({ fin, pile, onFin }: {
                     {enLigne === true ? <MarqueEnLigne /> : null}
                   </View>
                   <Text style={styles.cardTitle}>{partage.offre.productName}</Text>
-                  <Text style={styles.shareHeroPrice}>{tf('share.prix', { amount: formatFcfa(partage.vue.client) })}</Text>
-                  {/* TODAY, because today is when she is sharing — the frozen
-                      « Prix du 13 juillet » was the demo's clock, not hers. */}
-                  <Text style={styles.ogValidite}>{tf('share.validite', { date: frenchDate(new Date().toISOString()) })}</Text>
+                  {aRelireRef.current.has(partage.offre.productVersionId) ? (
+                    // the signed price was never read back: no figure at all
+                    // rather than one her link no longer charges.
+                    <Text style={styles.ogValidite}>{t('marge.incertain')}</Text>
+                  ) : (
+                    <>
+                      <Text style={styles.shareHeroPrice}>{tf('share.prix', { amount: formatFcfa(partage.vue.client) })}</Text>
+                      {/* TODAY, because today is when she is sharing — the frozen
+                          « Prix du 13 juillet » was the demo's clock, not hers. */}
+                      <Text style={styles.ogValidite}>{tf('share.validite', { date: frenchDate(new Date().toISOString()) })}</Text>
+                    </>
+                  )}
                   <View style={styles.ogBadgeRow}>
                     <StatusChip tone="ok" label={t('share.livre_sera')} />
                   </View>
                 </Card>
 
-                {/* reseller-only: her net — « jamais visible par la cliente » */}
-                <Text style={styles.netCarte}>{tf('partager.net_carte', { amount: formatFcfa(partage.vue.net) })}</Text>
+                {/* reseller-only: her net — « jamais visible par la cliente ».
+                    Held back with the price while the signed one is unread. */}
+                {aRelireRef.current.has(partage.offre.productVersionId) ? null : (
+                  <Text style={styles.netCarte}>{tf('partager.net_carte', { amount: formatFcfa(partage.vue.net) })}</Text>
+                )}
 
                 {/* ONE action for the product. The OS sheet owns the channels. */}
                 <PrimaryButton label={t('partager.action_produit')} onPress={() => { void partagerProduit(); }} />
@@ -3772,7 +3792,7 @@ function AppSession({ fin, pile, onFin }: {
                 style={p.etat === 'Locked' ? styles.gainsHeroCard : p.enSommeil ? styles.gainsPalierSommeil : undefined}
               >
                 {p.etat === 'Locked' ? (
-                  <PendingHero label={t(p.titreKey)} amount={p.netFcfa} />
+                  <CountUpAmount label={t(p.titreKey)} amount={p.netFcfa} template={t('gains.hero_montant')} onAccent />
                 ) : (
                   <>
                     <Overline>{t(p.titreKey)}</Overline>

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCliente } from '../src/cliente/flow';
 import { fetchClienteQuote } from '../src/cliente/quote-model';
@@ -153,6 +155,8 @@ interface Porte {
   tentatives: number;
   /** set: the service refuses every NEW door command by this name (the order stays owed) */
   refus?: string;
+  /** set: the operator's confirmation has landed — her order reads the door leg `paid` */
+  paye?: boolean;
 }
 
 function worker(porte: Porte): typeof fetch {
@@ -181,7 +185,7 @@ function worker(porte: Porte): typeof fetch {
       stockees.set(cmd, VUE);
       return reponse(200, VUE);
     }
-    if (path === `/checkout/order/${ORDER}` && method === 'GET') return reponse(200, VUE);
+    if (path === `/checkout/order/${ORDER}` && method === 'GET') return reponse(200, porte.paye === true ? { ...VUE, doorLeg: 'paid' } : VUE);
     if (path === `/checkout/order/${ORDER}/remise`) return reponse(404, { ok: false });
     return reponse(404, { error: 'not_found' });
   }) as typeof fetch;
@@ -306,5 +310,61 @@ describe('LA PORTE, MÊME ESSAI — the same attempt sends the same command; onl
     expect(c.innerHTML).toContain('data-etat="porte-echec"');
     expect(c.innerHTML).toContain('data-action="reessayer-porte"');
     rienNeDitPaye(c);
+  });
+
+  it('every door try is used: she is told to speak to the rider, no « Réessayer » that would be refused again, and « Vérifier à nouveau » still takes her on when a late confirmation lands', async () => {
+    const catalogue = JSON.parse(readFileSync(join(import.meta.dirname, '../i18n/catalog.json'), 'utf8')) as { key: string; fr: string }[];
+    const mot = (key: string): string | undefined => catalogue.find((e) => e.key === key)?.fr;
+    const porte: Porte = { commandes: [], tentatives: 0, refus: 'door_attempts_exhausted' };
+    globalThis.fetch = worker(porte);
+    const session = memoire();
+    const port = httpQuotePort(BASE);
+    const c = fauxConteneur();
+    arrets.push(
+      createCliente(c as unknown as HTMLElement, {
+        produit: PRODUIT,
+        quoteSource: (quartier) =>
+          fetchClienteQuote(
+            port,
+            { slug: 'chez-awa', pid: 'pv-pagne', zoneTo: `${quartier}, Ouagadougou`, attributionResellerId: 'rs-0001' },
+            (intent) => requestKeyFor(intent, session),
+            (quoteId) => commandIdFor(quoteId, session),
+            1_000,
+            (quoteId, essai) => orderCommandIdFor(quoteId, essai, session),
+          ),
+      }),
+    );
+    presser(c, 'commander');
+    presser(c, 'zone', { 'data-zone': 'Gounghin' });
+    taper(c, 'phone', '70 12 34 56');
+    taper(c, 'repere', 'Face à la pharmacie du marché');
+    presser(c, 'continuer-c3');
+    await souffler();
+    presser(c, 'continuer-c4');
+    presser(c, 'choix-paiement', { 'data-mode': 'B' });
+    presser(c, 'payer');
+    await souffler();
+    presser(c, 'suivre');
+    await souffler();
+    presser(c, 'porte');
+    presser(c, 'porte-bon');
+    await souffler();
+    expect(porte.commandes, 'one press, one request').toHaveLength(1);
+
+    const texte = lisible(c.innerHTML);
+    expect(texte, 'the title stays').toContain(mot('cl.porte.echec_titre'));
+    expect(texte, 'no promise of a retry that will be refused').not.toContain('vous pouvez réessayer');
+    expect(mot('cl.porte.epuise_corps'), 'the approved sentence is in the catalog').toBeDefined();
+    expect(texte).toContain(mot('cl.porte.epuise_corps'));
+    expect(c.innerHTML, 'no « Réessayer »').not.toContain('data-action="reessayer-porte"');
+    expect(c.innerHTML, 'her way on').toContain('data-action="verifier-porte"');
+    rienNeDitPaye(c);
+
+    // The operator's confirmation lands late: « Vérifier à nouveau » reads it, and she reaches her code.
+    porte.paye = true;
+    presser(c, 'verifier-porte');
+    await souffler();
+    expect(c.innerHTML).toContain('data-screen="C9"');
+    expect(porte.commandes, 'reading her order sends no door payment').toHaveLength(1);
   });
 });

@@ -475,7 +475,6 @@ describe('SERVICE-WRITE-AUTH-1 → ACCES-ARME-2 — the session write gate', () 
       markup: 300, // within the 25 % cap of base 1 500 (MARGE-PLAFOND-25: cap 375)
       // MONEY-SHAPE-1 — no `customerPriceFcfa`: the boundary now REFUSES a supplied
       // price rather than discarding it, so sending one is a 400 by design.
-      stockAssurance: { source: 'hub' },
       correlationId: 'corr-auth-lst',
       at: T0,
     });
@@ -946,7 +945,6 @@ describe('REAL-PRODUCT-RENDER-1 (a2) — publish states membership; the read pat
       productVersionId: 'pv-a2-1',
       offerVersion: 'ov-a2-1',
       markup: 1_200,
-      stockAssurance: { source: 'hub' },
       correlationId: 'corr-a2-lst',
       at: T0,
       ...over,

@@ -348,7 +348,7 @@ describe('REACHABILITY — a screen nobody mounts fails here (the C-ENT lesson)'
     // The hero itself survives — pinned in `ui-kit.test.ts` on the « Locked »
     // rung — so what is asserted here is the honest thing: the demo carrier is
     // gone, and the D3/D5 deltas that DO have real carriers are still mounted.
-    expect(app).toMatch(/<PendingHero label=\{t\(p\.titreKey\)\}/);
+    expect(app).toMatch(/<CountUpAmount label=\{t\(p\.titreKey\)\}/);
     expect(app).not.toMatch(/<GainsSaleCard/);
     // PARTAGER-PRO — the campaign share card is now a ternary arm of the
     // rebuilt Partager screen (demo-model card, kept standalone until SP9),

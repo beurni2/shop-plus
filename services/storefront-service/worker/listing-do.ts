@@ -2,6 +2,7 @@ import { estRestauration, restauration } from './restauration.js';
 import {
   decideAutoHide,
   decidePublish,
+  margePerimee,
   type ListingEntry,
   type PublishListingCommand,
 } from '../src/listing-core.js';
@@ -40,6 +41,7 @@ export class ListingDO {
         return Response.json({ error: 'malformed' }, { status: 400 });
       }
       const current = await this.state.storage.get<ListingEntry>(ENTRY_KEY);
+      if (margePerimee(current, cmd.commandId)) return Response.json({ error: 'version_perimee' }, { status: 409 });
       const { decision, next } = decidePublish(current, cmd);
       if (next) await this.state.storage.put(ENTRY_KEY, next);
       return Response.json(decision);

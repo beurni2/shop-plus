@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { computeWaterfall, type Storefront } from '@platform/contracts';
@@ -80,5 +82,46 @@ describe('DURCISSEMENT-SERVICE-1 (F-31) — the buyer projection survives an ent
     expect(view.sections).toEqual([]);
     expect(view.productNotes).toEqual({});
     expect(view.id).toBe('sf-precanon');
+  });
+});
+
+/**
+ * THE GATE'S NUMBER SWEEP, RUN AS CI RUNS IT — the real script on a payload,
+ * judged by its exit code (0 passes, 1 fails). A Burkina number typed into a
+ * description must fail it in every spelling the shared canon pattern knows
+ * (a slash between the pairs included) AND every spelling the gate's own digit
+ * run already caught (the trunk 0 included): the sweep is never narrower than
+ * either. An ISO date/time is still the one value it excuses.
+ */
+describe('no-supplier-contact — the number sweep covers the canon spellings and keeps its own', () => {
+  const GATE = join(import.meta.dirname, '../../../scripts/gates/no-supplier-contact.mjs');
+  const surface = (description: string) => ({
+    listingId: 'l_9', productVersionId: 'pv_9', productName: 'Sac cuir', category: 'bags',
+    resellerId: 'res_9', storeName: 'Chez Awa', customerPriceFcfa: 9000, deliveryFeeFcfa: 1000,
+    buyerTotalFcfa: 10000, publishedAt: '2026-09-09T03:33:55Z', description,
+  });
+  function juger(description: string): number | null {
+    const dir = mkdtempSync(join(tmpdir(), 'gate-contact-'));
+    try {
+      const file = join(dir, 'surface.json');
+      writeFileSync(file, JSON.stringify(surface(description)));
+      return spawnSync(process.execPath, [GATE, file], { encoding: 'utf8' }).status;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it.each([
+    'Pour commander, écrivez au 76/10/20/30.',
+    'Appelez le +226/76/10/20/30.',
+    'Appelez le 0 76 10 20 30.',
+    'Appelez le 076102030.',
+    'Appelez le 70 12 34 56.',
+  ])('fails on « %s »', (description) => {
+    expect(juger(description)).toBe(1);
+  });
+
+  it('passes a clean description beside an ISO date/time', () => {
+    expect(juger('Cuir tanné à la main, cousu à Ouagadougou.')).toBe(0);
   });
 });

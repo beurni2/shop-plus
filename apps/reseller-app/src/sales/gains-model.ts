@@ -284,7 +284,13 @@ export const lienRetenu = (r: FeedVente): boolean => r.lienProche !== undefined 
  *  commission left to hold), else §6.5's hold, else the settlement law. */
 export function etatDeLaVente(r: FeedVente): EtatGain | null {
   if (finSansGain(r) !== null) return null;
-  return lienRetenu(r) ? 'Held' : etatPour(r.state, r.livree === true);
+  if (lienRetenu(r)) return 'Held';
+  const etat = etatPour(r.state, r.livree === true);
+  // §5.5 Option B — confirmed on its delivery fee alone, the article still to
+  // be paid at her door: nothing is held for her yet, so the sale waits on
+  // « En attente de paiement » until that leg is paid (the founder's board
+  // leaves it out of the gains until then, too). Her net is unchanged.
+  return etat === 'Locked' && r.porteDue === true ? 'Projected' : etat;
 }
 
 export function vueDesGains(rows: readonly FeedVente[], incomplet: boolean, plafond: number | null): GainsVue {

@@ -863,7 +863,8 @@ describe('PORTE-CUSTODY — crash-window recovery, held to the standing call-sit
     // (her number compared at payment, the decision still to make);
     // the pin follows each widening so the fifth wire's count is still
     // provably inside it.
-    anchored('Math.max(comparePending, lienPending, boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending)');
+    // The lost-parcel relay to Boutik+ joins the same re-arm.
+    anchored('Math.max(comparePending, lienPending, boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, perduPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending)');
   });
 });
 

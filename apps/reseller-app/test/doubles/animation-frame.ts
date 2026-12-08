@@ -4,7 +4,7 @@
  * BOUNDS, stated first: a frame is a 16 ms timer that hands the callback the
  * clock, and a cancel clears it. NOTHING is drawn, measured, or timed against
  * a screen — this stand-in makes an animated component RUN in a walk (the
- * locked hero counts up with `requestAnimationFrame`); it can never say what
+ * locked hero once counted up with it; no screen asks for a frame today); it can never say what
  * the animation looked like. The bound is absolute: no walk may assert
  * appearance through it.
  */

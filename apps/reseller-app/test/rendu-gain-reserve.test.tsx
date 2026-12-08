@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountApp, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
 import { installAnimationFrame } from './doubles/animation-frame';
+import { formatFcfa } from '../src/earnings';
 
 /**
  * ═══ RENDU-RÉEL — a confirmed gain waiting for the delivery is « réservé » ═══
@@ -112,6 +113,33 @@ describe('a confirmed gain waiting for its delivery reads « Gain réservé pour
     expect(gains, `« Mes gains » is on screen: ${gains.slice(0, 600)}`).toContain(SOUS_TITRE);
     expect(gains, 'the big card titles the waiting gain').toContain(TITRE);
     expect(gains, 'the old title is gone').not.toContain(ANCIEN);
+    screen.unmount();
+  });
+});
+
+describe('a pay-at-door sale whose article is still to be paid at the door is not « réservé »', () => {
+  it('only the delivery fee is paid: « Mes gains » shows her net under « En attente de paiement », and the « réservé » hero holds nothing', async () => {
+    await seedAdmise();
+    await moinsDeMouvement();
+    wire([
+      (path) =>
+        path === '/reseller/ventes'
+          ? { status: 200, json: { ok: true, ventes: [{ ...EN_ATTENTE, orderId: 'ord-gr-0002', porteDue: true }], incomplet: false } }
+          : null,
+      ...routes,
+    ]);
+    const screen = await mountApp();
+    await attendre(screen, () => screen.canPress('Gains'));
+    await screen.press('Gains');
+    await attendre(screen, () => screen.shows('En attente de paiement'));
+    const gains = screen.texts();
+    const attente = gains.indexOf('En attente de paiement');
+    expect(attente, `« Mes gains »: ${gains.join(' | ').slice(0, 600)}`).toBeGreaterThan(-1);
+    expect(gains.slice(attente, attente + 3).join(' | '), 'her net, under the waiting title').toContain(formatFcfa(3_000));
+    const reserve = gains.indexOf(TITRE);
+    expect(reserve, 'the « réservé » rung is still on her ladder').toBeGreaterThan(-1);
+    expect(gains.slice(reserve, reserve + 3).join(' | '), 'nothing is « réservé » while the article is unpaid').not.toMatch(/3[\s\u202f\u00a0]000/);
+    expect(screen.canPress('Accueil'), 'she can leave her gains').toBe(true);
     screen.unmount();
   });
 });

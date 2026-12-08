@@ -55,7 +55,7 @@ describe('GAINS-OPP-1 — the gains screen keeps its own subject', () => {
     // vacuously passing over the wrong region of the file
     expect(block).toContain('ventesReelles.gains.titreKey');
     expect(block).toContain('ventesReelles.gains.paliers.map');
-    expect(block).toContain('PendingHero'); // the one hero, §5
+    expect(block).toContain('CountUpAmount'); // the one hero, §5
     // and the METRIC is able to see a route at all — the same navigation
     // spelling IS present elsewhere in App.tsx (the accueil entry), so a
     // matcher that simply never matches would fail here

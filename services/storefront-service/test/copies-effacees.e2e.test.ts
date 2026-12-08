@@ -193,6 +193,12 @@ const valide = (orderId: string, serverTime: string) => ({
   envelope: { command_id: `eligibility-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 9, actor: 'custody-service:e1', serverTime, version: '1' },
   payload: { order_id: orderId, task_id: `task-${orderId}`, validation_id: `val-${orderId}`, result: 'validated', settlement_eligibility: true, supplier_ref: 'supplier-ce-001' },
 });
+/** Séra recorded the parcel refused BY THE BUYER at her door: a fault is recorded only on such an order. */
+const refuseeParElle = (orderId: string) => ({
+  name: 'delivery.refused.v1',
+  envelope: { command_id: `refus-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 9, actor: 'custody-service:e1', serverTime: new Date().toISOString(), version: '1' },
+  payload: { order_id: orderId, task_id: `task-${orderId}`, family: 'return', reason_code: 'change_of_mind', fault_class: 'buyer', fee_retained: true },
+});
 
 /** What the suite carries from one step to the next. */
 const vu: Record<string, string> = {};
@@ -301,6 +307,7 @@ describe('every copy of her private data is reached by its erase', () => {
     vu['refusPhone'] = phone;
     const chiffres = phone.replace(/\D/g, '');
     const corps: string[] = [];
+    for (const orderId of ordres) expect((await post('/fulfillment/progress', refuseeParElle(orderId), { 'Content-Type': 'application/json', Authorization: `Bearer ${SERA_SECRET}` })).status).toBe(200);
     for (const orderId of [ordres[0]!, ordres[0]!, ordres[1]!]) {
       const r = await post(`/checkout/dispatch/${encodeURIComponent(orderId)}/refusal`, { reason: 'change_of_mind' }, { 'Content-Type': 'application/json', ...cleC });
       expect(r.status, r.text).toBe(200);

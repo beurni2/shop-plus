@@ -178,4 +178,39 @@ describe('CHANGER-MARGE-1 — a new marge on a product she already sells, signed
     const lu = await port.readListing(SF_ID, PV);
     expect(lu.ok && lu.value).toMatchObject({ version: 2, customerPriceFcfa: 12_400 });
   }, 60_000);
+
+  it('a change made against an older version is refused by name and never signs over her newer price', async () => {
+    const svc = await app();
+    const port = new svc.HttpStorefrontService('https://sf', async () => S.session);
+    // Her change from version 2 signs version 3.
+    const neuve = await port.changerMarge({ storefrontId: SF_ID, resellerId: S.accountId, productVersionId: PV, markup: 2_200, correlationId: 'corr-cm-002', versionActuelle: 2 });
+    expect(neuve).toEqual({ ok: true, value: { status: 'published' } });
+    // A change her phone minted while version 2 was current, arriving after.
+    const tardive = await port.changerMarge({ storefrontId: SF_ID, resellerId: S.accountId, productVersionId: PV, markup: 1_800, correlationId: 'corr-cm-003', versionActuelle: 2 });
+    expect(tardive).toEqual({ ok: false, reason: 'version_perimee' });
+    // Asked of the listing and of the buyer's page: her newer price stands.
+    const lu = await port.readListing(SF_ID, PV);
+    expect(lu.ok && lu.value).toMatchObject({ version: 3, markup: 2_200, customerPriceFcfa: BASE + 2_200 });
+    expect(await prixPage()).toBe(BASE + 2_200);
+  }, 60_000);
+
+  it('only Boutik+’s hub mark may say the stock was checked at the hub: a reseller’s publish carrying it is refused by name, and nothing is signed', async () => {
+    const svc = await app();
+    const port = new svc.HttpStorefrontService('https://sf', async () => S.session);
+    const avant = await port.readListing(SF_ID, PV);
+    const res = await mf.dispatchFetch('http://sf/listings', {
+      method: 'POST',
+      headers: S.bearer,
+      body: JSON.stringify({
+        commandId: 'cmd-cm-hub-1', listingId: `lst-${SF_ID}-${PV}`, storefrontId: SF_ID, resellerId: S.accountId,
+        productVersionId: PV, offerVersion: 'ov-cm-1', markup: 2_200, correlationId: 'corr-cm-hub', at: new Date().toISOString(),
+        stockAssurance: { source: 'hub' },
+      }),
+    });
+    const corps = safeJson(await res.text());
+    expect(res.status, JSON.stringify(corps)).toBe(400);
+    expect(corps['error']).toBe('stock_assurance_not_accepted');
+    const apres = await port.readListing(SF_ID, PV);
+    expect(apres.ok && apres.value?.version, 'nothing signed').toBe(avant.ok ? avant.value?.version : -1);
+  }, 60_000);
 });

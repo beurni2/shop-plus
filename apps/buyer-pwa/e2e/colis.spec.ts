@@ -39,6 +39,8 @@ interface Wire {
   remises: { url: string; auth: string | null }[];
   /** The articles the RIDER recorded as given back — each order's read then carries its refund. */
   rendus: Set<string>;
+  /** The articles the supplier did not have: refunded before the package left (`motif: 'indisponible'`). */
+  indisponibles: Set<string>;
   /** COLIS-2 — how many door payments the operator leaves unanswered (the service's `timeout`). */
   porteSansReponse: number;
   /** COLIS-2 — while true, the operator has not confirmed yet: door legs still read `due`. */
@@ -48,7 +50,7 @@ interface Wire {
 }
 
 async function service(page: Page): Promise<Wire> {
-  const w: Wire = { quotes: [], groupes: [], portes: [], doorCharges: [], remises: [], rendus: new Set(), porteSansReponse: 0, confirmationRetenue: false };
+  const w: Wire = { quotes: [], groupes: [], portes: [], doorCharges: [], remises: [], rendus: new Set(), indisponibles: new Set(), porteSansReponse: 0, confirmationRetenue: false };
   const payees = new Set<string>();
   const expiry = (): string => new Date(Date.now() + 15 * 60_000).toISOString();
   await page.route('**/checkout/**', async (route: Route) => {
@@ -90,7 +92,11 @@ async function service(page: Page): Promise<Wire> {
         amountDueAtDelivery: b ? f.produit : 0,
         doorLeg: !b ? 'none' : payees.has(id) && !w.confirmationRetenue ? 'paid' : 'due',
         acceptedAt: t0, readyAt: t0, departedAt: t0, arrivedAt: t0,
-        ...(w.rendus.has(id) ? { remboursement: { etat: 'en_cours', montant: part, motif: 'retour' } } : {}),
+        ...(w.rendus.has(id)
+          ? { remboursement: { etat: 'en_cours', montant: part, motif: 'retour' } }
+          : w.indisponibles.has(id)
+            ? { remboursement: { etat: 'en_cours', montant: part, motif: 'indisponible' } }
+            : {}),
       };
     };
     const vue = (state: string, ids: string[]) => {
@@ -115,7 +121,7 @@ async function service(page: Page): Promise<Wire> {
       if (w.porteRefus !== undefined) return json(422, { error: w.porteRefus });
       // The service pays what she keeps: an article the rider took back leaves
       // the payment (its lost first try took nothing — storefront colis.e2e).
-      const ids = (body['orderIds'] as string[]).filter((id) => !w.rendus.has(id));
+      const ids = (body['orderIds'] as string[]).filter((id) => !w.rendus.has(id) && !w.indisponibles.has(id));
       for (const id of ids) payees.add(id);
       return json(200, {
         articles: ids.map((id) => ({ ...commande(id, 'confirmed'), doorLeg: 'due' })),
@@ -269,6 +275,47 @@ test('REAL · at the door she gives one article back TO THE RIDER: her screen sh
   const lue = w.remises.find((r) => r.url.includes('/order/ord-q-p1-B/remise'));
   expect(lue?.auth).toBe('Bearer ref-secret-0');
   expect(await page.content()).not.toContain('ref-secret');
+});
+
+/** Her package at the door, followed from its first article: « Dans ce colis » on screen. */
+async function aLaPorteDuColis(page: Page): Promise<void> {
+  await jusquauPaiement(page, 'B');
+  await page.locator('[data-action="continuer-c4"]').click();
+  await page.locator('[data-screen="C5"]').waitFor();
+  await page.locator('[data-action="choix-paiement"][data-mode="B"]').click();
+  await page.locator('[data-action="payer"]').click();
+  await expect(page.locator('[data-role="panier-suivi"]')).toBeVisible({ timeout: 20_000 });
+  await page.locator('[data-action="suivre-article"][data-order="ord-q-p1-B"]').click();
+  await page.locator('[data-action="porte"]').click();
+  await page.locator('[data-screen="C8"]').waitFor();
+}
+
+test('REAL · an article the supplier did not have is « Plus disponible, pas dans le colis », never « Rendu au livreur », and she pays once for the one she keeps', async ({ page }) => {
+  const w = await service(page);
+  w.indisponibles.add('ord-q-p2-B');
+  await aLaPorteDuColis(page);
+  const articles = page.locator('[data-role="colis-porte"] [data-role="colis-article"]');
+  await expect(articles).toHaveCount(2);
+  await expect(articles.nth(1)).toContainText('Plus disponible, pas dans le colis', { timeout: 10_000 });
+  await expect(articles.nth(1)).not.toContainText('Rendu au livreur');
+  await expect(articles.nth(0)).toContainText('À payer');
+  await expect(page.locator('[data-role="colis-aucun"]')).toHaveCount(0);
+  await page.locator('[data-action="porte-bon"]').click();
+  await expect.poll(() => w.portes.length).toBe(1);
+  expect(w.portes[0]!.body['orderIds']).toEqual(['ord-q-p1-B']);
+});
+
+test('REAL · one given back to the rider, the other not available: « Il n’y a rien à payer. », never « Vous avez tout rendu », and « Un problème » stays her way', async ({ page }) => {
+  const w = await service(page);
+  w.indisponibles.add('ord-q-p2-B');
+  await aLaPorteDuColis(page);
+  w.rendus.add('ord-q-p1-B');
+  const aucun = page.locator('[data-role="colis-aucun"]');
+  await expect(aucun).toBeVisible({ timeout: 10_000 });
+  await expect(aucun).toHaveText(/^Il n[’']y a rien à payer\.$/);
+  await expect(page.locator('[data-action="porte-bon"]')).toBeDisabled();
+  await expect(page.locator('[data-action="porte-probleme"]')).toBeEnabled();
+  expect(w.portes).toHaveLength(0);
 });
 
 test('REAL · she gave everything back to the rider: nothing to pay here, and « Un problème » stays her way', async ({ page }) => {

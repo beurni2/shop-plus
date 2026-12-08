@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
+import { looksLikeContactNumber } from '@platform/contracts';
 
 /**
  * CI gate: no-supplier-contact (SP-I03: "Customer-facing pages MUST show the
@@ -15,9 +16,9 @@ import { readFileSync } from 'node:fs';
  * leak key will be French. Now every key is split into accent-folded words
  * (`telFournisseur` → « tel fournisseur », `prix_de_base` → « prix de base »)
  * and matched against BOTH spellings of every family — and every string VALUE
- * is swept for a phone-shaped run of digits with `supply-consumer`'s own
- * CONTACT_NUMBER, the one high-signal content leak (a number typed into a
- * description). Only an ISO date/time SHAPE is excused from the value sweep,
+ * is swept for a phone-shaped value — the canon's shared number check, or a
+ * run of eight digits, whichever finds it — the one high-signal content leak
+ * (a number typed into a description). Only an ISO date/time SHAPE is excused from the value sweep,
  * never a key name: a leak under `updatedAt` would be a leak.
  *
  * THE ONE CONTACT THAT BELONGS ON THE PAGE (Tier 4 verifier, MAJOR): SP-I03's
@@ -79,11 +80,15 @@ const ALLOWED = [
     ruling: "the reseller's own WhatsApp — SP-I03's first clause, CONTACT-WHATSAPP-1 (founder 2026-08-23); the `/s/{slug}` read emits this bare key on purpose",
   },
 ];
-// supply-consumer's CONTACT_NUMBER, verbatim: eight or more digits, each
-// optionally followed by a space, dot or dash — a Burkina number in any
-// customary spelling. An ISO date/time carries eight digits too and is the
-// one shape excused.
-const CONTACT_NUMBER = /(?:\d[\s.\-]?){8,}/;
+// A value is phone-shaped when EITHER of two checks says so, never fewer:
+// the canon's shared number check (`looksLikeContactNumber`, the one Boutik+
+// and the supply feed judge with: it reads a slash between the groups), or
+// this gate's own run of eight or more digits, each optionally followed by a
+// space, dot or dash (it reads the trunk 0 and any eight-digit run the canon's
+// does not). An ISO date/time carries eight digits too and is the one shape
+// excused.
+const HUIT_CHIFFRES = /(?:\d[\s.\-]?){8,}/;
+const telephoneDans = (texte) => looksLikeContactNumber(texte) || HUIT_CHIFFRES.test(texte);
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/;
 
 const hits = [];
@@ -93,7 +98,7 @@ function walk(value, path) {
     return;
   }
   if (typeof value === 'string') {
-    if (!ISO_DATE_TIME.test(value) && CONTACT_NUMBER.test(value)) hits.push(`${path} — phone-shaped value`);
+    if (!ISO_DATE_TIME.test(value) && telephoneDans(value)) hits.push(`${path} — phone-shaped value`);
     return;
   }
   if (value !== null && typeof value === 'object') {

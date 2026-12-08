@@ -318,3 +318,20 @@ export function cleAcheteur(phone: string): string | null {
   if (national.length < 8 || national.length > 15) return null;
   return national;
 }
+
+/**
+ * ONE BURKINA NUMBER, EVERY KEY IT CAN HAVE BEEN STORED UNDER.
+ *
+ * `cleAcheteur` keeps the trunk 0 she may type: « 76 10 20 30 » keys
+ * 76102030, « 0 76 10 20 30 » keys 076102030, « +226 (0) 76 10 20 30 » keys
+ * 226076102030. Those are one woman. This answers all three keys, the one
+ * given first, so a reader looks up every one and a writer keeps the one that
+ * already holds her record: no stored key is ever rewritten, and every key an
+ * earlier release wrote is still found. A key that is not an eight-digit
+ * Burkinabè number, with or without its trunk 0, is a family of one.
+ */
+export function familleDuNumero(cle: string): readonly string[] {
+  const huit = /^(?:2260|0)?(\d{8})$/.exec(cle)?.[1];
+  if (huit === undefined) return [cle];
+  return [cle, ...[huit, `0${huit}`, `2260${huit}`].filter((k) => k !== cle)];
+}

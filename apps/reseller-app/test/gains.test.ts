@@ -230,6 +230,15 @@ describe('SP6.1 — every wire state lands where the settlement law says, and no
     expect(v.paliers.find((p) => p.etat === 'Paid')!.netFcfa).toBe(0);
   });
 
+  it('a pay-at-door order whose article is still to be paid at the door is Projected, never on the « réservé » rung, with her net unchanged', () => {
+    expect(etatDeLaVente(vente({ porteDue: true }))).toBe('Projected');
+    const v = echelle([vente({ orderId: 'a', resellerNet: 3_000, porteDue: true }), vente({ orderId: 'b', resellerNet: 4_000 })]);
+    expect(v.paliers.find((p) => p.etat === 'Projected')!.netFcfa, 'the article is not paid yet').toBe(3_000);
+    expect(v.paliers.find((p) => p.etat === 'Locked')!.netFcfa, 'only the sale paid in full is réservé').toBe(4_000);
+    // Séra's validated delivery still outranks: the door leg was paid before custody passed.
+    expect(etatDeLaVente(vente({ porteDue: true, livree: true }))).toBe('Eligible');
+  });
+
   it('a FAILED payment is on NO rung, and is counted out loud instead of dropped', () => {
     expect(etatPour('payment_failed')).toBeNull();
     const v = echelle([vente({ state: 'payment_failed', resellerNet: 9_999 })]);

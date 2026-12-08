@@ -2167,6 +2167,7 @@ export const PORTE = {
   resteAPayer: t('cl.porte.reste_apayer'),
   echecTitre: t('cl.porte.echec_titre'),
   echecCorps: t('cl.porte.echec_corps'),
+  epuiseCorps: t('cl.porte.epuise_corps'),
   echecAction: t('cl.porte.echec_action'),
 } as const;
 
@@ -2793,11 +2794,14 @@ export interface C8State {
   readonly colis?: {
     readonly articles: readonly { readonly orderId: string; readonly nom: string }[];
     readonly rendus: readonly string[];
+    readonly indisponibles: readonly string[];
   } | undefined;
   /** COLIS-FOURNISSEUR-1 — the one amount the service asked the operator for, once it answered. */
   readonly montantPorte?: number | undefined;
   /** The automatic checks have stopped with the door still owed: she may ask again, or retry. */
   readonly relance?: boolean | undefined;
+  /** Every door try is used: the failure card offers only « Vérifier à nouveau ». */
+  readonly epuisee?: boolean | undefined;
 }
 
 export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State): string {
@@ -2833,8 +2837,12 @@ export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State)
       '<div class="cl-door-echec" data-etat="porte-echec">',
       `<div class="cl-conf-ring cl-conf-ring-echec">${iconFlag(32)}</div>`,
       `<div class="cl-conf-title cl-conf-title-pending">${PORTE.echecTitre}</div>`,
-      `<div class="cl-conf-body cl-conf-body-max">${PORTE.echecCorps}</div>`,
-      `<button class="cl-cta cl-cta-echec" data-action="reessayer-porte">${PORTE.echecAction}</button>`,
+      // Every try used: a retry would be refused again, so she is sent to the
+      // rider, and her order can still be read in case the payment landed.
+      `<div class="cl-conf-body cl-conf-body-max">${s.epuisee === true ? PORTE.epuiseCorps : PORTE.echecCorps}</div>`,
+      s.epuisee === true
+        ? `<button class="cl-cta cl-cta-echec" data-action="verifier-porte">${CONFIRMATION.attenteAction}</button>`
+        : `<button class="cl-cta cl-cta-echec" data-action="reessayer-porte">${PORTE.echecAction}</button>`,
       '</div>',
     ].join('');
   } else if (s.door === 'report') {
@@ -2910,8 +2918,14 @@ export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State)
  * with his). She pays once, for what she keeps (decision d). No franc is added
  * here: the one amount is the service's, said on the operator screen.
  */
-function renderColisPorte(c: { readonly articles: readonly { readonly orderId: string; readonly nom: string }[]; readonly rendus: readonly string[] }): string {
+function renderColisPorte(c: {
+  readonly articles: readonly { readonly orderId: string; readonly nom: string }[];
+  readonly rendus: readonly string[];
+  readonly indisponibles: readonly string[];
+}): string {
   const tousRendus = c.articles.every((a) => c.rendus.includes(a.orderId));
+  // An article the supplier did not have was never in her hands: « tout rendu » would not be true.
+  const aucunIndisponible = c.articles.every((a) => !c.indisponibles.includes(a.orderId));
   return [
     '<div class="cl-panier-colis" data-role="colis-porte">',
     `<div class="cl-door-sub">${t('cl.c8.colis_titre')}</div>`,
@@ -2919,15 +2933,18 @@ function renderColisPorte(c: { readonly articles: readonly { readonly orderId: s
     c.articles
       .map((a) => {
         const rendu = c.rendus.includes(a.orderId);
+        const indisponible = c.indisponibles.includes(a.orderId);
         return [
-          `<div class="cl-panier-ligne" data-role="colis-article" data-etat="${rendu ? 'rendu' : 'a-payer'}">`,
+          `<div class="cl-panier-ligne" data-role="colis-article" data-etat="${indisponible ? 'indisponible' : rendu ? 'rendu' : 'a-payer'}">`,
           `<div class="cl-panier-nom"><v>${esc(a.nom)}</v></div>`,
-          `<span class="cl-panier-suivi-note">${rendu ? t('cl.c8.colis_rendu') : t('cl.c8.colis_a_payer')}</span>`,
+          `<span class="cl-panier-suivi-note">${indisponible ? t('cl.c8.colis_indisponible') : rendu ? t('cl.c8.colis_rendu') : t('cl.c8.colis_a_payer')}</span>`,
           '</div>',
         ].join('');
       })
       .join(''),
-    tousRendus ? `<div class="cl-panier-suivi-note" data-role="colis-aucun">${t('cl.c8.colis_aucun')}</div>` : '',
+    tousRendus
+      ? `<div class="cl-panier-suivi-note" data-role="colis-aucun">${aucunIndisponible ? t('cl.c8.colis_aucun') : t('cl.c8.colis_rien_a_payer')}</div>`
+      : '',
     '</div>',
   ].join('');
 }

@@ -1,5 +1,5 @@
 import { estRestauration, restauration } from './restauration.js';
-import { cleAcheteur } from '@shop-plus/commerce-core';
+import { cleAcheteur, familleDuNumero } from '@shop-plus/commerce-core';
 import { CLE_SANS_ADRESSE } from '../src/limite.js';
 import {
   champ,
@@ -187,6 +187,21 @@ export class BuyerAccountsDO {
     return this.state.storage.get<BuyerAccountRecord>(`${COMPTE_PREFIX}${accountId}`);
   }
 
+  /**
+   * ONE NUMBER, ANY SPELLING (`familleDuNumero`): the hashed number key that
+   * already holds an account, or else the one she typed. Every hash is taken
+   * first, then storage reads only, so a caller's read-then-write stays
+   * storage-only.
+   */
+  private async telDe(cle: string): Promise<{ hashTel: string; accountId: string | undefined }> {
+    const hashes = await Promise.all(familleDuNumero(cle).map((k) => sha256Hex(k)));
+    for (const h of hashes) {
+      const accountId = await this.state.storage.get<string>(`${TEL_PREFIX}${h}`);
+      if (accountId !== undefined) return { hashTel: h, accountId };
+    }
+    return { hashTel: hashes[0]!, accountId: undefined };
+  }
+
   /** A session and the index row that makes it revocable, as keys to write —
    *  the hash is taken HERE so the caller's read-then-write stays storage-only. */
   private async minterSession(accountId: string): Promise<{ session: string; ecritures: Record<string, unknown> }> {
@@ -229,12 +244,13 @@ export class BuyerAccountsDO {
       // only storage between them: the object's input gate holds across
       // storage awaits and opens on any other, so two signups for one phone
       // can no longer both pass the check before either writes.
-      const cleTel = `${TEL_PREFIX}${await sha256Hex(cle)}`;
       const saltHex = selNeuf();
       const passwordHashHex = await derivePassword(password, saltHex);
       const accountId = mintToken('AC');
       const { session, ecritures } = await this.minterSession(accountId);
-      if ((await this.state.storage.get(cleTel)) !== undefined) {
+      const tenu = await this.telDe(cle);
+      const cleTel = `${TEL_PREFIX}${tenu.hashTel}`;
+      if (tenu.accountId !== undefined) {
         // Named at signup, where « this number already has an account » is
         // the useful answer (she is sent to sign in); login stays mute.
         return refus('phone_taken', 409);
@@ -267,11 +283,12 @@ export class BuyerAccountsDO {
       // derivation (only storage awaits between them), deleted on success.
       // COMPTES-PORTE-1 — per phone key AND caller: one caller still gets ten
       // guesses, and his failures never refuse her right password from hers.
-      const hashTel = await sha256Hex(cle);
-      const cleEchecs = `${ECHECS_PREFIX}${hashTel}:${await sha256Hex(request.headers.get(ENTETE_APPELANT) ?? CLE_SANS_ADRESSE)}`;
+      // Counted on the number that holds her account, whatever spelling is tried.
+      const appelant = await sha256Hex(request.headers.get(ENTETE_APPELANT) ?? CLE_SANS_ADRESSE);
+      const { hashTel, accountId } = await this.telDe(cle);
+      const cleEchecs = `${ECHECS_PREFIX}${hashTel}:${appelant}`;
       if (!(await this.essai(cleEchecs))) return refus('too_many_attempts', 429);
 
-      const accountId = await this.state.storage.get<string>(`${TEL_PREFIX}${hashTel}`);
       const record = accountId === undefined ? undefined : await this.compte(accountId);
       if (accountId === undefined || record === undefined) {
         await derivePassword(password, SEL_FACTICE);
@@ -400,7 +417,7 @@ export class BuyerAccountsDO {
       if (cle === null || Object.keys(body ?? {}).length !== 1) return refus('bad_field', 400, 'phone');
       const code = mintToken('SPR');
       const recoveryHash = await sha256Hex(code);
-      const accountId = await this.state.storage.get<string>(`${TEL_PREFIX}${await sha256Hex(cle)}`);
+      const { accountId } = await this.telDe(cle);
       const record = accountId === undefined ? undefined : await this.compte(accountId);
       if (record === undefined) return refus('no_account', 404);
       const recoveryExpiresAt = new Date(Date.now() + RECUPERATION_VIE_MS).toISOString();
@@ -429,11 +446,10 @@ export class BuyerAccountsDO {
       // is a one-time value of about 80 bits, and the router's per-address
       // budget stands in front of this door.
       if (phone === null || cle === null || code === '') return refus('bad_code', 401);
-      const hashTel = await sha256Hex(cle);
       const presente = await sha256Hex(code);
       const saltHex = selNeuf();
       const hashNeuf = await derivePassword(nouveau, saltHex);
-      const accountId = await this.state.storage.get<string>(`${TEL_PREFIX}${hashTel}`);
+      const { hashTel, accountId } = await this.telDe(cle);
       if (accountId === undefined) return refus('bad_code', 401);
       // Her new session is hashed BEFORE the record is read, so from that read
       // to the code being spent below only storage awaits remain.
@@ -587,17 +603,21 @@ export class BuyerAccountsDO {
       if (!(await this.essai(cleEchecs))) return refus('too_many_attempts', 429);
       const derive = await derivePassword(actuel, record.passwordSaltHex, record.passwordIterations);
       if (!egaleConstante(derive, record.passwordHashHex)) return refus('bad_password', 401);
-      const hashTel = await sha256Hex(cleAcheteur(record.phone) ?? '');
+      // Her number under whichever spelling holds this account: only keys that
+      // name THIS account go.
+      const hashes = await Promise.all(familleDuNumero(cleAcheteur(record.phone) ?? '').map((k) => sha256Hex(k)));
+      const siens: string[] = [];
+      for (const h of hashes) if ((await this.state.storage.get<string>(`${TEL_PREFIX}${h}`)) === record.accountId) siens.push(h);
       await this.effacerAutresSessions(record.accountId, '');
       await this.state.storage.delete([
         `${COMPTE_PREFIX}${record.accountId}`,
-        `${TEL_PREFIX}${hashTel}`,
+        ...siens.map((h) => `${TEL_PREFIX}${h}`),
         `${COMMANDES_PREFIX}${record.accountId}`,
         `${PANIER_PREFIX}${record.accountId}`,
         `${FAVORIS_PREFIX}${record.accountId}`,
         cleEchecs,
       ]);
-      await this.effacerEchecsDuNumero(hashTel);
+      for (const h of siens) await this.effacerEchecsDuNumero(h);
       return Response.json({ ok: true });
     }
 
