@@ -84,4 +84,56 @@ describe('her voice note, while it travels', () => {
     expect(screen.shows(EN_LIGNE)).toBe(true);
     screen.unmount();
   });
+
+  it('while the phone is still reading her take, nothing is said to be on its way; a take it cannot read is told as not sent, and « Publier » sends it once it is there', async () => {
+    const URL_NOTE = 'https://media.test/voice/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.m4a';
+    let rangee: Record<string, unknown> | null = null;
+    let lacherLecture: () => void = () => {};
+    const routes: Route[] = [
+      (p) => (p === '/supply-projections' ? { status: 200, json: { offers: [offer], diagnostic: { status: 'ok', refusals: [] } } } : null),
+      (p) => (p === '/storefronts' ? { status: 200, json: [] as never } : null),
+      (p) => (/^\/storefronts\/[^/]+$/.test(p) ? { status: 200, json: { ...sf, productNotes: rangee === null ? {} : { [PV]: rangee } } as never } : null),
+      (p) => (/^\/listings\/by-pid\//.test(p) ? { status: 404, json: {} } : null),
+      // The app's second road to her take's bytes, held: the step she waits on is the phone's own read.
+      (p) => (p === '/rendu-cache/prise-rendu.m4a'
+        ? new Promise((_, reject) => { lacherLecture = () => reject(new TypeError('file:// refused')); })
+        : null),
+      (p) => {
+        if (p !== '/media/upload') return null;
+        rangee = { status: 'ready', url: URL_NOTE, durationMs: 0 };
+        return { status: 201, json: { service: 'storefront-service', kind: 'voice', status: 'live', url: URL_NOTE, durationMs: 0 } };
+      },
+    ];
+    const fils = wire(routes);
+    const screen = await mountApp();
+    await screen.press('Ma Vitrine');
+    await screen.press('Note vocale');
+    await screen.press('Enregistrer une note');
+    await screen.press('Arrêter');
+    // Her take is no longer where the phone keeps it: the first read fails, the second is held.
+    const appareil = await import('./doubles/expo-file-system');
+    const { PRISE_URI } = await import('./doubles/expo-audio');
+    new appareil.File(PRISE_URI).delete();
+    const lu: string[] = [];
+    await screen.press('Publier');
+    for (let i = 0; i < 3; i++) await screen.settle();
+    lu.push(...screen.texts());
+    expect(fils.calls.some((c) => c.path === '/rendu-cache/prise-rendu.m4a'), 'the phone is reading her take').toBe(true);
+    await act(async () => { lacherLecture(); await Promise.resolve(); });
+    for (let i = 0; i < 6; i++) await screen.settle();
+    lu.push(...screen.texts());
+    // Nothing left the phone, and no word said it was leaving.
+    expect(fils.calls.filter((c) => c.path === '/media/upload')).toEqual([]);
+    expect(lu.filter((t) => t.includes(EN_COURS)), JSON.stringify(lu.filter((t) => t.includes('ote')))).toEqual([]);
+    // Q3: told it was not sent, and the way out is there.
+    expect(screen.shows(ECHEC)).toBe(true);
+    expect(screen.canPress('Publier'), 'she can send it again').toBe(true);
+    // Q4: her take back on the phone, her own tap sends it — and THEN the words say it is on its way.
+    appareil.poserFichier(PRISE_URI, 'prise-rendu — aucun octet audio');
+    await screen.press('Publier');
+    for (let i = 0; i < 6; i++) await screen.settle();
+    expect(fils.calls.filter((c) => c.path === '/media/upload').length).toBe(1);
+    expect(screen.shows(EN_LIGNE)).toBe(true);
+    screen.unmount();
+  });
 });

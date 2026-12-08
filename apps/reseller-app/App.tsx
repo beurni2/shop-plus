@@ -1431,7 +1431,7 @@ function AppSession({ fin, pile, onFin }: {
    * recorded last week, so a failed replacement could have reported success.
    */
   const uploadVoiceNote = useCallback<VoiceUploader>(
-    async (pid, fileUri, durationMs) => {
+    async (pid, fileUri, durationMs, envoiCommence) => {
       if (service === null || identity === null || identity === undefined) return { ok: false, reason: 'unconfigured' };
       /**
        * ═══ THE TAKE'S BYTES COME THROUGH expo-file-system, NOT fetch(file://) ═══
@@ -1457,6 +1457,7 @@ function AppSession({ fin, pile, onFin }: {
         }
       }
       if (bytes.length === 0) return { ok: false, reason: 'file_empty' };
+      envoiCommence();
       const up = await service.uploadVoiceNote(identity.storefrontId, pid, bytes, 'audio/mp4', durationMs);
       if (!up.ok) return { ok: false, reason: up.reason };
       const fresh = await service.getById(identity.storefrontId);

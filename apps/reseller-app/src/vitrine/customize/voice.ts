@@ -13,7 +13,7 @@
  * StorefrontSchema: `productNotes?: Record<pid, { status; url; durationMs }>`.
  *
  * HONESTY LAW (queued = pending, never done): tapping « Publier » makes a note
- * `pending` (« publiée dès que le réseau revient »). It becomes `ready` ONLY
+ * `pending` (« En attente »). It becomes `ready` ONLY
  * when the SERVICE has stored the bytes and answered with the address it minted
  * — `readyNote` takes that url as an argument and cannot be called without one.
  * No local action reaches `ready`; a conformance test pins exactly that, and it
