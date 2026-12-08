@@ -1,6 +1,18 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-08 · Batch 21 on Shop+ — DEPLOYED, MERGED, buyer site and reseller app published
+
+**Founder.** « go » (2026-12-07 23:31 UTC): release batch 21 in the report's order, Shop+ after Séra: its service, then the buyer site and the reseller app. The deploy waited for his approval in the `production` environment.
+
+**Deployed from the designated branch at `0e14ebc`, before the merge.** storefront-deploy 148 green at 00:13 UTC: « PROVENANCE OK — live Worker is 0e14ebc… speaking canon 3.36.0 », « CUSTODY ARMED — all four wires present on the live Worker », and three « SMOKE OK » lines (checkout, tile road, password hashing).
+
+**Merge.** PR #26 merged as `73686b6` (merge commit) at 00:13 UTC. On main: ci 796 green. pwa-preview 553 green at 00:49 UTC: « publish allowed — 73686b6… is main's newest commit and ci is green on it », « NEW ADDRESS OK ». expo-preview 586 green at 00:49 UTC: the reseller app update was published.
+
+**Live check.** service-canon-drift 519 (on the merge push) was red only on the buyer site, not yet published then; storefront was already « OK: live runs main ». service-canon-drift 520, dispatched on main after the publish, green at 00:56 UTC: « IN SYNC » (3.36.0), storefront « OK: live runs main », buyer site « canon=3.36.0 live=73686b6 main=73686b6 — OK ». Batch 21 is fully released on Shop+.
+
+---
+
 ## 2026-12-07 · Batch 21 on Shop+ — canon 3.36.0, gift lists and door payments read by name, each reseller's waiting sends stay hers, the crossings follow Boutik+'s supplier numbers and Séra's count at her accord · coordinator + lane P40 · on the branch, NOT merged, NOT deployed
 
 **Founder.** His request (2026-12-07 15:23 UTC) to check the new audit and fix it in five batches; his choices card (« Yes, all of them », 15:29 UTC) and his words card (« Yes, all of them », 16:40 UTC). Build only: nothing merges or deploys before his word on the batch report.
