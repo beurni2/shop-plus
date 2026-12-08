@@ -498,7 +498,13 @@ describe('the founder’s console keeps the rule: one fault per refused bag, onl
     expect(await prendre(OPS_SECRET, ob), 'a second press is the same answer').toEqual({ ok: true });
     expect((await echelle('70445509')).record['buyerRefusalCount'], 'the ladder itself says zero').toBe(0);
 
+    // The console's port drops a fault that is not there (Shop+ sends null, the
+    // port leaves the field out), and his screen reads a missing one as none.
     const l = await lignesConsole([oa, ob]);
-    for (const id of [oa, ob]) expect(l[id]!['signalement'], id).toBeNull();
+    for (const id of [oa, ob]) {
+      expect(l[id], `${id} is on his screen`).toBeDefined();
+      expect(l[id]!['refusParAcheteuse'], id).toBe(true);
+      expect(l[id]!['signalement'], id).toBeUndefined();
+    }
   }, 60_000);
 });
