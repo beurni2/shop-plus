@@ -14,12 +14,12 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@platform/i18n": "git+https://github.com/beurni2/platform-contracts.git#18a094155cf04979fb75b105c8a83b8f6b9c8724&path:packages/i18n",
-    "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#18a094155cf04979fb75b105c8a83b8f6b9c8724&path:packages/ui-tokens",
+    "@platform/i18n": "git+https://github.com/beurni2/platform-contracts.git#040cd0cb64fd21a70cd02c21def45ab51567b0b5&path:packages/i18n",
+    "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#040cd0cb64fd21a70cd02c21def45ab51567b0b5&path:packages/ui-tokens",
     "@shop-plus/store-projection": "workspace:*"
   },
   "devDependencies": {
-    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#18a094155cf04979fb75b105c8a83b8f6b9c8724&path:packages/contracts",
+    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#040cd0cb64fd21a70cd02c21def45ab51567b0b5&path:packages/contracts",
     "@playwright/test": "^1.57.0",
     "typescript": "^5.9.2",
     "vite": "^6.3.5",
