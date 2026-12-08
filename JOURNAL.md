@@ -41,6 +41,8 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 **Still open.** Other open items are held in the private batch record until their fixes deploy.
 
+
+**After the pull request opened (#28).** Its ci went red on one crossing test: Boutik+'s console now names its « already noted for this bag » answer `deja_sac` (Boutik+ `7e9a225`, a rename its word scan asked for), and the test still expected the old name. Only the test's expected name changed; the assertion is as strict as before. Red with the old name and green with the new one, against Boutik+ at `4d9622d` (its merged batch 23); the six files that load Boutik+'s or Séra's own code 6 / 78 green; storefront typecheck green.
 ---
 
 ## 2026-12-08 · Batch 22 on Shop+ — DEPLOYED, MERGED, buyer site and reseller app published

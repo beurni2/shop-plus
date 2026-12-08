@@ -411,7 +411,7 @@ const titre = (t: string): string => (raisonSaut === null ? t : `${t} — SAUTÉ
  *  and the method that takes a fault back. */
 const CONSOLE = {
   pasRefuseeParElle: 'pas_refus_acheteuse',
-  dejaNotePourCeColis: 'deja_colis',
+  dejaNotePourCeColis: 'deja_sac',
   annuler: 'annulerSignalement',
 } as const;
 
