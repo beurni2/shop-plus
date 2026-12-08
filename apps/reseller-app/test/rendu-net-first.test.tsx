@@ -272,3 +272,55 @@ describe('her net comes first where she reads her money', () => {
     screen.unmount();
   });
 });
+
+describe('« Ma Vitrine »: her card says her net before any price', () => {
+  /** Signed at marge 2 000 with the commission 1 200 frozen in it: every figure differs. */
+  const M_SIGNEE = 2_000;
+  const C_SIGNEE = 1_200;
+  const CHAMPS_VITRINE: Record<number, string> = {
+    [C_SIGNEE + M_SIGNEE]: 'resellerNet',
+    [B]: 'basePrice',
+    [M_SIGNEE]: 'resellerMarkup',
+    [B + M_SIGNEE]: 'customerPrice',
+  };
+  const vitrine: Route[] = [
+    (path) =>
+      /^\/storefronts\/[^/]+$/.test(path)
+        ? {
+            status: 200,
+            json: {
+              id: SF_ID, resellerId: 'RS', slug: SLUG, discoverable: true, curatedItems: [PV], name: NOM, zone: 'Ouagadougou', category: 'mode',
+              createdAt: '2026-08-15T08:00:00.000Z', updatedAt: '2026-08-15T08:00:00.000Z', tagline: '', bio: '',
+              cover: { status: 'none' }, avatar: { mode: 'monogram' }, theme: 'laterite', sections: [], featuredItems: [], headerStyle: 'classique', productNotes: {},
+            } as never,
+          }
+        : null,
+    (path) =>
+      /^\/listings\/by-pid\/[^/]+\/[^/]+\/economics$/.test(path)
+        ? {
+            status: 200,
+            json: {
+              listing: { id: `lst-${SF_ID}-${PV}`, resellerId: 'RS', productVersionId: PV, offerVersion: 'ov-1', markup: M_SIGNEE, version: 1, variants: [], status: 'published' },
+              storefrontId: SF_ID, publishCommandId: 'publish-x', customerPriceFcfa: B + M_SIGNEE, resellerCommission: C_SIGNEE,
+            } as never,
+          }
+        : null,
+  ];
+
+  it('the card on « Ma Vitrine » reads her net first, then the prices', async () => {
+    await seedAdmise();
+    const rn = await import('react-native');
+    rn.AccessibilityInfo.isReduceMotionEnabled = async () => true;
+    wire([...vitrine, ...routes]);
+    const screen = await mountApp();
+    await attendre(screen, () => screen.canPress('Ma Vitrine'));
+    await screen.press('Ma Vitrine');
+    await attendre(screen, () => chiffres(screen.texts()).includes(B + M_SIGNEE));
+    const carte = champs(screen.texts(), CHAMPS_VITRINE);
+    expect(carte, JSON.stringify(screen.texts())).toEqual(['resellerNet', 'basePrice', 'resellerMarkup', 'customerPrice']);
+    const gate = porte('vitrine-card', carte);
+    expect(gate.code, gate.sortie).toBe(0);
+    expect(screen.canPress('Partager'), 'her next step is there').toBe(true);
+    screen.unmount();
+  });
+});

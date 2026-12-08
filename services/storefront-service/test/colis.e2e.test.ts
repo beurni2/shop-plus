@@ -1075,3 +1075,32 @@ describe('COLIS-FOURNISSEUR-1 — one package and one delivery fee per supplier,
     expect(custodyActs.filter((a) => a.orderId === ob).length, 'the sibling article was sent again').toBe(avantB);
   }, 60_000);
 });
+
+describe('COLIS — one door payment pays every article she keeps', () => {
+  it('a payment that leaves out an article she keeps is refused by name, before anything is asked of the provider; the whole kept set is then one payment', async () => {
+    const shop = await seedShop('20');
+    const DOOR: Mode = 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR';
+    const [qa, qb] = [await quote(shop, 'pv-colis-a', DOOR, PANIER.slice(0, 2)), await quote(shop, 'pv-colis-b', DOOR, PANIER.slice(0, 2))];
+    const holderRef = 'holder-colis-20';
+    for (const q of [qa, qb]) await reserve(q.quoteId, holderRef);
+    const paid = await post('/checkout/group', { quoteIds: [qa.quoteId, qb.quoteId], holderRef, commandId: 'cmd-colis-20', contact: CONTACT });
+    expect(paid.status, paid.text).toBe(200);
+    const groupId = String(paid.json['groupId']);
+    const packageId = (paid.json['colis'] as { packageId: string }[])[0]!.packageId;
+    await confirmer(groupId, D);
+    const [oa, ob] = [`ord-${qa.quoteId}`, `ord-${qb.quoteId}`];
+    for (const id of [oa, ob]) expect((await audit(id)).doorLeg).toBe('due');
+
+    // The sac is neither given back nor in any payment: she keeps it.
+    const partiel = await post(`/checkout/group/${groupId}/porte`, { packageId, orderIds: [oa], holderRef, commandId: 'cmd-20-partiel' });
+    expect(partiel.status, partiel.text).toBe(409);
+    expect(partiel.json['error']).toBe('article_garde_absent');
+    // Asked of the books: no collection was opened, and both articles still owe their door.
+    expect((await call(`/checkout/webhook/leg-key/${encodeURIComponent(`${groupId}-porte-1`)}?leg=door`, { headers: signed })).status).toBe(404);
+    for (const id of [oa, ob]) expect((await audit(id)).doorLeg).toBe('due');
+
+    const entier = await post(`/checkout/group/${groupId}/porte`, { packageId, orderIds: [oa, ob], holderRef, commandId: 'cmd-20-entier' });
+    expect(entier.status, entier.text).toBe(200);
+    expect(entier.json['montant']).toBe(qa.amountDueAtDelivery + qb.amountDueAtDelivery);
+  }, 60_000);
+});

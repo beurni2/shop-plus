@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCliente } from '../src/cliente/flow';
-import { fetchClienteQuote } from '../src/cliente/quote-model';
-import { commandIdFor, httpQuotePort, orderCommandIdFor, requestKeyFor } from '../src/cliente/quote-port';
+import { fetchClienteQuote, MODES_WIRE } from '../src/cliente/quote-model';
+import { commandIdFor, forgetRequestKey, httpQuotePort, orderCommandIdFor, requestKeyFor } from '../src/cliente/quote-port';
 import { httpPanierPort } from '../src/cliente/panier-port';
 import { creerSourcePanier } from '../src/cliente/panier-source';
 import type { ClienteProduit } from '../src/cliente/screens';
@@ -627,4 +627,185 @@ describe('ENVOI-COUPÉ — after « Payer », a lost or unreadable answer waits 
       expect(lu).toContain('Rien n’a été payé');
     });
   }
+});
+
+/**
+ * ═══ A PRICE THAT RAN OUT NEVER STARTS A SECOND ORDER WHILE THE FIRST MAY BE PAID ═══
+ *
+ * The rule batch 22 kept for a changed voice note, on the two roads that ask
+ * for a NEW price: « Payer » on a price her phone reads as run out, and
+ * « Voir le prix à jour » after the service says it ran out. Her first order
+ * was sent and its answer has not come back: the operator's prompt may be on
+ * her phone. A new price is a new order, so neither road may make one.
+ *
+ * THIS DOUBLE keeps the quote road too, as the Worker keeps it: one request key
+ * is one quote (asked again, the same quote and the same expiry), a NEW key is
+ * a new quote; a hold on a price past its expiry is refused `expired` (the
+ * vault, `checkout-do.ts` /entry/reserve, 422); the order road as `worker`
+ * above. The service's clock can run ahead of her phone's (`avance`). A create
+ * can be HELD: the book has moved, her phone has no answer yet.
+ */
+function mondePrix(args: { vieMs: number; retenir: boolean }): {
+  appels: Appel[];
+  commandes: Map<string, string>;
+  fetch: typeof fetch;
+  avance: { ms: number };
+  lacher: () => void;
+} {
+  const appels: Appel[] = [];
+  const devisParCle = new Map<string, { quoteId: string; expiry: number }>();
+  const nParMode = new Map<string, number>();
+  const commandes = new Map<string, string>();
+  const results = new Map<string, Record<string, unknown>>();
+  const avance = { ms: 0 };
+  let lacher: () => void = () => {};
+  let retenue = args.retenir;
+  const impl = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const path = String(input).slice(BASE.length);
+    const method = init?.method ?? 'GET';
+    const body = (typeof init?.body === 'string' ? JSON.parse(init.body) : {}) as Record<string, unknown>;
+    appels.push({ method, path, body });
+    const maintenant = Date.now() + avance.ms;
+    if (path === '/checkout/quote') {
+      const mode = String(body['paymentMode']);
+      const cle = `${mode}|${String(body['requestKey'])}`;
+      let d = devisParCle.get(cle);
+      if (d === undefined) {
+        const n = (nParMode.get(mode) ?? 0) + 1;
+        nParMode.set(mode, n);
+        d = { quoteId: `${String(devis(mode)['quoteId'])}-${n}`, expiry: maintenant + args.vieMs };
+        devisParCle.set(cle, d);
+      }
+      return reponse(200, { ...devis(mode), quoteId: d.quoteId, expiry: new Date(d.expiry).toISOString() });
+    }
+    const reserve = /^\/checkout\/quote\/([^/]+)\/reserve$/.exec(path);
+    if (reserve) {
+      const d = [...devisParCle.values()].find((x) => x.quoteId === reserve[1]);
+      if (d === undefined) return reponse(404, { ok: false, reason: 'not_found' });
+      if (maintenant > d.expiry) return reponse(422, { ok: false, reason: 'expired' });
+      return reponse(200, { status: 'reserved', reservationId: `res-${reserve[1]}`, expiresAt: new Date(maintenant + TENUE_MS).toISOString(), holdMs: TENUE_MS });
+    }
+    if (path === '/checkout/order' && method === 'POST') {
+      const quoteId = String(body['quoteId']);
+      const cmd = String(body['commandId']);
+      let answer = results.get(cmd);
+      if (answer === undefined) {
+        const state = commandes.get(quoteId) ?? 'payment_pending';
+        commandes.set(quoteId, state);
+        answer = { ...vue(quoteId, state), buyerRef: 'ref-elle' };
+        results.set(cmd, answer);
+      }
+      const a = answer;
+      if (retenue) {
+        retenue = false;
+        return new Promise<Response>((resolve) => { lacher = () => resolve(reponse(200, a)); });
+      }
+      return reponse(200, a);
+    }
+    const lecture = /^\/checkout\/order\/ord-([^/]+)$/.exec(path);
+    if (lecture && method === 'GET') {
+      const state = commandes.get(lecture[1]!);
+      return state === undefined ? reponse(404, { error: 'unknown_order' }) : reponse(200, vue(lecture[1]!, state));
+    }
+    return reponse(404, { error: 'not_found' });
+  };
+  return { appels, commandes, fetch: impl as typeof fetch, avance, lacher: () => lacher() };
+}
+
+describe('A PRICE THAT RAN OUT — never a second order while her first may still be paid', () => {
+  const vraiHTMLElement = globalThis.HTMLElement as unknown;
+  const vraiFetch = globalThis.fetch;
+  let arrets: Array<() => void> = [];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    (globalThis as Record<string, unknown>)['HTMLElement'] = FauxElement;
+  });
+
+  afterEach(() => {
+    for (const arreter of arrets) arreter();
+    arrets = [];
+    (globalThis as Record<string, unknown>)['HTMLElement'] = vraiHTMLElement;
+    globalThis.fetch = vraiFetch;
+    vi.useRealTimers();
+  });
+
+  /** Wired as `main.ts` wires it — « a fresh price » forgets both modes' request keys first. */
+  function monter(f: typeof fetch): FauxConteneur {
+    globalThis.fetch = f;
+    const session = memoire();
+    const port = httpQuotePort(BASE);
+    const c = fauxConteneur();
+    arrets.push(
+      createCliente(c as unknown as HTMLElement, {
+        produit: PRODUIT,
+        quoteSource: (quartier, renouveler) => {
+          const base = { slug: 'chez-awa', pid: 'pv-pagne', zoneTo: `${quartier}, Ouagadougou`, attributionResellerId: 'rs-0001' };
+          if (renouveler === true) {
+            for (const paymentMode of MODES_WIRE) forgetRequestKey({ ...base, paymentMode }, session);
+          }
+          return fetchClienteQuote(
+            port,
+            base,
+            (intent) => requestKeyFor(intent, session),
+            (quoteId) => commandIdFor(quoteId, session),
+            1_000,
+            (quoteId, essai) => orderCommandIdFor(quoteId, essai, session),
+          );
+        },
+      }),
+    );
+    return c;
+  }
+
+  /** Her first order is on the wire, no answer yet; she steps back from the operator screen to the delivery choice. */
+  async function premiereCommandeSansReponse(w: ReturnType<typeof mondePrix>): Promise<FauxConteneur> {
+    const c = monter(w.fetch);
+    await jusquAPayer(c);
+    expect(creations(w.appels), 'her first order was sent').toHaveLength(1);
+    expect(c.innerHTML, 'the operator screen, waiting').toContain('data-etat="operateur"');
+    presser(c, 'retour-c4');
+    await souffler();
+    expect(c.innerHTML).toContain('data-screen="C4"');
+    return c;
+  }
+
+  /** She goes on to « Payer » again, as many times as the screen offers it (at most three). */
+  async function payerEncore(c: FauxConteneur): Promise<void> {
+    for (let i = 0; i < 3; i += 1) {
+      if (c.innerHTML.includes('data-action="continuer-c4"')) { presser(c, 'continuer-c4'); await souffler(); }
+      if (!c.innerHTML.includes('data-action="payer"')) return;
+      presser(c, 'choix-paiement', { 'data-mode': 'A' });
+      presser(c, 'payer');
+      await souffler();
+    }
+  }
+
+  it('her phone reads the price as run out: « Payer » does not start a new order beside the one on its way', async () => {
+    const w = mondePrix({ vieMs: 10 * 60_000, retenir: true });
+    const c = await premiereCommandeSansReponse(w);
+    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    await payerEncore(c);
+    const quotes = creations(w.appels).map((a) => a.body['quoteId']);
+    expect([...w.commandes.keys()], `one order on the book; creates named ${JSON.stringify(quotes)}`).toHaveLength(1);
+    expect(new Set(quotes).size, 'every create names her first order’s price').toBe(1);
+    w.lacher();
+    await souffler();
+  });
+
+  it('the service says the price ran out (its clock is ahead of hers): « Voir le prix à jour » does not start a new order beside the one on its way', async () => {
+    const w = mondePrix({ vieMs: 10 * 60_000, retenir: true });
+    const c = await premiereCommandeSansReponse(w);
+    w.avance.ms = 11 * 60_000;
+    await payerEncore(c);
+    expect(c.innerHTML, 'the service refused the hold on the old price').toContain('data-action="prix-a-jour"');
+    presser(c, 'prix-a-jour');
+    await souffler();
+    await payerEncore(c);
+    const quotes = creations(w.appels).map((a) => a.body['quoteId']);
+    expect([...w.commandes.keys()], `one order on the book; creates named ${JSON.stringify(quotes)}`).toHaveLength(1);
+    expect(new Set(quotes).size, 'every create names her first order’s price').toBe(1);
+    w.lacher();
+    await souffler();
+  });
 });

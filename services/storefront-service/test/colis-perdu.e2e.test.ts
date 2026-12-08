@@ -50,6 +50,11 @@ const SUPPLY = [
 
 const registered = new Set<string>();
 const livraisons = new Map<string, string>();
+/** Every lost-parcel fact Boutik+'s door received, raw bytes and answer; first-wins per order, as its door keeps it. */
+const pertesRecues: { orderId: string; corps: string; auth: string | null; status: number }[] = [];
+const pertesTenues = new Map<string, string>();
+/** Set: Boutik+'s lost-parcel door is down (503) for these orders. */
+const perteEnPanne = new Set<string>();
 
 let mf: Miniflare;
 
@@ -111,6 +116,22 @@ beforeAll(() => {
           if (!registered.has(orderId)) return Response.json({ ok: true, status: 'unknown_order' });
           const rentre = p['fault_class'] === 'buyer' || p['fault_class'] === 'payment_provider';
           return Response.json(rentre ? { ok: true, status: 'restock_on_return' } : { ok: true, status: 'no_restock', faultClass: typeof p['fault_class'] === 'string' ? p['fault_class'] : null });
+        }
+        if (request.method === 'POST' && path === '/fulfillment/package-lost') {
+          // Boutik+'s lost-parcel door as the coordinator fixed its shape: the
+          // fulfillment credential or 401; canon's strict package.lost.v1 or 400;
+          // first-wins per order; an outage is a 503.
+          const auth = request.headers.get('Authorization');
+          const corps = await request.text();
+          const parsed = PackageLostEventSchema.safeParse(safeJson(corps));
+          const orderId = parsed.success ? parsed.data.payload.orderId : '';
+          const status = auth !== `Bearer ${FULFILL_SECRET}` ? 401 : !parsed.success ? 400 : perteEnPanne.has(orderId) ? 503 : 200;
+          pertesRecues.push({ orderId, corps, auth, status });
+          if (status !== 200) return Response.json({ ok: false }, { status });
+          const deja = pertesTenues.get(orderId);
+          if (deja !== undefined) return Response.json({ ok: true, status: 'already_lost' });
+          pertesTenues.set(orderId, corps);
+          return Response.json({ ok: true, status: registered.has(orderId) ? 'lost' : 'unknown_order' });
         }
         const single = /^\/supply-projection\/([^/]+)$/.exec(path);
         if (single) {
@@ -423,5 +444,33 @@ describe('a parcel Séra declares lost on the road', () => {
     const fini = await auditDe(orderId);
     expect(fini.state).toBe('refunded');
     expect(somme(fini.refunds)).toBe(BM + D);
+  }, 60_000);
+});
+
+describe('a lost parcel reaches the supplier’s order book', () => {
+  it('Séra’s loss is relayed to Boutik+ word for word, once, on the fulfillment credential; the order keeps the row and marks it delivered only on Boutik+’s 2xx', async () => {
+    const orderId = await commandePayee('0101');
+    const event = perdu(orderId);
+    perteEnPanne.add(orderId);
+    expect((await sera(event)).json['status']).toBe('recorded');
+    // Boutik+ is down: the row waits and is retried, never dropped.
+    await jusqua(async () => pertesRecues.filter((p) => p.orderId === orderId).length, (n) => n >= 1);
+    expect(pertesRecues.filter((p) => p.orderId === orderId).map((p) => p.status), 'asked while down').toContain(503);
+    perteEnPanne.delete(orderId);
+    await jusqua(async () => pertesTenues.has(orderId), (v) => v, 30_000);
+    expect(pertesTenues.has(orderId), 'Boutik+ holds the loss').toBe(true);
+    const recu = pertesRecues.filter((p) => p.orderId === orderId && p.status === 200);
+    expect(recu).toHaveLength(1);
+    expect(recu[0]!.auth).toBe(`Bearer ${FULFILL_SECRET}`);
+    expect(JSON.parse(recu[0]!.corps), 'Séra’s own event, word for word').toEqual(JSON.parse(JSON.stringify(event)));
+    // Séra sends it again: Shop+ answers duplicate and Boutik+ hears nothing more.
+    expect((await sera(event)).json['status']).toBe('duplicate');
+    await new Promise((r) => setTimeout(r, 1_000));
+    expect(pertesRecues.filter((p) => p.orderId === orderId && p.status === 200)).toHaveLength(1);
+    // Asked of the order's own store: the relay's row reads delivered.
+    const ns = await mf.getDurableObjectNamespace('ORDER');
+    const stub = ns.get(ns.idFromName(orderId));
+    const brut = (await (await stub.fetch('https://do/entry/outbox')).json()) as Record<string, { status?: string } | undefined>;
+    expect(brut['boutikPerdu']?.status).toBe('delivered');
   }, 60_000);
 });

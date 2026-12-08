@@ -1430,4 +1430,46 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       expect(horsReseau).toEqual([]);
     }, 300_000);
   });
+
+  /**
+   * 8 · LOST ON THE ROAD → Shop+ → Boutik+. The founder declares at Séra's
+   * custody that a sealed parcel was lost; custody states package.lost.v1
+   * (the order and the instant) to Shop+'s progress door, and Shop+ relays
+   * that same event to Boutik+'s fulfillment door, so the supplier's book
+   * no longer shows the order as still on its way. The books: custody's own
+   * events (the instant it stated), Shop+'s wire row, Boutik+'s list.
+   */
+  describe('8 · lost on the road → Shop+ → Boutik+', () => {
+    /** Where Boutik+'s list keeps the instant a parcel was lost, under `fulfillment`. */
+    const CHAMP_PERTE = 'lostAt';
+
+    it("custody's lost-parcel fact reaches Shop+, and Shop+'s relay reaches Boutik+'s book at custody's instant", async () => {
+      const c = await commander('0008');
+      await payer(c);
+      await course(c, 'rider-p18-8', 'c8');
+      const devis = await devisStocke(c.quoteId);
+      exiger(typeof devis['productSubtotal'] === 'number', 'the stored quote names no product subtotal');
+
+      const perdu = await garde('/ops/colis/perdu', CUSTODY_OPS, { orderId: c.orderId, command_id: 'c8-perdu', amount: devis['productSubtotal'] });
+      exiger(perdu.status === 200 && perdu.json['status'] === 'declare', `lost ${perdu.status} ${JSON.stringify(perdu.json)}`);
+      const evenements = await garde(`/ops/events?orderId=${encodeURIComponent(c.orderId)}`, CUSTODY_OPS);
+      const fait = ((evenements.json['events'] as Json[] | undefined) ?? []).find((e) => e['name'] === 'package.lost.v1');
+      const at = (fait?.['payload'] as Json | undefined)?.['at'];
+      // Without custody's own instant the Boutik+ comparison below would compare nothing to nothing.
+      exiger(typeof at === 'string', `custody states no lost-parcel fact for ${c.orderId}: ${JSON.stringify(evenements.json)}`);
+
+      const ns = await mf.getDurableObjectNamespace('ORDER', 'storefront-service');
+      const fil = await jusqua(
+        async () => lireJson(await (await ns.get(ns.idFromName(c.orderId)).fetch('https://do/entry/outbox')).text())['boutikPerdu'] as Json | undefined,
+        (r) => r?.['status'] === 'delivered',
+        BOOK_MS,
+      );
+      expect(fil?.['status'], `Shop+ did not hand the lost parcel to Boutik+ within ${BOOK_MS} ms: ${JSON.stringify(fil)}`).toBe('delivered');
+
+      const ligne = await jusqua(() => ligneBoutik(c.orderId), (l) => typeof (l?.['fulfillment'] as Json | undefined)?.[CHAMP_PERTE] === 'string', BOOK_MS);
+      expect((ligne?.['fulfillment'] as Json | undefined)?.[CHAMP_PERTE], `Boutik+'s book does not hold the loss after ${BOOK_MS} ms`).toBe(at);
+      expect((ligne?.['fulfillment'] as Json | undefined)?.['deliveredAt'] ?? null, 'a lost parcel is never delivered').toBeNull();
+      expect(horsReseau).toEqual([]);
+    }, 240_000);
+  });
 });
