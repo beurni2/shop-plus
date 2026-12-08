@@ -1,6 +1,20 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-08 · Batch 23 on Shop+ — DEPLOYED, MERGED, buyer site and reseller app published
+
+**Founder.** His card « Yes, release batch 23 » (2026-12-08 16:53 UTC): release batch 23 in the report's order, Shop+ last. The storefront deploy waited for his approval in the `production` environment.
+
+**Before the deploy.** The pull request's ci first went red on one crossing test that still expected Boutik+'s old name for the « already noted for this bag » answer (Boutik+ renamed it to `deja_sac` late in its build). Test-only fix `d496e5b`; ci green on it. Lesson kept: after a late rename in one repository, run the other repositories' crossing tests again before reporting.
+
+**Deployed from the designated branch at `d496e5b`, before the merge.** storefront-deploy 150 green at 18:34 UTC: « PROVENANCE OK — live Worker is d496e5b… speaking canon 3.38.0. », both smoke checks OK.
+
+**Merge.** PR #28 merged as `273e481` (merge commit). On main: ci 802 green. pwa-preview 556 published the buyer site at `273e481`; expo-preview 589 published the reseller app update.
+
+**Live check.** service-canon-drift 524 ran on the merge push before the buyer site was published and was red only for that (« buyer-site … live=4c18e88 … a deploy is owed »). Dispatched again on main after the publish, 525 green: « IN SYNC … (3.38.0) », storefront « live=d496e5b main=273e481 — OK: live runs main », buyer site « live=273e481 main=273e481 — OK ». Batch 23 is fully released on Shop+.
+
+---
+
 ## 2026-12-08 · Batch 23 on Shop+ — canon 3.38.0, one fault per refused bag and only where Séra recorded her refusal, one number is one person, a lost parcel reaches the supplier's book, payments that keep what is still on its way, the reseller's price and money screen · coordinator + lane P42 · on the branch, NOT merged, NOT deployed
 
 **Founder.** « After the merge you can start the next batch, I will do the taps later » (2026-12-08 10:30 UTC) = build batch 23 once batch 22 was merged. His choices 4, 14 and 16 of 2026-12-07 (the supplier is told of a lost parcel; one fault per doorstep; a fault only where Séra recorded the buyer refusing, with « Annuler ce signalement »). His card « Yes, all of them » (2026-12-08 11:13 UTC): the batch 23 words, « En attente de paiement » on a pay-at-door earning until the article is paid, and the storefront floor raised from storefront-deploy 147 to 149. Build only: nothing merges or deploys before his word on the batch report.
