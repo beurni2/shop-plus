@@ -274,7 +274,7 @@ describe('« Annuler ce signalement » — the founder takes one fault back', ()
     expect(pris.json['cancelled']).toBe('change_of_mind');
     expect(pris.json['orderId']).toBe(oa);
     expect((pris.json['record'] as Record<string, unknown>)['buyerRefusalCount']).toBe(0);
-    expect(pris.text, 'her keyed number never leaves').not.toContain('buyerRef');
+    expect(pris.text, 'her keyed number never leaves').not.toContain('"buyerRef"');
 
     const encore = await annuler(oa);
     expect(encore.status, encore.text).toBe(200);
@@ -303,6 +303,26 @@ describe('« Annuler ce signalement » — the founder takes one fault back', ()
     const lu = await echelle('70445504');
     expect(lu.record['buyerRefusalCount']).toBe(1);
     expect(lu.record['prepayOnlyUntil'] ?? null, 'one fault opens no prepay window').toBeNull();
+  });
+
+  it('a fault taken back stays gone: taking back the other leaves nothing, and the same order signalled again counts afresh', async () => {
+    const un = await seule('70 44 55 10');
+    const deux = await seule('70 44 55 10');
+    await refuseeParElle(un);
+    await refuseeParElle(deux);
+    expect((await signaler(un)).json['rung']).toBe('first_fault_recorded');
+    expect((await signaler(deux)).json['rung']).toBe('prepay_only_window');
+
+    expect((await annuler(un)).status).toBe(200);
+    const fini = await annuler(deux);
+    expect(fini.status, fini.text).toBe(200);
+    expect((await echelle('70445510')).record['buyerRefusalCount'], 'both taken back: nothing stands').toBe(0);
+
+    const encore = await signaler(un);
+    expect(encore.status, encore.text).toBe(200);
+    expect(encore.json['replay'], 'counted afresh, never the answer of the fault taken back').toBeUndefined();
+    expect(encore.json['rung']).toBe('first_fault_recorded');
+    expect((await echelle('70445510')).record['buyerRefusalCount']).toBe(1);
   });
 
   it('answers by name: nothing to take back, an unknown order, a smuggled field, no key', async () => {

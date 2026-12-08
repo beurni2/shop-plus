@@ -599,8 +599,9 @@ describe('VRAI-SUIVI — the stranded arm is recovered, never abandoned (call-si
     // (her number compared at payment, the decision still to make); the pin
     // follows each widening so the fourth wire's count is still provably
     // inside it.
+    // The lost-parcel relay to Boutik+ joins the same re-arm.
     expect(src).toContain(
-      'Math.max(comparePending, lienPending, boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending)',
+      'Math.max(comparePending, lienPending, boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, perduPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending)',
     );
   });
 

@@ -24,6 +24,7 @@ import React from 'react';
  *   press/change handlers. That is enough — and is exactly what is needed —
  *   to answer « did it render », « is this button wired », « did the effect
  *   run », « can he get to the next screen ».
+ *   Animated.Value keeps the real listener API; it still interpolates nothing.
  *
  *   IT PROVIDES NOTHING ELSE. No layout, no styling, no measurement, no
  *   gesture system, no native animation. So a test written on it may NEVER
@@ -169,20 +170,50 @@ export const StyleSheet = {
 
 /** Animation is DRIVEN, not simulated: `start()` invokes its callback at once
  *  so a component that waits on completion is never left hanging in a test.
- *  Nothing here interpolates — a value is whatever it was last set to. */
+ *  Nothing here interpolates — a value is whatever it was last set to, and
+ *  each listener still attached is told so, as on a phone. What a walk may
+ *  read back: every value made, the listeners each still has, and how many
+ *  times its animation was stopped — never anything a screen looks like. */
 class AnimatedValue {
-  constructor(private value: number) {}
+  static readonly creees: AnimatedValue[] = [];
+  private readonly ecoute = new Map<string, (state: { value: number }) => void>();
+  private suivant = 0;
+  /** Listeners ever attached. */
+  ajouts = 0;
+  /** Times its animation was stopped. */
+  arrets = 0;
+  constructor(private value: number) {
+    AnimatedValue.creees.push(this);
+  }
   setValue(v: number): void {
     this.value = v;
+    for (const listener of [...this.ecoute.values()]) listener({ value: v });
   }
   interpolate(): AnimatedValue {
     return this;
   }
-  addListener(): string {
-    return '0';
+  addListener(callback: (state: { value: number }) => void): string {
+    const id = String(this.suivant);
+    this.suivant += 1;
+    this.ajouts += 1;
+    this.ecoute.set(id, callback);
+    return id;
   }
-  removeAllListeners(): void {}
-  stopAnimation(): void {}
+  removeListener(id: string): void {
+    this.ecoute.delete(id);
+  }
+  removeAllListeners(): void {
+    this.ecoute.clear();
+  }
+  stopAnimation(): void {
+    this.arrets += 1;
+  }
+  get valeur(): number {
+    return this.value;
+  }
+  get ecouteurs(): number {
+    return this.ecoute.size;
+  }
 }
 
 const timing = (
@@ -193,7 +224,8 @@ const timing = (
     value.setValue(config.toValue);
     cb?.();
   },
-  stop: () => {},
+  // As on a phone: a timing's stop() stops its value's animation.
+  stop: () => value.stopAnimation(),
 });
 
 export const Animated = {

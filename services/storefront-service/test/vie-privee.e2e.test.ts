@@ -196,10 +196,11 @@ const valide = (orderId: string) => ({
   envelope: { command_id: `eligibility-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 9, actor: 'custody-service:e1', serverTime: '2026-11-27T12:00:00.000Z', version: '1' },
   payload: { order_id: orderId, task_id: `task-${orderId}`, validation_id: `val-${orderId}`, result: 'validated', settlement_eligibility: true, supplier_ref: 'supplier-vp-001' },
 });
+/** Séra recorded the parcel refused BY THE BUYER at her door, the delivery fee not kept: everything goes back. */
 const refus = (orderId: string) => ({
   name: 'delivery.refused.v1',
-  envelope: { command_id: `door-valid-rejection-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 9, actor: 'custody-service:e1', serverTime: '2026-11-27T10:00:00.000Z', version: '1' },
-  payload: { order_id: orderId, task_id: `task-${orderId}`, rejection: 'valid_rejection', fault_class: 'seller' },
+  envelope: { command_id: `door-refus-elle-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 9, actor: 'custody-service:e1', serverTime: '2026-11-27T10:00:00.000Z', version: '1' },
+  payload: { order_id: orderId, task_id: `task-${orderId}`, family: 'return', reason_code: 'change_of_mind', fault_class: 'buyer', fee_retained: false },
 });
 
 async function jusqua<T>(lire: () => Promise<T>, ok: (v: T) => boolean, timeoutMs = 8_000): Promise<T> {

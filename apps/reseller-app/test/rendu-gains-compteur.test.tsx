@@ -1,23 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act } from 'react-test-renderer';
-import { mountApp, wire, wiredEnv, type Route, type Screen } from './rendu';
+import { mountApp, wire, wiredEnv, type Route } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
-import { installAnimationFrame } from './doubles/animation-frame';
 
 /**
  * ═══ RENDU-RÉEL — « Mes gains »: the locked figure's count-up stops with the screen ═══
  *
  * Walked on the MOUNTED App (no app code stubbed; only `fetch` faked). Her
- * locked sale makes the hero count up to its net over a few hundred
- * milliseconds, one device frame at a time. When she leaves the screen
- * mid-count, no frame may run any more: not while the device still gives
- * frames, and not after (a frame that outlives its screen asks for the next
- * one on a device that no longer answers).
+ * locked sale puts her net on the hero through the shared kit's count-up,
+ * which listens to an animated value. The walk proves the hero lands on her
+ * net, and that when she leaves the screen nothing of the count runs any
+ * more: its listener is let go, its animation is stopped, and nothing is
+ * thrown, neither as she leaves nor when the value moves again afterwards.
  *
- * The frames come from `test/doubles/animation-frame.ts`, unchanged. This walk
- * only wraps the installed double to COUNT the frames that fire after the
- * screen is gone and to keep what they throw; it never answers in its place.
- * WHAT IT MAY NEVER CLAIM: appearance — the double's own bound.
+ * The animated value is the react-native double's, with the real listener
+ * API. This walk only READS what that double records (the listeners each
+ * value still has, how many times its animation was stopped); it never
+ * answers in its place.
+ * WHAT IT MAY NEVER CLAIM: appearance or animation timing, the double's own
+ * bound. The double lands a timing at once, so the walk sees where the count
+ * ends, never how it got there.
  */
 
 const PV = 'pv-bazin';
@@ -68,59 +69,20 @@ async function seedAdmise(): Promise<void> {
   await expoIdentityStore().write(JSON.stringify({ version: 1, digits: '7778' }));
 }
 
-/** Real time passes, with React allowed to apply what the frames set. */
-const laisserPasser = (ms: number): Promise<void> =>
-  act(async () => {
-    await new Promise((r) => setTimeout(r, ms));
-  });
-
-/** The figure the hero shows right now, as a number of francs. */
-function chiffreDuHero(screen: Screen): number | undefined {
-  const lu = screen.texts().join(' | ');
-  const m = new RegExp(`${HERO} \\| ([\\d\\s\\u202f\\u00a0]+) \\| FCFA`).exec(lu);
-  return m === null ? undefined : Number(m[1]!.replace(/\D/g, ''));
-}
-
-let desinstaller: () => void = () => {};
-let ecranParti = false;
-/** Frames that fired after the screen was gone, and what they threw. */
-let apresDepart = 0;
-let lances: unknown[] = [];
-
-/** Wraps the installed double: each frame it schedules is counted once the screen is gone, and what it throws is kept. */
-function compterLesImages(): void {
-  const g = globalThis as unknown as { requestAnimationFrame: (cb: (t: number) => void) => number };
-  const donne = g.requestAnimationFrame;
-  g.requestAnimationFrame = (cb) =>
-    donne((t) => {
-      if (ecranParti) apresDepart += 1;
-      try {
-        cb(t);
-      } catch (e) {
-        lances.push(e);
-      }
-    });
-}
-
 beforeEach(() => {
   vi.resetModules();
   wiredEnv();
   resetFiles();
   process.env['EXPO_PUBLIC_ACCESS_GATE'] = 'on';
-  desinstaller = installAnimationFrame();
-  compterLesImages();
-  ecranParti = false;
-  apresDepart = 0;
-  lances = [];
 });
 afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
   delete process.env['EXPO_PUBLIC_ACCESS_GATE'];
-  desinstaller();
+  vi.restoreAllMocks();
 });
 
 describe('« Mes gains » — the locked figure stops counting when she leaves the screen', () => {
-  it('she leaves mid-count: no frame runs after the screen is gone, while the device gives frames and after it stops, and nothing is thrown', async () => {
+  it('the hero lands on her net; when she leaves, the count lets go of its value and its animation is stopped, and nothing is thrown then or after', async () => {
     await seedAdmise();
     wire(routes);
     const screen = await mountApp();
@@ -128,25 +90,39 @@ describe('« Mes gains » — the locked figure stops counting when she leaves t
     await screen.press('Gains');
     for (let i = 0; i < 25 && !screen.shows(HERO); i += 1) await screen.settle();
     expect(screen.shows(HERO), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await screen.settle();
 
-    // A few frames into the count, and not at its end: otherwise this walk would prove nothing.
-    await laisserPasser(60);
-    const enCours = chiffreDuHero(screen);
-    expect(enCours, `the hero's figure; on screen: ${JSON.stringify(screen.texts())}`).toBeDefined();
-    expect(enCours!, 'the count had already reached her net before she left: on a machine this slow the walk cannot see a frame outlive the screen').toBeLessThan(3_000);
+    const lu = screen.texts();
+    const chiffre = lu[lu.indexOf(HERO) + 1];
+    expect(chiffre?.replace(/[\u202f\u00a0]/g, ' '), `the hero's figure; on screen: ${JSON.stringify(lu)}`).toBe('3 000 FCFA');
 
-    screen.unmount();
-    ecranParti = true;
-    // The device still gives frames…
+    // The same module the App was given: what the double recorded of the count.
+    const rn = await import('./doubles/react-native');
+    const comptes = rn.Animated.Value.creees.filter((v) => v.ajouts > 0);
+    expect(comptes.length, 'the hero counts on an animated value it listens to').toBeGreaterThan(0);
+    expect(comptes.map((v) => v.valeur), 'where the count ends: her net').toEqual(comptes.map(() => 3_000));
+    expect(comptes.some((v) => v.ecouteurs > 0), 'while she reads the screen, the count still listens').toBe(true);
+
+    const lances: unknown[] = [];
+    const signale = vi.spyOn(console, 'error');
+    try {
+      screen.unmount();
+    } catch (e) {
+      lances.push(e);
+    }
+    // Afterwards the value moves again, as a late tick would: nothing of the count may run.
+    for (const v of comptes) {
+      try {
+        v.setValue(1_500);
+      } catch (e) {
+        lances.push(e);
+      }
+    }
     await new Promise((r) => setTimeout(r, 120));
-    const tantQueLAppareilRepond = apresDepart;
-    // …then it stops, and time goes on.
-    desinstaller();
-    desinstaller = () => {};
-    await new Promise((r) => setTimeout(r, 120));
 
-    expect.soft(tantQueLAppareilRepond, 'frames that ran after the screen was gone, while the device still gave frames').toBe(0);
-    expect.soft(apresDepart, 'frames that ran after the screen was gone, in all').toBe(0);
-    expect.soft(lances.map(String), 'what those frames threw').toEqual([]);
+    expect.soft(comptes.map((v) => v.ecouteurs), 'listeners still attached after she left').toEqual(comptes.map(() => 0));
+    expect.soft(comptes.every((v) => v.arrets >= 1), 'the count\'s animation was stopped as she left').toBe(true);
+    expect.soft(lances.map(String), 'what was thrown as she left or after').toEqual([]);
+    expect.soft(signale.mock.calls.map((c) => String(c[0])), 'what React reported after she left').toEqual([]);
   });
 });

@@ -231,6 +231,36 @@ describe('every double is CERTIFIED to what the app imports', () => {
     expect(double.Modal({ visible: true, children: 'x' })).not.toBeNull();
   });
 
+  it('Animated.Value keeps the real listener API: each listener hears what it is set to, a removed one hears nothing, stop() reaches the value', () => {
+    // The shared kit's count-up listens to its value and lets go when its
+    // screen goes; a double without that API threw on every one of those exits.
+    const v = new double.Animated.Value(0);
+    const a: number[] = [];
+    const b: number[] = [];
+    const idA = v.addListener(({ value }) => a.push(value));
+    v.addListener(({ value }) => b.push(value));
+    v.setValue(5);
+    v.removeListener(idA);
+    v.setValue(7);
+    expect(a).toEqual([5]);
+    expect(b).toEqual([5, 7]);
+    v.removeAllListeners();
+    v.setValue(9);
+    expect(b).toEqual([5, 7]);
+    expect(v.ecouteurs).toBe(0);
+    // A timing still lands at once — nothing is interpolated — and its stop()
+    // stops the value's animation, as on a phone.
+    const c: number[] = [];
+    v.addListener(({ value }) => c.push(value));
+    const anim = double.Animated.timing(v, { toValue: 3 });
+    anim.start();
+    anim.stop();
+    expect(c).toEqual([3]);
+    expect(v.valeur).toBe(3);
+    expect(v.arrets).toBe(1);
+    expect(double.Animated.Value.creees).toContain(v);
+  });
+
   // The marker stays in the comment, never in the title: `no-emoji` scans
   // string literals in app chrome and a test name is one.
   it('and it states its own bound — no walk may claim appearance from it', () => {

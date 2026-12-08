@@ -1153,6 +1153,14 @@ export class PaymentGroupDO {
         // A NEW set: none of its articles may already be in a live collection.
         const prise = garde.find((id) => vivantes.some((c) => c.orderIds.includes(id)));
         if (prise !== undefined) return refusal('porte_deja_choisie', { orderId: prise });
+        // …and it leaves out no article she keeps: one of this package in no
+        // payment, not given back, still owed at her door is one she keeps,
+        // and one payment pays every article she keeps.
+        for (const autre of colis.orderIds) {
+          if (set.includes(autre) || vivantes.some((c) => c.orderIds.includes(autre))) continue;
+          const lu = await this.post(autre, '/entry/porte-check', { holderRef: args.holderRef });
+          if ((lu.json as { ok?: boolean } | null)?.ok === true) return refusal('article_garde_absent', { orderId: autre });
+        }
       }
     }
     if (collecte !== undefined && !parts.every((p, i) => p.orderId === collecte!.parts[i]?.orderId && p.amount === collecte!.parts[i]?.amount)) {

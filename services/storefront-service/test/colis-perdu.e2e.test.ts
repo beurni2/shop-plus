@@ -53,7 +53,7 @@ const livraisons = new Map<string, string>();
 /** Every lost-parcel fact Boutik+'s door received, raw bytes and answer; first-wins per order, as its door keeps it. */
 const pertesRecues: { orderId: string; corps: string; auth: string | null; status: number }[] = [];
 const pertesTenues = new Map<string, string>();
-/** Set: Boutik+'s lost-parcel door is down (503) for these orders. */
+/** Set: Boutik+'s lost-parcel door is down (503) for these orders, for one ask; it is back for the next. */
 const perteEnPanne = new Set<string>();
 
 let mf: Miniflare;
@@ -125,7 +125,7 @@ beforeAll(() => {
           const corps = await request.text();
           const parsed = PackageLostEventSchema.safeParse(safeJson(corps));
           const orderId = parsed.success ? parsed.data.payload.orderId : '';
-          const status = auth !== `Bearer ${FULFILL_SECRET}` ? 401 : !parsed.success ? 400 : perteEnPanne.has(orderId) ? 503 : 200;
+          const status = auth !== `Bearer ${FULFILL_SECRET}` ? 401 : !parsed.success ? 400 : perteEnPanne.delete(orderId) ? 503 : 200;
           pertesRecues.push({ orderId, corps, auth, status });
           if (status !== 200) return Response.json({ ok: false }, { status });
           const deja = pertesTenues.get(orderId);
@@ -453,11 +453,12 @@ describe('a lost parcel reaches the supplier’s order book', () => {
     const event = perdu(orderId);
     perteEnPanne.add(orderId);
     expect((await sera(event)).json['status']).toBe('recorded');
-    // Boutik+ is down: the row waits and is retried, never dropped.
+    // Boutik+ is down for one ask: the row waits and is retried, never dropped.
     await jusqua(async () => pertesRecues.filter((p) => p.orderId === orderId).length, (n) => n >= 1);
     expect(pertesRecues.filter((p) => p.orderId === orderId).map((p) => p.status), 'asked while down').toContain(503);
-    perteEnPanne.delete(orderId);
-    await jusqua(async () => pertesTenues.has(orderId), (v) => v, 30_000);
+    // Boutik+ is back. The row is tried again on the order's next wake: one
+    // already booked, or at the latest the relay's first rung, two minutes on.
+    await jusqua(async () => pertesTenues.has(orderId), (v) => v, 150_000);
     expect(pertesTenues.has(orderId), 'Boutik+ holds the loss').toBe(true);
     const recu = pertesRecues.filter((p) => p.orderId === orderId && p.status === 200);
     expect(recu).toHaveLength(1);
@@ -472,5 +473,5 @@ describe('a lost parcel reaches the supplier’s order book', () => {
     const stub = ns.get(ns.idFromName(orderId));
     const brut = (await (await stub.fetch('https://do/entry/outbox')).json()) as Record<string, { status?: string } | undefined>;
     expect(brut['boutikPerdu']?.status).toBe('delivered');
-  }, 60_000);
+  }, 200_000);
 });

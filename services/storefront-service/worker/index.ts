@@ -19,7 +19,7 @@ import { DispatchIndexDO, DISPATCH_INDEX_NAME, PAGE_DISPATCH } from './dispatch-
 import { ResellerFeedDO, RESELLER_FEED_NAME, compteCommeLivree } from './reseller-feed-do.js';
 import { WishlistDO, mintListeToken } from './wishlist-do.js';
 import { LISTE_REF, LISTE_TOKEN, validateListeCreate, validateListeUpdate } from '../src/wishlist-core.js';
-import { BuyerLadderDO, ladderName } from './buyer-ladder-do.js';
+import { BuyerLadderDO, ladderNames, ladderTenu } from './buyer-ladder-do.js';
 import {
   ENTETE_APPELANT,
   RESELLER_ACCOUNTS_NAME,
@@ -1436,7 +1436,8 @@ async function repondre(request: Request, env: Env): Promise<Response> {
         return env.ORDER.get(env.ORDER.idFromName(lost.data.payload.orderId)).fetch(
           new Request('https://do/entry/colis-perdu', {
             method: 'POST',
-            body: JSON.stringify({ at: lost.data.payload.at }),
+            // The whole canon event rides along, for the supplier's book word for word.
+            body: JSON.stringify({ at: lost.data.payload.at, event: lost.data }),
           }),
         );
       }
@@ -2142,8 +2143,11 @@ async function repondre(request: Request, env: Env): Promise<Response> {
         const res = await env.ORDER.get(env.ORDER.idFromName(entry.orderId)).fetch(
           new Request('https://do/entry/dispatch'),
         );
-        const row = (await res.json().catch(() => null)) as { ok?: boolean; exists?: boolean } | null;
-        if (row?.ok === true && row.exists === true) rows.push(row);
+        const row = (await res.json().catch(() => null)) as { ok?: boolean; exists?: boolean; refusParAcheteuse?: unknown } | null;
+        if (row?.ok === true && row.exists === true) {
+          // The fault standing on this order's bag, read on her own ladder.
+          rows.push({ ...row, signalement: row.refusParAcheteuse === true ? await signalementDuColis(env, entry.orderId) : null });
+        }
       }
       return withDispatchCors(Response.json({ ok: true, orders: rows, ...suite }));
     }
@@ -2214,9 +2218,20 @@ async function repondre(request: Request, env: Env): Promise<Response> {
           // something true instead of « it did not work ».
           return withDispatchCors(Response.json({ ok: false, reason: 'no_contact_on_order' }, { status: 422 }));
         }
-        const name = ladderName(phone);
-        if (name === null) {
+        const names = ladderNames(phone);
+        if (names === null) {
           return withDispatchCors(Response.json({ ok: false, reason: 'phone_not_keyable' }, { status: 422 }));
+        }
+        // ONE TRUE FAULT PER DOORSTEP (founder choices 14 and 16): a fault is
+        // recorded only on an order Séra recorded as refused by the buyer.
+        const faits = await refusColis(env, orderId);
+        if (faits?.refuseeParAcheteuse !== true) {
+          return withDispatchCors(Response.json({ ok: false, reason: 'not_refused_by_buyer' }, { status: 422 }));
+        }
+        // One number, any spelling: the ladder that already holds her record.
+        const name = await ladderTenu(env.LADDER, names);
+        if (name === undefined) {
+          return withDispatchCors(Response.json({ ok: false, reason: 'ladder_unavailable' }, { status: 503 }));
         }
 
         // The DO validates the reason against §6.4's closed vocabulary and
@@ -2234,6 +2249,8 @@ async function repondre(request: Request, env: Env): Promise<Response> {
               orderId,
               reason: body.reason,
               at: new Date().toISOString(),
+              // The bag it left in: one refused doorstep is one fault.
+              colis: faits.colis,
             }),
           }),
         );
@@ -2248,6 +2265,74 @@ async function repondre(request: Request, env: Env): Promise<Response> {
         const entetes = new Headers(reponse.headers);
         entetes.delete('content-length');
         return withDispatchCors(new Response(JSON.stringify(sortie), { status: reponse.status, headers: entetes }));
+      }
+    }
+
+    /**
+     * ═══ « ANNULER CE SIGNALEMENT » — THE FOUNDER TAKES ONE FAULT BACK ═══
+     *
+     * `POST /checkout/dispatch/{orderId}/refusal/cancel`, key C, the refusal's
+     * own door, body `{}` (any field is refused by name). The fault standing on
+     * this order, or else on its bag, is taken back on her own ladder, which
+     * works her record out again from the faults still standing. Not tied to
+     * Séra's word: a fault recorded by mistake before that rule must still be
+     * his to take back. Her keyed number never leaves.
+     */
+    {
+      const cancelRoute = /^\/checkout\/dispatch\/([^/]+)\/refusal\/cancel$/.exec(pathname);
+      if (cancelRoute !== null) {
+        if (request.method === 'OPTIONS') return dispatchPreflight('POST');
+        if (request.method !== 'POST') return withDispatchCors(unauthorized());
+        const refused = await rejectUnauthorizedOpsRead(request, env);
+        if (refused) return withDispatchCors(refused);
+        if (env.LADDER === undefined) {
+          return withDispatchCors(Response.json({ ok: false, reason: 'ladder_unavailable' }, { status: 503 }));
+        }
+        const orderId = decodeOrderId(cancelRoute[1]!);
+        if (orderId === undefined) return withDispatchCors(Response.json({ ok: false, reason: 'not_found' }, { status: 404 }));
+        const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+        if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+          return withDispatchCors(Response.json({ ok: false, reason: 'malformed' }, { status: 400 }));
+        }
+        const champ = Object.keys(body)[0];
+        if (champ !== undefined) {
+          return withDispatchCors(Response.json({ ok: false, reason: 'unknown_field', field: champ }, { status: 400 }));
+        }
+        const order = await telephoneEchelle(env, orderId);
+        const faits = await refusColis(env, orderId);
+        if (order === undefined || faits === undefined) return withDispatchCors(Response.json({ ok: false, reason: 'not_found' }, { status: 404 }));
+        if (typeof order.phone !== 'string' || order.phone === '') {
+          return withDispatchCors(Response.json({ ok: false, reason: 'no_contact_on_order' }, { status: 422 }));
+        }
+        const names = ladderNames(order.phone);
+        if (names === null) return withDispatchCors(Response.json({ ok: false, reason: 'phone_not_keyable' }, { status: 422 }));
+        const at = new Date().toISOString();
+        for (const name of names) {
+          const ladder = env.LADDER.get(env.LADDER.idFromName(name));
+          const demander = (instants: Record<string, string>) =>
+            ladder.fetch(new Request('https://do/entry/refusal/cancel', { method: 'POST', body: JSON.stringify({ orderIds: faits.colis, at, instants }) }));
+          let reponse = await demander({});
+          let lu = (await reponse.json().catch(() => null)) as Record<string, unknown> | null;
+          if (reponse.status === 409 && lu?.['reason'] === 'instants_needed' && Array.isArray(lu['orderIds'])) {
+            // Faults an earlier release wrote without their instant: each one's,
+            // read on its order's stored Séra event.
+            const instants: Record<string, string> = {};
+            for (const id of lu['orderIds'] as string[]) {
+              const lue = await refusColis(env, id);
+              if (lue?.refusAt !== undefined) instants[id] = lue.refusAt;
+            }
+            reponse = await demander(instants);
+            lu = (await reponse.json().catch(() => null)) as Record<string, unknown> | null;
+          }
+          if (reponse.status === 404 && lu?.['reason'] === 'nothing_recorded') continue;
+          const record = lu?.['record'];
+          const sortie =
+            lu !== null && typeof record === 'object' && record !== null
+              ? { ...lu, record: Object.fromEntries(Object.entries(record).filter(([k]) => k !== 'buyerRef')) }
+              : lu;
+          return withDispatchCors(Response.json(sortie, { status: reponse.status }));
+        }
+        return withDispatchCors(Response.json({ ok: false, reason: 'nothing_recorded' }, { status: 404 }));
       }
     }
 
@@ -2543,6 +2628,11 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       // pure core still accepts the field, so the frozen path is untouched.
       if ('customerPriceFcfa' in cmd) {
         return Response.json({ error: 'price_not_accepted' }, { status: 400 });
+      }
+      // « Stock vérifié au hub » is Boutik+'s hub mark to give, never a
+      // reseller's to send: refused by name, like a supplied price.
+      if ('stockAssurance' in cmd) {
+        return Response.json({ error: 'stock_assurance_not_accepted' }, { status: 400 });
       }
       /**
        * ═══ NO BOUTIQUE, NO PUBLICATION (founder ruling 2026-08-11) ═══
@@ -3225,6 +3315,47 @@ function withDispatchCors(res: Response): Response {
   headers.set('Access-Control-Allow-Origin', DISPATCH_CORS_ORIGIN);
   headers.set('Vary', 'Origin');
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
+/** The order's internal phone read for her ladder: her number, and nothing else. */
+async function telephoneEchelle(env: Env, orderId: string): Promise<{ phone: unknown } | undefined> {
+  const res = await env.ORDER.get(env.ORDER.idFromName(orderId)).fetch(new Request('https://do/entry/telephone-echelle'));
+  const lu = (await res.json().catch(() => null)) as { ok?: boolean; exists?: boolean; phone?: unknown } | null;
+  if (lu?.ok !== true || lu.exists !== true) return undefined;
+  return { phone: lu.phone };
+}
+
+/** The order's internal read for the founder's refusal doors: Séra's word on it, its bag (this order first), and that word's instant. */
+async function refusColis(
+  env: Env,
+  orderId: string,
+): Promise<{ refuseeParAcheteuse: boolean; colis: string[]; refusAt?: string } | undefined> {
+  const res = await env.ORDER.get(env.ORDER.idFromName(orderId)).fetch(new Request('https://do/entry/refus-colis'));
+  const lu = (await res.json().catch(() => null)) as
+    | { ok?: boolean; exists?: boolean; refuseeParAcheteuse?: unknown; colis?: unknown; refusAt?: unknown }
+    | null;
+  if (lu?.ok !== true || lu.exists !== true) return undefined;
+  return {
+    refuseeParAcheteuse: lu.refuseeParAcheteuse === true,
+    colis: Array.isArray(lu.colis) ? (lu.colis as string[]) : [orderId],
+    ...(typeof lu.refusAt === 'string' ? { refusAt: lu.refusAt } : {}),
+  };
+}
+
+/** The fault standing on this order's bag, read on every ladder her number can be under; null when none, or when her number is gone. */
+async function signalementDuColis(env: Env, orderId: string): Promise<unknown> {
+  const order = await telephoneEchelle(env, orderId);
+  const faits = await refusColis(env, orderId);
+  const names = order === undefined || typeof order.phone !== 'string' ? null : ladderNames(order.phone);
+  if (faits === undefined || names === null || env.LADDER === undefined) return null;
+  for (const name of names) {
+    const res = await env.LADDER.get(env.LADDER.idFromName(name)).fetch(
+      new Request('https://do/entry/signalement', { method: 'POST', body: JSON.stringify({ orderIds: faits.colis }) }),
+    );
+    const lu = (await res.json().catch(() => null)) as { signalement?: unknown } | null;
+    if (lu?.signalement !== undefined && lu.signalement !== null) return lu.signalement;
+  }
+  return null;
 }
 
 /** SP6.3 — a path segment that is not a decodable id is not an id. Mirrors

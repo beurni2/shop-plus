@@ -6,6 +6,7 @@ import {
   appliquerRefus,
   cleAcheteur,
   decideBuyerRung,
+  familleDuNumero,
   decidePayAtDoorEligibility,
   eligibiliteInitiale,
   type RefusalReason,
@@ -284,6 +285,24 @@ describe('SP6.3 — `cleAcheteur`: one woman, one ladder, however she types her 
     const fr = cleAcheteur('+33 6 12 34 56 78');
     expect(fr).toBe('33612345678');
     expect(fr).not.toBe(cleAcheteur('+22670123456'));
+  });
+});
+
+describe('one Burkina number, every key it can have been stored under', () => {
+  it('with or without its trunk 0, and « +226 (0) », the three keys are one family, the given key first', () => {
+    const formes = ['76 10 20 30', '0 76 10 20 30', '+226 (0) 76 10 20 30', '00226 0 76 10 20 30', '076102030'];
+    for (const forme of formes) {
+      const cle = cleAcheteur(forme)!;
+      const famille = familleDuNumero(cle);
+      expect(famille[0], forme).toBe(cle);
+      expect([...famille].sort(), forme).toEqual(['076102030', '226076102030', '76102030']);
+    }
+  });
+
+  it('another number is never in her family; a foreign number is a family of one', () => {
+    expect(familleDuNumero('76102030')).not.toContain('76102031');
+    expect(familleDuNumero('076102031')).not.toContain('76102030');
+    expect(familleDuNumero('33612345678')).toEqual(['33612345678']);
   });
 });
 

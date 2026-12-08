@@ -1692,6 +1692,12 @@
   "screenClass": "checkout"
  },
  {
+  "key": "cl.porte.epuise_corps",
+  "fr": "Rien n’a été confirmé. Ce paiement ne peut plus être relancé d’ici. Parlez au livreur.",
+  "register": "money",
+  "screenClass": "checkout"
+ },
+ {
   "key": "cl.porte.echec_action",
   "fr": "Réessayer le paiement",
   "register": "money",
@@ -3716,6 +3722,18 @@
  {
   "key": "cl.c8.colis_aucun",
   "fr": "Vous avez tout rendu. Il n’y a rien à payer.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "cl.c8.colis_indisponible",
+  "fr": "Plus disponible, pas dans le colis",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c8.colis_rien_a_payer",
+  "fr": "Il n’y a rien à payer.",
   "register": "money",
   "screenClass": "status"
  },

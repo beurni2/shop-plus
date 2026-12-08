@@ -233,6 +233,20 @@ export function decidePublish(
   return { decision: { status: 'published', listing, event: publishedEvent(cmd) }, next };
 }
 
+/**
+ * A MARGIN CHANGE IS SIGNED OVER THE VERSION IT WAS MADE AGAINST, OR NOT AT
+ * ALL. Her app names a change `marge-{listingId}-v{N}-m{markup}`, N being the
+ * version it will sign, one past the version she was shown. If the listing has
+ * moved on since (another change of hers landed first), that change was made
+ * against a price that no longer stands: it is refused, never signed over her
+ * newer price. A replay of the command already signed is not a change.
+ */
+export function margePerimee(current: ListingEntry | undefined, commandId: string): boolean {
+  const vise = /^marge-.+-v([0-9]+)-m[0-9]+$/.exec(commandId)?.[1];
+  if (vise === undefined || current?.publishCommandId === commandId) return false;
+  return Number(vise) !== (current?.listing.version ?? 0) + 1;
+}
+
 /** AUTO-HIDE — absent → surfaced; already hidden → unchanged (no second event);
  * else flips the canon status and fires `listing.auto_hidden.v1` ONCE. */
 export function decideAutoHide(
