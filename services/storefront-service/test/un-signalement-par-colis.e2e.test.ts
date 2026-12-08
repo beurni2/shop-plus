@@ -410,8 +410,8 @@ const titre = (t: string): string => (raisonSaut === null ? t : `${t} — SAUTÉ
  *  says for « not refused by the buyer », for « already noted for this bag »,
  *  and the method that takes a fault back. */
 const CONSOLE = {
-  pasRefuseeParElle: 'pas_refusee_par_elle',
-  dejaNotePourCeColis: 'deja_note_colis',
+  pasRefuseeParElle: 'pas_refus_acheteuse',
+  dejaNotePourCeColis: 'deja_colis',
   annuler: 'annulerSignalement',
 } as const;
 
