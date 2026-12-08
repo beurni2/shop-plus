@@ -199,6 +199,14 @@ interface GroupAttempt {
 interface Notice {
   readonly attemptId: string;
   readonly outcome: NoticeOutcome;
+  /**
+   * Choice 15 — a 'timeout' of an attempt the provider ACCEPTED (it ended at
+   * the usual time, never confirmed): each order ends it as « the confirmation
+   * never arrived », not as an open charge. Absent for a charge cut off before
+   * any answer, and on every notice an older release wrote; older releases
+   * neither send nor read it.
+   */
+  readonly acceptee?: true;
   remaining: string[];
   attempts: number;
 }
@@ -244,12 +252,14 @@ export interface PaymentGroupDOEnv {
   readonly PAYMENT_SANDBOX_BEHAVIOR?: string;
   /**
    * PAIEMENT-GARDE-1 — SANDBOX ONLY. The certified hand-off faults, as JSON
-   * (`{ "noticePassesCutAfterFirstOrder": N, "confirmationPassesCutAfterFirstOrder": M }`):
+   * (`{ "noticePassesCutAfterFirstOrder": N, "confirmationPassesCutAfterFirstOrder": M, "endingPassesPausedAfterReads": P }`):
    * the first N failure-notice passes, and the first M confirmation passes,
    * reach only the first order; every other order's hand-off answers as one
-   * whose object did not answer (503, no body). Deterministic (a durable
-   * count per group and per fault), UNSET on the deploy, and it touches
-   * nothing else.
+   * whose object did not answer (503, no body). The first P usual-time
+   * endings pause once, for `PAUSE_FIN_BAC_A_SABLE_MS`, between reading the
+   * orders and ending the attempt — the window a confirmation can land in.
+   * Deterministic (a durable count per group and per fault), UNSET on the
+   * deploy (`reglages-bac-a-sable.test.ts`), and it touches nothing else.
    */
   readonly PAYMENT_GROUP_SANDBOX_BEHAVIOR?: string;
   /** F-30's test knob, lower-only (see `doorAttemptsMax`). */
@@ -266,7 +276,10 @@ export interface PaymentGroupDOEnv {
 
 const SANDBOX_NOTICE_CUTS_KEY = 'sandbox-notice-cuts';
 const SANDBOX_CONFIRMATION_CUTS_KEY = 'sandbox-confirmation-cuts';
-type PassesCoupees = 'noticePassesCutAfterFirstOrder' | 'confirmationPassesCutAfterFirstOrder';
+const SANDBOX_ENDING_PAUSES_KEY = 'sandbox-ending-pauses';
+/** The sandbox pause's one length: a test value, never configurable. */
+const PAUSE_FIN_BAC_A_SABLE_MS = 3_000;
+type PassesCoupees = 'noticePassesCutAfterFirstOrder' | 'confirmationPassesCutAfterFirstOrder' | 'endingPassesPausedAfterReads';
 function passesCoupees(raw: string | undefined, champ: PassesCoupees): number {
   if (raw === undefined || raw === '') return 0;
   try {
@@ -721,11 +734,13 @@ export class PaymentGroupDO {
     views: BuyerOrderView[] = [],
   ): Promise<BuyerOrderView[]> {
     const group = await this.state.storage.get<StoredGroup>(GROUP_KEY);
+    const acceptee = outcome === 'timeout' && attempt.phase === 'accepted';
     attempt.phase = 'failed';
     attempt.outcome = outcome;
     const notice: Notice = {
       attemptId: attempt.attemptId,
       outcome,
+      ...(acceptee ? { acceptee: true as const } : {}),
       remaining: group?.parts.map((p) => p.orderId) ?? [],
       attempts: 0,
     };
@@ -761,6 +776,7 @@ export class PaymentGroupDO {
         groupId: group.groupId,
         groupAttemptId: notice.attemptId,
         outcome: notice.outcome,
+        ...(notice.acceptee === true ? { acceptee: true } : {}),
       });
       if (res.status !== 200 && res.status !== 404) still.push(orderId);
       const view = res.json?.['view'] as BuyerOrderView | undefined;
@@ -832,9 +848,11 @@ export class PaymentGroupDO {
    * the provider was asked) and never confirmed: past the usual time its wait
    * has run out, and it ends as a timeout through the notice every failed
    * attempt uses, so each article's slot and unit go back and « Payer » makes
-   * a new attempt. Only while every article still waits on it: once the
-   * confirmation reached one, the payment stands and its redelivery finishes
-   * the others. Returns the next due time.
+   * a new attempt. An accepted charge's notice says so (`acceptee`), so each
+   * article ends it as « the confirmation never arrived », not as an open
+   * charge. Only while every article still waits on it, and while no
+   * confirmation has reached the attempt: once one has, the payment stands
+   * and its redelivery finishes the others. Returns the next due time.
    */
   private async paiementSansConfirmation(): Promise<number | undefined> {
     const tentatives = (await this.state.storage.get<GroupAttempt[]>(ATTEMPTS_KEY)) ?? [];
@@ -851,8 +869,25 @@ export class PaymentGroupDO {
       if (lu.status !== 200) return Date.now() + 60_000;
       if ((lu.json?.['view'] as { state?: unknown } | undefined)?.state !== 'payment_pending') return undefined;
     }
+    // The certified pause (sandbox only, see the env).
+    if (await this.passeCoupee('endingPassesPausedAfterReads', SANDBOX_ENDING_PAUSES_KEY)) {
+      await new Promise((r) => setTimeout(r, PAUSE_FIN_BAC_A_SABLE_MS));
+    }
+    // The reads above let other requests in: a confirmation may have reached
+    // this attempt meanwhile. Read again, and from here to the end only
+    // storage is awaited, so nothing can land between this read and the write.
+    const fraiches = (await this.state.storage.get<GroupAttempt[]>(ATTEMPTS_KEY)) ?? [];
+    const actuelle = fraiches[fraiches.length - 1];
+    if (
+      actuelle === undefined ||
+      actuelle.attemptId !== derniere.attemptId ||
+      (actuelle.phase !== 'charging' && actuelle.phase !== 'accepted') ||
+      actuelle.confirmationRecue === true
+    ) {
+      return undefined;
+    }
     // 'timeout': its wait ran out — a value every release still running reads.
-    await this.endAttempt(tentatives, derniere, 'timeout');
+    await this.endAttempt(fraiches, actuelle, 'timeout');
     return undefined;
   }
 

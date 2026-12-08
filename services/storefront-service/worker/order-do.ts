@@ -460,11 +460,16 @@ interface MarqueChargeOuverte {
   ttlPolicyVersion: string;
 }
 
-/** The alerts of a provider confirmation this order refused: once one is on file, the provider has spoken. */
+/**
+ * The alerts of a provider confirmation this order refused, or that came after
+ * it had failed: once one is on file, the provider has spoken about this
+ * order's charge (one provider key for every attempt of the leg).
+ */
 const CONFIRMATIONS_REFUSEES: ReadonlySet<string> = new Set([
   'provider_amount_contradicts_quote',
   'webhook_names_foreign_charge',
   'conflicting_provider_confirmation',
+  'genuine_webhook_after_local_failure',
 ]);
 
 /** The class the founder's console names an alert by: a reconciliation
@@ -1460,6 +1465,7 @@ export class OrderDO {
         groupId?: unknown;
         groupAttemptId?: unknown;
         outcome?: unknown;
+        acceptee?: unknown;
       } | null;
       if (
         args === null ||
@@ -1473,7 +1479,7 @@ export class OrderDO {
       ) {
         return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
       }
-      return this.groupCharged(args.groupId, args.groupAttemptId, args.outcome);
+      return this.groupCharged(args.groupId, args.groupAttemptId, args.outcome, args.acceptee === true);
     }
 
     /** ORDER-PAID-WIRE-1b — the OUTBOX READ. Internal wire only (the composition
@@ -3717,11 +3723,19 @@ export class OrderDO {
    * could not be completed, a divergent echo — is `charge_rejected`, the one
    * value meaning « this attempt ended and no money is claimed for it »
    * (see `chargeFaultInput`).
+   *
+   * Choice 15 — a time-out of a charge the provider ACCEPTED (`acceptee`: it
+   * ended at the usual time, never confirmed) ends as the single road ends it,
+   * « the confirmation never arrived », and is not an open charge: her erase
+   * clock runs, and a confirmation that comes after takes the refund road. A
+   * time-out without it (cut off before any answer, or told by an older
+   * release) stays `charge_timeout`, watched as an open charge.
    */
   private async groupCharged(
     groupId: string,
     groupAttemptId: string,
     outcome: 'timeout' | 'idempotency_key_amount_mismatch' | 'group_incomplete' | 'provider_amount_divergence' | 'out_of_stock',
+    acceptee = false,
   ): Promise<Response> {
     const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
     if (origin === undefined) return Response.json({ ok: false, reason: 'unknown_order' }, { status: 404 });
@@ -3749,17 +3763,20 @@ export class OrderDO {
         command_id: outcome === 'out_of_stock' ? `ord-grp-fail-out_of_stock-${groupAttemptId}` : `ord-grp-fail-${groupAttemptId}`,
         actor: ORDER_ACTOR,
         serverTime: new Date().toISOString(),
-        reason: outcome === 'timeout' ? 'charge_timeout' : 'charge_rejected',
+        reason: outcome !== 'timeout' ? 'charge_rejected' : acceptee ? 'webhook_never_arrived' : 'charge_timeout',
       },
     ];
     const walked = rebuildOrderSpine(quote, origin, next);
     if (walked.journey.state !== 'payment_failed') {
       return Response.json({ ok: true, ended: false, view: vue(spine) });
     }
+    // The usual-time ending never replaces a release of an earlier attempt still
+    // on its way: the payment tells this order again later (its notice waits).
+    if (acceptee && (await this.liberationEnRoute())) return Response.json({ ok: false, reason: 'paiement_occupe' }, { status: 503 });
     await this.state.storage.put(LOG_KEY, next);
     const attempts = (await this.state.storage.get<AttemptRecord[]>(ATTEMPTS_KEY)) ?? [];
     const last = attempts[attempts.length - 1];
-    if (last !== undefined && (outcome === 'timeout' || outcome === 'idempotency_key_amount_mismatch')) {
+    if (last !== undefined && ((outcome === 'timeout' && !acceptee) || outcome === 'idempotency_key_amount_mismatch')) {
       last.outcome = outcome;
       await this.state.storage.put(ATTEMPTS_KEY, attempts);
     }
@@ -4942,12 +4959,19 @@ export class OrderDO {
    * confirmation that landed meanwhile keeps the order paid), and the slot and
    * the unit it was authorized on go back in the same turn.
    *
-   * An attempt the provider has spoken about never ends by itself: a
-   * confirmation this order refused (another amount, another charge, a
-   * conflict) is on file as its alert, and the money it names may be taken,
-   * so it waits for the founder on « À vérifier », its holds kept — as the
-   * panier's payment does once a confirmation reached it. A full alert record
-   * that had to drop one cannot say which attempt it named: it waits too.
+   * An order the provider has spoken about never ends by itself: a
+   * confirmation it refused (another amount, another charge, a conflict) or
+   * one that came after an earlier attempt failed is on file as its alert. The
+   * leg has one provider key for all its attempts, so whichever attempt the
+   * alert names, the money may be taken: it waits for the founder on « À
+   * vérifier », its holds kept — as the panier's payment does once a
+   * confirmation reached it. A full alert record that had to drop one cannot
+   * say what it dropped: it waits too.
+   *
+   * Only the hold this attempt is proven to run on goes back (an attempt made
+   * by an older release names none: its hold expires on its own), and never
+   * over a release of an earlier attempt still on its way: the ending waits
+   * for that one to leave, on a later alarm.
    */
   private async finirSansConfirmation(quote: Quote, origin: StoredOrigin, now: string): Promise<void> {
     const lu = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? [];
@@ -4956,22 +4980,28 @@ export class OrderDO {
     if (attente.state !== 'payment_pending' || typeof attemptId !== 'string') return;
     const alertes = await this.state.storage.get<{ alerts: PlatformEvent[]; dropped?: number }>(RECON_ALERTS_KEY);
     if ((alertes?.dropped ?? 0) > 0) return;
-    const parle = (alertes?.alerts ?? []).some(
-      (a) => CONFIRMATIONS_REFUSEES.has(classeAlerte(a)) && (a.payload as Record<string, unknown>)['payment_attempt_id'] === attemptId,
-    );
-    if (parle) return;
+    if ((alertes?.alerts ?? []).some((a) => CONFIRMATIONS_REFUSEES.has(classeAlerte(a)))) return;
+    const tenue = await this.state.storage.get<AttemptReservation>(ATTEMPT_RESERVATION_KEY);
+    const aRendre = tenue?.attemptId === attemptId ? tenue.reservationId : undefined;
+    if (aRendre !== undefined && (await this.liberationEnRoute())) return;
     const next: OrderInput[] = [
       ...lu,
       { kind: 'fail', command_id: `ord-fail-stuck-${attemptId}`, actor: ORDER_ACTOR, serverTime: now, reason: 'webhook_never_arrived' },
     ];
     if (rebuildOrderSpine(quote, origin, next).journey.state !== 'payment_failed') return;
     await this.state.storage.put(LOG_KEY, next);
-    const tenue = await this.state.storage.get<AttemptReservation>(ATTEMPT_RESERVATION_KEY);
-    const reservationId = tenue?.attemptId === attemptId ? tenue.reservationId : attente.chain.reservation_id;
-    if (typeof reservationId === 'string') {
-      await this.queueReservationRelease(origin, `rel-${attemptId}`, reservationId);
-      await this.queueHoldRelease(origin, `hrel-${attemptId}`, reservationId);
+    if (aRendre !== undefined) {
+      await this.queueReservationRelease(origin, `rel-${attemptId}`, aRendre);
+      await this.queueHoldRelease(origin, `hrel-${attemptId}`, aRendre);
     }
+  }
+
+  /** A slot or unit release of an earlier attempt still on its way (each is one row, so a new one would replace it). */
+  private async liberationEnRoute(): Promise<boolean> {
+    return (
+      (await this.state.storage.get<ReleaseRow>(RELEASE_KEY))?.status === 'pending' ||
+      (await this.state.storage.get<HoldReleaseRow>(HOLD_RELEASE_KEY))?.status === 'pending'
+    );
   }
 
   /**
