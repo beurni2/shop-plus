@@ -8,7 +8,7 @@ import {
   type PlatformEvent,
   type Storefront,
 } from '@platform/contracts';
-import { refuseStoreName } from './store-name-policy.js';
+import { refuseStoreName } from '@shop-plus/commerce-core';
 
 /**
  * STOREFRONT DECISION CORE (STOREFRONT-READ-PATH-1). The pure per-storefront

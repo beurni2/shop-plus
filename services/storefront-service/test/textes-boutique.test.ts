@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { refuseStoreName } from '../src/store-name-policy.js';
+import { refuseStoreName } from '@shop-plus/commerce-core';
 import { decideCreate, decideSaveIdentity, StorefrontShortCodeError, type StorefrontEntry } from '../src/storefront-core.js';
 
 /**

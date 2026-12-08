@@ -19,7 +19,7 @@ import {
 import { PACKAGE_ORDERS_MAX, PACKAGE_ORDERS_MIN } from '@platform/contracts';
 import { decodeSur } from '../src/decode-sur.js';
 import { fusionnerMemoire } from '../src/colis-source.js';
-import { refuseStoreName } from '../src/store-name-policy.js';
+import { refuseStoreName } from '@shop-plus/commerce-core';
 
 /**
  * StorefrontDO — the DURABLE storefront authority (STOREFRONT-READ-PATH-1). One
