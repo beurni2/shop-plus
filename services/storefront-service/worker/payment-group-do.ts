@@ -1159,7 +1159,9 @@ export class PaymentGroupDO {
         for (const autre of colis.orderIds) {
           if (set.includes(autre) || vivantes.some((c) => c.orderIds.includes(autre))) continue;
           const lu = await this.post(autre, '/entry/porte-check', { holderRef: args.holderRef });
-          if ((lu.json as { ok?: boolean } | null)?.ok === true) return refusal('article_garde_absent', { orderId: autre });
+          // An article that cannot be read may be one she keeps: nothing is asked for the rest until it reads.
+          if (lu.json === null || lu.status >= 500) return refusal('paiement_occupe', { orderId: autre });
+          if ((lu.json as { ok?: boolean }).ok === true) return refusal('article_garde_absent', { orderId: autre });
         }
       }
     }

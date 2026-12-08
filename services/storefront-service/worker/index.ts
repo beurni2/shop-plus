@@ -2310,8 +2310,11 @@ async function repondre(request: Request, env: Env): Promise<Response> {
         for (const name of names) {
           const ladder = env.LADDER.get(env.LADDER.idFromName(name));
           const demander = (instants: Record<string, string>) =>
-            ladder.fetch(new Request('https://do/entry/refusal/cancel', { method: 'POST', body: JSON.stringify({ orderIds: faits.colis, at, instants }) }));
+            ladder
+              .fetch(new Request('https://do/entry/refusal/cancel', { method: 'POST', body: JSON.stringify({ orderIds: faits.colis, at, instants }) }))
+              .catch(() => null);
           let reponse = await demander({});
+          if (reponse === null) return withDispatchCors(Response.json({ ok: false, reason: 'ladder_unavailable' }, { status: 503 }));
           let lu = (await reponse.json().catch(() => null)) as Record<string, unknown> | null;
           if (reponse.status === 409 && lu?.['reason'] === 'instants_needed' && Array.isArray(lu['orderIds'])) {
             // Faults an earlier release wrote without their instant: each one's,
@@ -2322,6 +2325,7 @@ async function repondre(request: Request, env: Env): Promise<Response> {
               if (lue?.refusAt !== undefined) instants[id] = lue.refusAt;
             }
             reponse = await demander(instants);
+            if (reponse === null) return withDispatchCors(Response.json({ ok: false, reason: 'ladder_unavailable' }, { status: 503 }));
             lu = (await reponse.json().catch(() => null)) as Record<string, unknown> | null;
           }
           if (reponse.status === 404 && lu?.['reason'] === 'nothing_recorded') continue;

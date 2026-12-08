@@ -55,6 +55,8 @@ const pertesRecues: { orderId: string; corps: string; auth: string | null; statu
 const pertesTenues = new Map<string, string>();
 /** Set: Boutik+'s lost-parcel door is down (503) for these orders, for one ask; it is back for the next. */
 const perteEnPanne = new Set<string>();
+/** While true, Boutik+'s confirmed-order door is down (503): the paid orders it is asked about are not registered yet. */
+let confirmeEnPanne = false;
 
 let mf: Miniflare;
 
@@ -79,6 +81,7 @@ beforeAll(() => {
       OFFER: async (request: Request) => {
         const path = new URL(request.url).pathname;
         if (request.method === 'POST' && path === '/fulfillment/order-confirmed') {
+          if (confirmeEnPanne) return Response.json({ ok: false }, { status: 503 });
           const body = (await request.json().catch(() => null)) as { payload?: { orderId?: string } } | null;
           if (typeof body?.payload?.orderId === 'string') registered.add(body.payload.orderId);
           return Response.json({ ok: true, status: 'registered' });
@@ -118,20 +121,26 @@ beforeAll(() => {
           return Response.json(rentre ? { ok: true, status: 'restock_on_return' } : { ok: true, status: 'no_restock', faultClass: typeof p['fault_class'] === 'string' ? p['fault_class'] : null });
         }
         if (request.method === 'POST' && path === '/fulfillment/package-lost') {
-          // Boutik+'s lost-parcel door as the coordinator fixed its shape: the
-          // fulfillment credential or 401; canon's strict package.lost.v1 or 400;
-          // first-wins per order; an outage is a 503.
+          // Certified to Boutik+'s real door (index.ts /fulfillment/package-lost,
+          // handlePackageLostIntake, the book's /perdu): the fulfillment
+          // credential or 401; canon's strict package.lost.v1 or 400
+          // event_not_canonical; an order the book never registered is 404
+          // unknown_order and nothing is kept; then first-wins per order. An
+          // outage is a 503.
           const auth = request.headers.get('Authorization');
           const corps = await request.text();
           const parsed = PackageLostEventSchema.safeParse(safeJson(corps));
           const orderId = parsed.success ? parsed.data.payload.orderId : '';
-          const status = auth !== `Bearer ${FULFILL_SECRET}` ? 401 : !parsed.success ? 400 : perteEnPanne.delete(orderId) ? 503 : 200;
+          const status =
+            auth !== `Bearer ${FULFILL_SECRET}` ? 401 : !parsed.success ? 400 : perteEnPanne.delete(orderId) ? 503 : !registered.has(orderId) ? 404 : 200;
           pertesRecues.push({ orderId, corps, auth, status });
+          if (status === 400) return Response.json({ ok: false, reason: 'event_not_canonical' }, { status });
+          if (status === 404) return Response.json({ ok: false, reason: 'unknown_order' }, { status });
           if (status !== 200) return Response.json({ ok: false }, { status });
           const deja = pertesTenues.get(orderId);
           if (deja !== undefined) return Response.json({ ok: true, status: 'already_lost' });
           pertesTenues.set(orderId, corps);
-          return Response.json({ ok: true, status: registered.has(orderId) ? 'lost' : 'unknown_order' });
+          return Response.json({ ok: true, status: 'lost' });
         }
         const single = /^\/supply-projection\/([^/]+)$/.exec(path);
         if (single) {
@@ -474,4 +483,35 @@ describe('a lost parcel reaches the supplier’s order book', () => {
     const brut = (await (await stub.fetch('https://do/entry/outbox')).json()) as Record<string, { status?: string } | undefined>;
     expect(brut['boutikPerdu']?.status).toBe('delivered');
   }, 200_000);
+
+  it('an order Boutik+’s book has not registered yet: its door answers 404, the loss is sent again until it lands, and her refund never waits on it', async () => {
+    const outboxDe = async (id: string) =>
+      (await doDe(id, '/entry/outbox')) as Record<string, { status?: string } | undefined>;
+    confirmeEnPanne = true;
+    let orderId = '';
+    try {
+      orderId = await commandePayee('0102');
+      expect(registered.has(orderId), 'the book has not registered her order').toBe(false);
+      expect((await sera(perdu(orderId))).json['status']).toBe('recorded');
+      await jusqua(async () => pertesRecues.filter((p) => p.orderId === orderId).length, (n) => n >= 1);
+      const premiere = pertesRecues.find((p) => p.orderId === orderId)!;
+      expect({ status: premiere.status, tenue: pertesTenues.has(orderId) }, 'the book answers as its real door: an order it never registered').toEqual({ status: 404, tenue: false });
+      // Her refund is asked while the supplier's book still waits.
+      const a = await demande(orderId);
+      expect(a.remboursement).toMatchObject({ decision: 'ouvert', refus: { nature: 'colis_perdu' } });
+      expect(somme(a.remboursement!.lignes)).toBe(payes.get(orderId));
+      expect((await outboxDe(orderId))['boutikPerdu']?.status, 'the relay waits, never dropped').toBe('pending');
+    } finally {
+      confirmeEnPanne = false;
+    }
+
+    // Boutik+ is back: the next wake registers her order, then the loss lands.
+    await jusqua(async () => pertesTenues.has(orderId), (v) => v, 280_000);
+    const vus = pertesRecues.filter((p) => p.orderId === orderId);
+    expect(vus.map((p) => p.status).filter((s) => s !== 404), 'every ask before it landed was « not registered »').toEqual([200]);
+    expect(vus[vus.length - 1]!.status).toBe(200);
+    expect(registered.has(orderId)).toBe(true);
+    expect(JSON.parse(pertesTenues.get(orderId)!), 'Séra’s own event, word for word').toEqual(JSON.parse(JSON.stringify(perdu(orderId))));
+    expect((await outboxDe(orderId))['boutikPerdu']?.status).toBe('delivered');
+  }, 300_000);
 });

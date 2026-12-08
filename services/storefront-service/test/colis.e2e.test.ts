@@ -2,11 +2,14 @@ import { OrderConfirmedEventSchema, PlatformEventSchema, splitPackageDeliveryFee
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
 import { MockPaymentProvider } from '@shop-plus/commerce-core';
 import { composeSandboxConfirmation, composeSandboxRefund } from '../../../scripts/sandbox-payment-confirm.mjs';
+import { fichierDe } from './registre-stockage';
 import { OPS_SECRET, seance, boutiqueDe } from './seance';
+import { lireOctets } from './vieillir';
 
 /**
  * COLIS-FOURNISSEUR-1 (founder rulings 2026-09-23, decisions a–d, « build
@@ -1103,4 +1106,70 @@ describe('COLIS — one door payment pays every article she keeps', () => {
     expect(entier.status, entier.text).toBe(200);
     expect(entier.json['montant']).toBe(qa.amountDueAtDelivery + qb.amountDueAtDelivery);
   }, 60_000);
+
+  it('an article she keeps that cannot be read answers « a payment is still finishing », by name: nothing is opened for the rest; once it reads again, the kept set is one payment', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'colis-illisible-'));
+    let monde = makeMf(dir);
+    cible = monde;
+    try {
+      const shop = await seedShop('21');
+      const DOOR: Mode = 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR';
+      const [qa, qb] = [await quote(shop, 'pv-colis-a', DOOR, PANIER.slice(0, 2)), await quote(shop, 'pv-colis-b', DOOR, PANIER.slice(0, 2))];
+      const holderRef = 'holder-colis-21';
+      for (const q of [qa, qb]) await reserve(q.quoteId, holderRef);
+      const paid = await post('/checkout/group', { quoteIds: [qa.quoteId, qb.quoteId], holderRef, commandId: 'cmd-colis-21', contact: CONTACT });
+      expect(paid.status, paid.text).toBe(200);
+      const groupId = String(paid.json['groupId']);
+      const packageId = (paid.json['colis'] as { packageId: string }[])[0]!.packageId;
+      await confirmer(groupId, D);
+      const [oa, ob] = [`ord-${qa.quoteId}`, `ord-${qb.quoteId}`];
+      for (const id of [oa, ob]) expect((await audit(id)).doorLeg).toBe('due');
+
+      // The sac's own record cannot be read for one life: bytes no serializer
+      // wrote, the storage fault a test can make without replacing app code.
+      const hexB = (await monde.getDurableObjectNamespace('ORDER')).idFromName(ob).toString();
+      await monde.dispose();
+      const fichierB = fichierDe(dir, 'OrderDO', hexB);
+      const origineB = lireOctets(fichierB).get('order-origin');
+      expect(origineB, 'the sac’s record is on disk').toBeDefined();
+      ligneBrute(fichierB, 'order-origin', Uint8Array.from([0xff, 0x0f, 0x6f]));
+      monde = makeMf(dir);
+      cible = monde;
+
+      const partiel = await post(`/checkout/group/${groupId}/porte`, { packageId, orderIds: [oa], holderRef, commandId: 'cmd-21-partiel' });
+      expect({ status: partiel.status, error: partiel.json['error'], orderId: partiel.json['orderId'] }, partiel.text).toEqual({
+        status: 503,
+        error: 'paiement_occupe',
+        orderId: ob,
+      });
+      // Asked of the books: no collection was opened, and the bazin still owes its door.
+      expect((await call(`/checkout/webhook/leg-key/${encodeURIComponent(`${groupId}-porte-1`)}?leg=door`, { headers: signed })).status).toBe(404);
+      expect((await audit(oa)).doorLeg).toBe('due');
+
+      // It reads again: the sac is one she keeps, and one payment pays both.
+      await monde.dispose();
+      ligneBrute(fichierB, 'order-origin', origineB!);
+      monde = makeMf(dir);
+      cible = monde;
+      const encore = await post(`/checkout/group/${groupId}/porte`, { packageId, orderIds: [oa], holderRef, commandId: 'cmd-21-partiel-2' });
+      expect({ status: encore.status, error: encore.json['error'] }, encore.text).toEqual({ status: 409, error: 'article_garde_absent' });
+      const entier = await post(`/checkout/group/${groupId}/porte`, { packageId, orderIds: [oa, ob], holderRef, commandId: 'cmd-21-entier' });
+      expect(entier.status, entier.text).toBe(200);
+      expect(entier.json['montant']).toBe(qa.amountDueAtDelivery + qb.amountDueAtDelivery);
+    } finally {
+      cible = mf;
+      await monde.dispose().catch(() => undefined);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 90_000);
 });
+
+/** One stored row replaced by the given bytes, written while no Worker holds the object. */
+function ligneBrute(fichier: string, cle: string, octets: Uint8Array): void {
+  const db = new DatabaseSync(fichier);
+  try {
+    db.prepare('INSERT OR REPLACE INTO _cf_KV (key, value) VALUES (?, ?)').run(cle, octets);
+  } finally {
+    db.close();
+  }
+}
