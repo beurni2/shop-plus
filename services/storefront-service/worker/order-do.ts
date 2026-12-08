@@ -460,6 +460,18 @@ interface MarqueChargeOuverte {
   ttlPolicyVersion: string;
 }
 
+/**
+ * The alerts of a provider confirmation this order refused, or that came after
+ * it had failed: once one is on file, the provider has spoken about this
+ * order's charge (one provider key for every attempt of the leg).
+ */
+const CONFIRMATIONS_REFUSEES: ReadonlySet<string> = new Set([
+  'provider_amount_contradicts_quote',
+  'webhook_names_foreign_charge',
+  'conflicting_provider_confirmation',
+  'genuine_webhook_after_local_failure',
+]);
+
 /** The class the founder's console names an alert by: a reconciliation
  *  alert's own scenario, or where a stuck saga is stuck. */
 function classeAlerte(a: PlatformEvent): string {
@@ -500,6 +512,12 @@ const RECEIPT_KEY = 'reservation-receipt';
 const TITULAIRE_LEURRE = 'titulaire-absent-decoy';
 /** COMPTES-PORTE-1 — sha256 of the keyed phone the first door attempt on this quote was made with. */
 const PORTE_TELEPHONE_KEY = 'porte-telephone';
+/**
+ * Written with that fingerprint: its quote's expiry. An order never born has
+ * no end of its own, so its fingerprint goes 30 days after the quote could no
+ * longer be paid. Older releases ignore it.
+ */
+const PORTE_TELEPHONE_FIN_KEY = 'porte-telephone-fin';
 /** One provider idempotency key PER LEG, minted once, never re-minted. */
 const LEG_KEYS_KEY = 'provider-leg-keys';
 /**
@@ -522,6 +540,18 @@ const DOOR_ATTEMPTS_KEY = 'door-payment-attempts';
  * notice for an older attempt ends nothing.
  */
 const GROUP_ATTEMPT_KEY = 'group-attempt';
+/**
+ * Choice 15 — the same fact for an order paid alone: which hold its current
+ * attempt was authorized on (a retry runs on her fresh hold, while the chain
+ * keeps the one the order was born with), so the attempt that ends at the
+ * usual time gives back exactly that slot and that unit. Older releases
+ * ignore it; absent, the chain's hold is the first attempt's.
+ */
+const ATTEMPT_RESERVATION_KEY = 'attempt-reservation';
+interface AttemptReservation {
+  readonly attemptId: string;
+  readonly reservationId: string;
+}
 const DOOR_RESULTS_KEY = 'door-command-results';
 /**
  * COLIS-FOURNISSEUR-1 — the package door collections this order ENTERED, by
@@ -1092,13 +1122,12 @@ export interface OrderDOEnv {
   readonly WISHLIST?: DurableObjectNamespace;
   /**
    * NOTE-VOCALE-APRES-GARDE-1 — the media door (Boutik+'s media-service as a
-   * SERVICE BINDING) and this Worker's write key for it: the SAME two bindings
+   * SERVICE BINDING to its private `AudioDepot` entrypoint): the SAME binding
    * the router's `televerserNoteVocale` reads, reachable here because the
-   * Durable Object receives the full Worker env. Either absent ⇒ the note is
+   * Durable Object receives the full Worker env. Absent ⇒ the note is
    * `perdue` and the sale untouched — the standing ruling, unchanged.
    */
   readonly MEDIA?: { fetch(request: Request): Promise<Response> };
-  readonly MEDIA_WRITE_KEY?: string;
   /**
    * NOTE-VOCALE-EFFACEE-1 — the private link to Boutik+ media's
    * `AudioEffacement` entrypoint, which erases a voice recording and nothing
@@ -1436,6 +1465,7 @@ export class OrderDO {
         groupId?: unknown;
         groupAttemptId?: unknown;
         outcome?: unknown;
+        acceptee?: unknown;
       } | null;
       if (
         args === null ||
@@ -1449,7 +1479,7 @@ export class OrderDO {
       ) {
         return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
       }
-      return this.groupCharged(args.groupId, args.groupAttemptId, args.outcome);
+      return this.groupCharged(args.groupId, args.groupAttemptId, args.outcome, args.acceptee === true);
     }
 
     /** ORDER-PAID-WIRE-1b — the OUTBOX READ. Internal wire only (the composition
@@ -3003,7 +3033,7 @@ export class OrderDO {
     // SP6.3 — the §6.4 buyer rung, read only now that this caller is proven to
     // hold the quote's live reservation (a grouped order's rung is its group's).
     if (grouped === undefined && quote.paymentMode === DOOR_MODE) {
-      const refus = await this.porteRefusee(contact?.phone);
+      const refus = await this.porteRefusee(contact?.phone, quote.expiry);
       if (refus !== undefined) return Response.json({ ok: false, reason: refus }, { status: 422 });
     }
 
@@ -3125,6 +3155,8 @@ export class OrderDO {
     /** The log AS THIS COMMAND READ IT (empty on a first birth) — re-read
      *  under the gate before the first durable write, see F-64 below. */
     let logLu: OrderInput[] = [];
+    /** The note this order already keeps, on a retry (see her note below). */
+    let noteGardee: string | undefined;
 
     if (origin === undefined) {
       /* ── the first creation: quote_issued → reserved → payment_pending ── */
@@ -3222,6 +3254,7 @@ export class OrderDO {
       }
       /* ── the retry: payment_failed → payment_pending, a NEW attempt id ── */
       stored = origin;
+      noteGardee = (await this.state.storage.get<BuyerContact>(CONTACT_KEY))?.audioRef;
       attemptId = mintPaymentAttemptId();
       log = [
         ...existingLog,
@@ -3259,7 +3292,13 @@ export class OrderDO {
      * (`noteVocale: 'perdue'`), never silent.
      */
     let noteVocale: 'gardee' | 'perdue' | undefined;
-    if (contact !== null && audioB64 !== undefined) {
+    if (contact !== null && noteGardee !== undefined) {
+      // A retry of an order that already keeps her note: that note is hers (a
+      // note she changed is a new price, so a new order — the app's rule).
+      // Nothing is uploaded twice, and no recording is left without its erase.
+      contact = { ...contact, audioRef: noteGardee };
+      if (audioB64 !== undefined) noteVocale = 'gardee';
+    } else if (contact !== null && audioB64 !== undefined) {
       const ref = await televerserNoteVocale(this.env, audioB64);
       if (ref !== null) {
         contact = { ...contact, audioRef: ref };
@@ -3338,14 +3377,16 @@ export class OrderDO {
      *    moment: the stuck-saga watch is armed with it, in the same durable
      *    act (the nearer of the alarm already set and this order's due time).
      */
+    const tenueDeLaTentative: Record<string, { groupAttemptId: string; reservationId: string } | AttemptReservation> =
+      grouped !== undefined
+        ? { [GROUP_ATTEMPT_KEY]: { groupAttemptId: grouped.groupAttemptId, reservationId: decision.reservationId } }
+        : { [ATTEMPT_RESERVATION_KEY]: { attemptId, reservationId: decision.reservationId } };
     const enregistre = this.state.storage.put({
       [ORIGIN_KEY]: stored,
       ...(receipt !== undefined ? { [RECEIPT_KEY]: receipt } : {}),
       [LOG_KEY]: log,
       [ATTEMPTS_KEY]: attempts,
-      ...(grouped !== undefined
-        ? { [GROUP_ATTEMPT_KEY]: { groupAttemptId: grouped.groupAttemptId, reservationId: decision.reservationId } }
-        : {}),
+      ...tenueDeLaTentative,
       [LEG_KEYS_KEY]: { ...legKeys, [leg.legType]: providerKey },
       ...(contact !== null ? { [CONTACT_KEY]: contact } : {}),
       [BUYER_REF_KEY]: buyerRef,
@@ -3573,21 +3614,31 @@ export class OrderDO {
    * answered exactly as an unreserved quote is. So the ladder speaks, per
    * quote, about one number only, and only to the holder of its reservation.
    */
-  private async telephoneDeLaPorte(phone: string): Promise<boolean> {
+  private async telephoneDeLaPorte(phone: string, expiry: string): Promise<boolean> {
     const empreinte = await sha256Hex(cleAcheteur(phone) ?? phone);
     const tenu = await this.state.storage.get<string>(PORTE_TELEPHONE_KEY);
-    if (tenu !== undefined) return tenu === empreinte;
-    // Its own write, before the rung is read: the pin must stand even when this attempt is refused, so it stays outside the order's saves.
-    await this.state.storage.put(PORTE_TELEPHONE_KEY, empreinte);
-    return true;
+    if (tenu === undefined) {
+      // Its own write, before the rung is read: the pin must stand even when this attempt is refused, so it stays outside the order's saves.
+      await this.state.storage.put({ [PORTE_TELEPHONE_KEY]: empreinte, [PORTE_TELEPHONE_FIN_KEY]: expiry });
+    } else if ((await this.state.storage.get<string>(PORTE_TELEPHONE_FIN_KEY)) === undefined) {
+      // A pin an older release wrote has no end of its own: it takes this quote's.
+      await this.state.storage.put(PORTE_TELEPHONE_FIN_KEY, expiry);
+    } else {
+      return tenu === empreinte;
+    }
+    // Its erase, should the order never be born (`veillerAdresse`).
+    const du = (instantLu(expiry) ?? Date.now()) + DELAI_ADRESSE_MS;
+    const existing = await this.state.storage.getAlarm().catch(() => null);
+    if (existing === null || existing > du) await this.state.storage.setAlarm(du).catch((e) => this.rearmeEchoue(e));
+    return tenu === undefined || tenu === empreinte;
   }
 
   /** The single door's refusal, if any: the pin, then the §6.4 rung. A rung
    *  that cannot be proved (no phone, an unkeyable one, no ladder) refuses
    *  the door, as it always has. */
-  private async porteRefusee(phone: string | undefined): Promise<'quote_not_reserved' | 'pay_at_door_not_eligible' | undefined> {
+  private async porteRefusee(phone: string | undefined, expiry: string): Promise<'quote_not_reserved' | 'pay_at_door_not_eligible' | undefined> {
     if (phone === undefined) return 'pay_at_door_not_eligible';
-    if (!(await this.telephoneDeLaPorte(phone))) return 'quote_not_reserved';
+    if (!(await this.telephoneDeLaPorte(phone, expiry))) return 'quote_not_reserved';
     const eligibility = await lireEligibilite(this.env, phone);
     if (eligibility === undefined) return 'pay_at_door_not_eligible';
     return decideBuyerRung(eligibility, new Date().toISOString()).allowed ? undefined : 'pay_at_door_not_eligible';
@@ -3634,7 +3685,7 @@ export class OrderDO {
     const leg = checkoutLegOf(decision.legs);
     if (leg === undefined) return Response.json({ ok: false, reason: 'quote_split_incoherent' }, { status: 422 });
     // COMPTES-PORTE-1 — one door quote, one phone, on both roads (see `telephoneDeLaPorte`).
-    if (telephone !== undefined && quote.paymentMode === DOOR_MODE && !(await this.telephoneDeLaPorte(telephone))) {
+    if (telephone !== undefined && quote.paymentMode === DOOR_MODE && !(await this.telephoneDeLaPorte(telephone, quote.expiry))) {
       return Response.json({ ok: false, reason: 'quote_not_reserved' }, { status: 422 });
     }
     if (await compteEnPause(this.env, quote.attributionResellerId)) {
@@ -3648,9 +3699,12 @@ export class OrderDO {
       if (spine.paidAfterFailure) return Response.json({ ok: false, reason: 'paiement_rembourse' }, { status: 409 });
       etat = spine.journey.state === 'payment_failed' ? 'echouee' : 'en_cours';
     }
+    // The note this order already keeps: her panier's retry reuses it, never a second upload.
+    const noteRef = origin !== undefined ? (await this.state.storage.get<BuyerContact>(CONTACT_KEY))?.audioRef : undefined;
     return Response.json({
       ok: true,
       etat,
+      ...(noteRef !== undefined ? { noteRef } : {}),
       orderId: orderIdForQuote(quoteId),
       paymentMode: quote.paymentMode,
       attributionResellerId: quote.attributionResellerId,
@@ -3675,11 +3729,19 @@ export class OrderDO {
    * could not be completed, a divergent echo — is `charge_rejected`, the one
    * value meaning « this attempt ended and no money is claimed for it »
    * (see `chargeFaultInput`).
+   *
+   * Choice 15 — a time-out of a charge the provider ACCEPTED (`acceptee`: it
+   * ended at the usual time, never confirmed) ends as the single road ends it,
+   * « the confirmation never arrived », and is not an open charge: her erase
+   * clock runs, and a confirmation that comes after takes the refund road. A
+   * time-out without it (cut off before any answer, or told by an older
+   * release) stays `charge_timeout`, watched as an open charge.
    */
   private async groupCharged(
     groupId: string,
     groupAttemptId: string,
     outcome: 'timeout' | 'idempotency_key_amount_mismatch' | 'group_incomplete' | 'provider_amount_divergence' | 'out_of_stock',
+    acceptee = false,
   ): Promise<Response> {
     const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
     if (origin === undefined) return Response.json({ ok: false, reason: 'unknown_order' }, { status: 404 });
@@ -3707,17 +3769,20 @@ export class OrderDO {
         command_id: outcome === 'out_of_stock' ? `ord-grp-fail-out_of_stock-${groupAttemptId}` : `ord-grp-fail-${groupAttemptId}`,
         actor: ORDER_ACTOR,
         serverTime: new Date().toISOString(),
-        reason: outcome === 'timeout' ? 'charge_timeout' : 'charge_rejected',
+        reason: outcome !== 'timeout' ? 'charge_rejected' : acceptee ? 'webhook_never_arrived' : 'charge_timeout',
       },
     ];
     const walked = rebuildOrderSpine(quote, origin, next);
     if (walked.journey.state !== 'payment_failed') {
       return Response.json({ ok: true, ended: false, view: vue(spine) });
     }
+    // The usual-time ending never replaces a release of an earlier attempt still
+    // on its way: the payment tells this order again later (its notice waits).
+    if (acceptee && (await this.liberationEnRoute())) return Response.json({ ok: false, reason: 'paiement_occupe' }, { status: 503 });
     await this.state.storage.put(LOG_KEY, next);
     const attempts = (await this.state.storage.get<AttemptRecord[]>(ATTEMPTS_KEY)) ?? [];
     const last = attempts[attempts.length - 1];
-    if (last !== undefined && (outcome === 'timeout' || outcome === 'idempotency_key_amount_mismatch')) {
+    if (last !== undefined && ((outcome === 'timeout' && !acceptee) || outcome === 'idempotency_key_amount_mismatch')) {
       last.outcome = outcome;
       await this.state.storage.put(ATTEMPTS_KEY, attempts);
     }
@@ -4845,9 +4910,19 @@ export class OrderDO {
     if (existing === null || existing > due) await this.state.storage.setAlarm(due).catch((e) => this.rearmeEchoue(e));
   }
 
-  /** The vault's watch on the alarm; returns the next due time while the order is still pending and unreported. */
+  /**
+   * The vault's watch on the alarm; returns the next due time while the order
+   * is still pending. The founder is told once per order (the mark).
+   *
+   * Founder choice 15 — a payment the provider accepted and never confirmed
+   * ends by itself at the usual time, with the reason that already exists
+   * (« the confirmation never arrived »): her slot and the supplier's unit go
+   * back by the rows a failed payment uses, and « Payer » makes a new attempt.
+   * A confirmation that comes after takes the late-confirmation refund road.
+   * An order inside a panier payment is ended by that payment, which owns the
+   * attempt (`payment-group-do.ts`).
+   */
   private async watchStuckSaga(): Promise<number | undefined> {
-    if ((await this.state.storage.get(STUCK_SAGA_KEY)) !== undefined) return undefined;
     const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
     if (origin === undefined) return undefined;
     const quote = parseStoredQuote(origin.quoteBytes);
@@ -4859,12 +4934,15 @@ export class OrderDO {
     const ttl = this.stuckTtlMs();
     const stuck = spine.checkStuckSaga(now, { version: STUCK_SAGA_POLICY_VERSION, paymentPendingTtlMs: ttl });
     if (stuck !== null) {
-      await this.sinkReconAlerts([stuck]);
-      await this.state.storage.put(STUCK_SAGA_KEY, {
-        emittedAt: now,
-        commandId: stuck.envelope.command_id,
-        ttlPolicyVersion: STUCK_SAGA_POLICY_VERSION,
-      });
+      if ((await this.state.storage.get(STUCK_SAGA_KEY)) === undefined) {
+        await this.sinkReconAlerts([stuck]);
+        await this.state.storage.put(STUCK_SAGA_KEY, {
+          emittedAt: now,
+          commandId: stuck.envelope.command_id,
+          ttlPolicyVersion: STUCK_SAGA_POLICY_VERSION,
+        });
+      }
+      if (origin.groupe === undefined) await this.finirSansConfirmation(quote, origin, now);
       return undefined;
     }
     // Not yet: due the instant the pending transition turns TTL old. The
@@ -4879,6 +4957,57 @@ export class OrderDO {
       }
     }
     return pendingSince + ttl + 1;
+  }
+
+  /**
+   * Choice 15 for one order: the attempt still waiting ends with
+   * « webhook_never_arrived », on the log as storage holds it now (a
+   * confirmation that landed meanwhile keeps the order paid), and the slot and
+   * the unit it was authorized on go back in the same turn.
+   *
+   * An order the provider has spoken about never ends by itself: a
+   * confirmation it refused (another amount, another charge, a conflict) or
+   * one that came after an earlier attempt failed is on file as its alert. The
+   * leg has one provider key for all its attempts, so whichever attempt the
+   * alert names, the money may be taken: it waits for the founder on « À
+   * vérifier », its holds kept — as the panier's payment does once a
+   * confirmation reached it. A full alert record that had to drop one cannot
+   * say what it dropped: it waits too.
+   *
+   * Only the hold this attempt is proven to run on goes back (an attempt made
+   * by an older release names none: its hold expires on its own), and never
+   * over a release of an earlier attempt still on its way: the ending waits
+   * for that one to leave, on a later alarm.
+   */
+  private async finirSansConfirmation(quote: Quote, origin: StoredOrigin, now: string): Promise<void> {
+    const lu = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? [];
+    const attente = rebuildOrderSpine(quote, origin, lu).journey;
+    const attemptId = attente.chain.payment_attempt_id;
+    if (attente.state !== 'payment_pending' || typeof attemptId !== 'string') return;
+    const alertes = await this.state.storage.get<{ alerts: PlatformEvent[]; dropped?: number }>(RECON_ALERTS_KEY);
+    if ((alertes?.dropped ?? 0) > 0) return;
+    if ((alertes?.alerts ?? []).some((a) => CONFIRMATIONS_REFUSEES.has(classeAlerte(a)))) return;
+    const tenue = await this.state.storage.get<AttemptReservation>(ATTEMPT_RESERVATION_KEY);
+    const aRendre = tenue?.attemptId === attemptId ? tenue.reservationId : undefined;
+    if (aRendre !== undefined && (await this.liberationEnRoute())) return;
+    const next: OrderInput[] = [
+      ...lu,
+      { kind: 'fail', command_id: `ord-fail-stuck-${attemptId}`, actor: ORDER_ACTOR, serverTime: now, reason: 'webhook_never_arrived' },
+    ];
+    if (rebuildOrderSpine(quote, origin, next).journey.state !== 'payment_failed') return;
+    await this.state.storage.put(LOG_KEY, next);
+    if (aRendre !== undefined) {
+      await this.queueReservationRelease(origin, `rel-${attemptId}`, aRendre);
+      await this.queueHoldRelease(origin, `hrel-${attemptId}`, aRendre);
+    }
+  }
+
+  /** A slot or unit release of an earlier attempt still on its way (each is one row, so a new one would replace it). */
+  private async liberationEnRoute(): Promise<boolean> {
+    return (
+      (await this.state.storage.get<ReleaseRow>(RELEASE_KEY))?.status === 'pending' ||
+      (await this.state.storage.get<HoldReleaseRow>(HOLD_RELEASE_KEY))?.status === 'pending'
+    );
   }
 
   /**
@@ -5070,7 +5199,7 @@ export class OrderDO {
   ): Promise<{ leg: 'door' | 'checkout'; attemptId: string; requestedAt: string }[]> {
     const ouvertes: { leg: 'door' | 'checkout'; attemptId: string; requestedAt: string }[] = [];
     const porte = ((await this.state.storage.get<AttemptRecord[]>(DOOR_ATTEMPTS_KEY)) ?? []).at(-1);
-    if (porte !== undefined && (porte.outcome === 'accepted' || porte.outcome === 'timeout') && spine.doorLegState !== 'paid') {
+    if (porte !== undefined && (porte.outcome === 'accepted' || porte.outcome === 'timeout' || porte.outcome === 'pending') && spine.doorLegState !== 'paid') {
       ouvertes.push({ leg: 'door', attemptId: porte.attemptId, requestedAt: porte.requestedAt });
     }
     const caisse = ((await this.state.storage.get<AttemptRecord[]>(ATTEMPTS_KEY)) ?? []).at(-1);
@@ -5126,9 +5255,12 @@ export class OrderDO {
   /**
    * ADRESSE-30-JOURS — the instant this order ended, read from its stored
    * facts (see ADRESSE_FIN_KEY), or undefined while it is not over or
-   * something keeps it open. Never the clock.
+   * something keeps it open. Never the clock — except that no fact can end
+   * the order later than now: a fact stamped in the future counts as
+   * `plafond` (the end already recorded, else now), so one wrong clock never
+   * pushes her erase out.
    */
-  private async finDeCommande(): Promise<number | undefined> {
+  private async finDeCommande(plafond: number): Promise<number | undefined> {
     const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
     const quote = origin === undefined ? undefined : parseStoredQuote(origin.quoteBytes);
     if (origin === undefined || quote === undefined) return undefined;
@@ -5146,9 +5278,13 @@ export class OrderDO {
       else if (e.kind === 'advance' && e.to === 'cancelled' && etat === 'cancelled') faits.push(e.serverTime);
       else if (e.kind === 'fail' && etat === 'payment_failed') faits.push(e.serverTime);
     }
-    if (etat === 'payment_failed') faits.push(quote.expiry);
     if (propre?.etat === 'rien') faits.push((await this.state.storage.get<RemboursementStocke>(REFUND_KEY))?.ouvertLe);
-    const instants = faits.map(instantLu).filter((t): t is number => t !== undefined);
+    const maintenant = Date.now();
+    const borne = (t: number): number => (t > maintenant ? plafond : t);
+    const instants = faits.map(instantLu).filter((t): t is number => t !== undefined).map(borne);
+    // Its quote's expiry is this Worker's own time, ahead of now while the quote lives: never bounded.
+    const expiree = etat === 'payment_failed' ? instantLu(quote.expiry) : undefined;
+    if (expiree !== undefined) instants.push(expiree);
     if (instants.length === 0) return undefined;
 
     // The money holds: a refund open or blocked, a charge that may have taken her money.
@@ -5165,7 +5301,7 @@ export class OrderDO {
       (await this.state.storage.get<{ emittedAt?: unknown }>(STUCK_SUPPLIER_KEY))?.emittedAt,
       ...Object.values((await this.state.storage.get<Record<string, MarqueChargeOuverte>>(STUCK_CHARGE_KEY)) ?? {}).map((m) => m.emittedAt),
     ];
-    for (const t of marques.map(instantLu)) if (t !== undefined) instants.push(t);
+    for (const t of marques.map(instantLu)) if (t !== undefined) instants.push(borne(t));
     return Math.max(...instants);
   }
 
@@ -5177,9 +5313,13 @@ export class OrderDO {
   private async finRetenue(): Promise<{ fin: string; tenue: AdresseFin | undefined } | undefined> {
     const tenue = await this.state.storage.get<AdresseFin>(ADRESSE_FIN_KEY);
     if (tenue?.effaceLe !== undefined) return undefined;
-    const lue = await this.finDeCommande();
+    // An end on record later than now (a wrong clock, read by an older release) is not kept.
+    const maintenant = Date.now();
+    const finTenue = instantLu(tenue?.fin);
+    const valable = finTenue !== undefined && finTenue <= maintenant ? finTenue : undefined;
+    const lue = await this.finDeCommande(valable ?? maintenant);
     if (lue === undefined) return undefined;
-    const fin = tenue !== undefined && (instantLu(tenue.fin) ?? -Infinity) >= lue ? tenue.fin : new Date(lue).toISOString();
+    const fin = tenue !== undefined && valable !== undefined && valable >= lue ? tenue.fin : new Date(lue).toISOString();
     return { fin, tenue };
   }
 
@@ -5189,6 +5329,15 @@ export class OrderDO {
    * time while it is still ahead.
    */
   private async veillerAdresse(): Promise<number | undefined> {
+    // An order never born: its door fingerprint goes 30 days after its quote's expiry.
+    if ((await this.state.storage.get(ORIGIN_KEY)) === undefined) {
+      const fin = instantLu(await this.state.storage.get<string>(PORTE_TELEPHONE_FIN_KEY));
+      if (fin === undefined) return undefined;
+      const du = fin + DELAI_ADRESSE_MS;
+      if (Date.now() < du) return du;
+      await this.state.storage.delete([PORTE_TELEPHONE_KEY, PORTE_TELEPHONE_FIN_KEY]);
+      return undefined;
+    }
     const retenue = await this.finRetenue();
     if (retenue === undefined) return undefined;
     const du = Date.parse(retenue.fin) + DELAI_ADRESSE_MS;
@@ -5208,6 +5357,8 @@ export class OrderDO {
   private async armerEffacement(): Promise<void> {
     const retenue = await this.finRetenue();
     if (retenue === undefined) return;
+    // Recorded now, so the end read today is the one its erase keeps to.
+    if (retenue.tenue?.fin !== retenue.fin) await this.state.storage.put(ADRESSE_FIN_KEY, { fin: retenue.fin } satisfies AdresseFin);
     const du = Date.parse(retenue.fin) + DELAI_ADRESSE_MS;
     const existing = await this.state.storage.getAlarm();
     if (existing === null || existing > du) await this.state.storage.setAlarm(du);
@@ -6029,6 +6180,9 @@ export class OrderDO {
     // DURABLE BEFORE THE PROVIDER IS CALLED, both of them.
     await this.state.storage.put(LEG_KEYS_KEY, { ...legKeys, door: providerKey });
     await this.state.storage.put(DOOR_ATTEMPTS_KEY, [...attempts, record]);
+    // PAIEMENT-GARDE-1 — it may take her money from the moment it is asked:
+    // watched from before the call, so a call cut off is watched too.
+    await this.armStuckWatch(now);
 
     // THE KEY AS STORAGE HOLDS IT — not the one in the variable above.
     const durableLegKeys = (await this.state.storage.get<Record<string, string>>(LEG_KEYS_KEY)) ?? {};
@@ -6065,8 +6219,6 @@ export class OrderDO {
     // command may have added its own attempt while the provider was asked.
     const tentatives = (await this.state.storage.get<AttemptRecord[]>(DOOR_ATTEMPTS_KEY)) ?? [];
     await this.state.storage.put(DOOR_ATTEMPTS_KEY, tentatives.map((a) => (a.attemptId === attemptId ? settled : a)));
-    // PAIEMENT-GARDE-1 — accepted or unanswered, it may take her money: watched from now.
-    if (settled.outcome === 'accepted' || settled.outcome === 'timeout') await this.armStuckWatch(now);
 
     // PAIEMENT-GARDE-1 — the answer is the log's AS STORED: her door
     // confirmation may have landed while the provider was asked, and a leg the
@@ -6678,13 +6830,11 @@ interface Env {
    *  A SERVICE BINDING, not a URL — the SUPPLY_BASE lesson (error 1042: a
    *  Worker's public-URL fetch of another Worker in this account failed
    *  closed for a full day); the OFFER binding is the proven cross-repo
-   *  road. TRANSPORT ONLY: the media door is still gated by its write
-   *  secret, so `MEDIA_WRITE_KEY` (set via `wrangler secret put`, the
-   *  founder's alone — never [vars], never bundled) rides every call. Both
-   *  optional: unconfigured, every note is honestly `perdue` and no order
-   *  is ever blocked. */
+   *  road. It reaches media's private `AudioDepot` entrypoint, which takes
+   *  a voice note and nothing else: who may call it is who binds it, so no
+   *  key rides the call. Optional: unbound, every note is honestly `perdue`
+   *  and no order is ever blocked. */
   MEDIA?: { fetch(request: Request): Promise<Response> };
-  MEDIA_WRITE_KEY?: string;
   /** LISTE-ADRESSE — the liste book, read-only from here: the gift order's
    *  background contact attach and its zone-coherence check. OPTIONAL: with
    *  no binding the attach silently does not happen, which is SAFE — the
@@ -6749,13 +6899,12 @@ const orderStub = (env: Env, orderId: string): DurableObjectStub =>
  */
 export async function televerserNoteVocale(
   // Structural, deliberately: the LISTE-VOIX road calls this from the
-  // composition root's own env (same two bindings, different Env type).
-  env: { readonly MEDIA?: { fetch(request: Request): Promise<Response> }; readonly MEDIA_WRITE_KEY?: string },
+  // composition root's own env (same binding, different Env type).
+  env: { readonly MEDIA?: { fetch(request: Request): Promise<Response> } },
   audioB64: string,
 ): Promise<string | null> {
   const media = env.MEDIA;
-  const key = env.MEDIA_WRITE_KEY;
-  if (media === undefined || typeof key !== 'string' || key === '') return null;
+  if (media === undefined) return null;
   let bytes: Uint8Array;
   try {
     const bin = atob(audioB64);
@@ -6770,7 +6919,6 @@ export async function televerserNoteVocale(
     // the media Worker reads only the path.
     const res = await media.fetch(new Request('https://media/media/audio', {
       method: 'POST',
-      headers: { 'X-Write-Key': key },
       body: bytes,
     }));
     if (res.status !== 201) return null;
@@ -7086,60 +7234,58 @@ export default {
         // Was this price asked by naming THIS list (the vault's mark)? Only a
         // gift price may carry her address; an ordinary price never does.
         const prixListe = quoteBody.liste === listeRef;
-        const luListe = await env.WISHLIST.get(env.WISHLIST.idFromName(`liste:${listeRef}`)).fetch(new Request('https://do/entry'));
-        const laListe =
-          luListe.status === 200
-            ? ((await luListe.json().catch(() => null)) as { liste?: { slug?: unknown; articles?: { pid?: unknown; offert?: unknown }[] } } | null)?.liste
-            : undefined;
-        if (laListe !== undefined) {
-          const pidsListe = Array.isArray(laListe.articles) ? laListe.articles.map((a) => a.pid) : [];
-          if ((typeof faits.slug === 'string' && faits.slug !== laListe.slug) || !pidsListe.includes(faits.productVersionId)) {
+        // ONE read of her list: where it lives, its wishes, which are given, and her address.
+        const lu = await env.WISHLIST.get(env.WISHLIST.idFromName(`liste:${listeRef}`)).fetch(new Request('https://do/entry/livraison'));
+        const livre =
+          lu.status === 200
+            ? ((await lu.json().catch(() => null)) as {
+                slug?: unknown;
+                pids?: unknown;
+                offerts?: unknown;
+                livraison?: { telephone?: unknown; quartier?: unknown; repere?: unknown; zone?: unknown; audioRef?: unknown; pin?: unknown };
+              } | null)
+            : null;
+        if (livre !== null) {
+          const pidsListe = Array.isArray(livre.pids) ? (livre.pids as unknown[]) : [];
+          if ((typeof faits.slug === 'string' && faits.slug !== livre.slug) || !pidsListe.includes(faits.productVersionId)) {
             return refuse('liste_hors_boutique');
           }
-          if ((laListe.articles ?? []).some((a) => a.pid === faits.productVersionId && a.offert === true)) {
+          if (Array.isArray(livre.offerts) && (livre.offerts as unknown[]).includes(faits.productVersionId)) {
             listeRefus = 'liste_deja_offert';
           }
         } else if (prixListe) {
           listeRefus = 'liste_hors_boutique';
         }
-        const luLivraison = await env.WISHLIST.get(env.WISHLIST.idFromName(`liste:${listeRef}`)).fetch(
-          new Request('https://do/entry/livraison'),
-        );
-        if (luLivraison.status === 200) {
-          const livre = (await luLivraison.json().catch(() => null)) as
-            | { livraison?: { telephone?: unknown; quartier?: unknown; repere?: unknown; zone?: unknown; audioRef?: unknown; pin?: unknown } }
-            | null;
-          const livraison = livre?.livraison;
-          if (
-            typeof livraison?.telephone === 'string' &&
-            typeof livraison.quartier === 'string' &&
-            typeof livraison.repere === 'string' &&
-            typeof livraison.zone === 'string'
-          ) {
-            if (contact !== null) return refuse('liste_contact_conflit');
-            const quoteZone = (quoteBody.fulfillment as { zoneTo?: unknown } | null | undefined)?.zoneTo;
-            // One refusal for an ordinary price on a list, whatever quartier it named.
-            if (!prixListe || quoteZone !== livraison.zone) return refuse('liste_zone_incoherente');
-            // GEO-ACHAT-1 (liste half) — re-read through the pin validator as
-            // belt and braces; the stored-contact validator would refuse a
-            // malformed one anyway.
-            const pinListe = livraison.pin !== undefined ? readPin(livraison.pin) : null;
-            contact = {
-              phone: livraison.telephone,
-              quartier: livraison.quartier,
-              repere: livraison.repere,
-              // LISTE-VOIX — her voice repère, minted at LISTE create by the
-              // composition root; it rides onto the same dispatch-board field
-              // a buyer's own note lands on. Pin-checked here as belt and
-              // braces — the stored-contact validator would refuse it anyway.
-              ...(typeof livraison.audioRef === 'string' && AUDIO_REF.test(livraison.audioRef)
-                ? { audioRef: livraison.audioRef }
-                : {}),
-              // GEO-ACHAT-1 (liste half) — her pin rides onto the same
-              // dispatch-board field a buyer's own tap lands on.
-              ...(pinListe !== null ? { pin: pinListe } : {}),
-            };
-          }
+        const livraison = livre?.livraison;
+        if (
+          typeof livraison?.telephone === 'string' &&
+          typeof livraison.quartier === 'string' &&
+          typeof livraison.repere === 'string' &&
+          typeof livraison.zone === 'string'
+        ) {
+          if (contact !== null) return refuse('liste_contact_conflit');
+          const quoteZone = (quoteBody.fulfillment as { zoneTo?: unknown } | null | undefined)?.zoneTo;
+          // One refusal for an ordinary price on a list, whatever quartier it named.
+          if (!prixListe || quoteZone !== livraison.zone) return refuse('liste_zone_incoherente');
+          // GEO-ACHAT-1 (liste half) — re-read through the pin validator as
+          // belt and braces; the stored-contact validator would refuse a
+          // malformed one anyway.
+          const pinListe = livraison.pin !== undefined ? readPin(livraison.pin) : null;
+          contact = {
+            phone: livraison.telephone,
+            quartier: livraison.quartier,
+            repere: livraison.repere,
+            // LISTE-VOIX — her voice repère, minted at LISTE create by the
+            // composition root; it rides onto the same dispatch-board field
+            // a buyer's own note lands on. Pin-checked here as belt and
+            // braces — the stored-contact validator would refuse it anyway.
+            ...(typeof livraison.audioRef === 'string' && AUDIO_REF.test(livraison.audioRef)
+              ? { audioRef: livraison.audioRef }
+              : {}),
+            // GEO-ACHAT-1 (liste half) — her pin rides onto the same
+            // dispatch-board field a buyer's own tap lands on.
+            ...(pinListe !== null ? { pin: pinListe } : {}),
+          };
         }
       }
 

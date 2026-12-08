@@ -612,6 +612,7 @@ capture mint-path-entropy pass node scripts/gates/mint-path-entropy.mjs
 # alone, so every rule is shown failing by itself.
 log "gate: deploy-chain-locked — the repo's workflows (must pass)"
 capture deploy-chain-locked-positive pass node scripts/gates/deploy-chain-locked.mjs
+capture rollback-decision pass node --test 'scripts/rollback/*.test.mjs'
 
 log "gate: deploy-chain-locked — POSITIVE FIXTURE (a legal deploy workflow, must pass)"
 capture deploy-chain-locked-legal pass node scripts/gates/deploy-chain-locked.mjs gates/fixtures/deploy-chain-legal.yml

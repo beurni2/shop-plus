@@ -159,6 +159,15 @@ describe('DRIFT-GUARD (canon verifier N2 carry-forward) — supply-consumer cons
     expect(consumerSrc).not.toMatch(/SupplyReadModelSchema\.safeParse/);
   });
 
+  it('the phone-shape sweep is the canon\'s one check, the same one Boutik+ warns with — never a copy that can drift', () => {
+    const consumerSrc = readFileSync(join(import.meta.dirname, '../src/consumer.ts'), 'utf8');
+    const code = consumerSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    expect(code).toMatch(/import \{[^}]*\blooksLikeContactNumber\b[^}]*\} from ['"]@platform\/contracts['"]/);
+    expect(code).toMatch(/\blooksLikeContactNumber\(v\)/);
+    // No regular expression of its own for digits: the only one is the canon's.
+    expect(code).not.toMatch(/\[2567\]|\\d\)\{7\}|\(\?:\\d/);
+  });
+
   it('the local envelope IS the canon envelope — identical accept/reject across the battery', () => {
     const canon = makeReadModelSchema(SupplyProjectionSchema);
     const value = { productVersionId: 'pv_1', offerVersion: '1', basePrice: 8_000, resellerCommission: 800, available: 4, productName: 'Pagne wax (démo)', assetRefs: [], category: 'fashion_bags_fabrics' };

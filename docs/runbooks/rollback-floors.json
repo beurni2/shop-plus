@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "services": {
+    "storefront-service": {
+      "kind": "worker",
+      "floor": {
+        "sha": "85ce216a5c31fa7f43a1b21b7de7935d6ad3a695",
+        "label": "storefront-deploy 147",
+        "why": "From this release the buyer's own phone number is fixed when she pays; below it, a money rule would be judged on a number she can still change, and moving forward again could not undo that decision."
+      },
+      "known": [
+        { "id": "c5844651-55ed-419f-907e-d4d3958b8043", "sha": "85ce216a5c31fa7f43a1b21b7de7935d6ad3a695", "label": "storefront-deploy 147" },
+        { "id": "d20c62b0-45ae-490c-b4dd-23172057545e", "sha": "0e14ebc940cc2476369a64e52213be588ac7c095", "label": "storefront-deploy 148" }
+      ]
+    }
+  }
+}

@@ -125,12 +125,13 @@ export class WishlistDO {
      * LISTE-ADRESSE — her delivery info, INTERNAL WIRE ONLY (the router maps
      * no public path here). Two callers, both inside the Worker: the quote
      * router reads the ZONE to price a gift's delivery, and the order door
-     * reads the whole to attach her contact. No livraison and no liste answer
-     * the SAME 404.
+     * reads the whole to attach her contact — in ONE read, so the order never
+     * mixes a list read before a change with an address read after it. No
+     * liste answers 404; a liste without an address answers without one.
      */
     if (request.method === 'GET' && pathname === '/entry/livraison') {
       const record = await this.state.storage.get<ListeRecord>(LISTE_KEY);
-      if (record?.livraison === undefined) return Response.json({ ok: false }, { status: 404 });
+      if (record === undefined) return Response.json({ ok: false }, { status: 404 });
       // VITRINE-VRAIE-1 — WHERE the wishes live rides with the address: the
       // two readers (the quote and the order) refuse a gift asked on another
       // boutique, or for an article she never wished for. And which wishes
@@ -139,7 +140,7 @@ export class WishlistDO {
       return Response.json({
         ok: true,
         nom: record.nom,
-        livraison: record.livraison,
+        ...(record.livraison !== undefined ? { livraison: record.livraison } : {}),
         slug: record.slug,
         pids: record.articles.map((a) => a.pid),
         offerts: record.articles.filter((a) => a.offert !== undefined).map((a) => a.pid),

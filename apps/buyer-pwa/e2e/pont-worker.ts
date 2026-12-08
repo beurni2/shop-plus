@@ -28,6 +28,11 @@ import { offerDouble, type PorteBoutik } from '../../../services/storefront-serv
  * and this page is served from 127.0.0.1, so an answer naming the published
  * site is given to the page's own origin. Whether the Worker's cross-origin
  * rule is right is the service's own tests' to prove, never this walk's.
+ *
+ * The sandbox provider's misbehaviour is reachable only through its own
+ * certified knobs (`PAYMENT_SANDBOX_BEHAVIOR`, the same ones the service's e2e
+ * tests set): between two steps a walk may change them, and the Worker starts
+ * again with every stored object kept, as a release does.
  */
 
 const SERVICE = fileURLToPath(new URL('../../../services/storefront-service/', import.meta.url));
@@ -54,6 +59,7 @@ interface MF {
     idFromName(name: string): unknown;
     get(id: unknown): { fetch(url: string): Promise<ReponseMF> };
   }>;
+  setOptions(o: Record<string, unknown>): Promise<void>;
   dispose(): Promise<void>;
 }
 
@@ -78,7 +84,7 @@ export interface Pont {
   /** The shop the walk buys from, on the Worker. */
   readonly slug: string;
   /** Every call the browser made through the bridge, in order. */
-  readonly appels: { method: string; path: string; status: number; json: Record<string, unknown> }[];
+  readonly appels: { method: string; path: string; status: number; json: Record<string, unknown>; corps: Record<string, unknown> }[];
   /** Route the page's service calls to the Worker. `retenir` holds the answer to matching calls. */
   brancher(page: Page, retenir?: (method: string, path: string) => boolean): Promise<void>;
   /** Let every held answer go (a held answer otherwise waits for the end of the walk). */
@@ -98,6 +104,10 @@ export interface Pont {
   rembourser(orderId: string): Promise<void>;
   /** Boutik+ accepts and prepares, Séra leaves and arrives — through the Worker's own doors. */
   jusquALaPorteDe(orderId: string): Promise<void>;
+  /** The sandbox provider behaves so from now on (its certified knobs; `{}` is the well-behaved provider). */
+  paiement(comportement: Record<string, unknown>): Promise<void>;
+  /** The shop's reseller reads her sales through the Worker's own door, under her own session: the order ids it lists. */
+  ventes(): Promise<string[]>;
   fermer(): Promise<void>;
 }
 
@@ -142,7 +152,7 @@ export async function ouvrirPont(articles: readonly Article[]): Promise<Pont> {
     }
     return certifiee(request);
   };
-  const mf = new Miniflare({
+  const options = {
     modules: true,
     // Module names are relative to this root; from this app's folder they would climb out with `..`, which workerd refuses.
     modulesRoot: SERVICE,
@@ -158,7 +168,8 @@ export async function ouvrirPont(articles: readonly Article[]): Promise<Pont> {
       PROGRESS_WRITE_SECRET: PROGRES, FULFILLMENT_WRITE_SECRET: INTAKE,
     },
     serviceBindings: { OFFER: offre },
-  });
+  };
+  const mf = new Miniflare(options);
 
   const poste = async (path: string, body: unknown, headers: Record<string, string> = {}) => {
     const res = await mf.dispatchFetch(`http://c${path}`, {
@@ -231,7 +242,10 @@ export async function ouvrirPont(articles: readonly Article[]): Promise<Pont> {
         // The read routes allow exactly the published site; this page is served from 127.0.0.1.
         const origine = req.headers()['origin'];
         if (headers['access-control-allow-origin'] === SITE_PUBLIE && origine !== undefined) headers['access-control-allow-origin'] = origine;
-        appels.push({ method: req.method(), path: u.pathname.slice('/api'.length), status: res.status, json: sur(octets.toString('utf8')) });
+        appels.push({
+          method: req.method(), path: u.pathname.slice('/api'.length), status: res.status,
+          json: sur(octets.toString('utf8')), corps: sur(corps !== null ? corps.toString('utf8') : ''),
+        });
         if (retenir?.(req.method(), u.pathname.slice('/api'.length)) === true) {
           await new Promise<void>((r) => { retenues.push(r); page.once('close', () => r()); });
           return route.abort('timedout').catch(() => undefined);
@@ -304,6 +318,15 @@ export async function ouvrirPont(articles: readonly Article[]): Promise<Pont> {
         await poste('/fulfillment/transit', { orderId, stage: 'arrivee', asOf: new Date().toISOString() }, cle),
       ];
       if (etapes.some((e) => e.status !== 200)) throw new Error(`pont: road ${etapes.map((e) => `${e.status} ${e.text}`).join(' | ')}`);
+    },
+    async paiement(comportement) {
+      await mf.setOptions({ ...options, bindings: { ...options.bindings, PAYMENT_SANDBOX_BEHAVIOR: JSON.stringify(comportement) } });
+    },
+    async ventes() {
+      const res = await mf.dispatchFetch('http://c/reseller/ventes', { headers: bearer });
+      const corps = sur(await res.text());
+      if (res.status !== 200 || !Array.isArray(corps['ventes'])) throw new Error(`pont: sales read ${res.status}`);
+      return (corps['ventes'] as { orderId?: unknown }[]).map((v) => String(v.orderId));
     },
     async fermer() {
       for (const r of retenues.splice(0)) r();

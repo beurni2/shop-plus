@@ -1,6 +1,44 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-08 · Batch 22 on Shop+ — canon 3.37.0, a payment that never gets its confirmation ends at the usual time, every copy of her details reaches its erase, a shared phone starts fresh, a rollback never goes below its floor · coordinator + lane P41 · on the branch, NOT merged, NOT deployed
+
+**Founder.** « go » (2026-12-08 01:01 UTC): build batch 22. His cards (02:57 UTC): « Yes, raise all four » (the rollback floors; Shop+ stays at storefront-deploy 147) and « Yes, all of them » (the batch's words). Build only: nothing merges or deploys before his word on the batch report.
+
+**What changed (lane P41, integrated by the coordinator: `bc6a101`, `282c2d8`, `265b545`, `bf7d103`, `ffa9512`, `1bc9151`, `e86652d`, `07b95e4`).**
+- *A payment that never gets its confirmation.* A payment the provider accepted and never confirmed ends at the usual waiting time as « the confirmation never arrived », on the single road and on a panier: her slot and unit go back, « Payer » makes a new attempt, her erase clock runs, and a confirmation that comes after takes the existing refund road. A charge cut off before any answer stays watched as an open charge. On a panier, the ending reads the payment again after reading her articles, so a confirmation that lands meanwhile keeps the payment (proven on the real Worker with a sandbox-only pause, fixed at 3 000 ms and unset on the deploy). An order the provider has spoken about (a confirmation it refused, or one that came after an earlier attempt failed) never ends by itself: it waits on « À vérifier » with its holds kept. The ending gives back only the hold its own attempt is proven to run on, and never over an earlier release still on its way. A door payment is watched from before the provider is asked.
+- *Never a second order while the first may still be paid* (the coordinator's safe default, flagged to the founder). In the buyer app, a changed voice note makes a new order only when the earlier order reads failed or no charge was ever sent for it; any other answer keeps her order. The same price keeps the same try.
+- *Every copy reaches its erase.* A payment retry reuses the voice note the order already keeps; an end later than now is not kept; an order never born erases its door fingerprint 30 days after its price, and a fingerprint an older release kept takes its price's end when used again; the address walk runs once per release; a door refusal answers without her buyer reference. The voice note reaches Boutik+ media through its private entrypoint, with no key.
+- *A shared phone starts fresh.* The gift list's edit key leaves with her session. A reseller's late answers never act under the next reseller: taking up an account asks again after each step whether the session has ended. The voice note's « on its way » line shows only once its sending has begun.
+- *Rollback.* A written floor (`docs/runbooks/rollback-floors.json`: storefront-deploy 147), a version stamp on each deploy, the decision taken before the switch (the same decision kit as Séra and Boutik+), consent before keys go back, a list-only run; the rollback page lists what waits at the floor.
+- *Tests.* A check that no deploy file sets any sandbox switch, with its own negative cases.
+
+**What changed (coordinator).** Canon pin 3.37.0 (`3a3d38c`, then `f941c15` at `4410edc`), docs copied and drift-checked. One rollback-page line said more plainly (`5aae6f3`). The first board found the canon's recorded answers for the refusal door still holding the field this branch no longer gives: Shop+'s record run (100 files, 1 133 tests) went into the canon as `18a0941` (recordings only), and the pin moved there (`d8d3e8f`, frozen install clean); Boutik+'s console walk now stands in with the answer as recorded.
+
+**Evidence.** Lane: every rule red first, then green, on the real storefront Worker and in the buyer and reseller walks; 32 mutations after the verifier (anchor matched once, restored, checked by hash): 27 red; the 5 that survive are one second-layer guard and four session re-checks that no walk can reach (each await is a few microtasks on the phone's stores), both kept as written. The panier race test asserts the pause was reached and that one article was paid and the other still waiting when the confirmation landed, so a missed window fails instead of passing. The console fixture recorded from this Worker gives the same rows as Boutik+'s committed one (ids and times aside), and Boutik+'s readers pass 16/16 on it. **Board (coordinator, at `d8d3e8f`, nothing cached, Séra and Boutik+ batch 22 beside the clone):** install and build green; 231 gate sections; turbo 21 of 21 tasks green (storefront 1 699 tests, buyer site 1 667, reseller app 1 037, commerce core 251, attribution 45, reseller kit 34, supply 30, reseller money 12, store projection 9, observability 5, flags 3); the recorded-answers check passes on every door and its negative still fails; browser walks 366 passed and 2 red, the two fallback-face tests this machine cannot run (known, as in batch 21). The first board, at `5aae6f3`, was the same except the recorded-answers check, fixed as above.
+
+**Verifier.** One fresh-context pass on the lane's first head (`bc6a101`): no blocker, three major, six minor, eight notes. Handled once under the coordinator's rulings by lane P41 (`282c2d8`..`07b95e4`), nothing re-inspected (the 2026-08-08 law): the panier ending's race, the second-order rule, and the end-to-end tests and mutations the majors asked for; the minors' legacy pins, open-charge marking, per-order judgement, unknown-hold release, same-commit address walk (documented) and rollback-page pauses; the notes' session re-checks, the voice-note line and the release rows. The coordinator journals the rest: a same-key re-ask follows the existing pattern; the crossings need Boutik+ by name; the commit wording is kept. The other items are kept in the private batch record.
+
+**What did not change.** No money amount, waterfall, contract shape or secret. One binding changed: the media service binding names its private entrypoint. One sandbox-only setting gained a field (unset on the deploy, now checked). No dependency added. Delivery is still priced from Shop+'s table (the founder's open decision).
+
+**Release order.** Séra first, then Boutik+ (media, offer, web), then Shop+ (its voice note uses the media floor raised in this batch). `MEDIA_WRITE_KEY` stays on the storefront until a later release closes the older voice road.
+
+**Still open.** Other open items are held in the private batch record until their fixes deploy.
+
+---
+
+## 2026-12-08 · Batch 21 on Shop+ — DEPLOYED, MERGED, buyer site and reseller app published
+
+**Founder.** « go » (2026-12-07 23:31 UTC): release batch 21 in the report's order, Shop+ after Séra: its service, then the buyer site and the reseller app. The deploy waited for his approval in the `production` environment.
+
+**Deployed from the designated branch at `0e14ebc`, before the merge.** storefront-deploy 148 green at 00:13 UTC: « PROVENANCE OK — live Worker is 0e14ebc… speaking canon 3.36.0 », « CUSTODY ARMED — all four wires present on the live Worker », and three « SMOKE OK » lines (checkout, tile road, password hashing).
+
+**Merge.** PR #26 merged as `73686b6` (merge commit) at 00:13 UTC. On main: ci 796 green. pwa-preview 553 green at 00:49 UTC: « publish allowed — 73686b6… is main's newest commit and ci is green on it », « NEW ADDRESS OK ». expo-preview 586 green at 00:49 UTC: the reseller app update was published.
+
+**Live check.** service-canon-drift 519 (on the merge push) was red only on the buyer site, not yet published then; storefront was already « OK: live runs main ». service-canon-drift 520, dispatched on main after the publish, green at 00:56 UTC: « IN SYNC » (3.36.0), storefront « OK: live runs main », buyer site « canon=3.36.0 live=73686b6 main=73686b6 — OK ». Batch 21 is fully released on Shop+.
+
+---
+
 ## 2026-12-07 · Batch 21 on Shop+ — canon 3.36.0, gift lists and door payments read by name, each reseller's waiting sends stay hers, the crossings follow Boutik+'s supplier numbers and Séra's count at her accord · coordinator + lane P40 · on the branch, NOT merged, NOT deployed
 
 **Founder.** His request (2026-12-07 15:23 UTC) to check the new audit and fix it in five batches; his choices card (« Yes, all of them », 15:29 UTC) and his words card (« Yes, all of them », 16:40 UTC). Build only: nothing merges or deploys before his word on the batch report.

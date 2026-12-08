@@ -23,6 +23,7 @@
  * order is stable under at-least-once registration.
  */
 
+import { provenance } from '@shop-plus/observability';
 import { estRestauration, restauration } from './restauration.js';
 import { journalService, nomErreur } from './order-do.js';
 
@@ -71,9 +72,14 @@ interface RecuRangement {
  * bound the founder's pages spend), and asks each order to arm its own erase
  * alarm. The record says where it stands: the last date key reached, how many
  * orders, in how many wakes, and when it reached the end of the book — after
- * which it never runs again (an order added since arms itself when it ends).
+ * which it never runs again (an order added since arms itself when it ends)
+ * until another release runs: a release that did not finish the walk itself
+ * walks the book again, so an order an older release left un-armed after a
+ * rollback is reached by the next release forward (MARCHE_VERSION).
  */
 const MARCHE = 'reveil-adresses';
+/** The release that last reached the end of the book; older releases ignore it. */
+const MARCHE_VERSION = 'reveil-adresses-version';
 
 interface Marche {
   readonly curseur?: string;
@@ -138,8 +144,8 @@ export class DispatchIndexDO {
     if (!this.range) {
       await this.state.blockConcurrencyWhile(async () => {
         await rangerUneFois(this.state.storage);
-        // ADRESSE-30-JOURS — the walk starts here, on every instance, until it has reached the end of the book.
-        if ((await this.state.storage.get<Marche>(MARCHE))?.fin === undefined && (await this.state.storage.getAlarm()) === null) {
+        // ADRESSE-30-JOURS — the walk starts here, on every instance, until this release has reached the end of the book.
+        if ((await this.aMarcher()) && (await this.state.storage.getAlarm()) === null) {
           await this.state.storage.setAlarm(Date.now()).catch((e) => this.rearmeEchoue(e));
         }
         this.range = true;
@@ -238,10 +244,18 @@ export class DispatchIndexDO {
    * asks this step again; asking an order twice arms the same alarm. Its last
    * act, the next step's arm, throws the same way: the retry is the platform's.
    */
+  /** The book still to walk: never finished, or finished by another release. */
+  private async aMarcher(): Promise<boolean> {
+    if ((await this.state.storage.get<Marche>(MARCHE))?.fin === undefined) return true;
+    return (await this.state.storage.get<string>(MARCHE_VERSION)) !== provenance().release;
+  }
+
   async alarm(): Promise<void> {
     const ns = this.env.ORDER;
-    const marche = (await this.state.storage.get<Marche>(MARCHE)) ?? { lignes: 0, passages: 0 };
-    if (ns === undefined || marche.fin !== undefined) return;
+    if (ns === undefined || !(await this.aMarcher())) return;
+    const lue = await this.state.storage.get<Marche>(MARCHE);
+    // Finished by another release: walked again from the start.
+    const marche: Marche = lue === undefined || lue.fin !== undefined ? { lignes: 0, passages: 0 } : lue;
     const lot = await this.state.storage.list<DispatchRow>({
       prefix: DATE_PREFIX,
       limit: PAGE_DISPATCH,
@@ -254,12 +268,15 @@ export class DispatchIndexDO {
     const cles = [...lot.keys()];
     const curseur = cles.length > 0 ? cles[cles.length - 1] : marche.curseur;
     const fini = cles.length < PAGE_DISPATCH;
-    await this.state.storage.put(MARCHE, {
-      ...(curseur !== undefined ? { curseur } : {}),
-      lignes: marche.lignes + cles.length,
-      passages: marche.passages + 1,
-      ...(fini ? { fin: new Date().toISOString() } : {}),
-    } satisfies Marche);
+    await this.state.storage.put({
+      [MARCHE]: {
+        ...(curseur !== undefined ? { curseur } : {}),
+        lignes: marche.lignes + cles.length,
+        passages: marche.passages + 1,
+        ...(fini ? { fin: new Date().toISOString() } : {}),
+      } satisfies Marche,
+      ...(fini ? { [MARCHE_VERSION]: provenance().release } : {}),
+    });
     if (!fini) await this.state.storage.setAlarm(Date.now());
   }
 }

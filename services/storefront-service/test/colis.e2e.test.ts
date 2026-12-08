@@ -583,68 +583,87 @@ describe('COLIS-FOURNISSEUR-1 — one package and one delivery fee per supplier,
      * `enTete` first or just after.
      */
     pendant?: { readonly preparer: (groupId: string, total: number) => Promise<() => Promise<unknown>>; readonly enTete: boolean },
+    /**
+     * Knobs turned on only once her panier's payment is confirmed — the same
+     * disk, a fresh start. A stuck time this short would otherwise end that
+     * payment (« the confirmation never arrived ») before its confirmation lands.
+     */
+    apresPaiement?: Record<string, string>,
   ) {
     const dir = mkdtempSync(join(tmpdir(), `colis-lent-${n}-`));
-    const lent = makeMf(dir, { PAYMENT_SANDBOX_BEHAVIOR: JSON.stringify({ timeoutFirstNInitiates: 1, ...behavior }), ...extra });
+    const reglages = { PAYMENT_SANDBOX_BEHAVIOR: JSON.stringify({ timeoutFirstNInitiates: 1, ...behavior }), ...extra };
+    let lent = makeMf(dir, reglages);
     cible = lent;
-    const DOOR: Mode = 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR';
-    const shop = await seedShop(n);
-    const [qa, qb] = [await quote(shop, 'pv-colis-a', DOOR, PANIER.slice(0, 2)), await quote(shop, 'pv-colis-b', DOOR, PANIER.slice(0, 2))];
-    const holderRef = `holder-colis-${n}`;
-    for (const q of [qa, qb]) await reserve(q.quoteId, holderRef);
-    // The delivery fees: the first charge times out, the retry goes through.
-    const first = await post('/checkout/group', { quoteIds: [qa.quoteId, qb.quoteId], holderRef, commandId: `cmd-colis-${n}a`, contact: CONTACT });
-    expect(first.json['state']).toBe('payment_failed');
-    const groupId = String(first.json['groupId']);
-    // Each failed order frees its quote's hold through its release outbox, on
-    // the order's alarm — after the answer, not inside it. Her second reserve
-    // waits for the ledger to say it went.
-    for (const q of [qa, qb]) {
-      const deadline = Date.now() + 8_000;
-      let release = (await audit(`ord-${q.quoteId}`)).release;
-      while (release?.status !== 'delivered' && Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 100));
-        release = (await audit(`ord-${q.quoteId}`)).release;
-      }
-      expect(release?.status, `the first attempt's hold on ${q.quoteId} is freed`).toBe('delivered');
-    }
-    for (const q of [qa, qb]) await reserve(q.quoteId, holderRef);
-    const second = await post('/checkout/group', { quoteIds: [qa.quoteId, qb.quoteId], holderRef, commandId: `cmd-colis-${n}b`, contact: CONTACT });
-    expect(second.status, second.text).toBe(200);
-    const packageId = (second.json['colis'] as { packageId: string }[])[0]!.packageId;
-    await confirmer(groupId, D);
-    const [oa, ob] = [`ord-${qa.quoteId}`, `ord-${qb.quoteId}`];
-
-    // Her door payment for both: the provider does not answer.
-    const perdu = await post(`/checkout/group/${groupId}/porte`, { packageId, orderIds: [oa, ob], holderRef, commandId: `cmd-porte-${n}a` });
-    expect(perdu.json['error']).toBe('timeout');
-    // The rider records that she gives the sandals back (a valid refusal at the door).
-    const refus = await post(
-      '/fulfillment/progress',
-      {
-        name: 'delivery.refused.v1',
-        envelope: { command_id: `refus-${ob}`, correlation_id: `corr-${ob}`, aggregateVersion: 9, actor: 'custody-service:e1', serverTime: '2026-09-23T10:00:00.000Z', version: '1' },
-        payload: { order_id: ob, task_id: `task-${ob}`, rejection: 'valid_rejection', fault_class: 'seller' },
-      },
-      { 'Content-Type': 'application/json', Authorization: `Bearer ${PROGRESS_SECRET}` },
-    );
-    expect(refus.status, refus.text).toBe(200);
-    // She asks again, for what she keeps.
-    const envoyer = await pendant?.preparer(groupId, qa.amountDueAtDelivery + qb.amountDueAtDelivery);
-    const relance = () => post(`/checkout/group/${groupId}/porte`, { packageId, orderIds: [oa], holderRef, commandId: `cmd-porte-${n}b` });
-    const encore =
-      envoyer === undefined
-        ? await relance()
-        : pendant!.enTete
-          ? (await Promise.all([envoyer(), relance()]))[1]
-          : (await Promise.all([relance(), envoyer()]))[0];
-    const cle = (i: number) => call(`/checkout/webhook/leg-key/${encodeURIComponent(`${groupId}-porte-${i}`)}?leg=door`, { headers: signed });
     const fin = async () => {
       cible = mf;
       await lent.dispose();
       rmSync(dir, { recursive: true, force: true });
     };
-    return { qa, qb, oa, ob, groupId, packageId, holderRef, encore, cle, fin };
+    // A failure while the world is being set up must not leave it as the target of the next tests.
+    let pret = false;
+    try {
+      const DOOR: Mode = 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR';
+      const shop = await seedShop(n);
+      const [qa, qb] = [await quote(shop, 'pv-colis-a', DOOR, PANIER.slice(0, 2)), await quote(shop, 'pv-colis-b', DOOR, PANIER.slice(0, 2))];
+      const holderRef = `holder-colis-${n}`;
+      for (const q of [qa, qb]) await reserve(q.quoteId, holderRef);
+      // The delivery fees: the first charge times out, the retry goes through.
+      const first = await post('/checkout/group', { quoteIds: [qa.quoteId, qb.quoteId], holderRef, commandId: `cmd-colis-${n}a`, contact: CONTACT });
+      expect(first.json['state']).toBe('payment_failed');
+      const groupId = String(first.json['groupId']);
+      // Each failed order frees its quote's hold through its release outbox, on
+      // the order's alarm — after the answer, not inside it. Her second reserve
+      // waits for the ledger to say it went.
+      for (const q of [qa, qb]) {
+        const deadline = Date.now() + 8_000;
+        let release = (await audit(`ord-${q.quoteId}`)).release;
+        while (release?.status !== 'delivered' && Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 100));
+          release = (await audit(`ord-${q.quoteId}`)).release;
+        }
+        expect(release?.status, `the first attempt's hold on ${q.quoteId} is freed`).toBe('delivered');
+      }
+      for (const q of [qa, qb]) await reserve(q.quoteId, holderRef);
+      const second = await post('/checkout/group', { quoteIds: [qa.quoteId, qb.quoteId], holderRef, commandId: `cmd-colis-${n}b`, contact: CONTACT });
+      expect(second.status, second.text).toBe(200);
+      const packageId = (second.json['colis'] as { packageId: string }[])[0]!.packageId;
+      await confirmer(groupId, D);
+      if (apresPaiement !== undefined) {
+        await lent.dispose();
+        lent = makeMf(dir, { ...reglages, ...apresPaiement });
+        cible = lent;
+      }
+      const [oa, ob] = [`ord-${qa.quoteId}`, `ord-${qb.quoteId}`];
+
+      // Her door payment for both: the provider does not answer.
+      const perdu = await post(`/checkout/group/${groupId}/porte`, { packageId, orderIds: [oa, ob], holderRef, commandId: `cmd-porte-${n}a` });
+      expect(perdu.json['error']).toBe('timeout');
+      // The rider records that she gives the sandals back (a valid refusal at the door).
+      const refus = await post(
+        '/fulfillment/progress',
+        {
+          name: 'delivery.refused.v1',
+          envelope: { command_id: `refus-${ob}`, correlation_id: `corr-${ob}`, aggregateVersion: 9, actor: 'custody-service:e1', serverTime: '2026-09-23T10:00:00.000Z', version: '1' },
+          payload: { order_id: ob, task_id: `task-${ob}`, rejection: 'valid_rejection', fault_class: 'seller' },
+        },
+        { 'Content-Type': 'application/json', Authorization: `Bearer ${PROGRESS_SECRET}` },
+      );
+      expect(refus.status, refus.text).toBe(200);
+      // She asks again, for what she keeps.
+      const envoyer = await pendant?.preparer(groupId, qa.amountDueAtDelivery + qb.amountDueAtDelivery);
+      const relance = () => post(`/checkout/group/${groupId}/porte`, { packageId, orderIds: [oa], holderRef, commandId: `cmd-porte-${n}b` });
+      const encore =
+        envoyer === undefined
+          ? await relance()
+          : pendant!.enTete
+            ? (await Promise.all([envoyer(), relance()]))[1]
+            : (await Promise.all([relance(), envoyer()]))[0];
+      const cle = (i: number) => call(`/checkout/webhook/leg-key/${encodeURIComponent(`${groupId}-porte-${i}`)}?leg=door`, { headers: signed });
+      pret = true;
+      return { qa, qb, oa, ob, groupId, packageId, holderRef, encore, cle, fin };
+    } finally {
+      if (!pret) await fin();
+    }
   }
 
   /** The provider's door confirmation of one collection, as the certified mock builds it. */
@@ -878,7 +897,7 @@ describe('COLIS-FOURNISSEUR-1 — one package and one delivery fee per supplier,
   }, 60_000);
 
   it('REMBOURSEMENT-PORTE-FERMEE — the provider never confirms it: past the stuck time the founder\'s row says so, on ONE row, and it clears when the provider confirms', async () => {
-    const w = await porteSansReponse('13', {}, { STUCK_SAGA_TTL_MS: '1' });
+    const w = await porteSansReponse('13', {}, {}, undefined, { STUCK_SAGA_TTL_MS: '1' });
     try {
       const ferme = `${w.groupId}-porte-1`;
       const total = w.qa.amountDueAtDelivery + w.qb.amountDueAtDelivery;

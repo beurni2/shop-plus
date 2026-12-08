@@ -97,6 +97,9 @@ export type VoiceUploader = (
   pid: string,
   fileUri: string,
   durationMs: number,
+  /** Called once the take's bytes are in hand and the send itself begins — a
+   *  port that stops before that (no service, a take it cannot read) never calls it. */
+  envoiCommence: () => void,
 ) => Promise<{ ok: true; url: string } | { ok: false; reason: string }>;
 
 /** One recorder, one controller — hosted at the App level, shared by every
@@ -184,9 +187,10 @@ export function useVoiceNotes(
     /**
      * PUBLIER — pending first, then the real upload, then the SERVICE's answer.
      *
-     * The order is the honesty: she sees « publiée dès que le réseau revient »
-     * the instant she taps (loi 7 — queued is pending, never done), and the note
-     * only becomes `ready` when the service hands back the address it stored.
+     * The order is the honesty: the note is pending the instant she taps (loi 7
+     * — queued is pending, never done), « Note en cours d’envoi » is said only
+     * once the send has really begun, and the note only becomes `ready` when
+     * the service hands back the address it stored.
      * A failure puts the take back to `recorded` with its own reason, because
      * this app has no retry queue and a note stuck « pending » forever would be
      * the same lie told slowly.
@@ -195,17 +199,18 @@ export function useVoiceNotes(
       const note = noteOf(notes, pid);
       if (note.status !== 'recorded' || note.url === null) return;
       const take = { url: note.url, durationMs: note.durationMs };
-      setNotes((cur) => publishNote(cur, pid));
       if (upload === undefined) {
-        // No service in this build: it is genuinely queued nowhere. Say the
-        // pending sentence and stop — never « en ligne ».
-        onToast(t('k.voix.toast_publiee'));
+        // No service in this build: nothing can be sent, so she is told it was
+        // not sent and the take stays hers to publish — never « en cours ».
+        onToast(t(voixRefusToastKey('unconfigured')));
         return;
       }
-      onToast(t('k.voix.toast_publiee'));
+      setNotes((cur) => publishNote(cur, pid));
       // the clock of a take stopped AT the limit can read a few ms past it —
       // the service refuses beyond the minute, so the minute is what leaves
-      const res = await upload(pid, take.url, Math.min(take.durationMs, VOIX_MAX_MS));
+      const res = await upload(pid, take.url, Math.min(take.durationMs, VOIX_MAX_MS), () => {
+        onToast(t('k.voix.toast_publiee'));
+      });
       if (res.ok) {
         setNotes((cur) => readyNote(cur, pid, res.url));
         onToast(t('k.voix.toast_en_ligne'));

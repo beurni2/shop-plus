@@ -20,6 +20,8 @@
  * two stores never share a record.
  */
 
+import { oublierListesSignees } from '../vitrine/liste';
+
 const CLE_SESSION = 'sp-compte:v1';
 const CLE_INVITEE = 'sp-compte-invitee:v1';
 const SESSION = /^SPC-[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}$/;
@@ -99,10 +101,12 @@ export function sessionActive(local: Stockage, onglet: Stockage): SessionGardee 
   return sessionGardee(local) ?? sessionGardee(onglet);
 }
 
-/** Signing out forgets her in both stores — and every order still owed to her account. */
+/** Signing out forgets her in both stores — every order still owed to her
+ *  account, and every gift list she made while signed in (vitrine/liste.ts). */
 export function oublierSessions(local: Stockage, onglet: Stockage): void {
   oublierSession(local);
   oublierSession(onglet);
+  oublierListesSignees();
   for (const s of [local, onglet]) {
     try {
       s?.removeItem(CLE_LIENS);

@@ -33,7 +33,6 @@ const T0 = '2026-08-25T08:00:00.000Z';
 
 const WEBHOOK_SECRET = 'test-payment-webhook-secret-le001';
 const PROGRESS_SECRET = 'test-progress-write-secret-lc001';
-const MEDIA_KEY = 'test-media-write-key-lv001';
 
 /** LISTE-VOIX — what the certified media door saw, for the seam's asserts. */
 const mediaCalls: { key: string | null; bytes: Uint8Array }[] = [];
@@ -86,9 +85,6 @@ beforeAll(() => {
       // LISTE-CADEAUX — Séra's transit door: the cadeaux seam drives a REAL
       // arrival fact so the code's reveal gate is exercised by execution.
       PROGRESS_WRITE_SECRET: PROGRESS_SECRET,
-      // LISTE-VOIX — the media door's write credential, held by the Worker
-      // alone; the seam asserts it rides every upload.
-      MEDIA_WRITE_KEY: MEDIA_KEY,
     },
     serviceBindings: {
       OFFER: async (request: Request) => {
@@ -106,18 +102,18 @@ beforeAll(() => {
         }
         return Response.json({ status: 'not_found' }, { status: 404 });
       },
-      // LISTE-VOIX — the CERTIFIED media door (the repere-audio harness's own
-      // stub, verbatim): each clause is the real route's bound — gate first,
-      // magic-byte sniff, opaque `media/{uuid}` ref on 201.
+      // LISTE-VOIX — the CERTIFIED media entrypoint, `AudioDepot` (the
+      // repere-audio harness's own stub, verbatim): each clause is the real
+      // one's bound — no key, magic-byte sniff, opaque `media/{uuid}` ref on
+      // 201, any other method or path 404 `not_found`.
       MEDIA: async (request: Request) => {
         const path = new URL(request.url).pathname;
         if (request.method !== 'POST' || path !== '/media/audio') {
-          return Response.json({ service: 'media-service', status: 'not_found' }, { status: 404 });
+          return Response.json({ error: 'not_found' }, { status: 404 });
         }
         const key = request.headers.get('X-Write-Key');
         const bytes = new Uint8Array(await request.arrayBuffer());
         mediaCalls.push({ key, bytes });
-        if (key !== MEDIA_KEY) return Response.json({ error: 'unauthorized' }, { status: 401 });
         const isWebm = bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
         if (!isWebm) return Response.json({ error: 'rejected', reason: 'unsupported_type' }, { status: 400 });
         const ref = `media/${crypto.randomUUID()}`;
@@ -974,7 +970,7 @@ describe('LISTE-VOIX — her recorded repère becomes a ref at create and rides 
   const b64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString('base64');
   const LIV = { telephone: '70123456', quartier: 'Dassasgho', repere: 'Portail bleu', zone: 'Dassasgho, Ouagadougou' };
 
-  it('THE SEAM: audioB64 at liste create → the media door gets THE BYTES under THE KEY → the gift order attaches the minted ref where the board reads it', async () => {
+  it('THE SEAM: audioB64 at liste create → the media door gets THE BYTES with no key → the gift order attaches the minted ref where the board reads it', async () => {
     const { slug, resellerId } = await boutique('0060');
     const note = webm();
     const avantMedia = mediaCalls.length;
@@ -982,9 +978,9 @@ describe('LISTE-VOIX — her recorded repère becomes a ref at create and rides 
     expect(made.status).toBe(200);
     expect(made.json['noteVocale']).toBe('gardee');
 
-    // the door received the DECODED bytes, under the Worker's own write key
+    // the door received the DECODED bytes, and no key rode the call
     expect(mediaCalls.length).toBe(avantMedia + 1);
-    expect(mediaCalls[avantMedia]!.key).toBe(MEDIA_KEY);
+    expect(mediaCalls[avantMedia]!.key).toBeNull();
     expect([...mediaCalls[avantMedia]!.bytes]).toEqual([...note]);
     const ref = mintedRefs[mintedRefs.length - 1]!;
 

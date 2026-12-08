@@ -181,7 +181,7 @@ export class DemoStorefrontService implements StorefrontServicePort {
    * VOIX-PRODUIT — the demo double. CONTRACT-CERTIFIED in the one way that
    * matters here (Execution Contract §3): it answers `ready`, which is what the
    * real service answers, because a double that returned `pending` forever
-   * would make the honest « publiée dès que le réseau revient » state look like
+   * would make the honest « En attente » state look like
    * the normal outcome and hide the real one.
    *
    * The demo URL keeps the `demo://` prefix the bundle gate scans for, so a

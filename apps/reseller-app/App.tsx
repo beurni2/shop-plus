@@ -1431,7 +1431,7 @@ function AppSession({ fin, pile, onFin }: {
    * recorded last week, so a failed replacement could have reported success.
    */
   const uploadVoiceNote = useCallback<VoiceUploader>(
-    async (pid, fileUri, durationMs) => {
+    async (pid, fileUri, durationMs, envoiCommence) => {
       if (service === null || identity === null || identity === undefined) return { ok: false, reason: 'unconfigured' };
       /**
        * ═══ THE TAKE'S BYTES COME THROUGH expo-file-system, NOT fetch(file://) ═══
@@ -1457,6 +1457,7 @@ function AppSession({ fin, pile, onFin }: {
         }
       }
       if (bytes.length === 0) return { ok: false, reason: 'file_empty' };
+      envoiCommence();
       const up = await service.uploadVoiceNote(identity.storefrontId, pid, bytes, 'audio/mp4', durationMs);
       if (!up.ok) return { ok: false, reason: up.reason };
       const fresh = await service.getById(identity.storefrontId);
@@ -2222,10 +2223,24 @@ function AppSession({ fin, pile, onFin }: {
    * The `seq` idiom of `use-ventes-reelles`.
    */
   const compteSeq = useRef(0);
+  /**
+   * ONE PHONE, MORE THAN ONE RESELLER (the sign-out rule, App above): once
+   * this session has ended, nothing still on its way for her acts on the
+   * phone. A save she sent before signing out can answer after the next
+   * reseller signed in; its « session over » must not end that new session,
+   * and its « saved » must not put her account back. Shut first, at the end
+   * of the session, like her outbox.
+   */
+  const sessionFermee = useRef(false);
   const adopterCompte = async (nouveau: CompteLocal, session?: string): Promise<void> => {
+    if (sessionFermee.current) return;
     compteSeq.current += 1;
+    // Each await below lets another answer run, and that answer may end the
+    // session: asked again after each one, so nothing of hers lands after the end.
     if (session !== undefined) await accessCodeStore.write(session);
+    if (sessionFermee.current) return;
     await compteStore.write(nouveau);
+    if (sessionFermee.current) return;
     // Her outbox is hers from this moment: another reseller's entries stay held.
     fileAttente.current?.pour({ compte: nouveau.accountId });
     rafraichirAttentes();
@@ -2234,6 +2249,7 @@ function AppSession({ fin, pile, onFin }: {
     const digits = /^rs-(\d{4})$/.exec(nouveau.accountId)?.[1];
     if (digits !== undefined) {
       await expoIdentityStore().write(JSON.stringify({ version: 1, digits })).catch(() => undefined);
+      if (sessionFermee.current) return;
       setIdentity(identityFromDigits(digits));
     }
     // SESSION-VIE-1 — a login on an ACTIVE account re-reads her feed with the
@@ -2247,6 +2263,7 @@ function AppSession({ fin, pile, onFin }: {
     // The session is on disk from the signup; an active account re-reads with it.
     if (nouveau.state === 'active') {
       const sessionActive = session ?? (await accessCodeStore.read().catch(() => null));
+      if (sessionFermee.current) return;
       if (sessionActive !== null && sessionActive !== '') void ventesReelles.ouvrir(sessionActive);
     }
   };
@@ -2262,6 +2279,8 @@ function AppSession({ fin, pile, onFin }: {
    * /reseller/profile); a dead network never does (Ten Laws #7).
    */
   const finirSession = async (raisonKey: FinDeSession): Promise<void> => {
+    if (sessionFermee.current) return;
+    sessionFermee.current = true;
     compteSeq.current += 1;
     // Nothing more of hers leaves from this file; her entries stay on the phone.
     await fileAttente.current?.fermer();
@@ -2273,7 +2292,7 @@ function AppSession({ fin, pile, onFin }: {
   /** A 401 on her money feed is a REASON TO ASK, never the verdict: the
    *  session read is the door that says whether her session has ended. */
   const verifierSession = async (): Promise<void> => {
-    if (compteService === null) return;
+    if (compteService === null || sessionFermee.current) return;
     const bearer = await accessCodeStore.read();
     if (bearer === null || !bearer.startsWith('SPS-')) return;
     const res = await compteService.session(bearer);

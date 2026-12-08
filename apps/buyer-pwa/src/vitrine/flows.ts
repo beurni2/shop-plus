@@ -20,7 +20,8 @@ import { deployBaseFromPath, recordVitrineArrival, signedHref, vitrineHref } fro
 import { demoStorefrontPort, resolveStorefrontPort, VitrineOffline, VitrinePause, type StorefrontProfilePort } from './profile';
 import { garderListe, listeGardee, oublierListe, resolveListePort, LISTE_MAX_ARTICLES, type ListeLecture, type ListeLivraison } from './liste';
 import { creerEnregistreurNote, type EnregistreurNote, type NoteEnregistree } from '../cliente/voice-note';
-import { villeDe } from '../cliente/quote-port';
+import { localStorageOrUndefined, villeDe } from '../cliente/quote-port';
+import { sessionActive, sessionGardee } from '../compte/garde';
 import type { VitrineProduct } from './catalog';
 import {
   articlesPourListe,
@@ -1125,14 +1126,20 @@ export function mountVitrine(
           return;
         }
         // The handle is kept BEFORE the link is shown, so a phone that dies
-        // mid-celebration still owns its liste on the next visit.
+        // mid-celebration still owns its liste on the next visit. Made while
+        // signed in, it carries her session and is kept where her session
+        // lives, so it leaves the phone with her (vitrine/liste.ts).
+        const local = localStorageOrUndefined();
+        const onglet = (() => { try { return window.sessionStorage; } catch { return undefined; } })();
+        const signee = sessionActive(local, onglet);
         garderListe(sfSlug, {
           token: res.liste.token,
           editCle: res.liste.editCle,
           nom,
           pids,
           createdAt: new Date().toISOString(),
-        });
+          ...(signee !== undefined ? { session: signee.session } : {}),
+        }, signee === undefined || sessionGardee(local) !== undefined ? 'local' : 'onglet');
         const sheet = root.querySelector('[data-role="liste-sheet"]');
         if (sheet !== null) sheet.outerHTML = renderListeLien(lienDeListe(res.liste.token), res.noteVocale === 'perdue');
         // The note was consumed by the create (kept or honestly lost) — the

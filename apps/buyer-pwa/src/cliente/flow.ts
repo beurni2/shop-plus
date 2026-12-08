@@ -847,6 +847,25 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
    *  as the candidate; never state, never a snapshot. */
   let fixOrigine: { lat: number; lng: number; accuracy?: number } | null = null;
   /**
+   * THE NOTE HER LAST ORDER WAS SENT WITH, for the price on screen, by the
+   * number of her take (null: none; undefined: no order sent on it yet) — a
+   * number, so her bytes are never held past their release. A retry of the
+   * same order keeps the note the order already holds, so a note recorded
+   * again after that is a NEW order: « Continuer » asks a fresh price, the
+   * « Voir le prix à jour » road. The failed order keeps its own note and its
+   * own erase. Never state, never a snapshot.
+   */
+  let prise = 0;
+  let noteDeLaCommande: number | null | undefined;
+  const priseActuelle = (): number | null => (state.note === null ? null : prise);
+  /**
+   * A charge may have been sent on the price on screen: set when her order is
+   * asked for, cleared when the service refuses it by name before any charge,
+   * and with the price. While it stands and her order does not read failed, a
+   * changed note never makes a second order (`nouvelleCommandePermise`).
+   */
+  let chargeEnvoyee = false;
+  /**
    * ═══ VOIX-ÉTAT-2 — HER OWN NOTE HAD NO FACE EITHER (founder, 2026-08-09) ═══
    *
    * « When buyer records the audio and then plays to listen back the button is
@@ -891,6 +910,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     if (ticker) clearInterval(ticker);
     ticker = null;
     void enregistreur.arreter().then((note) => {
+      prise += 1;
       state.note = note;
       state.voice = note === null ? 'refused' : state.offline ? 'queued' : 'recorded';
       render();
@@ -1470,6 +1490,11 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       render();
       return;
     }
+    const memePrix = fetched.ids.fullQuoteId === state.live?.quoteId;
+    if (!memePrix) {
+      noteDeLaCommande = undefined;
+      chargeEnvoyee = false;
+    }
     state.serverQuote = fetched.quote;
     state.bInel = fetched.bIndisponible;
     state.live = {
@@ -1488,7 +1513,9 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     // that no longer describes what she is about to pay.
     state.orderId = null;
     state.confirmeParServeur = false;
-    state.essai = 0;
+    // The same price is the same checkout: her next « Payer » replays her
+    // latest try, never an older try's stored answer.
+    state.essai = memePrix ? state.essai : 0;
     state.relance = false;
     state.horsPortee = false;
     state.doorLeg = null;
@@ -2083,11 +2110,29 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     };
   }
 
+  /**
+   * NEVER A SECOND ORDER WHILE THE FIRST MAY STILL BE PAID. A new price (so a
+   * new order) only when no charge was sent on this one, or her order reads
+   * failed now. Any other answer — waiting, paid, no answer, an order whose
+   * answer never reached this phone — keeps her order: the same price, the
+   * same order, the note it already holds. A price that ran out is no
+   * exception.
+   */
+  async function nouvelleCommandePermise(): Promise<boolean> {
+    if (!chargeEnvoyee) return true;
+    const live = state.live;
+    if (live === null || state.orderId === null || state.buyerRef === null) return false;
+    const lu = await live.etatCommande(state.orderId, state.buyerRef).catch(() => null);
+    return lu?.status === 'order' && lu.order.state === 'payment_failed';
+  }
+
   function passerLaCommande(mode: ModePaiement, gen: number): void {
     const live = state.live;
     if (live === null) return;
     state.paying = 'provider';
     render();
+    noteDeLaCommande = priseActuelle();
+    chargeEnvoyee = true;
     void live.commander(mode, state.essai, contactLivraison()).then((r) => {
       if (gen !== generation) return;
       if (r.status !== 'order') {
@@ -2103,6 +2148,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         // (an expired hold, a hold someone else has, a dead quote). Its own
         // name reaches the honest refusal surface, exactly as a refused
         // reserve does. NOTHING was charged.
+        chargeEnvoyee = false;
         state.refus = nomDuRefus(r);
         state.refusArticle = r.status === 'refused' ? (r.article ?? null) : null;
         render();
@@ -2672,8 +2718,19 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       case 'continuer-c3':
         if (!canC3()) return;
         // SP3.2b — the destination is now known, so this is where the price is
-        // asked for. No quoteSource ⇒ the harness path, unchanged.
-        if (init.quoteSource !== undefined) { void demanderLePrix(); return; }
+        // asked for. No quoteSource ⇒ the harness path, unchanged. Her note
+        // changed since her last order: a fresh price, so a new order — only
+        // when that order can no longer be paid (`nouvelleCommandePermise`).
+        if (init.quoteSource !== undefined) {
+          if (noteDeLaCommande === undefined || noteDeLaCommande === priseActuelle()) {
+            void demanderLePrix(false);
+            return;
+          }
+          state.loading = true;
+          render();
+          void nouvelleCommandePermise().then((oui) => demanderLePrix(oui));
+          return;
+        }
         jump('C4', { delivery: null });
         return;
       // — the refusal surface's own two actions —

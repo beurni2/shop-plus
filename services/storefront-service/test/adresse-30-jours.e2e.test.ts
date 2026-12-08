@@ -60,7 +60,6 @@ const SERA_SECRET = 'test-progress-sera-secret-aj001';
 const FULFILL_SECRET = 'test-fulfillment-write-secret-aj001';
 const ARM_SECRET = 'test-shop-arm-secret-aj001';
 const INTAKE_SECRET = 'test-sera-intake-secret-aj001';
-const MEDIA_KEY = 'test-media-write-key-aj001';
 const signe = { 'Content-Type': 'application/json', 'X-Payment-Webhook-Key': WEBHOOK_SECRET };
 const cleC = { Authorization: `Bearer ${OPS_SECRET}` };
 const jeton = (ref: string) => ({ Authorization: `Bearer ${ref}` });
@@ -232,15 +231,13 @@ async function custody(request: Request): Promise<Response> {
   return Response.json({ ok: true, status: 'armed', kind: body['kind'] });
 }
 
-/** Every call that reached Boutik+ media, as `METHOD /path`. */
+/** Every call that reached Boutik+ media's `AudioDepot` entrypoint, as `METHOD /path`. */
 const appelsMedia: string[] = [];
 async function media(request: Request): Promise<Response> {
   const path = new URL(request.url).pathname;
   appelsMedia.push(`${request.method} ${path}`);
-  if (request.method !== 'POST' || path !== '/media/audio') return Response.json({ service: 'media-service', status: 'not_found' }, { status: 404 });
-  const key = request.headers.get('X-Write-Key');
+  if (request.method !== 'POST' || path !== '/media/audio') return Response.json({ error: 'not_found' }, { status: 404 });
   const bytes = new Uint8Array(await request.arrayBuffer());
-  if (key !== MEDIA_KEY) return Response.json({ error: 'unauthorized' }, { status: 401 });
   const isWebm = bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
   if (!isWebm) return Response.json({ error: 'rejected', reason: 'unsupported_type' }, { status: 400 });
   return Response.json({ ref: `media/${crypto.randomUUID()}`, contentType: 'audio/webm', durationSeconds: null, byteLength: bytes.length }, { status: 201 });
@@ -312,7 +309,6 @@ function monter(persist: string, comptes = true, groupe = false, autres: Record<
       SHOP_ARM_SECRET: ARM_SECRET,
       SERA_INTAKE_BASE: intakeBase,
       SERA_INTAKE_SECRET: INTAKE_SECRET,
-      MEDIA_WRITE_KEY: MEDIA_KEY,
       ...autres,
     },
     serviceBindings: { OFFER: offer, CUSTODY: custody, MEDIA: media },

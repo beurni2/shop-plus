@@ -15,14 +15,14 @@ import { OPS_SECRET, seance, boutiqueDe } from './seance';
  *
  * REQUIRED BY THE NO-LOOP LAW: one test crosses the seam end to end. The seam:
  * the buyer's create body carries `contact.audioB64` → the REAL Worker hands
- * the DECODED BYTES to the media door through the MEDIA binding with its own
- * write key → the minted ref (and ONLY the ref) is stored on the order's
+ * the DECODED BYTES to the media door through the MEDIA binding, with no key
+ * (the binding reaches media's private `AudioDepot` entrypoint) → the minted ref (and ONLY the ref) is stored on the order's
  * contact → the founder's key-C dispatch read serves it back. The media door
  * is another repo's Worker, so it appears here as a CONTRACT-CERTIFIED stub
- * pinned to the real door's own bounds: write-gate 401 first, magic-byte
- * sniff (EBML → 201 audio/webm, JPEG → 400 unsupported_type), opaque
- * `media/{uuid}` mint — each behaviour verbatim from
- * boutik's media-service `/media/audio` + its write gate.
+ * pinned to the real entrypoint's own bounds: magic-byte sniff (EBML → 201
+ * audio/webm, JPEG → 400 unsupported_type), opaque `media/{uuid}` mint, any
+ * other method or path 404 `not_found` — each behaviour verbatim from
+ * boutik's media-service `AudioDepot`.
  *
  * And the LAW THE ROUTE LIVES BY, proven, not claimed: the note never blocks
  * the sale — a refused note creates the order anyway, named `perdue`.
@@ -31,8 +31,6 @@ import { OPS_SECRET, seance, boutiqueDe } from './seance';
 const SCRIPT = 'dist/worker/worker.mjs';
 const persist = mkdtempSync(join(tmpdir(), 'repere-audio-'));
 const T0 = '2026-08-08T09:00:00.000Z';
-
-const MEDIA_KEY = 'test-media-write-key-audio1';
 
 const SUPPLY = [
   {
@@ -83,7 +81,6 @@ const mf = new Miniflare({
   durableObjectsPersist: persist,
   bindings: {
     CHECKOUT_OPS_SECRET: OPS_SECRET,
-    MEDIA_WRITE_KEY: MEDIA_KEY,
   },
   serviceBindings: {
     OFFER: async (request: Request) => {
@@ -102,11 +99,11 @@ const mf = new Miniflare({
       }
       return Response.json({ service: 'offer-service', status: 'not_found' }, { status: 404 });
     },
-    // The CERTIFIED media door — each clause is the real route's own bound.
+    // The CERTIFIED media entrypoint — each clause is the real one's own bound.
     MEDIA: async (request: Request) => {
       const path = new URL(request.url).pathname;
       if (request.method !== 'POST' || path !== '/media/audio') {
-        return Response.json({ service: 'media-service', status: 'not_found' }, { status: 404 });
+        return Response.json({ error: 'not_found' }, { status: 404 });
       }
       const key = request.headers.get('X-Write-Key');
       const bytes = new Uint8Array(await request.arrayBuffer());
@@ -115,8 +112,6 @@ const mf = new Miniflare({
       // upload is the one await in `create()` a test can stretch from outside,
       // which is what makes the read-then-write window reproducible.
       if (barriereMedia !== null) await barriereMedia();
-      // Gate FIRST, before any validation — the real entry's order.
-      if (key !== MEDIA_KEY) return Response.json({ error: 'unauthorized' }, { status: 401 });
       const isWebm = bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
       if (!isWebm) return Response.json({ error: 'rejected', reason: 'unsupported_type' }, { status: 400 });
       const ref = `media/${crypto.randomUUID()}`;
@@ -208,7 +203,7 @@ async function dispatchRow(orderId: string): Promise<Record<string, unknown> | u
 }
 
 describe('REPERE-AUDIO-REEL — the note rides the order, end to end on the real Worker', () => {
-  it('SEAM: audioB64 at create → the media door receives THE BYTES under the write key → the dispatch read serves the minted ref', async () => {
+  it('SEAM: audioB64 at create → the media door receives THE BYTES with no key → the dispatch read serves the minted ref', async () => {
     const note = webmNote();
     const quoteId = await reservedQuote('0001');
     const before = mediaCalls.length;
@@ -217,9 +212,9 @@ describe('REPERE-AUDIO-REEL — the note rides the order, end to end on the real
     });
     expect(status).toBe(200);
     expect(body['noteVocale']).toBe('gardee');
-    // The other side of the seam: exactly one call, the very bytes, the key.
+    // The other side of the seam: exactly one call, the very bytes, no key.
     expect(mediaCalls.length).toBe(before + 1);
-    expect(mediaCalls[before]!.key).toBe(MEDIA_KEY);
+    expect(mediaCalls[before]!.key).toBeNull();
     expect(mediaCalls[before]!.bytes).toEqual(note);
     // The founder's read: the ORDER's own stored contact carries the minted ref.
     const row = await dispatchRow(`ord-${quoteId}`);
