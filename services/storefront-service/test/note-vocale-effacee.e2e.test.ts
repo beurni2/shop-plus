@@ -57,13 +57,17 @@ const saut = MEDIAS.raisonSaut;
 const LIEN = (unstable_readConfig({ config: join(ICI, '..', 'wrangler.toml') }).services ?? []).find(
   (s) => (s as { entrypoint?: string }).entrypoint === 'AudioEffacement',
 ) as { binding: string; service: string; entrypoint: string } | undefined;
+/** The voice deposit link (MEDIA) as THIS service's wrangler.toml declares it. */
+const DEPOT = (unstable_readConfig({ config: join(ICI, '..', 'wrangler.toml') }).services ?? []).find(
+  (s) => (s as { binding: string }).binding === 'MEDIA',
+) as { binding: string; service: string; entrypoint?: string };
 
 const WEBHOOK_SECRET = 'test-payment-webhook-secret-nve001';
 const SERA_SECRET = 'test-progress-sera-secret-nve001';
 const FULFILL_SECRET = 'test-fulfillment-write-secret-nve001';
 const ARM_SECRET = 'test-shop-arm-secret-nve001';
 const INTAKE_SECRET = 'test-sera-intake-secret-nve001';
-/** Shop+'s MEDIA_WRITE_KEY and media's MEDIA_WRITE_SECRET: one value, as deployed. */
+/** Media's own MEDIA_WRITE_SECRET, for the photograph put through its public door below. */
 const MEDIA_KEY = 'test-media-write-key-nve001';
 const signe = { 'Content-Type': 'application/json', 'X-Payment-Webhook-Key': WEBHOOK_SECRET };
 const cleC = { Authorization: `Bearer ${OPS_SECRET}` };
@@ -256,12 +260,11 @@ function monter(persist: string, seauDir: string, o: { lien?: boolean; seau?: bo
           SHOP_ARM_SECRET: ARM_SECRET,
           SERA_INTAKE_BASE: intakeBase,
           SERA_INTAKE_SECRET: INTAKE_SECRET,
-          MEDIA_WRITE_KEY: MEDIA_KEY,
         },
         serviceBindings: {
           OFFER: offer,
           CUSTODY: custody,
-          MEDIA: 'media-service',
+          MEDIA: { name: DEPOT.service, ...(DEPOT.entrypoint !== undefined ? { entrypoint: DEPOT.entrypoint } : {}) },
           ...(lie ? { [LIEN!.binding]: { name: LIEN!.service, entrypoint: LIEN!.entrypoint } } : {}),
         },
       },

@@ -133,13 +133,16 @@ interface PorteCollecte {
 
 /**
  * PAIEMENT-GARDE-1 — since when a collection may have taken her money with no
- * confirmation: charged, its last ask accepted or left unanswered, neither
- * confirmed nor closed. Undefined when nothing is open.
+ * confirmation: charged, its last ask accepted, left unanswered, or cut off
+ * while the provider was asked, neither confirmed nor closed. Undefined when
+ * nothing is open.
  */
 function ouverteDepuis(c: PorteCollecte): string | undefined {
   if (!c.charged || c.abandonnee === true || c.confirmee !== undefined) return undefined;
   const last = c.attempts[c.attempts.length - 1];
-  return last !== undefined && (last.outcome === 'accepted' || last.outcome === 'timeout') ? last.requestedAt : undefined;
+  return last !== undefined && (last.outcome === 'accepted' || last.outcome === 'timeout' || last.outcome === 'pending')
+    ? last.requestedAt
+    : undefined;
 }
 
 interface PorteArgs {
@@ -224,6 +227,8 @@ interface CheckAnswer {
   ok?: boolean;
   reason?: string;
   etat?: 'nouvelle' | 'echouee' | 'en_cours';
+  /** The note this order already keeps (a retry of her panier). */
+  noteRef?: string;
   orderId?: string;
   paymentMode?: string;
   attributionResellerId?: string;
@@ -252,7 +257,6 @@ export interface PaymentGroupDOEnv {
   /** REMBOURSEMENT-PORTE-FERMEE — the stuck-refund TTL override, tests only; unset ⇒ the 15-minute default. */
   readonly STUCK_SAGA_TTL_MS?: string;
   readonly MEDIA?: { fetch(request: Request): Promise<Response> };
-  readonly MEDIA_WRITE_KEY?: string;
   /** SP6.3 — the §6.4 buyer ladder, read once the holder of every quote is proven (unbound ⇒ the door is refused). */
   readonly LADDER?: DurableObjectNamespace;
   /** PAYER-TIENT-1 — Boutik+'s offer door, asked to hold each article's unit before the charge (unbound ⇒ the hold is skipped). */
@@ -306,6 +310,16 @@ export class PaymentGroupDO {
       const res = await this.order(orderId).fetch(
         new Request(`https://do${path}`, { method: 'POST', body: JSON.stringify(body) }),
       );
+      return { status: res.status, json: (await res.json().catch(() => null)) as Record<string, unknown> | null };
+    } catch {
+      return { status: 503, json: null };
+    }
+  }
+
+  /** An order's own view, as it stands. */
+  private async lire(orderId: string): Promise<{ status: number; json: Record<string, unknown> | null }> {
+    try {
+      const res = await this.order(orderId).fetch(new Request('https://do/entry'));
       return { status: res.status, json: (await res.json().catch(() => null)) as Record<string, unknown> | null };
     } catch {
       return { status: 503, json: null };
@@ -438,6 +452,7 @@ export class PaymentGroupDO {
 
     // 1. CHECK — every order, nothing written. The first refusal names its article.
     const entries: (GroupEntry & { etat: string })[] = [];
+    let noteGardee: string | undefined;
     for (const q of args.quotes) {
       const checked = await this.post(orderIdForQuote(q.quoteId), '/entry/group-check', {
         quoteId: q.quoteId,
@@ -449,6 +464,7 @@ export class PaymentGroupDO {
       });
       const c = checked.json as CheckAnswer | null;
       if (c === null || c.ok !== true) return refusal(c?.reason ?? 'paiement_occupe', { quoteId: q.quoteId });
+      if (typeof c.noteRef === 'string') noteGardee ??= c.noteRef;
       entries.push({
         quoteId: q.quoteId,
         orderId: String(c.orderId),
@@ -517,9 +533,14 @@ export class PaymentGroupDO {
     if (providerKey === undefined) return refusal('paiement_occupe');
 
     // Her note is kept ONCE for the whole panier; every order stores the ref.
+    // A retry of a panier whose orders already keep her note reuses it (a
+    // note she changed is a new price, so a new panier — the app's rule).
     let contact = args.contact;
     let noteVocale: 'gardee' | 'perdue' | undefined;
-    if (contact !== null && args.audioB64 !== undefined) {
+    if (contact !== null && noteGardee !== undefined) {
+      contact = { ...contact, audioRef: noteGardee };
+      if (args.audioB64 !== undefined) noteVocale = 'gardee';
+    } else if (contact !== null && args.audioB64 !== undefined) {
       const ref = await televerserNoteVocale(this.env, args.audioB64);
       if (ref !== null) {
         contact = { ...contact, audioRef: ref };
@@ -607,6 +628,9 @@ export class PaymentGroupDO {
     attempt.phase = 'charging';
     attempt.charged = true;
     await this.state.storage.put(ATTEMPTS_KEY, nextAttempts);
+    // Choice 15 — watched from before the provider is asked: a charge never
+    // confirmed ends at the usual time (`paiementSansConfirmation`).
+    await this.armer(Date.parse(attempt.requestedAt) + this.stuckTtlMs() + 1);
 
     // 5. ONE CHARGE, FOR THE SUM, UNDER THE GROUP'S KEY. The merchant
     // reference the provider will echo is the GROUP's id.
@@ -794,11 +818,42 @@ export class PaymentGroupDO {
 
   async alarm(): Promise<void> {
     await this.deliverNotice();
+    const attente = await this.paiementSansConfirmation();
+    if (attente !== undefined) await this.armer(attente);
     // The notice re-arms itself; a closed payment's refund keeps the earlier of the two.
     const prochain = await this.retours();
     if (prochain !== undefined) await this.armer(prochain);
     const ouverte = await this.portesSansConfirmation();
     if (ouverte !== undefined) await this.armer(ouverte);
+  }
+
+  /**
+   * Founder choice 15 — her panier's one payment, accepted (or cut off while
+   * the provider was asked) and never confirmed: past the usual time its wait
+   * has run out, and it ends as a timeout through the notice every failed
+   * attempt uses, so each article's slot and unit go back and « Payer » makes
+   * a new attempt. Only while every article still waits on it: once the
+   * confirmation reached one, the payment stands and its redelivery finishes
+   * the others. Returns the next due time.
+   */
+  private async paiementSansConfirmation(): Promise<number | undefined> {
+    const tentatives = (await this.state.storage.get<GroupAttempt[]>(ATTEMPTS_KEY)) ?? [];
+    const derniere = tentatives[tentatives.length - 1];
+    if (derniere === undefined || (derniere.phase !== 'charging' && derniere.phase !== 'accepted') || derniere.confirmationRecue === true) {
+      return undefined;
+    }
+    const du = Date.parse(derniere.requestedAt) + this.stuckTtlMs() + 1;
+    if (Date.now() < du) return du;
+    const group = await this.state.storage.get<StoredGroup>(GROUP_KEY);
+    if (group === undefined) return undefined;
+    for (const part of group.parts) {
+      const lu = await this.lire(part.orderId);
+      if (lu.status !== 200) return Date.now() + 60_000;
+      if ((lu.json?.['view'] as { state?: unknown } | undefined)?.state !== 'payment_pending') return undefined;
+    }
+    // 'timeout': its wait ran out — a value every release still running reads.
+    await this.endAttempt(tentatives, derniere, 'timeout');
+    return undefined;
   }
 
   /**
@@ -879,10 +934,11 @@ export class PaymentGroupDO {
     const tentatives = (await this.state.storage.get<GroupAttempt[]>(ATTEMPTS_KEY)) ?? [];
     const derniere = tentatives[tentatives.length - 1];
     if (derniere?.phase === 'creating') return refusal('paiement_occupe');
-    // While its charge is still out, this payment's confirmation is KEPT on the
-    // attempt before any order is handed it (`confirmationRecue`).
+    // While its charge is still out, or accepted and not yet confirmed, this
+    // payment's confirmation is KEPT on the attempt before any order is handed
+    // it (`confirmationRecue`): the usual-time ending never ends it after that.
     if (
-      derniere?.phase === 'charging' &&
+      (derniere?.phase === 'charging' || derniere?.phase === 'accepted') &&
       derniere.confirmationRecue !== true &&
       probe.data.name === 'payment.checkout_leg_confirmed.v1' &&
       probe.data.envelope.correlation_id === group.correlationId
@@ -969,8 +1025,14 @@ export class PaymentGroupDO {
     const trouver = (ids: readonly string[]) => vivantes.find((c) => c.orderIds.length === ids.length && c.orderIds.every((id, i) => id === ids[i]));
     const enCours = (c: PorteCollecte): boolean => {
       const last = c.attempts[c.attempts.length - 1];
-      // Asked and not failed: the provider's webhook is what moves it now.
-      return last !== undefined && (last.outcome === 'accepted' || last.outcome === 'pending');
+      // Asked and not failed: the provider's webhook is what moves it now —
+      // until the usual time has passed (choice 15): then her « Payer » asks
+      // the provider again, for the same collection under the same key.
+      return (
+        last !== undefined &&
+        (last.outcome === 'accepted' || last.outcome === 'pending') &&
+        Date.now() <= Date.parse(last.requestedAt) + this.stuckTtlMs()
+      );
     };
 
     let collecte = trouver(set);
@@ -1110,6 +1172,9 @@ export class PaymentGroupDO {
     const attempt = { attemptId: mintPaymentAttemptId(), requestedAt: now, outcome: 'pending' };
     collecte = { ...collecte, charged: true, attempts: [...collecte.attempts, attempt] };
     await this.majPorte(collecte);
+    // PAIEMENT-GARDE-1 — it may take her money from the moment it is asked:
+    // watched from before the call, so a call cut off is watched too.
+    await this.armer(Date.parse(now) + this.stuckTtlMs() + 1);
 
     // 5. ONE CHARGE, FOR THE SUM, UNDER THE COLLECTION'S KEY. Whose payment it
     //    is, custody already knows: each article declared the collection's
@@ -1131,8 +1196,6 @@ export class PaymentGroupDO {
       ),
     };
     await this.majPorte(collecte);
-    // PAIEMENT-GARDE-1 — accepted or unanswered, it may take her money: watched from now.
-    if (outcome === 'accepted' || outcome === 'timeout') await this.armer(Date.parse(now) + this.stuckTtlMs() + 1);
     // Not accepted: nothing moved on her side; the same set retries under the same key.
     if (outcome !== 'accepted') return refusal(outcome);
     const answer = await this.porteRepondue(colis, collecte).then((r) => r.json());

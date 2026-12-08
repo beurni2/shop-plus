@@ -411,6 +411,13 @@ export function resolveListePort(): ListePort {
  * link; the handle is only ever REPLACED by a fresh create, which happens
  * with no liste yet or from a dead handle's introuvable way-out. The favorites.ts storage law applies whole: guarded, mem
  * cache, session-degrade, never a crash.
+ *
+ * ONE PHONE, TWO PEOPLE: a liste made while she is signed in carries her
+ * session and is kept where her session lives (the phone's lasting store, or
+ * this tab's when she did not ask to stay signed in — the owed links' rule,
+ * compte/garde.ts), and it leaves with her session at sign-out. The next
+ * person on the phone never sees it, its codes, or its edit key. A liste made
+ * with no account stays: it is that buyer's only road back to her gifts.
  */
 const KEY = 'shopplus.listes.v1';
 
@@ -420,34 +427,62 @@ export interface ListeGardee {
   readonly nom: string;
   readonly pids: readonly string[];
   readonly createdAt: string;
+  /** Made while signed in: the session she had. Forgotten with it. */
+  readonly session?: string;
 }
 
+/** Where a handle is kept: the phone's lasting store, or this tab's. */
+export type OuGardee = 'local' | 'onglet';
+
 let mem: Map<string, ListeGardee> | null = null;
+/** The slugs whose handle lives in this tab's store. */
+const dansOnglet = new Set<string>();
+
+function magasin(ou: OuGardee): Storage | undefined {
+  try {
+    if (ou === 'local') return typeof localStorage === 'undefined' ? undefined : localStorage;
+    return typeof sessionStorage === 'undefined' ? undefined : sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
 
 function load(): Map<string, ListeGardee> {
   if (mem) return mem;
   mem = new Map<string, ListeGardee>();
-  try {
-    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Record<string, ListeGardee>;
-      for (const [slug, gardee] of Object.entries(parsed)) {
-        if (typeof gardee?.token === 'string' && typeof gardee?.editCle === 'string') mem.set(slug, gardee);
+  dansOnglet.clear();
+  for (const ou of ['local', 'onglet'] as const) {
+    try {
+      const raw = magasin(ou)?.getItem(KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, ListeGardee>;
+        for (const [slug, gardee] of Object.entries(parsed)) {
+          if (typeof gardee?.token !== 'string' || typeof gardee?.editCle !== 'string') continue;
+          // The tab's store only ever holds a signed-in handle.
+          if (ou === 'onglet' && typeof gardee.session !== 'string') continue;
+          mem.set(slug, gardee);
+          if (ou === 'onglet') dansOnglet.add(slug);
+          else dansOnglet.delete(slug);
+        }
       }
+    } catch {
+      /* unreadable store → start empty; the map still works for this session */
     }
-  } catch {
-    /* unreadable store → start empty; the map still works for this session */
   }
   return mem;
 }
 
 function persist(map: Map<string, ListeGardee>): void {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(map)));
+  for (const ou of ['local', 'onglet'] as const) {
+    const ici = [...map].filter(([slug]) => dansOnglet.has(slug) === (ou === 'onglet'));
+    try {
+      const store = magasin(ou);
+      if (store === undefined) continue;
+      if (ou === 'onglet' && ici.length === 0) store.removeItem(KEY);
+      else store.setItem(KEY, JSON.stringify(Object.fromEntries(ici)));
+    } catch {
+      /* private mode / full disk → session-only; the UI state stays true */
     }
-  } catch {
-    /* private mode / full disk → session-only; the UI state stays true */
   }
 }
 
@@ -455,9 +490,13 @@ export function listeGardee(slug: string): ListeGardee | undefined {
   return load().get(slug);
 }
 
-export function garderListe(slug: string, gardee: ListeGardee): void {
+/** `ou` places a NEW handle; an update keeps the handle where it already lives. */
+export function garderListe(slug: string, gardee: ListeGardee, ou?: OuGardee): void {
   const map = load();
+  const place = ou ?? (dansOnglet.has(slug) ? 'onglet' : 'local');
   map.set(slug, gardee);
+  if (place === 'onglet') dansOnglet.add(slug);
+  else dansOnglet.delete(slug);
   persist(map);
 }
 
@@ -468,6 +507,18 @@ export function garderListe(slug: string, gardee: ListeGardee): void {
 export function oublierListe(slug: string): void {
   const map = load();
   map.delete(slug);
+  dansOnglet.delete(slug);
+  persist(map);
+}
+
+/** Her sign-out: every liste made while signed in leaves with her session. */
+export function oublierListesSignees(): void {
+  const map = load();
+  for (const [slug, gardee] of [...map]) {
+    if (gardee.session === undefined) continue;
+    map.delete(slug);
+    dansOnglet.delete(slug);
+  }
   persist(map);
 }
 

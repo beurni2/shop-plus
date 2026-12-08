@@ -1,4 +1,5 @@
 import { consumeReadModel } from '@platform/contracts';
+import { looksLikeContactNumber } from '@platform/contracts';
 import {
   IDENTITY_LEAK,
   SUPPLY_PROJECTION_MAX_AGE_MS,
@@ -38,7 +39,9 @@ export type SupplyVerdict =
     };
 
 /** Sweep the raw value's keys for supplier identity/contact/pickup material (SP-I03). */
-/** A phone number embedded in a free-text VALUE, in the shape of a BURKINA
+/** A phone number embedded in a free-text VALUE is found by the canon's ONE
+ *  check (`looksLikeContactNumber`, @platform/contracts), the same one Boutik+
+ *  warns its suppliers with, so the two can never drift. Its shape: a BURKINA
  *  number and nothing wider (DURCISSEMENT-SERVICE-2, AUDIT-SHOP-2 F-93): an
  *  optional +226 / 00226, then eight digits that start with 2 (a landline) or
  *  5, 6, 7 (a mobile), grouped by at most one space, dot, dash or slash —
@@ -56,7 +59,6 @@ export type SupplyVerdict =
  *  product. Broader prose moderation (whatsapp, « appelez-moi », addresses) is
  *  Boutik+'s at authoring; this is the one high-signal content leak the
  *  consumer catches (audit D3). */
-const CONTACT_NUMBER = /(?<!\d[\s.\-/]?)(?:(?:\+|00)\s?226[\s.\-/]?)?[2567](?:[\s.\-/]?\d){7}(?![\s.\-/]?\d)/;
 
 /**
  * SWEEP-CLIP-1 (founder, 2026-09-16: « fix the 3 that is still open » — the
@@ -94,7 +96,7 @@ function hasIdentityLeak(raw: unknown): boolean {
   if (entries.some(([k]) => IDENTITY_LEAK.test(k))) return true;
   // 2) a phone number hidden in a free-text value (audit D3), fail closed —
   //    a media reference is not text (SWEEP-CLIP-1).
-  return entries.some(([k, v]) => !REFERENCE_KEYS.has(k) && typeof v === 'string' && CONTACT_NUMBER.test(v));
+  return entries.some(([k, v]) => !REFERENCE_KEYS.has(k) && typeof v === 'string' && looksLikeContactNumber(v));
 }
 
 /**

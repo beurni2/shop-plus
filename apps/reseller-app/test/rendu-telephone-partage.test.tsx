@@ -345,4 +345,102 @@ describe('one phone, two resellers — an account change is a fresh phone', () =
     expect((await enAttente()).map((e) => e.pid), 'her shop change waits on the phone for her').toContain('__boutique__');
     s.unmount();
   }, 90_000);
+
+  it('a send of hers reaches the book only after she signed out, and is refused for her ended session: that refusal asks nothing under the next reseller\'s session', async () => {
+    await awaSurLeTelephone(true);
+    const m = livre();
+    const book = globalThis.fetch;
+    // Her first change is held on the way TO the book: it arrives after her sign-out revoked her session.
+    let lacher!: () => void;
+    const retenue = new Promise<void>((r) => { lacher = r; });
+    let tenue = true;
+    let partie = false;
+    globalThis.fetch = (async (input: string, init?: RequestInit): Promise<Response> => {
+      if (tenue && new URL(input, 'http://shop.test').pathname === '/listings' && init?.method === 'POST') {
+        partie = true;
+        await retenue;
+      }
+      return book(input, init);
+    }) as typeof fetch;
+    const s = await mountApp();
+    await passer(s);
+    expect(partie, 'her first change is on its way').toBe(true);
+    await seDeconnecter(s);
+    await seConnecter(s, 'bintou@example.bf');
+    const avant = m.appels.length;
+    tenue = false;
+    lacher();
+    await passer(s, 20);
+    const apres = m.appels.slice(avant);
+    expect(apres.filter((c) => c.path === '/listings').map((c) => c.auth), 'it reached the book under her ended session').toEqual([`Bearer ${SA}`]);
+    expect(apres.filter((c) => c.path === '/reseller/session').map((c) => c.auth), 'her refusal asks nothing under Bintou\'s session').toEqual([]);
+    expect(s.shows('Votre session est finie'), JSON.stringify(s.texts().slice(0, 12))).toBe(false);
+    const { expoAccessCodeStore } = await import('../src/sales/code-store');
+    expect(await expoAccessCodeStore().read(), 'Bintou\'s session stays on the phone').toBe(SB);
+    s.unmount();
+  }, 90_000);
+
+  /**
+   * HER PROFILE SAVE, STILL ON ITS WAY WHEN SHE SIGNS OUT. Its answer lands
+   * after the next reseller signed in: whatever it says, it belongs to the
+   * session that sent it. A late « session over » must not end the next
+   * reseller's session; a late « saved » must not put Awa's account back on
+   * the phone under Bintou's session.
+   */
+  it.each([
+    ['a late « session over »', 401],
+    ['a late « saved »', 200],
+  ] as const)('her profile save answers after the next reseller signed in (%s): the next reseller stays herself', async (_cas, statut) => {
+    await awaSurLeTelephone(false);
+    const m = livre();
+    const book = globalThis.fetch;
+    let lacher!: () => void;
+    const retenue = new Promise<void>((r) => { lacher = r; });
+    let tenue = false;
+    globalThis.fetch = (async (input: string, init?: RequestInit): Promise<Response> => {
+      const path = new URL(input, 'http://shop.test').pathname;
+      const corps = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : null;
+      if (path === '/reseller/profile' && corps?.['name'] !== undefined) {
+        // Her save leaves under her session; the answer reaches the phone only when let go.
+        const reponse = await book(input, init);
+        tenue = true;
+        await retenue;
+        return statut === 401 ? new Response(JSON.stringify({ ok: false }), { status: 401, headers: { 'Content-Type': 'application/json' } }) : reponse;
+      }
+      return book(input, init);
+    }) as typeof fetch;
+    const s = await mountApp();
+    await passer(s);
+    await s.press('Profil');
+    await passer(s);
+    await s.press('Mes informations');
+    await passer(s);
+    await s.type('Awa Ouédraogo', 'Votre nom');
+    await s.press('Enregistrer');
+    await passer(s, 4);
+    expect(tenue, 'her save is on its way').toBe(true);
+    // Q1/Q2: « Retour » stands whatever the wire is doing, and the sign-out is reachable.
+    await s.press('Retour');
+    await passer(s);
+    await s.press('Me déconnecter');
+    await passer(s);
+    expect(s.shows('Vous êtes bien déconnectée'), JSON.stringify(s.texts())).toBe(true);
+    await seConnecter(s, 'bintou@example.bf');
+    lacher();
+    await passer(s, 20);
+    const { expoAccessCodeStore } = await import('../src/sales/code-store');
+    const surLeTelephone = {
+      session: await expoAccessCodeStore().read(),
+      compte: (JSON.parse((await expoAccessCodeStore('reseller-compte.v1.txt').read()) ?? 'null') as { accountId?: string } | null)?.accountId ?? null,
+    };
+    expect(surLeTelephone, 'Bintou\'s session and account stay on the phone').toEqual({ session: SB, compte: B.accountId });
+    expect(s.shows('Votre session est finie'), JSON.stringify(s.texts().slice(0, 12))).toBe(false);
+    // Q4: Bintou reaches her own shop.
+    await s.press('Ma Vitrine');
+    await passer(s);
+    expect(s.shows('Bintou Mode'), JSON.stringify(s.texts().slice(0, 20))).toBe(true);
+    expect(s.shows('Chez Awa')).toBe(false);
+    expect(m.appels.filter((c) => c.auth === `Bearer ${SA}` && c.path === '/reseller/profile' && c.body?.['name'] !== undefined).length, 'her one save left under her own session').toBe(1);
+    s.unmount();
+  }, 90_000);
 });

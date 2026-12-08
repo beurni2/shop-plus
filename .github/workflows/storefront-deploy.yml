@@ -95,10 +95,10 @@ jobs:
           # Unset is the deploy-order law's normal case: the outbox holds the
           # fact and retries rather than dropping it, so this warns, not fails.
           if [ -n "${SERA_INTAKE_BASE}" ]; then
-            pnpm exec wrangler deploy --var SERA_INTAKE_BASE:"${SERA_INTAKE_BASE}"
+            pnpm exec wrangler deploy --var SERA_INTAKE_BASE:"${SERA_INTAKE_BASE}" --message "${{ github.sha }} storefront-deploy ${{ github.run_number }}"
           else
             echo "::warning title=Fil Sera NON arme::SERA_INTAKE_BASE is not set — the funding fact has nowhere to go. The outbox keeps it and retries; nothing is dropped and nothing reports delivered."
-            pnpm exec wrangler deploy
+            pnpm exec wrangler deploy --message "${{ github.sha }} storefront-deploy ${{ github.run_number }}"
           fi
 
       - name: Arm the Sera intake key (piped — warns only if the repo secret is absent)

@@ -110,7 +110,7 @@ describe('RESERVATION-REGLE-1 — (2) the stuck-saga watch, on the real Worker',
     await sleep(STUCK_TTL_MS + 800);
     const encore = await audit(deux.orderId);
     expect((encore.reconAlerts ?? []).filter((a) => a.name === 'saga.stuck.v1')).toHaveLength(1);
-    expect(encore.state).toBe('payment_pending');
+    expect(encore.state).toBe('payment_failed');
   }, 60_000);
 });
 

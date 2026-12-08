@@ -144,14 +144,11 @@ interface Env extends WriteAuthEnv {
   PRODUCT_MEDIA_BASE?: string;
   /** REPERE-AUDIO-REEL — the media Worker, as a SERVICE BINDING (the
    * SUPPLY_BASE / error-1042 lesson: cross-Worker fetch rides bindings in
-   * this account, never public URLs). Transport only — the door's write gate
-   * still stands. */
+   * this account, never public URLs). It reaches media's private
+   * `AudioDepot` entrypoint, which takes a voice note and nothing else: who may
+   * call it is who binds it, so no key rides the call. UNBOUND ⇒ every note is
+   * honestly `perdue`; no order is ever blocked. */
   MEDIA?: { fetch(request: Request): Promise<Response> };
-  /** REPERE-AUDIO-REEL — the media service's write secret, so THIS Worker can
-   * hand a buyer's voice note to the media door server-side. `wrangler secret
-   * put MEDIA_WRITE_KEY`, the founder's alone — never [vars], never bundled.
-   * UNSET ⇒ every note is honestly `perdue`; no order is ever blocked. */
-  MEDIA_WRITE_KEY?: string;
   /** CUSTODY-ARMED-SIGNAL (audit E6) — the three custody wires the OrderDO
    * reads from ITS OWN env (order-do.ts). Declared here ONLY so the router can
    * compute presence booleans for /health; the router never reads a value. */
@@ -922,10 +919,9 @@ async function repondre(request: Request, env: Env): Promise<Response> {
         // how this omission was found.
         LADDER: env.LADDER,
         // REPERE-AUDIO-REEL — the media door, for the buyer's voice note at
-        // create. Same explicit-grant law; forgetting either fails SOFT by
+        // create. Same explicit-grant law; forgetting it fails SOFT by
         // design (the note is `perdue`, the sale never blocks).
         ...(env.MEDIA !== undefined ? { MEDIA: env.MEDIA } : {}),
-        ...(env.MEDIA_WRITE_KEY !== undefined ? { MEDIA_WRITE_KEY: env.MEDIA_WRITE_KEY } : {}),
         // LISTE-ADRESSE — the liste book, for the gift order's background
         // contact attach and the zone-coherence check. Same explicit-grant
         // law; forgetting it would fail SOFT here (no attach) but the quote
@@ -2225,24 +2221,33 @@ async function repondre(request: Request, env: Env): Promise<Response> {
 
         // The DO validates the reason against §6.4's closed vocabulary and
         // applies the rung; nothing here decides anything about her history.
-        return withDispatchCors(
-          await env.LADDER.get(env.LADDER.idFromName(name)).fetch(
-            new Request('https://do/entry/refusal', {
-              method: 'POST',
-              // REFUS-IDEMPOTENCE-1 — the order id travels INTO the ladder as
-              // the idempotency key (founder ruling, option A). It comes from
-              // the path this route already matched, never from the body, so
-              // the one-field allowlist above is untouched and a caller still
-              // cannot say anything about who is being recorded.
-              body: JSON.stringify({
-                buyerRef: name,
-                orderId,
-                reason: body.reason,
-                at: new Date().toISOString(),
-              }),
+        const reponse = await env.LADDER.get(env.LADDER.idFromName(name)).fetch(
+          new Request('https://do/entry/refusal', {
+            method: 'POST',
+            // REFUS-IDEMPOTENCE-1 — the order id travels INTO the ladder as
+            // the idempotency key (founder ruling, option A). It comes from
+            // the path this route already matched, never from the body, so
+            // the one-field allowlist above is untouched and a caller still
+            // cannot say anything about who is being recorded.
+            body: JSON.stringify({
+              buyerRef: name,
+              orderId,
+              reason: body.reason,
+              at: new Date().toISOString(),
             }),
-          ),
+          }),
         );
+        // Her ladder record names her by her keyed number (`buyerRef`): the
+        // console reads the rung and the count, and her number never leaves.
+        const lu = (await reponse.json().catch(() => null)) as Record<string, unknown> | null;
+        const record = lu?.['record'];
+        const sortie =
+          lu !== null && typeof record === 'object' && record !== null
+            ? { ...lu, record: Object.fromEntries(Object.entries(record).filter(([k]) => k !== 'buyerRef')) }
+            : lu;
+        const entetes = new Headers(reponse.headers);
+        entetes.delete('content-length');
+        return withDispatchCors(new Response(JSON.stringify(sortie), { status: reponse.status, headers: entetes }));
       }
     }
 

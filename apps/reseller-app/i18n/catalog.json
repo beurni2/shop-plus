@@ -1555,7 +1555,7 @@
  },
  {
   "key": "k.voix.toast_publiee",
-  "fr": "Note enregistrée — publiée dès que le réseau revient.",
+  "fr": "Note en cours d’envoi. Gardez l’appli ouverte.",
   "register": "neutral",
   "screenClass": "status"
  },
@@ -1567,7 +1567,7 @@
  },
  {
   "key": "k.voix.note",
-  "fr": "Vos clientes l’écoutent sur la fiche de l’article. Rien n’est envoyé tant que le réseau n’est pas revenu.",
+  "fr": "Vos clientes l’écoutent sur la fiche de l’article, une fois la note envoyée.",
   "register": "selling",
   "screenClass": "status"
  },

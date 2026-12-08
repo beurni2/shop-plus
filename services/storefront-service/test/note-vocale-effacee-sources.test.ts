@@ -62,3 +62,17 @@ describe('the private link to Boutik+ media and the order’s « do you still ho
     expect(alarme).toMatch(/const stillPending = Math\.max\([^)]*\bnotePending\b[^)]*\);/);
   });
 });
+
+describe('her voice note reaches Boutik+ media through its private deposit door', () => {
+  it('wrangler.toml binds MEDIA to media’s deposit entrypoint, and the one upload sends no write key', () => {
+    const services = (unstable_readConfig({ config: join(racine, 'wrangler.toml') }).services ?? []) as { binding: string; service: string; entrypoint?: string }[];
+    expect(services.filter((s) => s.binding === 'MEDIA')).toEqual([{ binding: 'MEDIA', service: 'media-service', entrypoint: 'AudioDepot' }]);
+    // The call site: the one upload is the deposit door's POST, and it carries the bytes alone.
+    const { lieux: ou } = lieux(String.raw`\bmedia\.fetch\(new Request\('https://media/media/audio'`);
+    expect(ou).toEqual({ 'worker/order-do.ts': 1 });
+    const src = source('worker/order-do.ts');
+    const depot = src.slice(src.indexOf('export async function televerserNoteVocale('), src.indexOf('const ORDER_FIELDS'));
+    expect(depot).toMatch(/media\.fetch\(new Request\('https:\/\/media\/media\/audio', \{\s*method: 'POST',\s*body: bytes,\s*\}\)\)/);
+    expect(depot).not.toMatch(/X-Write-Key|MEDIA_WRITE_KEY/);
+  });
+});

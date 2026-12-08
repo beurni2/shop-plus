@@ -317,13 +317,16 @@ service = "offer-service"
 # REPERE-AUDIO-REEL — the media Worker, for the buyer's voice note at order
 # create. A SERVICE BINDING for the same reason OFFER is one (the SUPPLY_BASE /
 # error-1042 lesson: cross-Worker public-URL fetch in this account failed
-# closed for a full day). TRANSPORT ONLY: the media door still gates on its
-# write secret — `wrangler secret put MEDIA_WRITE_KEY` HERE, same value as
-# media-service's MEDIA_WRITE_SECRET. UNSET ⇒ notes are honestly `perdue`
-# (named on the create response); no order is ever blocked.
+# closed for a full day). It reaches media's private `AudioDepot` entrypoint,
+# which has no URL and takes voice notes and nothing else: who may call it is
+# who binds it, so no key is sent. Unbound, or a refusal ⇒ notes are honestly
+# `perdue` (named on the create response); no order is ever blocked.
+# ⚠ DEPLOY ORDER: media-service, carrying `AudioDepot`, is deployed before the
+# next deploy of this Worker runs.
 [[services]]
 binding = "MEDIA"
 service = "media-service"
+entrypoint = "AudioDepot"
 
 # NOTE-VOCALE-EFFACEE-1 — the private link that erases a buyer's voice note at
 # Boutik+ media 30 days after her order ends (founder, 2026-12-03). It reaches

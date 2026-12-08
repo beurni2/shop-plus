@@ -847,6 +847,18 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
    *  as the candidate; never state, never a snapshot. */
   let fixOrigine: { lat: number; lng: number; accuracy?: number } | null = null;
   /**
+   * THE NOTE HER LAST ORDER WAS SENT WITH, for the price on screen, by the
+   * number of her take (null: none; undefined: no order sent on it yet) — a
+   * number, so her bytes are never held past their release. A retry of the
+   * same order keeps the note the order already holds, so a note recorded
+   * again after that is a NEW order: « Continuer » asks a fresh price, the
+   * « Voir le prix à jour » road. The failed order keeps its own note and its
+   * own erase. Never state, never a snapshot.
+   */
+  let prise = 0;
+  let noteDeLaCommande: number | null | undefined;
+  const priseActuelle = (): number | null => (state.note === null ? null : prise);
+  /**
    * ═══ VOIX-ÉTAT-2 — HER OWN NOTE HAD NO FACE EITHER (founder, 2026-08-09) ═══
    *
    * « When buyer records the audio and then plays to listen back the button is
@@ -891,6 +903,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     if (ticker) clearInterval(ticker);
     ticker = null;
     void enregistreur.arreter().then((note) => {
+      prise += 1;
       state.note = note;
       state.voice = note === null ? 'refused' : state.offline ? 'queued' : 'recorded';
       render();
@@ -1470,6 +1483,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       render();
       return;
     }
+    if (fetched.ids.fullQuoteId !== state.live?.quoteId) noteDeLaCommande = undefined;
     state.serverQuote = fetched.quote;
     state.bInel = fetched.bIndisponible;
     state.live = {
@@ -2088,6 +2102,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     if (live === null) return;
     state.paying = 'provider';
     render();
+    noteDeLaCommande = priseActuelle();
     void live.commander(mode, state.essai, contactLivraison()).then((r) => {
       if (gen !== generation) return;
       if (r.status !== 'order') {
@@ -2672,8 +2687,12 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       case 'continuer-c3':
         if (!canC3()) return;
         // SP3.2b — the destination is now known, so this is where the price is
-        // asked for. No quoteSource ⇒ the harness path, unchanged.
-        if (init.quoteSource !== undefined) { void demanderLePrix(); return; }
+        // asked for. No quoteSource ⇒ the harness path, unchanged. Her note
+        // changed since her last order: a fresh price, so a new order.
+        if (init.quoteSource !== undefined) {
+          void demanderLePrix(noteDeLaCommande !== undefined && noteDeLaCommande !== priseActuelle());
+          return;
+        }
         jump('C4', { delivery: null });
         return;
       // — the refusal surface's own two actions —

@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { V, bascules, ouvrirBanc, propre, type Banc } from './banc-retour';
 
 /**
  * RESTAURATION-TRACE-2 — A REWIND KEY LEFT ON THE WORKER TURNS A RELEASE RED.
@@ -210,20 +211,42 @@ describe.each(FICHIERS)('%s — a rewind key left on the Worker turns the run re
 });
 
 describe('rollback.yml — a rewind key that went back with a version is named with the way to remove it', () => {
-  it("rearm RESTAURATION_CLE says to remove it from the dashboard, never to put it back", () => {
-    const toutes = etapes(lire('rollback.yml'));
-    const pas = toutes.find((p) => /^List the versions/.test(nomDe(p)));
-    expect(pas, 'the rollback step').toBeDefined();
-    const script = scriptDe(pas!);
-    const debut = script.indexOf('rearm() {');
-    expect(debut).toBeGreaterThanOrEqual(0);
-    const fin = script.indexOf('\n}', debut);
-    const rearm = script.slice(debut, fin + 2);
-    const j = jouer(`SERVICE=storefront-service\n${rearm}\nrearm RESTAURATION_CLE`, {});
-    expect(j.code, j.sortie).toBe(0);
-    expect(j.sortie.trim()).toBe('remove it: Cloudflare dashboard, Workers, storefront-service, Settings, Variables and Secrets');
-    // The control: the cases it had are unchanged.
-    expect(jouer(`SERVICE=storefront-service\n${rearm}\nrearm SHOP_ARM_SECRET`, {}).sortie.trim()).toBe('run storefront-deploy on main (it writes this key on every run)');
+  // The rollback step, driven on the bench through a forced switch: Cloudflare
+  // answers 10220, « keys_go_back » is ticked, the same switch goes with force.
+  let banc!: Banc;
+  beforeAll(() => { banc = ouvrirBanc(); });
+  afterAll(() => banc.fermer());
+  const CLES = { v6: ['CHECKOUT_OPS_SECRET', 'RESTAURATION_CLE', 'SHOP_ARM_SECRET'], v9: ['CHECKOUT_OPS_SECRET', 'SERA_PROGRESS_SECRET', 'SHOP_ARM_SECRET'] };
+  const DIX_MILLE_DEUX_CENT_VINGT = [{ status: 400, body: { success: false, errors: [{ code: 10220, message: 'The following secrets have changed: SHOP_ARM_SECRET' }] } }];
+
+  it('after a forced switch, RESTAURATION_CLE says to remove it from the dashboard, never to put it back; an ordinary key comes back only by moving forward', () => {
+    const run = banc.jouer({ rollback: true, version: V['v6']!, cles: true, bascule: DIX_MILLE_DEUX_CENT_VINGT, nomsDeCles: CLES });
+    expect(run.code, run.sortie).toBe(0);
+    expect(bascules(run)).toEqual(['(sans force)', '?force=true']);
+    propre(run);
+    const lignes = run.sortie.split('\n');
+    // The advice a key on that version is given, after the name and the fact.
+    const conseil = (k: string): string => {
+      const debut = `::warning title=Key ${k} went back with the version::${k} now holds the value it had in that older version. `;
+      const l = lignes.filter((x) => x.startsWith(debut));
+      expect(l, k).toHaveLength(1);
+      return l[0]!.slice(debut.length);
+    };
+    expect(conseil('RESTAURATION_CLE')).toBe('remove it: Cloudflare dashboard, Workers, storefront-service, Settings, Variables and Secrets');
+    // An ordinary key storefront-deploy writes, and one it does not.
+    expect(conseil('SHOP_ARM_SECRET')).toBe("Today's value comes back only by moving forward: run storefront-deploy on main (it writes this key). Never put a key on the rolled-back code.");
+    expect(conseil('CHECKOUT_OPS_SECRET')).toBe("Today's value comes back only by moving forward: run storefront-deploy on main first. It does not write this key, so put it again the way it was first set only after that deploy, never on the rolled-back code.");
+    // A key the live version had and that version has not.
+    expect(lignes).toContain('::warning title=Key SERA_PROGRESS_SECRET is not on that version::SERA_PROGRESS_SECRET is not on that version: it comes back only when the service moves forward.');
+    expect(run.sortie).not.toMatch(/put (it|today's value) back/i);
+  });
+
+  it('the control: a switch Cloudflare takes without force names no key', () => {
+    const run = banc.jouer({ rollback: true, version: V['v6']!, cles: true, nomsDeCles: CLES });
+    expect(run.code, run.sortie).toBe(0);
+    expect(bascules(run)).toEqual(['(sans force)']);
+    expect(run.sortie).not.toContain('::warning title=Key ');
+    propre(run);
   });
 });
 

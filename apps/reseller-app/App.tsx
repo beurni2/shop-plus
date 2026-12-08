@@ -2222,7 +2222,17 @@ function AppSession({ fin, pile, onFin }: {
    * The `seq` idiom of `use-ventes-reelles`.
    */
   const compteSeq = useRef(0);
+  /**
+   * ONE PHONE, MORE THAN ONE RESELLER (the sign-out rule, App above): once
+   * this session has ended, nothing still on its way for her acts on the
+   * phone. A save she sent before signing out can answer after the next
+   * reseller signed in; its « session over » must not end that new session,
+   * and its « saved » must not put her account back. Shut first, at the end
+   * of the session, like her outbox.
+   */
+  const sessionFermee = useRef(false);
   const adopterCompte = async (nouveau: CompteLocal, session?: string): Promise<void> => {
+    if (sessionFermee.current) return;
     compteSeq.current += 1;
     if (session !== undefined) await accessCodeStore.write(session);
     await compteStore.write(nouveau);
@@ -2262,6 +2272,8 @@ function AppSession({ fin, pile, onFin }: {
    * /reseller/profile); a dead network never does (Ten Laws #7).
    */
   const finirSession = async (raisonKey: FinDeSession): Promise<void> => {
+    if (sessionFermee.current) return;
+    sessionFermee.current = true;
     compteSeq.current += 1;
     // Nothing more of hers leaves from this file; her entries stay on the phone.
     await fileAttente.current?.fermer();
@@ -2273,7 +2285,7 @@ function AppSession({ fin, pile, onFin }: {
   /** A 401 on her money feed is a REASON TO ASK, never the verdict: the
    *  session read is the door that says whether her session has ended. */
   const verifierSession = async (): Promise<void> => {
-    if (compteService === null) return;
+    if (compteService === null || sessionFermee.current) return;
     const bearer = await accessCodeStore.read();
     if (bearer === null || !bearer.startsWith('SPS-')) return;
     const res = await compteService.session(bearer);

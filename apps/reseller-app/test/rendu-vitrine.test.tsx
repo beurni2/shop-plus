@@ -555,8 +555,8 @@ describe('VOIX-PRODUIT — the note the shop holds', () => {
     expect(screen.shows('En ligne'), 'a stored note is LIVE and must say so').toBe(true);
     expect(screen.shows('En attente'), 'a live note must not be called a waiting one').toBe(false);
     expect(
-      screen.shows('Rien n’est envoyé tant que le réseau n’est pas revenu'),
-      'the queued sentence must not sit under a note that is already online',
+      screen.shows('Vos clientes l’écoutent sur la fiche de l’article, une fois la note envoyée.'),
+      'the waiting sentence must not sit under a note that is already online',
     ).toBe(false);
     // THE SHEET'S OWN ÉCOUTER STAYS WIRED (verifier MINOR, 2026-08-13): the two
     // card walks no longer open the sheet, so without this press the kept-branch

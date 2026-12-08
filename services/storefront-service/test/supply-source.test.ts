@@ -564,10 +564,9 @@ describe('SUPPLY-WIRE-AUTH-1 — the bearer credential, env-gated', () => {
    * the prose still says it is gone. Every `.ts` under `src/` and `worker/` is
    * scanned line by line; a mention is allowed ONLY on a comment line (the
    * retirement note in `worker/auth.ts`, the ceiling's history in the accounts
-   * book). The one CODE line that still spells `X-Write-Key` is the media
-   * door's OWN credential (`MEDIA_WRITE_KEY`), presented by `order-do.ts` to
-   * ANOTHER Worker — never read by this one — and it is pinned by file so a
-   * second appearance, or a read of that header at this root, fails by name.
+   * book). The media door's own key left too: the voice note now rides a
+   * private entrypoint that only a binding reaches, so no CODE line anywhere
+   * spells `X-Write-Key` — a reappearance fails by name.
    * The pilot ceiling (`RESELLER_ADMISSION_CEILING`, `plafond_pilote`) left
    * with the same slice: prose only, no code.
    */
@@ -602,8 +601,8 @@ describe('SUPPLY-WIRE-AUTH-1 — the bearer credential, env-gated', () => {
     expect(codeMentions['STOREFRONT_WRITE_SECRET']).toEqual([]);
     expect(codeMentions['RESELLER_ADMISSION_CEILING']).toEqual([]);
     expect(codeMentions['plafond_pilote']).toEqual([]);
-    // The media door's own header, sent by exactly one file, to another Worker.
-    expect([...new Set(codeMentions['X-Write-Key'])]).toEqual(['worker/order-do.ts']);
+    // Not even sent to another Worker: the media deposit is keyless.
+    expect(codeMentions['X-Write-Key']).toEqual([]);
     // …and the composition root and the gates read no such header at all.
     for (const gate of ['worker/index.ts', 'worker/auth.ts']) {
       const lines = readFileSync(join(import.meta.dirname, '..', gate), 'utf8').split('\n');

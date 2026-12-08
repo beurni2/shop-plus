@@ -66,8 +66,6 @@ const SUPPLY = [
 ].map((v) => ({ ...v, available: 40, productName: 'Pagne tissé', assetRefs: [] as string[], category: 'fashion_bags_fabrics', sellerTier: 'verified' }));
 const MARGES: Record<string, number> = { 'pv-al-1': 333, 'pv-al-2': 1_500, 'pv-al-3': 600 };
 
-/** The media door's write key, given only to the world that sends a voice note. */
-const MEDIA_KEY = 'test-media-write-key-p22-0001';
 /**
  * When set, the media door awaits this before answering (repere-audio's
  * barrier): her voice note is the one outside call a package payment makes
@@ -172,14 +170,12 @@ function makeMf(dir: string, extra: Record<string, string>): Miniflare {
         if (request.method === 'POST' && path === '/produce-shop/door-signal') return Response.json({ ok: true, duplicate: false });
         return Response.json({ ok: false, reason: 'not_found' }, { status: 404 });
       },
-      // The certified media door (repere-audio's): each clause is the real route's own bound.
+      // The certified media entrypoint, `AudioDepot` (repere-audio's): each clause is the real one's own bound.
       MEDIA: async (request: Request) => {
         const path = new URL(request.url).pathname;
-        if (request.method !== 'POST' || path !== '/media/audio') return Response.json({ service: 'media-service', status: 'not_found' }, { status: 404 });
-        const key = request.headers.get('X-Write-Key');
+        if (request.method !== 'POST' || path !== '/media/audio') return Response.json({ error: 'not_found' }, { status: 404 });
         const bytes = new Uint8Array(await request.arrayBuffer());
         if (barriereMedia !== null) await barriereMedia();
-        if (key !== MEDIA_KEY) return Response.json({ error: 'unauthorized' }, { status: 401 });
         const isWebm = bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
         if (!isWebm) return Response.json({ error: 'rejected', reason: 'unsupported_type' }, { status: 400 });
         return Response.json({ ref: `media/${crypto.randomUUID()}`, contentType: 'audio/webm', durationSeconds: null, byteLength: bytes.length }, { status: 201 });
@@ -742,7 +738,7 @@ describe('a package whose one collection is confirmed while the provider is stil
 });
 
 describe('a package whose next attempt is still being built when a confirmation lands', () => {
-  const w = monde('r6', { PAYMENT_SANDBOX_BEHAVIOR: JSON.stringify(COLLECTE), MEDIA_WRITE_KEY: MEDIA_KEY });
+  const w = monde('r6', { PAYMENT_SANDBOX_BEHAVIOR: JSON.stringify(COLLECTE) });
 
   it('the provider is answered 503 and no order is handed anything; once her payment is decided, its redelivery finds the whole package on one side — every order confirmed, nothing refunded', async () => {
     const shop = await w.boutique('0006');

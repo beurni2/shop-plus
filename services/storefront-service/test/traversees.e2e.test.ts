@@ -105,8 +105,6 @@ const PRODUCE = 'test-p18-sera-produce';
 const LIVREE = 'test-p18-sera-livree';
 
 const PV = 'pv-p18-1';
-/** His number on a Boutik+ from before the book gave numbers. */
-const SUPPLIER_AVANT = 'supplier-p18-1';
 /** His number as the Boutik+ under test answered it (the admission in the crossings' setup). */
 let SUPPLIER = '';
 const BASE_PRICE = 8_000;
@@ -521,12 +519,9 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
     mf = monde();
     await mf.ready;
 
-    // Boutik+ gives a supplier his number from the name the founder types; a
-    // Boutik+ from before that answers a name 400 and still takes a typed
-    // number. Shop+ is released first, so its crossings hold against either,
-    // and they use the number the book answered, never one made up here.
-    const admis = await boutik('/fulfillment/supplier-code', BOUTIK_OPS, { nom: 'Awa Bazin' });
-    const minted = admis.status === 400 ? await boutik('/fulfillment/supplier-code', BOUTIK_OPS, { supplierId: SUPPLIER_AVANT }) : admis;
+    // Boutik+ gives a supplier his number from the name the founder types;
+    // the crossings use the number the book answered, never one made up here.
+    const minted = await boutik('/fulfillment/supplier-code', BOUTIK_OPS, { nom: 'Awa Bazin' });
     exiger(
       minted.status === 200 && typeof minted.json['code'] === 'string' && typeof minted.json['supplierId'] === 'string',
       `supplier code ${minted.status}`,
