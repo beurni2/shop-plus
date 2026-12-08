@@ -2234,8 +2234,12 @@ function AppSession({ fin, pile, onFin }: {
   const adopterCompte = async (nouveau: CompteLocal, session?: string): Promise<void> => {
     if (sessionFermee.current) return;
     compteSeq.current += 1;
+    // Each await below lets another answer run, and that answer may end the
+    // session: asked again after each one, so nothing of hers lands after the end.
     if (session !== undefined) await accessCodeStore.write(session);
+    if (sessionFermee.current) return;
     await compteStore.write(nouveau);
+    if (sessionFermee.current) return;
     // Her outbox is hers from this moment: another reseller's entries stay held.
     fileAttente.current?.pour({ compte: nouveau.accountId });
     rafraichirAttentes();
@@ -2244,6 +2248,7 @@ function AppSession({ fin, pile, onFin }: {
     const digits = /^rs-(\d{4})$/.exec(nouveau.accountId)?.[1];
     if (digits !== undefined) {
       await expoIdentityStore().write(JSON.stringify({ version: 1, digits })).catch(() => undefined);
+      if (sessionFermee.current) return;
       setIdentity(identityFromDigits(digits));
     }
     // SESSION-VIE-1 — a login on an ACTIVE account re-reads her feed with the
@@ -2257,6 +2262,7 @@ function AppSession({ fin, pile, onFin }: {
     // The session is on disk from the signup; an active account re-reads with it.
     if (nouveau.state === 'active') {
       const sessionActive = session ?? (await accessCodeStore.read().catch(() => null));
+      if (sessionFermee.current) return;
       if (sessionActive !== null && sessionActive !== '') void ventesReelles.ouvrir(sessionActive);
     }
   };
