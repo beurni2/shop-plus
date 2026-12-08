@@ -55,6 +55,9 @@ const pertesRecues: { orderId: string; corps: string; auth: string | null; statu
 const pertesTenues = new Map<string, string>();
 /** Set: Boutik+'s lost-parcel door is down (503) for these orders, for one ask; it is back for the next. */
 const perteEnPanne = new Set<string>();
+/** The orders whose loss, when it reaches Boutik+'s door, is held up against the order's own refund lines: what each line said at that moment (observation only; the door answers as before). */
+const observerRelais = new Set<string>();
+const vuAuRelais = new Map<string, string[]>();
 /** While true, Boutik+'s confirmed-order door is down (503): the paid orders it is asked about are not registered yet. */
 let confirmeEnPanne = false;
 
@@ -131,6 +134,9 @@ beforeAll(() => {
           const corps = await request.text();
           const parsed = PackageLostEventSchema.safeParse(safeJson(corps));
           const orderId = parsed.success ? parsed.data.payload.orderId : '';
+          if (observerRelais.has(orderId) && !vuAuRelais.has(orderId)) {
+            vuAuRelais.set(orderId, ((await auditDe(orderId)).remboursement?.lignes ?? []).map((l) => l.etat));
+          }
           const status =
             auth !== `Bearer ${FULFILL_SECRET}` ? 401 : !parsed.success ? 400 : perteEnPanne.delete(orderId) ? 503 : !registered.has(orderId) ? 404 : 200;
           pertesRecues.push({ orderId, corps, auth, status });
@@ -514,4 +520,17 @@ describe('a lost parcel reaches the supplier’s order book', () => {
     expect(JSON.parse(pertesTenues.get(orderId)!), 'Séra’s own event, word for word').toEqual(JSON.parse(JSON.stringify(perdu(orderId))));
     expect((await outboxDe(orderId))['boutikPerdu']?.status).toBe('delivered');
   }, 300_000);
+
+  it('her refund is asked before the loss is sent on to Boutik+: the relay never stands in front of her money', async () => {
+    const orderId = await commandePayee('0103');
+    observerRelais.add(orderId);
+    expect((await sera(perdu(orderId))).json['status']).toBe('recorded');
+    await jusqua(async () => vuAuRelais.has(orderId), (v) => v);
+    const auRelais = vuAuRelais.get(orderId);
+    expect(auRelais, 'the loss reached Boutik+').toBeDefined();
+    expect(auRelais!.length, `her refund lines existed when the loss was sent on: ${JSON.stringify(auRelais)}`).toBeGreaterThan(0);
+    expect(auRelais!.every((etat) => etat === 'demande'), `every line was already asked of the provider: ${JSON.stringify(auRelais)}`).toBe(true);
+    await jusqua(async () => pertesTenues.has(orderId), (v) => v);
+    expect(pertesTenues.has(orderId), 'and the loss still lands').toBe(true);
+  }, 60_000);
 });
