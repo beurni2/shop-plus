@@ -2382,6 +2382,24 @@
   "screenClass": "status"
  },
  {
+  "key": "cl.refus.liste_deja_offert.overline",
+  "fr": "LA LISTE",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.refus.liste_deja_offert.titre",
+  "fr": "Cet article a déjà été offert.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "cl.refus.liste_deja_offert.phrase",
+  "fr": "Quelqu’un l’a offert avant vous. Rouvrez le lien de la liste pour choisir un autre cadeau. Rien n’a été payé.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
   "key": "cl.refus.pay_at_door_not_eligible.overline",
   "fr": "LE PAIEMENT",
   "register": "money",

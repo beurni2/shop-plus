@@ -105,7 +105,10 @@ const PRODUCE = 'test-p18-sera-produce';
 const LIVREE = 'test-p18-sera-livree';
 
 const PV = 'pv-p18-1';
-const SUPPLIER = 'supplier-p18-1';
+/** His number on a Boutik+ from before the book gave numbers. */
+const SUPPLIER_AVANT = 'supplier-p18-1';
+/** His number as the Boutik+ under test answered it (the admission in the crossings' setup). */
+let SUPPLIER = '';
 const BASE_PRICE = 8_000;
 const ZONE = 'Ouagadougou';
 const PREPAY = 'FULL_PREPAY';
@@ -518,8 +521,17 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
     mf = monde();
     await mf.ready;
 
-    const minted = await boutik('/fulfillment/supplier-code', BOUTIK_OPS, { supplierId: SUPPLIER });
-    exiger(minted.status === 200 && typeof minted.json['code'] === 'string', `supplier code ${minted.status}`);
+    // Boutik+ gives a supplier his number from the name the founder types; a
+    // Boutik+ from before that answers a name 400 and still takes a typed
+    // number. Shop+ is released first, so its crossings hold against either,
+    // and they use the number the book answered, never one made up here.
+    const admis = await boutik('/fulfillment/supplier-code', BOUTIK_OPS, { nom: 'Awa Bazin' });
+    const minted = admis.status === 400 ? await boutik('/fulfillment/supplier-code', BOUTIK_OPS, { supplierId: SUPPLIER_AVANT }) : admis;
+    exiger(
+      minted.status === 200 && typeof minted.json['code'] === 'string' && typeof minted.json['supplierId'] === 'string',
+      `supplier code ${minted.status}`,
+    );
+    SUPPLIER = minted.json['supplierId'] as string;
     codeFournisseur = minted.json['code'] as string;
     const maintenant = Date.now();
     const seeded = await boutik('/offers', BOUTIK_OPS, {
@@ -1084,7 +1096,7 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
    * The book: custody's ledger, and its drop door, which refuses the drop
    * until custody has heard her door payment.
    */
-  describe('6 · paid at her door before her custody file → custody', () => {
+  describe('6 · paid at her door → custody', () => {
     const DOOR = 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR';
     const CONTACT = { phone: '70 12 34 56', quartier: 'Gounghin', repere: 'près du marché' };
 
@@ -1174,16 +1186,16 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
     }, 240_000);
 
     /**
-     * 6b · HER DOOR PAYMENT, FORGOTTEN BY A REWIND. Custody's file is brought
-     * back to the moment after her door inspection was accepted and before
-     * it heard her payment. Shop+ still holds the door signal as delivered
-     * and accepted, so nothing tells custody again: the drop waits on a
-     * payment custody no longer knows. The founder sends the order to Séra
-     * again; the door signal goes back with its event word for word, and
-     * custody's ledger records her door payment once, then her code moves
-     * the package to her.
+     * 6b · HER PAYMENT, KEPT THROUGH A REWIND. Custody's file is brought back
+     * to the moment after the rider arrived and before her door inspection.
+     * Shop+ had already told custody her payment while custody was not yet
+     * waiting for it, and custody keeps that word in her file. So when her
+     * inspection is accepted again on the brought-back file, custody judges
+     * that payment again then: her code moves the package to her with no
+     * help from the founder, and a « send again » afterwards counts nothing
+     * twice.
      */
-    it('6b · custody brought back to before her door payment hears it again when the founder sends the order to Séra again, and her code then moves the package to her', async () => {
+    it('6b · custody brought back to before her inspection judges her earlier payment again at her accord; her code moves the package to her, and a « send again » counts it once', async () => {
       const RIDER = 'rider-p18-6b';
       const c = await commanderALaPorte('0063');
       await payer(c);
@@ -1197,6 +1209,8 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       const part = await garde('/rider/transit/depart', k.codeRider, { orderId: c.orderId, command_id: 'c6b-dep' });
       exiger(part.status === 200, `depart ${part.status} ${JSON.stringify(part.json)}`);
       await jusqua(() => armeChezShop(c.orderId), (s) => s === 'delivered', ARM_SIGNAL_MS);
+      // The moment this crossing brings custody back to holds her payment, told while custody was not yet waiting for it.
+      await jusqua(() => porteChezShop(c.orderId), (s) => Number(s?.['attempts'] ?? 0) >= 1, ARM_SIGNAL_MS);
       const arrive = await garde('/rider/transit/arrive', k.codeRider, { orderId: c.orderId, command_id: 'c6b-arr' });
       exiger(arrive.status === 200, `arrive ${arrive.status} ${JSON.stringify(arrive.json)}`);
       // Custody awaits her payment only once her inspection is accepted: before it, nothing can have been taken.
@@ -1210,32 +1224,24 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
           startedAt: debut, completedAt: new Date().toISOString(), evidenceBundleId: `ev-${commandId}`,
         });
       };
+      const payes = async (): Promise<number> =>
+        (((await registre(c.orderId)).json['entries'] as Json[] | undefined) ?? [])
+          .filter((e) => (e['payload'] as Json | undefined)?.['result'] === 'door_payment_confirmed').length;
 
-      // Her inspection accepted, custody hears her payment (the provider's redelivery wakes the signal), then the rewind forgets both.
+      // Her inspection accepted: custody takes the payment it kept. Then the rewind forgets both.
       const accord = await inspection('c6b-insp');
       exiger(accord.status === 200, `door inspection ${accord.status} ${JSON.stringify(accord.json)}`);
-      const encore = await shop('/checkout/webhook/door', null, confirmation, webhook);
-      exiger(encore.status === 200, `door webhook redelivery ${encore.status} ${JSON.stringify(encore.json)}`);
-      const pris = await jusqua(() => porteChezShop(c.orderId), (s) => s?.['status'] === 'delivered' && s['outcome'] === 'accepted', ARM_SIGNAL_MS);
-      exiger(pris?.['outcome'] === 'accepted', `custody never took her door payment: ${JSON.stringify(pris)}`);
+      expect(await payes(), 'her accord did not count the payment custody kept from before it').toBe(1);
       await rembobiner(avant);
+      expect(await payes(), 'the rewind did not bring custody back to before her payment was counted').toBe(0);
 
-      // The rider's road again on the rewound file: her inspection, accepted once more.
+      // The rider's road again on the brought-back file: her inspection, accepted once more, and her payment judged again.
       const accordEncore = await inspection('c6b-insp2');
       exiger(accordEncore.status === 200, `door inspection again ${accordEncore.status} ${JSON.stringify(accordEncore.json)}`);
+      expect(await payes(), 'her accord on the brought-back file did not judge her earlier payment again').toBe(1);
 
-      const sienne = await jusqua(() => shop(`/checkout/order/${encodeURIComponent(c.orderId)}/remise`, c.jeton), (r) => r.status === 200, BOOK_MS);
-      exiger(sienne.status === 200 && typeof sienne.json['code'] === 'string', `her door never opened (${sienne.status})`);
-      const preuve = await garde('/rider/delivery/evidence', k.codeRider, {
-        orderId: c.orderId, command_id: 'c6b-ev',
-        bundle: { taskId: k.chain['task_id'], packageId: k.chain['package_id'], custodySealId: k.codeScelle, artifacts: [], capturedAt: new Date().toISOString() },
-      });
-      exiger(preuve.status === 200, `evidence ${preuve.status} ${JSON.stringify(preuve.json)}`);
-      const attend = await deposer(c, k, 'c6b-d0', sienne.json['code'] as string);
-      expect({ status: attend.status, reason: attend.json['reason'] }, 'the rewind did not forget her door payment').toEqual({ status: 409, reason: 'door_payment_not_confirmed' });
-      expect((await registre(c.orderId)).json['currentCustodian']).toBe(`courier:${RIDER}`);
+      // The founder sends the order to Séra again: the payment already counted is not counted twice.
       const tentatives = Number((await porteChezShop(c.orderId))?.['attempts'] ?? 0);
-
       const r = await renvoyer(c.orderId, 'renvoi-c6b');
       expect({ status: r.status, body: r.json }).toEqual({ status: 202, body: { ok: true, status: 'queued' } });
       const repris = await jusqua(
@@ -1245,7 +1251,83 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       );
       expect(repris, 'the door signal was not sent again').toMatchObject({ status: 'delivered', outcome: 'accepted' });
 
+      const sienne = await jusqua(() => shop(`/checkout/order/${encodeURIComponent(c.orderId)}/remise`, c.jeton), (r) => r.status === 200, BOOK_MS);
+      exiger(sienne.status === 200 && typeof sienne.json['code'] === 'string', `her door never opened (${sienne.status})`);
+      const preuve = await garde('/rider/delivery/evidence', k.codeRider, {
+        orderId: c.orderId, command_id: 'c6b-ev',
+        bundle: { taskId: k.chain['task_id'], packageId: k.chain['package_id'], custodySealId: k.codeScelle, artifacts: [], capturedAt: new Date().toISOString() },
+      });
+      exiger(preuve.status === 200, `evidence ${preuve.status} ${JSON.stringify(preuve.json)}`);
       const remis = await deposer(c, k, 'c6b-d1', sienne.json['code'] as string);
+      const livre = await registre(c.orderId);
+      expect.soft(await payes(), "custody's ledger records her door payment once").toBe(1);
+      expect.soft(livre.json['currentCustodian'], 'her code did not move the package to her').toBe('customer');
+      expect.soft(remis.status, `the drop: ${JSON.stringify(remis.json)}`).toBe(200);
+      expect(horsReseau).toEqual([]);
+    }, 300_000);
+
+    /**
+     * 6c · HER DOOR PAYMENT, FORGOTTEN BY A REWIND. She pays at her door after
+     * her inspection is accepted, as most buyers do. Custody's file is brought
+     * back to the moment after her inspection and before it heard her
+     * payment. Shop+ still holds the door signal as delivered and accepted,
+     * so nothing tells custody again: the drop waits on a payment custody no
+     * longer knows. The founder sends the order to Séra again; the door signal
+     * goes back with its event word for word, and custody's ledger records
+     * her door payment once, then her code moves the package to her.
+     */
+    it('6c · paid after her accord, custody brought back to before her payment hears it again when the founder sends the order to Séra again, and her code then moves the package to her', async () => {
+      const RIDER = 'rider-p18-6c';
+      const c = await commanderALaPorte('0064');
+      await payer(c);
+      const k = await course(c, RIDER, 'c6c');
+      const part = await garde('/rider/transit/depart', k.codeRider, { orderId: c.orderId, command_id: 'c6c-dep' });
+      exiger(part.status === 200, `depart ${part.status} ${JSON.stringify(part.json)}`);
+      await jusqua(() => armeChezShop(c.orderId), (s) => s === 'delivered', ARM_SIGNAL_MS);
+      const arrive = await garde('/rider/transit/arrive', k.codeRider, { orderId: c.orderId, command_id: 'c6c-arr' });
+      exiger(arrive.status === 200, `arrive ${arrive.status} ${JSON.stringify(arrive.json)}`);
+      const debut = new Date().toISOString();
+      const accord = await garde('/rider/door/inspection', k.codeRider, {
+        orderId: c.orderId, command_id: 'c6c-insp', inspectionCategory: 'fashion_bags_fabrics',
+        packageOpened: true, manufacturerSealOpened: false, custodySealIntact: true, buyerAccepts: true,
+        startedAt: debut, completedAt: new Date().toISOString(), evidenceBundleId: 'ev-c6c-insp',
+      });
+      exiger(accord.status === 200, `door inspection ${accord.status} ${JSON.stringify(accord.json)}`);
+      // Nothing was paid at her door yet: custody's file holds no word of a payment at this moment.
+      exiger((await porteChezShop(c.orderId)) === undefined, 'Shop+ told custody of a door payment before she paid');
+      const avant = await photo('custody-service', 'CustodyDO', 'CUSTODY', c.orderId);
+
+      // She pays at her door; custody takes it. Then the rewind forgets it.
+      const demande = await shop(`/checkout/order/${encodeURIComponent(c.orderId)}/door-charge`, null, { holderRef: 'holder-p18-0064', commandId: 'cmd-door-p18-0064' });
+      exiger(demande.status === 200, `door-charge ${demande.status} ${JSON.stringify(demande.json)}`);
+      const paye = await shop('/checkout/webhook/door', null, await confirmationPorte(c), webhook);
+      exiger(paye.status === 200, `door webhook ${paye.status} ${JSON.stringify(paye.json)}`);
+      const pris = await jusqua(() => porteChezShop(c.orderId), (s) => s?.['status'] === 'delivered' && s['outcome'] === 'accepted', ARM_SIGNAL_MS);
+      exiger(pris?.['outcome'] === 'accepted', `custody never took her door payment: ${JSON.stringify(pris)}`);
+      await rembobiner(avant);
+
+      const sienne = await jusqua(() => shop(`/checkout/order/${encodeURIComponent(c.orderId)}/remise`, c.jeton), (r) => r.status === 200, BOOK_MS);
+      exiger(sienne.status === 200 && typeof sienne.json['code'] === 'string', `her door never opened (${sienne.status})`);
+      const preuve = await garde('/rider/delivery/evidence', k.codeRider, {
+        orderId: c.orderId, command_id: 'c6c-ev',
+        bundle: { taskId: k.chain['task_id'], packageId: k.chain['package_id'], custodySealId: k.codeScelle, artifacts: [], capturedAt: new Date().toISOString() },
+      });
+      exiger(preuve.status === 200, `evidence ${preuve.status} ${JSON.stringify(preuve.json)}`);
+      const attend = await deposer(c, k, 'c6c-d0', sienne.json['code'] as string);
+      expect({ status: attend.status, reason: attend.json['reason'] }, 'the rewind did not forget her door payment').toEqual({ status: 409, reason: 'door_payment_not_confirmed' });
+      expect((await registre(c.orderId)).json['currentCustodian']).toBe(`courier:${RIDER}`);
+      const tentatives = Number((await porteChezShop(c.orderId))?.['attempts'] ?? 0);
+
+      const r = await renvoyer(c.orderId, 'renvoi-c6c');
+      expect({ status: r.status, body: r.json }).toEqual({ status: 202, body: { ok: true, status: 'queued' } });
+      const repris = await jusqua(
+        () => porteChezShop(c.orderId),
+        (s) => Number(s?.['attempts'] ?? 0) > tentatives && s?.['status'] === 'delivered',
+        ARM_SIGNAL_MS,
+      );
+      expect(repris, 'the door signal was not sent again').toMatchObject({ status: 'delivered', outcome: 'accepted' });
+
+      const remis = await deposer(c, k, 'c6c-d1', sienne.json['code'] as string);
       const livre = await registre(c.orderId);
       const payes = ((livre.json['entries'] as Json[] | undefined) ?? []).filter((e) => (e['payload'] as Json | undefined)?.['result'] === 'door_payment_confirmed');
       expect.soft(payes.length, "custody's ledger records her door payment once").toBe(1);

@@ -417,19 +417,22 @@ export function listeCadeaux(record: ListeRecord): { pid: string; orderId: strin
 
 /**
  * THE OFFERT MARK, applied FIRST-WINS per pid. `absent` (the pid is not on
- * the liste — edited away, or an order that predates an edit) and `already`
- * are both COMPLETE outcomes for the wire: the caller answers 200 and stops
- * retrying, because no retry can change either.
+ * the liste — edited away, or an order that predates an edit), `already`
+ * (ANOTHER order holds the mark) and `mine` (this same order asked again)
+ * are all COMPLETE outcomes for the wire: the caller answers 200 and stops
+ * retrying, because no retry can change any of them. The order's payment
+ * step reads `already` as « the wish went to someone else first ».
  */
 export function applyOffert(
   record: ListeRecord,
   pid: string,
   orderId: string,
   at: string,
-): { readonly record: ListeRecord; readonly status: 'marked' | 'already' | 'absent' } {
+): { readonly record: ListeRecord; readonly status: 'marked' | 'mine' | 'already' | 'absent' } {
   const index = record.articles.findIndex((a) => a.pid === pid);
   if (index === -1) return { record, status: 'absent' };
-  if (record.articles[index]!.offert !== undefined) return { record, status: 'already' };
+  const deja = record.articles[index]!.offert;
+  if (deja !== undefined) return { record, status: deja.orderId === orderId ? 'mine' : 'already' };
   const articles = record.articles.map((a, i) => (i === index ? { ...a, offert: { orderId, at } } : a));
   return { record: { ...record, articles }, status: 'marked' };
 }

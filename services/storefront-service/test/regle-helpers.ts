@@ -96,6 +96,21 @@ export interface PorteBoutik {
   holdOutage?: boolean;
   /** The orders whose confirmed sale this door has registered — each consumes once. */
   vendus?: Set<string>;
+  /**
+   * The door's two named refusals besides `insufficient_stock`, Boutik+'s own
+   * answers byte for byte, checked on a hold ask after the product is known
+   * and before any unit is granted; both set nothing aside. A product off
+   * sale answers 409 `{error:'unavailable', reason}` with the product page's
+   * own reason word (`horsVente`: pv → that word, one of product_not_active,
+   * product_not_approved, offer_not_active, offer_not_effective, no_photo,
+   * stock_unconfirmed). A supplier at his limit of open orders answers 409
+   * `{error:'one_open_order'}` (`uneCommandeOuverte`: that supplier's pvs) —
+   * never to a retry under a reservation already granted, which answers
+   * `idempotent` as always. NOT MODELLED: `unavailable` over a hold already
+   * granted to the same reservation.
+   */
+  horsVente?: Map<string, string>;
+  uneCommandeOuverte?: Set<string>;
 }
 export function offerDouble(porte: PorteBoutik) {
   return async (request: Request): Promise<Response> => {
@@ -121,9 +136,12 @@ export function offerDouble(porte: PorteBoutik) {
         const had = holds.delete(`${pv}|${reservationId}`);
         return Response.json({ status: had ? 'released' : 'idempotent', available: had ? net + 1 : net });
       }
+      const horsVente = porte.horsVente?.get(pv);
+      if (horsVente !== undefined) return Response.json({ error: 'unavailable', reason: horsVente }, { status: 409 });
       if (holds.has(`${pv}|${reservationId}`)) {
         return Response.json({ status: 'idempotent', reservationId, expiresAt: '2100-01-01T00:00:00.000Z', available: net });
       }
+      if (porte.uneCommandeOuverte?.has(pv) === true) return Response.json({ error: 'one_open_order' }, { status: 409 });
       const orderId = String(body['orderId'] ?? '');
       // The real door RE-KEYS her own hold when the same order returns under a
       // new reservation id (Shop+'s slot died, she reserved again): held, the

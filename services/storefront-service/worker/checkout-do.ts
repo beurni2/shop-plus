@@ -79,6 +79,13 @@ const QUOTE_INTENT_KEY = 'quote-intent-fingerprint';
  * absent when the article travels alone.
  */
 const QUOTE_COLIS_KEY = 'quote-colis';
+/**
+ * The gift list this quote was priced for (its token), when the friend asked
+ * by naming the list. Written in the same act as the bytes; absent on an
+ * ordinary price. The order door reads it to tell a gift price from an
+ * ordinary one that names the same list.
+ */
+const QUOTE_LISTE_KEY = 'quote-liste';
 const RESERVATION_KEY = 'reservation-state';
 const KEY_POINTER_KEY = 'request-key-pointer';
 
@@ -137,6 +144,8 @@ function flagsFrom(env: CheckoutKillEnv) {
 interface IssueArgs {
   quoteId?: string;
   request?: QuoteRequest;
+  /** The gift list's token when this price was asked by naming it. */
+  liste?: string | null;
   /** `null` on the wire is the JSON spelling of « nothing resolved ». */
   entry?: ListingEntry | null;
   /** `null` when Séra's stand-in could not price the pair at all. */
@@ -252,6 +261,9 @@ export class CheckoutDO {
       if (args.colis != null) {
         batch[QUOTE_COLIS_KEY] = { pids: args.colis.pids, packageFee: args.colis.packageFee };
       }
+      if (typeof args.liste === 'string' && args.liste !== '') {
+        batch[QUOTE_LISTE_KEY] = args.liste;
+      }
       await this.state.storage.put(batch);
       return Response.json({ ok: true, quote: outcome.quote });
     }
@@ -272,6 +284,7 @@ export class CheckoutDO {
       }
       const fulfillment = await this.state.storage.get<Record<string, string>>(QUOTE_FULFILLMENT_KEY);
       const colis = await this.state.storage.get<{ pids: string[]; packageFee: number }>(QUOTE_COLIS_KEY);
+      const liste = await this.state.storage.get<string>(QUOTE_LISTE_KEY);
       // The stored BYTES ride along so the caller can prove byte-stability
       // without re-serializing (internal wire only — never the buyer's).
       return Response.json({
@@ -281,6 +294,7 @@ export class CheckoutDO {
         intent,
         ...(fulfillment !== undefined ? { fulfillment } : {}),
         ...(colis !== undefined ? { colis } : {}),
+        ...(liste !== undefined ? { liste } : {}),
       });
     }
 
@@ -490,12 +504,20 @@ interface Env {
    * priced alone, as before.
    */
   COLIS?: ColisGroupingPort;
+  /**
+   * A GIFT PRICE — the list token the composition root resolved this price
+   * for (it priced her zone without telling the friend). Its request keys
+   * live in the list's OWN space: a list price and an ordinary price never
+   * share a key, so neither can replay or refuse the other. Absent ⇒ an
+   * ordinary price, as before.
+   */
+  LISTE?: string;
 }
 
 const quoteStub = (env: Env, quoteId: string): DurableObjectStub =>
   env.CHECKOUT.get(env.CHECKOUT.idFromName(quoteId));
 const keyStub = (env: Env, requestKey: string): DurableObjectStub =>
-  env.CHECKOUT.get(env.CHECKOUT.idFromName(`key:${requestKey}`));
+  env.CHECKOUT.get(env.CHECKOUT.idFromName(env.LISTE !== undefined ? `liste-cle:${env.LISTE}:${requestKey}` : `key:${requestKey}`));
 
 /**
  * The wire vocabulary a caller may send. Anything else is REFUSED, not ignored.
@@ -958,6 +980,7 @@ export default {
             supply: supply ?? null,
             fingerprint,
             colis: colis ?? null,
+            liste: env.LISTE ?? null,
           }),
         }),
       );

@@ -61,7 +61,10 @@ const PRODUCE = 'test-at-sera-produce';
 const LIVREE = 'test-at-sera-livree';
 
 const PV = 'pv-at-1';
-const SUPPLIER = 'supplier-at-1';
+/** His number on a Boutik+ from before the book gave numbers. */
+const SUPPLIER_AVANT = 'supplier-at-1';
+/** His number as the Boutik+ under test answered it (the admission in the crossing's setup). */
+let SUPPLIER = '';
 const ZONE = 'Ouagadougou';
 const ALL_PASS = { produit_conforme: true, quantite_complete: true, emballage_intact: true };
 const PHOTO_REF = { ref: 'media/0f8fad5b-d9cb-469f-a165-70867728950e', sha256: 'b'.repeat(64), mimeType: 'image/jpeg' };
@@ -393,8 +396,17 @@ describe.skipIf(saut !== null)(titre('the rider\'s arrival reaches Shop+, on the
     persist = mkdtempSync(join(tmpdir(), 'arrivee-traversee-'));
     mf = monde();
     await mf.ready;
-    const minted = await boutik('/fulfillment/supplier-code', BOUTIK_OPS, { supplierId: SUPPLIER });
-    exiger(typeof minted.json['code'] === 'string', `supplier code ${minted.status}`);
+    // Boutik+ gives a supplier his number from the name the founder types; a
+    // Boutik+ from before that answers a name 400 and still takes a typed
+    // number. Shop+ is released first, so its crossings hold against either,
+    // and they use the number the book answered, never one made up here.
+    const admis = await boutik('/fulfillment/supplier-code', BOUTIK_OPS, { nom: 'Awa Bazin' });
+    const minted = admis.status === 400 ? await boutik('/fulfillment/supplier-code', BOUTIK_OPS, { supplierId: SUPPLIER_AVANT }) : admis;
+    exiger(
+      minted.status === 200 && typeof minted.json['code'] === 'string' && typeof minted.json['supplierId'] === 'string',
+      `supplier code ${minted.status}`,
+    );
+    SUPPLIER = minted.json['supplierId'] as string;
     codeFournisseur = minted.json['code'] as string;
     const maintenant = Date.now();
     const seeded = await boutik('/offers', BOUTIK_OPS, {

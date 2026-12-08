@@ -827,6 +827,8 @@ async function repondre(request: Request, env: Env): Promise<Response> {
        * quote priced elsewhere can never carry her delivery.
        */
       let quoteRequest = request;
+      /** The list a gift price is asked on — its own request-key space in the vault. */
+      let listePrix: string | undefined;
       if (isCheckoutQuote && request.method === 'POST') {
         const peeked = (await request.clone().json().catch(() => null)) as Record<string, unknown> | null;
         if (peeked !== null && typeof peeked === 'object' && !Array.isArray(peeked) && peeked['listeRef'] !== undefined) {
@@ -844,7 +846,7 @@ async function repondre(request: Request, env: Env): Promise<Response> {
           );
           const livre =
             lu.status === 200
-              ? ((await lu.json().catch(() => null)) as { livraison?: { zone?: unknown }; slug?: unknown; pids?: unknown } | null)
+              ? ((await lu.json().catch(() => null)) as { livraison?: { zone?: unknown }; slug?: unknown; pids?: unknown; offerts?: unknown } | null)
               : null;
           const zone = livre?.livraison?.zone;
           if (typeof zone !== 'string' || zone === '') {
@@ -858,8 +860,13 @@ async function repondre(request: Request, env: Env): Promise<Response> {
           if (livre?.slug !== peeked['slug'] || !pidsListe.includes(peeked['pid'])) {
             return withReadCors(Response.json({ ok: false, reason: 'liste_hors_boutique' }, { status: 409 }));
           }
+          // A wish a friend already paid for is not priced again.
+          if (Array.isArray(livre?.offerts) && (livre!.offerts as unknown[]).includes(peeked['pid'])) {
+            return withReadCors(Response.json({ ok: false, reason: 'liste_deja_offert' }, { status: 409 }));
+          }
           const { listeRef: _retire, ...reste } = peeked;
           quoteRequest = new Request(request, { body: JSON.stringify({ ...reste, zoneTo: zone }) });
+          listePrix = peeked['listeRef'] as string;
         }
       }
       // CORS through the SAME exact-origin helper the buyer read routes use —
@@ -890,6 +897,7 @@ async function repondre(request: Request, env: Env): Promise<Response> {
         ...(env.COMPTES !== undefined
           ? { ACCES: { enPause: (resellerId: string): Promise<boolean> => compteEnPause(env, resellerId) } }
           : {}),
+        ...(listePrix !== undefined ? { LISTE: listePrix } : {}),
       });
       if (mirrorSource !== undefined && answered.status === 200) {
         await mirrorReservationReceipt(env, pathname, mirrorSource, answered.clone());

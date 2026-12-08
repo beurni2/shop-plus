@@ -14,15 +14,18 @@
  * THE LAW OF THE ANSWER, the same as the price ask's (PRODUIT-REFUSÉ-1):
  * the producer's ANSWER binds, its SILENCE does not.
  *   · `held` / `idempotent` — the unit is hers while she pays.
- *   · `refused` — the producer answered 409 `insufficient_stock`: someone
- *     else holds the last unit. Her payment's attempt ends `out_of_stock`
- *     before any charge; her slot, and any unit already set aside for her
- *     panier, are given back.
- *   · `unknown` — unreachable, 5xx, 401 (the secret not yet set on one side),
- *     404 (a product the producer does not know — the price ask already
- *     judged that), non-JSON. The payment proceeds as it always has: an
- *     outage never blocks a sale; the oversell risk it leaves is the one the
- *     system carried before this slice, recorded honestly on his board.
+ *   · `refused` — the producer answered by name. 409 `insufficient_stock`:
+ *     someone else holds the last unit (`epuise`). 409 `unavailable` (the
+ *     product is off sale), 409 `one_open_order` (its supplier is at his limit
+ *     of open orders) or 404 `not_found` (Boutik+ does not know it): the
+ *     product is not on sale right now (`hors_vente`). Either way her
+ *     payment's attempt ends `out_of_stock` before any charge; her slot, and
+ *     any unit already set aside for her panier, are given back.
+ *   · `unknown` — unreachable, 5xx whatever its body, 401 (the secret not yet
+ *     set on one side), a 404 or 409 with any other body, non-JSON. The
+ *     payment proceeds as it always has: an outage never blocks a sale; the
+ *     oversell risk it leaves is the one the system carried before this
+ *     slice, recorded honestly on his board.
  *
  * NO MOCK IS REACHABLE FROM HERE (the supply-source law): configured ⇒ the
  * real client; unconfigured ⇒ `AbsentProducerHold`, which holds nothing and
@@ -31,9 +34,10 @@
  * The CONTRACT this client speaks is boutik-plus's own seam test
  * (`services/offer-service/test/stock-hold.e2e.test.ts`): 200 `{status:
  * 'held'|'idempotent', reservationId, expiresAt, available}` · 409 `{error:
- * 'insufficient_stock', available}` · release 200 `{status: 'released'|
- * 'idempotent', available}`. The test doubles in this repo mirror those shapes
- * byte for byte and say so.
+ * 'insufficient_stock', available}` · 409 `{error: 'unavailable', reason}` ·
+ * 409 `{error: 'one_open_order'}` · 404 `{error: 'not_found'}` · release 200
+ * `{status: 'released'|'idempotent', available}`. The test doubles in this
+ * repo mirror those shapes byte for byte and say so.
  */
 
 import { StockHoldMessageV1Schema } from '@platform/contracts';
@@ -46,7 +50,12 @@ export const HOLD_RELEASE_ROUTE = '/fulfillment/stock-hold/release';
 
 export type HoldOutcome =
   | { readonly kind: 'held'; readonly expiresAt: string }
-  | { readonly kind: 'refused'; readonly available: number }
+  /**
+   * `epuise` — no unit left (`insufficient_stock`); `hors_vente` — the product
+   * is not on sale right now (`unavailable`, `one_open_order`, `not_found`).
+   * Both end her attempt before any charge; only what she is told differs.
+   */
+  | { readonly kind: 'refused'; readonly motif: 'epuise' | 'hors_vente'; readonly available: number }
   | { readonly kind: 'unknown' };
 
 export interface ProducerHoldPort {
@@ -108,11 +117,19 @@ export class BoundProducerHold implements ProducerHoldPort {
       | { status?: unknown; error?: unknown; expiresAt?: unknown; available?: unknown }
       | null;
     // THE BODY IS VERIFIED, not the status code alone (the 404/409 law of the
-    // supply read): a 409 that is not the producer's named refusal is silence.
+    // supply read): a 409 or a 404 that is not one of the producer's named
+    // refusals is silence. The `unavailable` reason (the product page's rung)
+    // is never read: she is told the product is not on sale, nothing finer.
     if (res.status === 409) {
-      return body?.error === 'insufficient_stock'
-        ? { kind: 'refused', available: typeof body.available === 'number' ? body.available : 0 }
+      if (body?.error === 'insufficient_stock') {
+        return { kind: 'refused', motif: 'epuise', available: typeof body.available === 'number' ? body.available : 0 };
+      }
+      return body?.error === 'unavailable' || body?.error === 'one_open_order'
+        ? { kind: 'refused', motif: 'hors_vente', available: 0 }
         : { kind: 'unknown' };
+    }
+    if (res.status === 404) {
+      return body?.error === 'not_found' ? { kind: 'refused', motif: 'hors_vente', available: 0 } : { kind: 'unknown' };
     }
     if (!res.ok || body === null) return { kind: 'unknown' };
     if ((body.status === 'held' || body.status === 'idempotent') && typeof body.expiresAt === 'string') {

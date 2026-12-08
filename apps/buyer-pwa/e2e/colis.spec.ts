@@ -43,6 +43,8 @@ interface Wire {
   porteSansReponse: number;
   /** COLIS-2 — while true, the operator has not confirmed yet: door legs still read `due`. */
   confirmationRetenue: boolean;
+  /** COLIS-2 — set: the service refuses her door payment by this name, nothing paid. */
+  porteRefus?: string | undefined;
 }
 
 async function service(page: Page): Promise<Wire> {
@@ -110,6 +112,7 @@ async function service(page: Page): Promise<Wire> {
         w.porteSansReponse -= 1;
         return json(422, { error: 'timeout' });
       }
+      if (w.porteRefus !== undefined) return json(422, { error: w.porteRefus });
       // The service pays what she keeps: an article the rider took back leaves
       // the payment (its lost first try took nothing — storefront colis.e2e).
       const ids = (body['orderIds'] as string[]).filter((id) => !w.rendus.has(id));
@@ -192,9 +195,27 @@ test('REAL · one supplier, one package: « 1 livraison », every quote asks wit
   const colis = page.locator('[data-role="panier-colis"]');
   await expect(colis).toContainText('Ces 2 articles arrivent ensemble, dans un seul colis.');
   await expect(colis.locator('[data-action="suivre-article"]')).toHaveCount(2);
-  // No amount crossed the wire.
-  for (const b of [...w.quotes, ...w.groupes]) expect(JSON.stringify(b)).not.toMatch(/amount|total|fcfa|prix/i);
+  // No amount crossed the wire: no field names a sum, and no field carries a
+  // number. The field names are read, never the whole body's text: her
+  // request keys are random hex, and « fcfa » is a run of hex letters.
+  for (const b of [...w.quotes, ...w.groupes]) {
+    const { noms, feuilles } = deplier(b);
+    expect(noms.filter((n) => /amount|total|fcfa|prix/i.test(n)), JSON.stringify(b)).toEqual([]);
+    expect(feuilles.filter((f) => typeof f === 'number'), JSON.stringify(b)).toEqual([]);
+  }
 });
+
+/** A request body's field names and its leaf values, at any depth. */
+function deplier(v: unknown, noms: string[] = [], feuilles: unknown[] = []): { noms: string[]; feuilles: unknown[] } {
+  if (Array.isArray(v)) for (const x of v) deplier(x, noms, feuilles);
+  else if (v !== null && typeof v === 'object') {
+    for (const [k, x] of Object.entries(v)) {
+      noms.push(k);
+      deplier(x, noms, feuilles);
+    }
+  } else feuilles.push(v);
+  return { noms, feuilles };
+}
 
 test('REAL · at the door she gives one article back TO THE RIDER: her screen shows his record, and she pays ONCE for the one she keeps; her code follows', async ({ page }) => {
   const w = await service(page);
@@ -270,6 +291,8 @@ test('REAL · she gave everything back to the rider: nothing to pay here, and «
 });
 
 test('REAL · COLIS-2 — her door payment gets no answer, and she gives the sandals back before trying again: the retry is there, it asks ONCE more, and she is asked only for what she keeps', async ({ page }) => {
+  // The door watch runs its whole schedule before offering the retry.
+  test.setTimeout(120_000);
   const w = await service(page);
   await jusquauPaiement(page, 'B');
   await page.locator('[data-action="continuer-c4"]').click();
@@ -283,10 +306,14 @@ test('REAL · COLIS-2 — her door payment gets no answer, and she gives the san
   const articles = page.locator('[data-role="colis-porte"] [data-role="colis-article"]');
   await expect(articles).toHaveCount(2);
 
-  // She keeps both and pays — the operator does not answer.
+  // She keeps both and pays — the operator does not answer. Silence is not a
+  // refusal: she stays on the waiting screen, never « pas abouti », and once
+  // the checks stop she is offered « Vérifier à nouveau » and « Réessayer ».
   w.porteSansReponse = 1;
   await page.locator('[data-action="porte-bon"]').click();
-  await expect(page.locator('[data-etat="porte-echec"]')).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-action="verifier-porte"]')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('[data-etat="paiement-porte"]')).toBeVisible();
+  await expect(page.locator('[data-etat="porte-echec"]')).toHaveCount(0);
   expect(w.portes).toHaveLength(1);
   expect([...(w.portes[0]!.body['orderIds'] as string[])].sort()).toEqual(['ord-q-p1-B', 'ord-q-p2-B']);
 
@@ -308,4 +335,31 @@ test('REAL · COLIS-2 — her door payment gets no answer, and she gives the san
   w.confirmationRetenue = false;
   // …and she reaches her code for what she kept.
   await expect(page.locator('[data-screen="C9"]')).toBeVisible({ timeout: 20_000 });
+});
+
+test('REAL · COLIS-2 — her door payment is refused by name and her order still owes the door: only then « pas abouti », and the retry is a new attempt', async ({ page }) => {
+  const w = await service(page);
+  await jusquauPaiement(page, 'B');
+  await page.locator('[data-action="continuer-c4"]').click();
+  await page.locator('[data-screen="C5"]').waitFor();
+  await page.locator('[data-action="choix-paiement"][data-mode="B"]').click();
+  await page.locator('[data-action="payer"]').click();
+  await expect(page.locator('[data-role="panier-suivi"]')).toBeVisible({ timeout: 20_000 });
+  await page.locator('[data-action="suivre-article"][data-order="ord-q-p1-B"]').click();
+  await page.locator('[data-action="porte"]').click();
+  await page.locator('[data-screen="C8"]').waitFor();
+
+  w.porteRefus = 'provider_amount_divergence';
+  await page.locator('[data-action="porte-bon"]').click();
+  await expect(page.locator('[data-etat="porte-echec"]')).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-etat="porte-echec"]')).toContainText('Le paiement n’a pas abouti.');
+  await expect(page.locator('[data-screen="C9"]')).toHaveCount(0);
+  expect(w.portes).toHaveLength(1);
+
+  w.porteRefus = undefined;
+  const encore = page.locator('[data-action="reessayer-porte"]');
+  await expect(encore).toBeEnabled();
+  await encore.click();
+  await expect.poll(() => w.portes.length).toBe(2);
+  expect(w.portes[1]!.body['commandId']).not.toBe(w.portes[0]!.body['commandId']);
 });

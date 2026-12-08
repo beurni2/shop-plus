@@ -1,6 +1,49 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-07 · Batch 21 on Shop+ — canon 3.36.0, gift lists and door payments read by name, each reseller's waiting sends stay hers, the crossings follow Boutik+'s supplier numbers and Séra's count at her accord · coordinator + lane P40 · on the branch, NOT merged, NOT deployed
+
+**Founder.** His request (2026-12-07 15:23 UTC) to check the new audit and fix it in five batches; his choices card (« Yes, all of them », 15:29 UTC) and his words card (« Yes, all of them », 16:40 UTC). Build only: nothing merges or deploys before his word on the batch report.
+
+**What changed (lane P40, integrated by the coordinator: `cc58bbb`, `5019f99`, `2d4c574`).**
+- *Gift lists.* A gift-list quote and order keep their own request keys: a list price and an ordinary price never share a key, and the door answers both alike. Only a gift price carries her delivery address; an ordinary price never does (a deliberate rule, narrower than the slice's first wording). The order door refuses a closed or unknown list and a gift already offered, after the replay road, so a paid order still answers the same bytes. When two friends pay for the same gift, the first paid wins and the second is refunded in full by the existing refund road. A wish held for a payment that arrived after its attempt ended is offered again.
+- *Stock hold.* The producer's named refusals end the attempt by name (« not found », « unavailable », « one open order », « insufficient stock »); a 503 or any other answer stays unknown.
+- *Door payments.* A door charge and a package door charge have a deadline (the existing order-read bound). A late, unreachable or unreadable answer, an operator timeout, a leg not yet due or a payment still finishing go to the payment watch. Only a refusal by name, with her order still owing the door, shows « Le paiement n'a pas abouti. ». When the watch runs out she stays on the waiting screen with « Vérifier à nouveau » and « Réessayer le paiement », and the retry reads her order before any new charge. The single door is given only to an article travelling alone; the package door stays for the articles still travelling. A gift already offered by someone else gets its own plain card with the founder's approved words.
+- *Reseller app.* Every waiting send records the account it was made under; the app shows and sends only the signed-in reseller's own. Signing out closes the waiting list and starts the app afresh. Sends saved before the owner was recorded go to the account the phone knows at launch, and are held when there is none.
+- *Tests.* The package walk checks every field name and value of her requests for amounts instead of searching the body's text (her request keys are random); it still checks the amount against the ledger.
+
+**What changed (coordinator).**
+- *Canon.* Every canon package to 3.36.0 (`9465776`, then `1fc65fd` at the rule book's batch 21 wording); docs copied and drift-checked; the lock records 3.36.0 (`c45a0f3`, the same seven lines `pnpm --fix-lockfile` writes, its unrelated metadata line not taken; frozen install clean).
+- *Gate.* The inline-refusal copy check pins the gift list's « already offered » card (`4fd5292`).
+- *Crossings (`5a434b4`, test-only).* Boutik+ now gives a supplier his number from the name the founder types: the crossings admit him that way and use the number the book answers; a Boutik+ from before (its main until its release) still takes a typed number, and the crossings fall back to it on its 400. Séra now keeps a door payment heard before her accord and counts it at her accord: crossing 6b pins that across the seam, and the founder's « send again » after a rewind that truly forgets her payment moves to a new 6c.
+- *After the verifier (`5a6bcbf`).* A door walk drives « Tout est bon » against a door that answers that a payment is still finishing: her order is read, she is never told it failed, and the two ways on stay. The gift-list comments and test labels state the rule only.
+
+**Release order.** Séra's batch 21 before Shop+ (the new 6b fails against Séra main); Shop+ before Boutik+. Follow-on: remove the crossings' typed-number fallback once Boutik+'s batch 21 is live.
+
+**Evidence.** Lane: every rule red first, then green, on the real storefront Worker and in the buyer and reseller walks; mutations on each load-bearing line (anchor matched once, rebuilt where a test reads a bundle, red, restored, `cmp`). **Board (coordinator, at `4fd5292`, nothing cached, Séra and Boutik+ batch 21 beside the clone):** install and build green; 231 gate sections; turbo 20 of 21 tasks green (buyer site 85 files / 1 666 tests, reseller app 108 / 1 032, commerce core 251, attribution 45, reseller kit 34, supply 29, reseller money 12, store projection 9, observability 5, flags 3; storefront 141 of 143 files, 1 608 tests); the order-path proof passes every check; browser walks 360 passed and 2 red, the two fallback-face tests this machine cannot run (known). The storefront's 2 red files, and the recorded-answers gate that reads them, were the two crossing files: their supplier setup met Boutik+'s new numbers. After `5a434b4`: the crossings 22/22 against Boutik+ batch 21; supplier setup green against Boutik+ main; group 6 against Séra main gives 6 and 6c green and 6b red, as expected before Séra's release; with Séra's new re-judge switched off (anchor matched once, bundle rebuilt), 6b turns red and 6 and 6c stay green; restored, bundle identical. The recorded-answers gate re-run alone: exit 0, its negative still fails.
+
+**Verifier.** One fresh-context pass on its own copy (`1fc65fd..c45a0f3`; typecheck of the three apps, 10 storefront files, both crossing files against the real Séra and Boutik+, the reseller and buyer walks, the payment mock certification, the copy gate, 11 mutations of its own): no blocker, no major, five minor, seven notes. Handled once by the coordinator in `5a6bcbf`, nothing re-inspected (the 2026-08-08 law): its one surviving mutation (a payment still finishing counted as a refusal by name) is now caught by the new door walk; the comment wording is the rule only. One minor is the deliberate address rule above. The notes: the Boutik+ stand-ins are harsher than the real book, never kinder; the typed-number fallback cannot hide a failure (an unknown number still answers 404) and was run against Boutik+ main; old sends are adopted at launch as ruled; the screen stack carried past a sign-out holds screens, not data; « leg not yet due » is now nearly unreachable and its test was re-pointed; the package amount check is not weakened; a closed list shows approved money-register words. The other two minors are kept in the private batch record.
+
+**After the board (coordinator, at `5a6bcbf`).** porte-probleme 6/6 (the new walk red under the mutation, restored, `cmp`); liste-cadeau-regles 8/8; storefront and buyer typecheck green (tests included); every argument-free Shop+ gate (25) passes.
+
+**What did not change.** No money rule, waterfall, contract shape, binding, secret or setting. No dependency added. Delivery is still priced from Shop+'s table (the founder's open decision).
+
+**Still open.** Other open items are held in the private batch record until their fixes deploy.
+
+---
+
+## 2026-12-07 · Batch 20 on Shop+ — DEPLOYED, MERGED, buyer site and reseller app published
+
+**Founder.** « Go » (2026-12-07 12:00 UTC): release in the report's order, Shop+ last: its service, then the buyer site and the reseller app. The deploy waited for his approval in the `production` environment.
+
+**Deployed from the designated branch at `85ce216`, before the merge.** storefront-deploy 147 green at 14:42 UTC: « PROVENANCE OK — live Worker is 85ce216… speaking canon 3.35.0 », « CUSTODY ARMED — all four wires present on the live Worker », « SMOKE OK — CheckoutDO is live and refuses by name ».
+
+**Merge.** PR #25 (ci 793 green) merged as `256c507` (merge commit) at 14:43 UTC. On main: ci 794 green. pwa-preview 552 green at 15:16 UTC: « publish allowed — 256c507… is main's newest commit and ci is green on it », « NEW ADDRESS OK », and the buyer site now serves its release stamp. expo-preview 585 green at 15:16 UTC: the reseller app update was published (preview branch, message `main@256c507…`).
+
+**Live check.** service-canon-drift 517 (on the merge push) was red only on the buyer site, whose release stamp did not exist until this publish; storefront was already « OK: live runs main ». service-canon-drift 518, dispatched on main after the publish, green at 15:17 UTC: storefront « OK: live runs main », buyer site « canon=3.35.0 live=256c507 main=256c507 — OK ». The scheduled board on the old main had failed on 2026-12-05 and 2026-12-06 on one crossing test against Séra's newer main (the rider-refusal crossing); this batch's test change for it is on main now, and ci 794 ran the crossings green against Séra main and Boutik+ main. Batch 20 is fully released on Shop+.
+
+---
+
 ## 2026-12-07 · Batch 20 on Shop+ — canon 3.35.0, the shared checks, the live check three times a day, the order's money, doors, accounts and checks, and the screens' approved words · coordinator + lanes P37 and P39 · on the branch, NOT merged, NOT deployed
 
 **Founder.** « You can start working on the next batch » (2026-12-06 17:07 UTC): build only; nothing merges or deploys before his word on the batch report. His batch 19 choices card (« Yes, all of them », 2026-12-03 18:39 UTC) gave the library check and the live check three times a day; his batch 20 choices card (« Yes, all of them », 2026-12-06 17:58 UTC) gave canon 3.35.0, including « no photo means not on sale » on the Boutik+ side, which the crossing tests here now meet.

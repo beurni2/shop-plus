@@ -642,15 +642,20 @@ export function httpQuotePort(baseUrl: string): QuotePort {
       } catch {
         return { status: 'unreadable' };
       }
+      // BOUNDED, like the order read: she is at her door, and a request that
+      // never settles would leave her waiting with nothing to press. An answer
+      // that does not come in time is `unreachable` — never « not paid »: the
+      // screen then watches her order (`orderState`'s pattern and bound).
       let res: Response;
+      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      const stall = ctrl === null ? null : setTimeout(() => ctrl.abort(), LECTURE_COMMANDE_TIMEOUT_MS);
       try {
-        res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: payload,
-        });
+        const init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload };
+        res = await fetch(url, ctrl === null ? init : { ...init, signal: ctrl.signal });
       } catch {
         return { status: 'unreachable' };
+      } finally {
+        if (stall !== null) clearTimeout(stall);
       }
       return readOrder(res);
     },

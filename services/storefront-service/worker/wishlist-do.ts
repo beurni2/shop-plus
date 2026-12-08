@@ -19,9 +19,11 @@
  *    This file is on the mint-path-entropy gate's named list.
  *
  * « OFFERT » ARRIVES ONLY FROM INSIDE: /entry/offert is reached exclusively
- * by the OrderDO's outbox wire at the CONFIRMED transition (provider webhook
- * truth). No public route maps to it — the /entry/* internal-only law every
- * DO in this Worker keeps. `absent` and `already` answer 200 like `marked`,
+ * by the OrderDO — on the provider's payment webhook, just before it confirms
+ * (so the first payment wins the wish), and by its outbox wire at the
+ * CONFIRMED transition. Provider webhook truth either way. No public route
+ * maps to it — the /entry/* internal-only law every DO in this Worker keeps.
+ * `absent`, `already` and `mine` answer 200 like `marked`,
  * deliberately: they are COMPLETE outcomes a retry cannot change, and a wire
  * that retried them forever would be a wire that never drains. The mark is
  * lifted the same way, from inside only: /entry/plus-offert, reached by the
@@ -131,13 +133,16 @@ export class WishlistDO {
       if (record?.livraison === undefined) return Response.json({ ok: false }, { status: 404 });
       // VITRINE-VRAIE-1 — WHERE the wishes live rides with the address: the
       // two readers (the quote and the order) refuse a gift asked on another
-      // boutique, or for an article she never wished for.
+      // boutique, or for an article she never wished for. And which wishes
+      // are already given, so a gift is never priced twice — pids only, the
+      // orders that gave them stay here.
       return Response.json({
         ok: true,
         nom: record.nom,
         livraison: record.livraison,
         slug: record.slug,
         pids: record.articles.map((a) => a.pid),
+        offerts: record.articles.filter((a) => a.offert !== undefined).map((a) => a.pid),
       });
     }
 
@@ -219,8 +224,10 @@ export class WishlistDO {
       return Response.json({ ok: true });
     }
 
-    /** INTERNAL WIRE ONLY — the OrderDO's offert outbox. Every outcome is a
-     *  200 the wire may mark delivered; only an unreadable body is a 400. */
+    /** INTERNAL WIRE ONLY — the OrderDO's offert outbox, and its payment
+     *  step, which asks first so the first payment wins (`already` = another
+     *  order holds the wish). Every outcome is a 200 the wire may mark
+     *  delivered; only an unreadable body is a 400. */
     if (request.method === 'POST' && pathname === '/entry/offert') {
       const body = (await request.json().catch(() => null)) as { pid?: unknown; orderId?: unknown } | null;
       const pid = body?.pid;

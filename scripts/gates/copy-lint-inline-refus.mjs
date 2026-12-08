@@ -161,8 +161,10 @@ const REFUS_VIEWS = ['generique', 'listing_unknown', 'not_found', 'listing_not_l
   'product_unavailable',
   // SP6 (founder ruling 2026-11-28) — her failed payment was collected anyway
   // and is being given back: a second « Payer » is refused, the way out is the boutique.
-  'paiement_rembourse'];
-const REFUS_SANS_ACTION = new Set(['no_secure_random', 'liste_contact_conflit', 'reseller_paused', 'boutique_hors_ligne', 'liste_hors_boutique']);
+  'paiement_rembourse',
+  // The wish was given by another friend first: no action, her way on is the list's own link.
+  'liste_deja_offert'];
+const REFUS_SANS_ACTION = new Set(['no_secure_random', 'liste_contact_conflit', 'reseller_paused', 'boutique_hors_ligne', 'liste_hors_boutique', 'liste_deja_offert']);
 for (const view of REFUS_VIEWS) {
   const fields = { overline: L(), titre: S(), phrase: S() };
   if (!REFUS_SANS_ACTION.has(view)) fields.libelle = L();

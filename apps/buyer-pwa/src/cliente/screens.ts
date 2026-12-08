@@ -1427,6 +1427,16 @@ const REFUS: Readonly<Record<string, RefusVue>> = {
     action: null,
     libelle: '',
   },
+  // The wish was given by another friend while she looked or paid: no
+  // retry can give it twice, so no action; her way on is the list's own
+  // link, where she can choose another gift.
+  liste_deja_offert: {
+    overline: t('cl.refus.liste_deja_offert.overline'),
+    titre: t('cl.refus.liste_deja_offert.titre'),
+    phrase: t('cl.refus.liste_deja_offert.phrase'),
+    action: null,
+    libelle: '',
+  },
   pay_at_door_not_eligible: {
     overline: t('cl.refus.pay_at_door_not_eligible.overline'),
     titre: t('cl.refus.pay_at_door_not_eligible.titre'),
@@ -2786,6 +2796,8 @@ export interface C8State {
   } | undefined;
   /** COLIS-FOURNISSEUR-1 — the one amount the service asked the operator for, once it answered. */
   readonly montantPorte?: number | undefined;
+  /** The automatic checks have stopped with the door still owed: she may ask again, or retry. */
+  readonly relance?: boolean | undefined;
 }
 
 export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State): string {
@@ -2805,6 +2817,12 @@ export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State)
       s.colis !== undefined && montantStr === '' ? '' : `<div class="cl-prov-body">${phraseOperateur(montantStr)}</div>`,
       `<div class="cl-prov-wait"><span class="cl-prov-dots"><span class="cl-prov-dot"></span><span class="cl-prov-dot"></span><span class="cl-prov-dot"></span></span><span>${OPERATEUR.attente}</span></div>`,
       `<div class="cl-prov-law">${OPERATEUR.porteLoi}</div>`,
+      // THE OPERATOR IS SILENT, NOT REFUSING: the waiting screen stays, and
+      // she gets the two ways on — ask again, or try the payment again.
+      s.relance === true
+        ? `<button class="cl-conf-relance" data-action="verifier-porte">${CONFIRMATION.attenteAction}</button>` +
+          `<button class="cl-conf-relance" data-action="reessayer-porte">${PORTE.echecAction}</button>`
+        : '',
       '</div>',
     ].join('');
   } else if (s.door === 'echec') {

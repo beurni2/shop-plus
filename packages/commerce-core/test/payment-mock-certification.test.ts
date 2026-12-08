@@ -243,3 +243,31 @@ describe('PAIEMENT-GARDE-1 — the mock answers after its call time', () => {
     }
   });
 });
+
+/**
+ * THE DOOR CONFIRMATION CARRIES THE PROVIDER'S OWN INSTANT. For the door leg,
+ * `envelope.serverTime` is the instant the provider confirmed the payment —
+ * not the instant the charge was asked. In this mock's virtual time the
+ * provider confirms when its webhook goes out (`webhookDelayMs` after the
+ * charge), and a redelivery is the SAME webhook, so it carries the same
+ * instant. No delay configured: the two instants are one, as before.
+ */
+describe('the door confirmation carries the instant the provider confirmed it', () => {
+  const porte = (key: string) => ({ orderId: 'ord-porte-1', paymentAttemptId: key, amount: 11_500, correlationId: 'corr-ord-porte-1', requestedAtIso: '2026-12-07T10:00:00.000Z', legType: 'door' as const });
+
+  it('confirmed 40 s after the ask: every copy of the door webhook says the confirmation instant', () => {
+    const provider = new MockPaymentProvider({ webhookDelayMs: 40_000, webhookCopies: 2 });
+    provider.initiateCharge(porte('door-lent-1'));
+    const portes = provider.webhookDeliveryPlan().filter((d) => d.event.name === 'payment.door_leg_confirmed.v1');
+    expect(portes).toHaveLength(2);
+    expect(portes.map((d) => d.event.envelope.serverTime)).toEqual(['2026-12-07T10:00:40.000Z', '2026-12-07T10:00:40.000Z']);
+  });
+
+  it('no delay: the confirmation instant is the ask instant', () => {
+    const provider = new MockPaymentProvider({});
+    provider.initiateCharge(porte('door-vite-1'));
+    const [d] = provider.webhookDeliveryPlan();
+    expect(d?.event.name).toBe('payment.door_leg_confirmed.v1');
+    expect(d?.event.envelope.serverTime).toBe('2026-12-07T10:00:00.000Z');
+  });
+});

@@ -303,9 +303,11 @@ export function acceptChargeForLeg(leg: RequiredLeg, echoedAmount: number): Char
 /**
  * What ends a charge attempt without a webhook: the two defence-in-depth
  * faults, and (PAYER-TIENT-1) the producer's refusal of the unit when her
- * payment starts — raised before any charge, so nothing was collected.
+ * payment starts — raised before any charge, so nothing was collected. And
+ * one that ends it ON its webhook: a gift whose wish another friend's payment
+ * won first (`liste_deja_offert`) — that money is then refunded in full.
  */
-export type ChargeFault = 'leg_key_not_durable' | 'provider_amount_divergence' | 'out_of_stock';
+export type ChargeFault = 'leg_key_not_durable' | 'provider_amount_divergence' | 'out_of_stock' | 'liste_deja_offert';
 
 /**
  * ═══ A REFUSAL THAT LEAVES NO EXIT IS NOT A REFUSAL, IT IS A TRAP ═══

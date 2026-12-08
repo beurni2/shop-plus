@@ -49,7 +49,9 @@ const { mf, persist } = regleWorker({
     PAYMENT_SANDBOX_BEHAVIOR: JSON.stringify({ timeoutFirstNInitiates: 1 }),
     STUCK_SAGA_TTL_MS: String(STUCK_TTL_MS),
   },
-  offer: offerDouble({ supplier: false, refusals: 0 }),
+  // Boutik+ knows the product and has units to set aside: a product it does
+  // not know is now refused by name. Enough units that no walk here runs out.
+  offer: offerDouble({ supplier: false, refusals: 0, stock: new Map([['pv-rr-1', 100]]) }),
 });
 afterAll(async () => {
   await mf.dispose();

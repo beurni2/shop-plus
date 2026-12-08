@@ -108,8 +108,10 @@ export function monterSuiviArticle(
       },
       remise: (id, ref) => port.remise(id, ref),
       // Her door, under the holder that paid the panier; without it (a phone
-      // that lost it) the door road is withheld, never faked.
-      ...(titulaire !== null
+      // that lost it) the door road is withheld, never faked. An article in a
+      // package has no door of its own — the service refuses it there — so
+      // only an article travelling alone is given this one.
+      ...(titulaire !== null && colis === undefined
         ? {
             payerALaPorte: (id: string, essai: number) => {
               const cmd = orderCommandIdFor(`${id}#porte`, essai, args.session);
@@ -121,8 +123,11 @@ export function monterSuiviArticle(
         : {}),
       // COLIS-FOURNISSEUR-1 — ONE door payment for what she keeps of the
       // package, under the panier's holder, through its payment. Withheld
-      // like the single door when the holder or a sibling was lost.
-      ...(colis !== undefined && titulaire !== null && membres.length === colis.orderIds.length
+      // like the single door when the holder was lost. An article she has
+      // closed with « C'est terminé » has left this phone's record (it was
+      // given back or delivered — there is nothing left to pay for it); the
+      // others still travel, and are paid, as one.
+      ...(colis !== undefined && titulaire !== null
         ? {
             colis: {
               articles: membres,
