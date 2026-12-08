@@ -542,7 +542,9 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
         eligibleVariants: [], zones: [],
         effective: new Date(maintenant - 86_400_000).toISOString(), expiry: new Date(maintenant + 180 * 86_400_000).toISOString(),
       },
-      available: 20,
+      // Every crossing in this file orders one unit of it (20 through crossing 7,
+      // one more for crossing 8): the seed is a budget, kept above the count.
+      available: 30,
       asOf: new Date(maintenant).toISOString(),
       assets: photoOffre('seed-p18-1'),
     });
