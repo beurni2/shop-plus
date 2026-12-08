@@ -4,9 +4,9 @@
     "storefront-service": {
       "kind": "worker",
       "floor": {
-        "sha": "85ce216a5c31fa7f43a1b21b7de7935d6ad3a695",
-        "label": "storefront-deploy 147",
-        "why": "From this release the buyer's own phone number is fixed when she pays; below it, a money rule would be judged on a number she can still change, and moving forward again could not undo that decision."
+        "sha": "2a73b1a12e9324d681a44cca801c17c2bc4f41c4",
+        "label": "storefront-deploy 149",
+        "why": "From batch 23, Boutik+ closes the older road for voice notes; storefront-deploy 149 is the first release that sends them by the private road, so below it a voice note sent with an order would not be kept (the order itself still goes through)."
       },
       "known": [
         { "id": "c5844651-55ed-419f-907e-d4d3958b8043", "sha": "85ce216a5c31fa7f43a1b21b7de7935d6ad3a695", "label": "storefront-deploy 147" },

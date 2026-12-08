@@ -14,21 +14,12 @@ Cloudflare keeps older versions of each service. Rolling back points the service
 
 Each service has a **floor**: the oldest release that reads everything the service may have stored without misreading it. It is written in `docs/runbooks/rollback-floors.json`, and the rollback checks it before anything changes.
 
-- **`storefront-service`: storefront-deploy 147** (commit `85ce216`). From this release the buyer's own phone number is fixed when she pays. Below it, a money rule would be judged on a number she can still change, and moving forward again could not undo that decision.
+- **`storefront-service`: storefront-deploy 149** (commit `2a73b1a`). From batch 23, Boutik+ closes the older road for voice notes. Storefront-deploy 149 is the first release that sends them by the private road, so below it a voice note sent with an order would not be kept (the order itself still goes through).
 
 The rollback goes **never below the floor**. The floor only goes up, and **only the founder raises it**: raising it means editing that file, which he approves like any change.
 
-**What pauses at the floor.** Going back to storefront-deploy 147 never breaks what is stored (if it did, the floor would be wrong). Some newer work simply waits until the service moves forward again:
+**What pauses at the floor.** Going back to storefront-deploy 149 never breaks what is stored (if it did, the floor would be wrong). Some newer work simply waits until the service moves forward again:
 
-- What storefront-deploy 148 added: for example, a gift held for a payment that came after its attempt ended is not offered again yet.
-- A payment the provider accepted but never confirmed does not end by itself after the usual wait: the order stays « waiting for payment » and her items stay held.
-- A basket payment the provider accepted, that a newer release then ended at the usual wait, can be read by 147 as a payment still open. Its address erase then waits until the service moves forward again. This is a pause, not a misreading.
-- A basket paid at the door that the provider never answered is not asked again after the usual wait: her « Payer » keeps waiting for the provider.
-- A door payment cut off while the provider was being asked is not watched, so it does not come up on « À vérifier » by itself.
-- A phone number a buyer typed at the door for an order that was never created is not erased on its own clock. Once the service moves forward, such a number gets its erase date the next time a door payment is tried on that same price; a number never tried again keeps no erase date of its own.
-- When a refusal at the door is recorded, its answer goes back to its older form.
-- A voice note sent again on a payment retry is stored again, and the first recording is left without its erase date.
-- Voice notes: storefront-deploy 147 and 148 send them by the older road, which needs the key `MEDIA_WRITE_KEY`. Keep that key on `storefront-service` until a later release closes that road; without it, a note sent after a rollback is not kept (the order still goes through).
 - After each release, the service walks its orders once to set the date each buyer's address is erased; an older release does not walk again. The walk remembers only the commit its release was built from. So the orders the older release handled get their date only from a release built from a newer commit of `main`: running storefront-deploy again on the same commit does not walk again.
 - The founder's « Signaler » on his console goes back to its older rules: it no longer waits for the rider to record that the buyer refused, it no longer counts one package as one refusal, and a refusal cannot be taken back (the console's rows no longer say which orders it may be done for).
 - A refusal the founder took back: if « Signaler » is pressed again on that same order, an older release answers with the refusal as it first stood. It records nothing new, and what the buyer may do stays as the take-back left it.
