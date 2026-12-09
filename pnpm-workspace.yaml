@@ -46,13 +46,13 @@ onlyBuiltDependencies:
 # be2199c — lives in JOURNAL.md under the slice that made it.
 #
 # INSTALLED (verified 2026-12-09): canon 3.40.0, every package from the one
-# commit e40f3a9 — contracts, kernel-types and ui-tokens through the three
+# commit 49b4d4b — contracts, kernel-types and ui-tokens through the three
 # overrides below, and i18n, certification, taxonomy and recorded-answers
 # pinned to that same commit in each manifest that names them. A repin moves
 # this line, the overrides and every manifest together, in one commit; then
 # ask the installed package (`node -p "require('@platform/contracts/package.json').version"`
 # from a package that depends on it), never the manifest.
 overrides:
-  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#e40f3a900c754a5316779be411cab197391ffa21&path:packages/kernel-types"
-  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#e40f3a900c754a5316779be411cab197391ffa21&path:packages/contracts"
-  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#e40f3a900c754a5316779be411cab197391ffa21&path:packages/ui-tokens"
+  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#49b4d4b1344268c107d5b88694a40f9022d6d843&path:packages/kernel-types"
+  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#49b4d4b1344268c107d5b88694a40f9022d6d843&path:packages/contracts"
+  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#49b4d4b1344268c107d5b88694a40f9022d6d843&path:packages/ui-tokens"
