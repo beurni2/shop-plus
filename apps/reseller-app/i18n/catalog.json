@@ -3402,6 +3402,12 @@
   "screenClass": "status"
  },
  {
+  "key": "compte.trop_inscriptions",
+  "fr": "Beaucoup d'inscriptions aujourd'hui. Réessayez demain.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
   "key": "compte.trop_vite",
   "fr": "Trop de demandes d'un coup. Dans une minute, ça repart.",
   "register": "neutral",
