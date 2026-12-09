@@ -25,6 +25,7 @@ The rollback goes **never below the floor**. The floor only goes up, and **only 
 - A refusal the founder took back: if « Signaler » is pressed again on that same order, an older release answers with the refusal as it first stood. It records nothing new, and what the buyer may do stays as the take-back left it.
 - A buyer's number written another way (with or without the 0, or with 226 in front) is found only as it was typed: her refusals and her account kept under another way of writing it are not seen. An account she opens while the older release runs, typing her number another way, stays a second account once the service moves forward: nothing joins the two.
 - A parcel lost on the road: Shop+ does not tell Boutik+ yet. A note already waiting is kept, and goes out once the service moves forward again, the next time that order is worked on. A parcel lost while the older release runs gets no note.
+- A gift a friend paid for after the buyer had taken that wish off her list: if the payment is refunded while the older release runs, the wish stays on her list as one of her own, as it did before batch 24.
 
 ### The easy road: the « rollback » workflow
 

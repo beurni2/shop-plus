@@ -30,6 +30,14 @@ export const LISTE_TOKEN = /^[A-Za-z0-9_-]{32}$/;
  *  articles au plus ») instead of spending the wire on a certain refusal. */
 export const LISTE_MAX_ARTICLES = 20;
 
+/** Her liste's name as the service accepts it (`NOM_LISTE` in
+ *  storefront-service/src/wishlist-core.ts — a test holds the two equal):
+ *  every Latin letter, ɛ ɔ ŋ ʋ included, the marks a keyboard adds after a
+ *  letter (the invisible U+034F left out), digits, space, hyphen, dot, both
+ *  apostrophes; at least one letter; 24 at most. Checked here so a name the
+ *  service cannot show is told while under her thumb. */
+export const NOM_LISTE = /^(?=.*\p{L})[\p{Script=Latin}\u0300-\u034E\u0350-\u036F0-9'’. -]{1,24}$/u;
+
 /** The liste as the service projects it — the ONLY shape a friend ever sees.
  *  LISTE-ADRESSE: `livraison` says WHETHER the creator stored an address —
  *  a bare boolean, never a byte of the address itself. */
@@ -75,6 +83,8 @@ export interface ListeCreee {
 export type ListeCreation =
   | { readonly status: 'creee'; readonly liste: ListeCreee; readonly noteVocale?: 'gardee' | 'perdue' }
   | { readonly status: 'refus' }
+  /** The service could not show her name (an older page sent it unchecked). */
+  | { readonly status: 'nom' }
   | { readonly status: 'hors-ligne' };
 export type ListeLecture = { readonly status: 'liste'; readonly liste: ListePublique } | { readonly status: 'introuvable' } | { readonly status: 'hors-ligne' };
 export type ListeModification = { readonly status: 'modifiee'; readonly liste: ListePublique } | { readonly status: 'refus' } | { readonly status: 'hors-ligne' };
@@ -211,6 +221,29 @@ async function lireBornee(url: string, init: RequestInit = {}): Promise<{ readon
   }
 }
 
+/**
+ * A WRITE to her liste, bounded like the reads: an act that never settles
+ * would leave every liste button asleep. Past the limit it is `null` —
+ * « hors-ligne », the honest « try again »; the service may still have
+ * applied it, and her next read says so.
+ */
+async function envoyerBorne(url: string, init: RequestInit): Promise<{ readonly res: Response; readonly corps: unknown } | null> {
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const stall = ctrl === null ? null : setTimeout(() => ctrl.abort(), LECTURE_LISTE_TIMEOUT_MS);
+  try {
+    let res: Response;
+    try {
+      res = await fetch(url, ctrl !== null ? { ...init, signal: ctrl.signal } : init);
+    } catch {
+      return null;
+    }
+    const corps: unknown = await res.json().catch(() => null);
+    return ctrl?.signal.aborted === true ? null : { res, corps };
+  } finally {
+    if (stall !== null) clearTimeout(stall);
+  }
+}
+
 /** The REAL adapter — the storefront-service liste doors. */
 export function httpListePort(base: string): ListePort {
   // A closure, not a method, so `fermer`'s already-closed re-read cannot
@@ -225,27 +258,25 @@ export function httpListePort(base: string): ListePort {
   };
   return {
     async creer(slug, nom, pids, telephone, livraison): Promise<ListeCreation> {
-      let res: Response;
-      try {
-        res = await fetch(`${base}/listes`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          // The service's exact-key allowlist, built as ONE literal — the
-          // quote-port law: an unknown key is refused by name over there,
-          // and no other key can ride from here. An absent opt-in or an
-          // absent address is absent bytes, never an empty shape.
-          body: JSON.stringify({
-            slug, nom, pids,
-            ...(telephone !== undefined && telephone !== '' ? { telephone } : {}),
-            ...(livraison !== undefined ? { livraison } : {}),
-          }),
-        });
-      } catch {
-        return { status: 'hors-ligne' };
-      }
-      const body = (await res.json().catch(() => null)) as
-        | { ok?: boolean; token?: unknown; editCle?: unknown; liste?: unknown; noteVocale?: unknown }
+      const envoi = await envoyerBorne(`${base}/listes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        // The service's exact-key allowlist, built as ONE literal — the
+        // quote-port law: an unknown key is refused by name over there,
+        // and no other key can ride from here. An absent opt-in or an
+        // absent address is absent bytes, never an empty shape.
+        body: JSON.stringify({
+          slug, nom, pids,
+          ...(telephone !== undefined && telephone !== '' ? { telephone } : {}),
+          ...(livraison !== undefined ? { livraison } : {}),
+        }),
+      });
+      if (envoi === null) return { status: 'hors-ligne' };
+      const { res } = envoi;
+      const body = envoi.corps as
+        | { ok?: boolean; reason?: unknown; field?: unknown; token?: unknown; editCle?: unknown; liste?: unknown; noteVocale?: unknown }
         | null;
+      if (res.status === 400 && body?.reason === 'bad_field' && body.field === 'nom') return { status: 'nom' };
       if (!res.ok || body?.ok !== true) return { status: 'refus' };
       const liste = lireListeWire(body.liste);
       if (liste === undefined || typeof body.token !== 'string' || typeof body.editCle !== 'string') {
@@ -259,35 +290,29 @@ export function httpListePort(base: string): ListePort {
     },
     lire,
     async modifier(token, editCle, pids, nom): Promise<ListeModification> {
-      let res: Response;
-      try {
-        res = await fetch(`${base}/listes/${encodeURIComponent(token)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          // The update door's exact-key allowlist as ONE literal — an absent
-          // `nom` is absent bytes (keep the stored name); no other key can
-          // ride from here.
-          body: JSON.stringify({ editCle, ...(nom !== undefined && nom !== '' ? { nom } : {}), pids }),
-        });
-      } catch {
-        return { status: 'hors-ligne' };
-      }
-      const body = (await res.json().catch(() => null)) as { ok?: boolean; liste?: unknown } | null;
+      const envoi = await envoyerBorne(`${base}/listes/${encodeURIComponent(token)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        // The update door's exact-key allowlist as ONE literal — an absent
+        // `nom` is absent bytes (keep the stored name); no other key can
+        // ride from here.
+        body: JSON.stringify({ editCle, ...(nom !== undefined && nom !== '' ? { nom } : {}), pids }),
+      });
+      if (envoi === null) return { status: 'hors-ligne' };
+      const { res } = envoi;
+      const body = envoi.corps as { ok?: boolean; liste?: unknown } | null;
       if (!res.ok || body?.ok !== true) return { status: 'refus' };
       const liste = lireListeWire(body.liste);
       return liste === undefined ? { status: 'refus' } : { status: 'modifiee', liste };
     },
     async fermer(token, editCle): Promise<ListeFermeture> {
-      let res: Response;
-      try {
-        res = await fetch(`${base}/listes/${encodeURIComponent(token)}/fermer`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ editCle }),
-        });
-      } catch {
-        return { status: 'hors-ligne' };
-      }
+      const envoi = await envoyerBorne(`${base}/listes/${encodeURIComponent(token)}/fermer`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ editCle }),
+      });
+      if (envoi === null) return { status: 'hors-ligne' };
+      const { res } = envoi;
       if (res.ok) return { status: 'fermee' };
       // The door's 404 is DELIBERATELY uniform (wrong key ≡ absent liste —
       // no oracle server-side). On HER OWN device the distinction matters:

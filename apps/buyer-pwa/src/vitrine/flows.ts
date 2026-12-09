@@ -18,7 +18,7 @@ import { inPanier, togglePanier } from './panier';
 import { t } from '../i18n';
 import { deployBaseFromPath, recordVitrineArrival, signedHref, vitrineHref } from '../vitrine-link';
 import { demoStorefrontPort, resolveStorefrontPort, VitrineOffline, VitrinePause, type StorefrontProfilePort } from './profile';
-import { garderListe, listeGardee, oublierListe, resolveListePort, LISTE_MAX_ARTICLES, type ListeLecture, type ListeLivraison } from './liste';
+import { garderListe, listeGardee, oublierListe, resolveListePort, LISTE_MAX_ARTICLES, NOM_LISTE, type ListeLecture, type ListeLivraison } from './liste';
 import { creerEnregistreurNote, type EnregistreurNote, type NoteEnregistree } from '../cliente/voice-note';
 import { localStorageOrUndefined, villeDe } from '../cliente/quote-port';
 import { sessionActive, sessionGardee } from '../compte/garde';
@@ -785,7 +785,49 @@ export function mountVitrine(
       ev.preventDefault();
       el.click();
     }
+    // HER LISTE SHEET IS A DIALOG: Échap closes it the way its × does, and Tab
+    // walks its own controls only, round and round — never the page under it.
+    const feuille = root.querySelector<HTMLElement>('[data-role="liste-sheet"]');
+    if (feuille === null) return;
+    if (ev.key === 'Escape') {
+      ev.preventDefault();
+      feuille.querySelector<HTMLElement>('[data-action="liste-fermer"]')?.click();
+    } else if (ev.key === 'Tab') {
+      const cibles = focalisables(feuille);
+      if (cibles.length === 0) return;
+      const premier = cibles[0]!;
+      const dernier = cibles[cibles.length - 1]!;
+      const ici = document.activeElement;
+      if (ev.shiftKey && (ici === premier || !feuille.contains(ici))) {
+        ev.preventDefault();
+        dernier.focus();
+      } else if (!ev.shiftKey && (ici === dernier || !feuille.contains(ici))) {
+        ev.preventDefault();
+        premier.focus();
+      }
+    }
   });
+  // …and focus follows it: in when a sheet opens (or one face replaces
+  // another under her focus), back onto what opened it when it closes.
+  if (typeof MutationObserver === 'function') {
+    let ouvreur: HTMLElement | null = null;
+    let ouverte = false;
+    new MutationObserver(() => {
+      const feuille = root.querySelector<HTMLElement>('[data-role="liste-sheet"]');
+      if (feuille !== null) {
+        if (!ouverte) {
+          const avant = document.activeElement;
+          ouvreur = avant instanceof HTMLElement && avant !== document.body ? avant : null;
+        }
+        ouverte = true;
+        if (!feuille.contains(document.activeElement)) (focalisables(feuille)[0] ?? feuille).focus();
+      } else if (ouverte) {
+        ouverte = false;
+        if (ouvreur !== null && ouvreur.isConnected) ouvreur.focus();
+        ouvreur = null;
+      }
+    }).observe(root, { childList: true, subtree: true });
+  }
 
   root.addEventListener('click', (ev) => {
     const target = (ev.target as HTMLElement).closest('[data-action]');
@@ -1079,6 +1121,9 @@ export function mountVitrine(
       // never fix.
       if (pids.length > LISTE_MAX_ARTICLES) return direAlerte(t('vit.liste_trop'));
       if (nom === '') return direAlerte(t('vit.liste_nom_manque'));
+      // The service's own name rule, mirrored INLINE: a sign it cannot show
+      // (an emoji, another script) is told while the field is under her thumb.
+      if (!NOM_LISTE.test(nom)) return direAlerte(t('vit.liste_nom_signe'));
       // LISTE-MERCI — the optional WhatsApp opt-in. Present, it must satisfy
       // the SAME bands `whatsappDigits` will apply server-side (8 Burkina
       // digits, or 10–15 international — a bare 9 is neither), so she learns
@@ -1122,7 +1167,7 @@ export function mountVitrine(
         if (res.status !== 'creee') {
           bouton.disabled = false;
           bouton.textContent = t('vit.liste_creer_cta');
-          direAlerte(t('vit.liste_erreur'));
+          direAlerte(t(res.status === 'nom' ? 'vit.liste_nom_signe' : 'vit.liste_erreur'));
           return;
         }
         // The handle is kept BEFORE the link is shown, so a phone that dies
@@ -1178,7 +1223,10 @@ export function mountVitrine(
         if (sheet !== null) sheet.outerHTML = renderListeFermerConfirm(t('vit.liste_fermer_question'));
         return;
       }
-      if (action === 'liste-ajouter' && actuels.length >= LISTE_MAX_ARTICLES) return direAlerte(t('vit.liste_trop'));
+      // The twenty bind HER OWN wishes: a gift a friend made is not one she
+      // added, so it never takes one of her places (the service's own rule).
+      const siennes = listeEnGestion.filter((a) => !a.offert).length;
+      if (action === 'liste-ajouter' && siennes >= LISTE_MAX_ARTICLES) return direAlerte(t('vit.liste_trop'));
       const pids = action === 'liste-retirer' ? actuels.filter((p) => p !== pid) : [...actuels, pid];
       const boutons = [...root.querySelectorAll<HTMLButtonElement>('[data-role="liste-sheet"] .vt-liste-row-btn')];
       for (const b of boutons) b.disabled = true;
@@ -1331,6 +1379,13 @@ export function mountVitrine(
       chargerListe();
     }
   });
+}
+
+/** What a keyboard can reach inside an element, in document order. */
+function focalisables(el: HTMLElement): HTMLElement[] {
+  return [
+    ...el.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'),
+  ].filter((c) => !(c as HTMLButtonElement).disabled && c.closest('[hidden]') === null && c.getClientRects().length > 0);
 }
 
 /** Flip every heart carrying this pid — exported so the sync is testable by

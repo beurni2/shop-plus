@@ -28,6 +28,9 @@ export * from '../../../packages/commerce-core/dist/mocks/payment-provider-mock.
 // (the digest is the caller's, no `node:crypto` in the vault), so the Worker's
 // webhook door can PARK poison instead of dropping the bytes it refused.
 export * from '../../../packages/commerce-core/dist/dlq.js';
+// The shop-name rules (SP5.2), one list for the service and the reseller app's
+// short code. Plain TypeScript, no clock and no network, like its siblings.
+export * from '../../../packages/commerce-core/dist/store-name-policy.js';
 
 /**
  * ═══ THE VAULT, NARROWED FOR THE WORKER BUNDLE — READ-ONLY, NOT REWRITTEN ═══

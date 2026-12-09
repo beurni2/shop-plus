@@ -15,5 +15,6 @@ export * from './reconcile.js';
 export * from './ledger.js';
 export * from './problem-path.js';
 export * from './dlq.js';
+export * from './store-name-policy.js';
 export * from './mocks/payment-provider-mock.js';
 export * from './mocks/sera-eligibility-mock.js';

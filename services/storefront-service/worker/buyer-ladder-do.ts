@@ -121,10 +121,11 @@ const idsLus = (v: unknown): string[] | null =>
     : null;
 
 /**
- * When a fault happened, for recomputing her record without one taken back:
- * its own instant; on an entry an earlier release wrote at the second rung,
- * the instant its window was opened from; otherwise the instant the router
- * read on the order's own stored Séra event (`instants`).
+ * The instant a fault is replayed at, for recomputing her record without one
+ * taken back: its own instant; on an entry an earlier release wrote at the
+ * second rung, the instant its window was opened from; otherwise the instant
+ * the router read on the order's own stored Séra event (`instants`). Where it
+ * stands in the order is a separate question (`ordreDe`).
  */
 function instantDe(orderId: string, e: RefusApplique, instants: Record<string, string>): string | undefined {
   if (e.at !== undefined) return e.at;
@@ -133,6 +134,16 @@ function instantDe(orderId: string, e: RefusApplique, instants: Record<string, s
     return new Date(Date.parse(fin) - PREPAY_ONLY_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
   }
   return instants[orderId];
+}
+
+/**
+ * Where a fault stands in the order they happened: its own instant, else the
+ * instant Séra recorded the refusal. Every entry an earlier release wrote is
+ * put on Séra's clock, the second rung's too, so that two of them are never
+ * compared across two clocks.
+ */
+function ordreDe(orderId: string, e: RefusApplique, instants: Record<string, string>): string | undefined {
+  return e.at ?? instants[orderId];
 }
 
 interface Env {
@@ -283,9 +294,11 @@ export class BuyerLadderDO {
      * press answers the same, as a replay. INTERNAL ONLY: the founder's
      * key-C door names the bag from the order's own record.
      *
-     * An entry an earlier release wrote carries no instant; the second rung's
-     * is read off its own window, and any other is asked of the router
-     * (`instants_needed`), which reads it on that order's stored Séra event.
+     * An entry an earlier release wrote carries no instant: each one's Séra
+     * instant is asked of the router (`instants_needed`), which reads it on
+     * that order's stored Séra event. They are put in order on that clock and
+     * each is replayed at the instant its record was built on — the second
+     * rung's own window, else Séra's.
      */
     if (request.method === 'POST' && pathname === '/entry/refusal/cancel') {
       const body = (await request.json().catch(() => null)) as { orderIds?: unknown; at?: unknown; instants?: unknown } | null;
@@ -318,17 +331,17 @@ export class BuyerLadderDO {
         return Response.json({ ok: true, cancelled: dejaPris.e.reason, orderId: dejaPris.id, record, replay: true });
       }
 
-      const debout: { id: string; e: RefusApplique; instant: string | undefined }[] = [];
+      const debout: { id: string; e: RefusApplique; ordre: string | undefined; instant: string | undefined }[] = [];
       for (const [cle, e] of await this.state.storage.list<RefusApplique>({ prefix: 'refus:' })) {
         const id = cle.slice('refus:'.length);
         if (id === cible.id || e.annuleLe !== undefined) continue;
-        debout.push({ id, e, instant: instantDe(id, e, instants) });
+        debout.push({ id, e, ordre: ordreDe(id, e, instants), instant: instantDe(id, e, instants) });
       }
-      const manquants = debout.filter((d) => d.instant === undefined).map((d) => d.id);
+      const manquants = debout.filter((d) => d.ordre === undefined).map((d) => d.id);
       if (manquants.length > 0) {
         return Response.json({ ok: false, reason: 'instants_needed', orderIds: manquants }, { status: 409 });
       }
-      debout.sort((a, b) => (a.instant! < b.instant! ? -1 : a.instant! > b.instant! ? 1 : a.id < b.id ? -1 : 1));
+      debout.sort((a, b) => (a.ordre! < b.ordre! ? -1 : a.ordre! > b.ordre! ? 1 : a.id < b.id ? -1 : 1));
       const buyerRef = (await this.state.storage.get<string>('buyerRef')) ?? 'anonyme';
       let record = eligibiliteInitiale(buyerRef);
       for (const d of debout) record = appliquerRefus(record, d.e.reason, d.instant!).record;

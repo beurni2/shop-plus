@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   applyListeUpdate,
   applyOffert,
+  depassePlafond,
+  pidsOfferts,
   projectListe,
   retirerOffert,
   validateListeCreate,
@@ -120,10 +122,21 @@ describe('applyOffert — first-wins forever', () => {
     expect(encore.record.articles[0]!.offert).toEqual({ orderId: 'ord-a', at: '2026-08-25T09:00:00.000Z' });
   });
 
-  it('a pid not on the liste is a COMPLETE outcome, not an error', () => {
+  it('a paid gift for an article she removed before the payment came back brings it back, marked given', () => {
     const out = applyOffert(record([{ pid: 'pv-1' }]), 'pv-autre', 'ord-a', '2026-08-25T09:00:00.000Z');
-    expect(out.status).toBe('absent');
-    expect(out.record.articles).toEqual([{ pid: 'pv-1' }]);
+    expect(out.status).toBe('marked');
+    expect(out.record.articles).toEqual([{ pid: 'pv-1' }, { pid: 'pv-autre', offert: { orderId: 'ord-a', at: '2026-08-25T09:00:00.000Z', ramene: true } }]);
+  });
+
+  it('even past twenty — the twenty bind her own wishes only, and her own 21st addition is still refused', () => {
+    const siennes = Array.from({ length: 20 }, (_, i) => `pv-${i + 1}`);
+    const out = applyOffert(record(siennes.map((pid) => ({ pid }))), 'pv-cadeau', 'ord-a', '2026-08-25T09:00:00.000Z');
+    expect(out.status).toBe('marked');
+    expect(out.record.articles).toHaveLength(21);
+    expect(out.record.articles[20]).toEqual({ pid: 'pv-cadeau', offert: { orderId: 'ord-a', at: '2026-08-25T09:00:00.000Z', ramene: true } });
+    const offerts = pidsOfferts(out.record);
+    expect(depassePlafond([...siennes, 'pv-cadeau'], offerts), 'the gift takes none of her twenty places').toBe(false);
+    expect(depassePlafond([...siennes, 'pv-cadeau', 'pv-21'], offerts), 'her own 21st addition').toBe(true);
   });
 });
 
@@ -143,6 +156,19 @@ describe('retirerOffert — a refunded gift is offered again, by its own order o
     const out = retirerOffert(r, 'pv-1', 'ord-autre');
     expect(out.status).toBe('not_ours');
     expect(out.record).toBe(r);
+  });
+
+  it('a gift that came back after she took the wish off leaves with its refund — through her edits, never as a wish of hers', () => {
+    const siennes = Array.from({ length: 20 }, (_, i) => `pv-${i + 1}`);
+    const revenu = applyOffert(record(siennes.map((pid) => ({ pid }))), 'pv-cadeau', 'ord-a', marque.at).record;
+    // Her phone sends every row it shows on each edit, the given one included: the mark rides it whole.
+    const edite = applyListeUpdate(revenu, { pids: [...siennes, 'pv-cadeau'] });
+    const out = retirerOffert(edite, 'pv-cadeau', 'ord-a');
+    expect(out.status).toBe('cleared');
+    expect(out.record.articles, 'her twenty, and the gift gone').toEqual(siennes.map((pid) => ({ pid })));
+    // CONTROL — a wish she put back herself before the payment came in is hers: the refund leaves it as her wish.
+    const sienne = applyOffert(record([{ pid: 'pv-cadeau' }]), 'pv-cadeau', 'ord-a', marque.at).record;
+    expect(retirerOffert(sienne, 'pv-cadeau', 'ord-a').record.articles).toEqual([{ pid: 'pv-cadeau' }]);
   });
 
   it('an unmarked pid, or one no longer on the liste, is a complete outcome that changes nothing', () => {

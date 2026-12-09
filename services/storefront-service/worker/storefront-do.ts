@@ -9,6 +9,7 @@ import {
   decideRemoveVoiceNote,
   decideSetVoiceNote,
   decideToggle,
+  refuseCreate,
   slugFromShortCode,
   type CreateDecision,
   type CreateStorefrontCommand,
@@ -19,7 +20,7 @@ import {
 import { PACKAGE_ORDERS_MAX, PACKAGE_ORDERS_MIN } from '@platform/contracts';
 import { decodeSur } from '../src/decode-sur.js';
 import { fusionnerMemoire } from '../src/colis-source.js';
-import { refuseStoreName } from '../src/store-name-policy.js';
+import { PAGE_DISPATCH } from './dispatch-index-do.js';
 
 /**
  * StorefrontDO — the DURABLE storefront authority (STOREFRONT-READ-PATH-1). One
@@ -264,6 +265,14 @@ export class StorefrontDO {
       if (!entry) return Response.json({ error: 'not_found' }, { status: 404 });
       return Response.json(entry.storefront);
     }
+    // Read by the router's create alone (through this object's own stub), so a
+    // create sent again for a shop that exists reaches the core's idempotent
+    // answer instead of today's name rule.
+    if (request.method === 'GET' && pathname === '/entry/create-command') {
+      const entry = await this.state.storage.get<StorefrontEntry>(ENTRY_KEY);
+      if (!entry) return Response.json({ error: 'not_found' }, { status: 404 });
+      return Response.json({ createCommandId: entry.createCommandId });
+    }
     // STOREFRONT-DELETE-1 — erase this instance's entry. Absent → honest 404
     // (never a phantom success); deleted returns the slug so the ROUTER can
     // clear the pointer + index (cross-instance acts live where the stubs do).
@@ -441,11 +450,17 @@ export default {
       } catch {
         return Response.json({ error: 'malformed' }, { status: 400 });
       }
-      // NOM-BOUTIQUE-1 (SP5.2) — a name the policy refuses is answered BEFORE
-      // the slug is claimed: a refused create must leave no pointer behind. The
-      // core applies the SAME function on the entry (one rule, two doors), so
-      // the two can never disagree about a name.
-      const nomRefuse = typeof cmd.name === 'string' ? refuseStoreName(cmd.name) : undefined;
+      // NOM-BOUTIQUE-1 (SP5.2) — what a new shop must keep (its name, quartier
+      // and category, and the letters of its code) is answered BEFORE the slug
+      // is claimed: a refused create must leave no pointer behind. The core
+      // applies the SAME function on the entry (one rule, two doors), so the
+      // two can never disagree. A create sent AGAIN for a shop that exists
+      // (same create command id) skips it: the core answers that replay
+      // `idempotent` before any name rule, and a shop made under an older rule
+      // must still get its own answer, never a 422 for a name it already has.
+      const deja = await sfStub(env, cmd.id).fetch(new Request('https://do/entry/create-command'));
+      const rejoue = deja.status === 200 && ((await deja.json()) as { createCommandId?: unknown }).createCommandId === cmd.commandId;
+      const nomRefuse = rejoue ? undefined : refuseCreate(cmd);
       if (nomRefuse !== undefined) {
         return Response.json({ status: 'refused', reason: nomRefuse }, { status: 422 });
       }
@@ -507,25 +522,43 @@ export default {
 
     // THE ADMIN LIST (RESELLER-STOREFRONT-WRITE-1) — key-gated at the composition
     // root (a GET, so the write gate skips it). Reads the write-once index, then
-    // the LIVE discoverable off each entry, so the list never shows stale state.
+    // the LIVE entry of each shop on the page, so the list never shows stale
+    // state — its name included, since a rename changes the entry, not the row.
+    //
+    // ONE PAGE AT A TIME: one read of the index plus one per shop on the page,
+    // under the platform's request budget however many shops exist. The page
+    // size and its ceiling are the dispatch pages' own (PAGE_DISPATCH), the
+    // shops in id order after `?cursor=`; the next page's cursor rides the
+    // `X-Suite` header, so the body stays the bare list every reader parses.
     if (request.method === 'GET' && pathname === '/storefronts') {
+      const params = new URL(request.url).searchParams;
+      const limitRaw = params.get('limit');
+      const limit = limitRaw === null ? PAGE_DISPATCH : Number(limitRaw);
+      if (!Number.isInteger(limit) || limit < 1 || limit > PAGE_DISPATCH) {
+        return Response.json({ error: 'malformed' }, { status: 400 });
+      }
+      const cursor = params.get('cursor');
       const idxRes = await indexStub(env).fetch(new Request('https://do/index'));
-      const rows = (await idxRes.json()) as IndexRow[];
+      const rows = ((await idxRes.json()) as IndexRow[])
+        .filter((r) => cursor === null || r.id > cursor)
+        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      const page = rows.slice(0, limit);
       const out = [];
-      for (const r of rows) {
+      for (const r of page) {
         const eRes = await sfStub(env, r.id).fetch(new Request('https://do/entry'));
-        const entry = eRes.status === 200 ? ((await eRes.json()) as { discoverable?: boolean; resellerId?: string }) : {};
-        // RESELLER-AUTH-1 — the owner rides the row, so the composition root can
-        // narrow the list to the caller's own shops when a session is presented.
+        const entry =
+          eRes.status === 200 ? ((await eRes.json()) as { discoverable?: boolean; resellerId?: string; name?: string }) : {};
+        // RESELLER-AUTH-1 — the owner rides the row.
         out.push({
           id: r.id,
           slug: r.slug,
-          name: r.name,
+          name: typeof entry.name === 'string' ? entry.name : r.name,
           discoverable: Boolean(entry.discoverable),
           ...(typeof entry.resellerId === 'string' ? { resellerId: entry.resellerId } : {}),
         });
       }
-      return Response.json(out);
+      const suite = rows.length > limit ? { 'X-Suite': page[page.length - 1]!.id } : undefined;
+      return Response.json(out, suite !== undefined ? { headers: suite } : {});
     }
 
     let m = /^\/storefronts\/([^/]+)\/(publish|unpublish)$/.exec(pathname);

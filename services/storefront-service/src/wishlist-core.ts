@@ -45,10 +45,15 @@ export const LISTE_TOKEN = /^[A-Za-z0-9_-]{32}$/;
 export const LISTE_REF = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** Her liste's name — a first name or a short phrase (« Awa », « Mariage de
- *  Rasmata »). French letters with their accents, digits, space, hyphen and
- *  both apostrophes a phone keyboard produces. Bounded at 24: a NAME, never
- *  a message field. */
-export const NOM_LISTE = /^[A-Za-zÀ-ÖØ-öø-ÿ0-9'’ -]{1,24}$/;
+ *  Rasmata », « Pɛɛlga », « Wẽnd-Yam »). Every letter of the Latin script —
+ *  the ɛ, ɔ, ŋ and ʋ of the languages spoken here included — with the accents
+ *  and tone marks a keyboard adds after a letter, digits, space, hyphen, dot
+ *  and both apostrophes. No other script, no symbol, no emoji, no invisible or
+ *  direction character (U+034F, the invisible joiner among the marks, is
+ *  left out), and at least one letter. Bounded at 24: a NAME, never a message
+ *  field. The buyer site checks the same pattern before sending (a test holds
+ *  the two equal). */
+export const NOM_LISTE = /^(?=.*\p{L})[\p{Script=Latin}\u0300-\u034E\u0350-\u036F0-9'’. -]{1,24}$/u;
 
 /** Vitrine slugs are minted lowercase (`aicha-4821`); the PWA's own path
  *  regex admits exactly this class. */
@@ -213,8 +218,11 @@ export interface ListeArticle {
   /** Present the moment a CONFIRMED order for this pid named the liste —
    *  first-wins, and kept until a refund of THAT order is decided (the gift
    *  will not arrive). The orderId is kept for the audit and for that check;
-   *  the PUBLIC projection reduces this to a boolean. */
-  readonly offert?: { readonly orderId: string; readonly at: string };
+   *  the PUBLIC projection reduces this to a boolean. `ramene` is set only
+   *  when the gift brought back a wish that was no longer on her liste: the
+   *  wish was never hers to keep, so its refund takes the row off rather than
+   *  leaving it as an open wish of hers. */
+  readonly offert?: { readonly orderId: string; readonly at: string; readonly ramene?: true };
 }
 
 export interface ListeRecord {
@@ -259,14 +267,28 @@ function dedupe(pids: readonly string[]): string[] {
   return out;
 }
 
-function readPids(value: unknown): ListeValidation<string[]> {
+/** `plafond` — the create caps what she asks for; an update's cap counts
+ *  only her own wishes, so it is applied where the liste is read
+ *  (`depassePlafond`), never here. */
+function readPids(value: unknown, plafond?: number): ListeValidation<string[]> {
   if (!Array.isArray(value) || value.length === 0) return { ok: false, error: 'bad_field', field: 'pids' };
   for (const pid of value) {
     if (typeof pid !== 'string' || !PID_SHAPE.test(pid)) return { ok: false, error: 'bad_field', field: 'pids' };
   }
   const pids = dedupe(value as string[]);
-  if (pids.length > LISTE_MAX_ARTICLES) return { ok: false, error: 'trop_d_articles', field: 'pids' };
+  if (plafond !== undefined && pids.length > plafond) return { ok: false, error: 'trop_d_articles', field: 'pids' };
   return { ok: true, value: pids };
+}
+
+/**
+ * THE CAP OF 20 BINDS HER OWN WISHES ONLY (founder, 2026-12-08). A wish a
+ * friend already gave is not one she adds: it stays on the liste whatever she
+ * sends, and it never counts toward the twenty — so a liste a gift took past
+ * twenty can still be edited, and her twenty-first wish of her own is still
+ * refused. `offerts` = the pids the liste holds as given.
+ */
+export function depassePlafond(pids: readonly string[], offerts: ReadonlySet<string>): boolean {
+  return pids.filter((pid) => !offerts.has(pid)).length > LISTE_MAX_ARTICLES;
 }
 
 export interface ListeCreateCommand {
@@ -291,7 +313,7 @@ export function validateListeCreate(body: unknown): ListeValidation<ListeCreateC
   }
   if (typeof r['slug'] !== 'string' || !SLUG_SHAPE.test(r['slug'])) return { ok: false, error: 'bad_field', field: 'slug' };
   if (typeof r['nom'] !== 'string' || !NOM_LISTE.test(r['nom'])) return { ok: false, error: 'bad_field', field: 'nom' };
-  const pids = readPids(r['pids']);
+  const pids = readPids(r['pids'], LISTE_MAX_ARTICLES);
   if (!pids.ok) return pids;
   // LISTE-MERCI — a PRESENT telephone must normalise to wa.me digits or the
   // create refuses BY NAME: the only thing this value will ever become is a
@@ -382,19 +404,30 @@ export function projectListe(record: ListeRecord): {
 
 /**
  * THE CREATOR'S EDIT, applied — the new selection replaces the old, and every
- * surviving pid KEEPS its offert mark: an edit rearranges wishes, it never
- * un-gives a gift.
+ * pid she keeps KEEPS its offert mark: an edit rearranges wishes, it never
+ * un-gives a gift. A given wish she left out stays too, after hers, in the
+ * order it was: a gift is a friend's act, and no edit of hers can erase it.
  */
 export function applyListeUpdate(record: ListeRecord, update: { nom?: string; pids: readonly string[] }): ListeRecord {
   const marks = new Map(record.articles.map((a) => [a.pid, a.offert]));
+  const demandes = new Set(update.pids);
+  const gardes = record.articles.filter((a) => a.offert !== undefined && !demandes.has(a.pid));
   return {
     ...record,
     nom: update.nom ?? record.nom,
-    articles: update.pids.map((pid) => {
-      const offert = marks.get(pid);
-      return offert !== undefined ? { pid, offert } : { pid };
-    }),
+    articles: [
+      ...update.pids.map((pid) => {
+        const offert = marks.get(pid);
+        return offert !== undefined ? { pid, offert } : { pid };
+      }),
+      ...gardes,
+    ],
   };
+}
+
+/** The pids this liste holds as given. */
+export function pidsOfferts(record: ListeRecord): Set<string> {
+  return new Set(record.articles.filter((a) => a.offert !== undefined).map((a) => a.pid));
 }
 
 /**
@@ -416,21 +449,27 @@ export function listeCadeaux(record: ListeRecord): { pid: string; orderId: strin
 }
 
 /**
- * THE OFFERT MARK, applied FIRST-WINS per pid. `absent` (the pid is not on
- * the liste — edited away, or an order that predates an edit), `already`
- * (ANOTHER order holds the mark) and `mine` (this same order asked again)
- * are all COMPLETE outcomes for the wire: the caller answers 200 and stops
- * retrying, because no retry can change any of them. The order's payment
- * step reads `already` as « the wish went to someone else first ».
+ * THE OFFERT MARK, applied FIRST-WINS per pid. `already` (ANOTHER order holds
+ * the mark) and `mine` (this same order asked again) are COMPLETE outcomes for
+ * the wire: the caller answers 200 and stops retrying, because no retry can
+ * change either. The order's payment step reads `already` as « the wish went
+ * to someone else first ».
+ *
+ * A PAID GIFT FOR A WISH SHE REMOVED BEFORE IT WAS CONFIRMED BRINGS IT BACK,
+ * given (founder, 2026-12-08): the friend paid for it from her liste — an
+ * order is only taken for a wish the liste held — so it shows on her liste as
+ * given, even past twenty; the cap binds only her own wishes.
  */
 export function applyOffert(
   record: ListeRecord,
   pid: string,
   orderId: string,
   at: string,
-): { readonly record: ListeRecord; readonly status: 'marked' | 'mine' | 'already' | 'absent' } {
+): { readonly record: ListeRecord; readonly status: 'marked' | 'mine' | 'already' } {
   const index = record.articles.findIndex((a) => a.pid === pid);
-  if (index === -1) return { record, status: 'absent' };
+  if (index === -1) {
+    return { record: { ...record, articles: [...record.articles, { pid, offert: { orderId, at, ramene: true } }] }, status: 'marked' };
+  }
   const deja = record.articles[index]!.offert;
   if (deja !== undefined) return { record, status: deja.orderId === orderId ? 'mine' : 'already' };
   const articles = record.articles.map((a, i) => (i === index ? { ...a, offert: { orderId, at } } : a));
@@ -441,7 +480,9 @@ export function applyOffert(
  * THE OFFERT MARK, lifted when its own order's refund is decided. Only the
  * order that set it can lift it: a mark another order set is a gift still
  * coming (`not_ours`). Like `applyOffert`, every outcome is complete for the
- * wire — no retry can change `not_ours` or `absent`.
+ * wire — no retry can change `not_ours` or `absent`. A row the gift brought
+ * back (`ramene`) leaves the liste with its refund; any other row stays as her
+ * own wish.
  */
 export function retirerOffert(
   record: ListeRecord,
@@ -451,6 +492,8 @@ export function retirerOffert(
   const index = record.articles.findIndex((a) => a.pid === pid);
   if (index === -1) return { record, status: 'absent' };
   if (record.articles[index]!.offert?.orderId !== orderId) return { record, status: 'not_ours' };
-  const articles = record.articles.map((a, i) => (i === index ? { pid: a.pid } : a));
+  const articles = record.articles[index]!.offert!.ramene === true
+    ? record.articles.filter((_, i) => i !== index)
+    : record.articles.map((a, i) => (i === index ? { pid: a.pid } : a));
   return { record: { ...record, articles }, status: 'cleared' };
 }

@@ -270,7 +270,10 @@ describe('PERSONNALISER-REAL-1 — decideSaveIdentity, the presentation she owns
     expect(reason({ sections: [1, 2, 3, 4, 5].map((n) => ({ id: `s${n}`, name: `S${n}`, pids: [] })) })).toBe('sections_over_cap');
     // …and the boundary values PASS, so the bound is a ceiling and not a wall
     expect(reason({ name: 'abc' })).toBe('saved');
-    expect(reason({ featuredItems: ['a', 'b'] })).toBe('saved');
+    // (pins are kept only for products the shop sells, so this shop sells both)
+    const tenue = { ...e, storefront: { ...e.storefront, curatedItems: ['a', 'b'] } };
+    const d = decideSaveIdentity(tenue, { featuredItems: ['a', 'b'] }, T3).decision;
+    expect(d.status === 'refused' ? d.reason : d.status).toBe('saved');
   });
 
   it('THEMES-8b: EVERY CANON HABILLAGE SAVES — the service accepts exactly what canon lists', async () => {

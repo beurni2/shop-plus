@@ -135,25 +135,37 @@ describe('la coquille hors ligne — le routeur du worker', () => {
 });
 
 describe('SW-PRECACHE-1 — l’installation : la trame d’entrée, revalidée, jamais retéléchargée pour rien', () => {
-  it('un fichier à nom fixe est demandé avec cache:no-cache (revalidation, 304 si inchangé) ; un chunk adressé par contenu sans option', async () => {
-    const { gestionnaires: g, appelsFetch, puts } = evaluerTemplate({
+  it('un fichier à nom fixe est demandé avec cache:no-cache (revalidation, 304 si inchangé) ; un chunk adressé par contenu sans option ; une icône jamais à l’installation, mais gardée à son premier fetch et servie ensuite hors ligne', async () => {
+    const options = {
       fetchEchoue: false,
-      enCache: new Map(),
-      precache: ['index.html', 'fonts/Bricolage-Bold.woff2', 'assets/index-abc.js', 'icons/icon-192.png'],
-    });
+      enCache: new Map<string, Response>(),
+      precache: ['index.html', 'fonts/Bricolage-Bold.woff2', 'assets/index-abc.js'],
+    };
+    const { gestionnaires: g, appelsFetch, puts } = evaluerTemplate(options);
     let attendu: Promise<unknown> | undefined;
     g.get('install')!({ waitUntil: (p: Promise<unknown>) => { attendu = p; } });
     await attendu;
     const init = (chemin: string) => appelsFetch.find((a) => a.url === `${RACINE}${chemin}`)?.init;
     expect(init('index.html')).toEqual({ cache: 'no-cache' });
     expect(init('fonts/Bricolage-Bold.woff2')).toEqual({ cache: 'no-cache' });
-    expect(init('icons/icon-192.png')).toEqual({ cache: 'no-cache' });
+    expect(appelsFetch.some((a) => a.url === `${RACINE}icons/icon-192.png`), 'the install never downloads an icon').toBe(false);
     expect(init('assets/index-abc.js')).toBeUndefined();
     // never the old `reload`: that was the full re-download of every face on every deploy
     expect(appelsFetch.some((a) => (a.init as { cache?: string } | undefined)?.cache === 'reload')).toBe(false);
     // the shell also answers the root URL itself
     expect(puts).toContain(RACINE);
     expect(puts).toContain(`${RACINE}index.html`);
+
+    // the icon: fetched once online, kept — then it answers with no network at all
+    const icone = `${RACINE}icons/icon-192.png`;
+    const enLigne = requeteRessource(icone);
+    g.get('fetch')!(enLigne.event);
+    expect(await (await enLigne.reponse()!).text()).toBe('reseau');
+    expect(puts).toContain(icone);
+    options.fetchEchoue = true;
+    const horsLigne = requeteRessource(icone);
+    g.get('fetch')!(horsLigne.event);
+    expect(await (await horsLigne.reponse()!).text(), 'the icon answers offline after its first fetch').toBe('reseau');
   });
 
   it('un chunk adressé par contenu déjà présent dans l’ancien cache est COPIÉ, jamais refetché ; un fichier à nom fixe ne l’est jamais', async () => {
@@ -282,13 +294,12 @@ describe('SW-PRECACHE-1 — la liste de précache est la trame d’entrée, la v
     return dist;
   }
 
-  it('précache = index + manifest + trame d’entrée + faces + icônes ; le chunk paresseux et la licence n’y sont pas', () => {
+  it('précache = index + manifest + trame d’entrée + faces ; le chunk paresseux, la licence et les icônes (gardées à leur premier fetch) n’y sont pas', () => {
     const { fichiers } = precacheEtVersion(distFactice());
     expect(fichiers).toEqual([
       'assets/index-abc.js',
       'assets/index-def.css',
       'fonts/Sora-ExtraBold.woff2',
-      'icons/icon-192.png',
       'index.html',
       'manifest.webmanifest',
     ]);
@@ -301,7 +312,11 @@ describe('SW-PRECACHE-1 — la liste de précache est la trame d’entrée, la v
     const apresChunk = precacheEtVersion(dist).version;
     expect(apresChunk).not.toBe(avant);
     writeFileSync(join(dist, 'fonts', 'Sora-ExtraBold.woff2'), 'face re-subset');
-    expect(precacheEtVersion(dist).version).not.toBe(apresChunk);
+    const apresFace = precacheEtVersion(dist).version;
+    expect(apresFace).not.toBe(apresChunk);
+    // an icon is not precached, but a changed one still rolls the version, so the kept one is never stale
+    writeFileSync(join(dist, 'icons', 'icon-192.png'), 'png, autre');
+    expect(precacheEtVersion(dist).version).not.toBe(apresFace);
     // and an unchanged tree is the same version (installed phones never re-download an identical shell)
     expect(precacheEtVersion(dist).version).toBe(precacheEtVersion(dist).version);
   });

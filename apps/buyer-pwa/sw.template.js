@@ -4,8 +4,8 @@
  *
  * Before this worker, an installed PWA cold-opened without network was the
  * browser's own error page. Now the shell — index.html, the ENTRY chunks, the
- * Faso Premium faces, the manifest and its icons — is cached at first visit,
- * and answers only when the network has already failed:
+ * Faso Premium faces and the manifest — is cached at first visit, and
+ * answers only when the network has already failed:
  *
  *   · NAVIGATIONS are NETWORK-FIRST. Online behaviour is byte-identical to
  *     before this worker existed; the cache speaks only on a network failure.
@@ -28,7 +28,7 @@
  * wears ONE header) — and re-downloaded all nine faces (177 KB) on every
  * deploy. Now:
  *   · The precache is the ENTRY GRAPH (what index.html references) plus the
- *     manifest, the icons and the faces. The faces stay precached on purpose:
+ *     manifest and the faces. The faces stay precached on purpose:
  *     every one is `font-display: optional`, which uses a face only if it is
  *     already at hand when the page paints — a face that is not cached before
  *     first paint is a face no buyer ever sees.
@@ -36,9 +36,12 @@
  *     shop that wears « pagne » fetches its chunk once, and from then on that
  *     header draws offline too — across redeploys as well, because activate
  *     copies the outgoing version's content-addressed entries forward before
- *     deleting it. Only content-addressed names are cached this way — a
+ *     deleting it. Only content-addressed names are copied forward — a
  *     chunk's bytes can never change under its name.
- *   · Fixed-name files (index.html, the manifest, the icons, the faces) are
+ *   · The ICONS are kept on first fetch, never precached (the install counts
+ *     in her first visit's 320 KB; the page draws none), in their own
+ *     version's cache only.
+ *   · Fixed-name files (index.html, the manifest, the faces) are
  *     fetched with `cache: 'no-cache'`: the browser REVALIDATES with the
  *     origin (a conditional request, a 304 when unchanged) instead of
  *     re-downloading. The HTTP cache can still never seed a new worker with
@@ -54,9 +57,10 @@
  * built files) — into dist/sw.js at the end of every build. The placeholder
  * names appear NOWHERE else in this file: the plugin's replace() takes the
  * first occurrence, and a mention in this comment once swallowed it, shipping
- * a worker that failed evaluation. It ships as a classic script at the app
- * root, so its scope is the deploy base (/ at the site's own address and
- * locally) by construction.
+ * a worker that failed evaluation. It ships MINIFIED (these comments cost
+ * her first visit nothing) as a classic script at the app root, so its scope
+ * is the deploy base (/ at the site's own address and locally) by
+ * construction.
  */
 
 const VERSION = '__VERSION__';
@@ -77,6 +81,10 @@ const RACINE = new URL('./', self.location.href);
  */
 function contenuAdresse(chemin) {
   return chemin.startsWith('assets/');
+}
+
+function icone(chemin) {
+  return chemin.startsWith('icons/') && chemin.endsWith('.png');
 }
 
 self.addEventListener('install', (event) => {
@@ -149,10 +157,10 @@ self.addEventListener('fetch', (event) => {
 
   const chemin = url.pathname.slice(RACINE.pathname.length);
   // Cache-first for what THIS version precached, and for every content-
-  // addressed chunk (cached on first use): activate pruned the older caches,
-  // so a match can only be this version's own bytes.
-  if (contenuAdresse(chemin) || (chemin !== 'index.html' && EN_PRECACHE.has(chemin))) {
-    event.respondWith(depuisCacheDabord(requete, url, contenuAdresse(chemin)));
+  // addressed chunk and icon (cached on first use): activate pruned the older
+  // caches, so a match can only be this version's own bytes.
+  if (contenuAdresse(chemin) || icone(chemin) || (chemin !== 'index.html' && EN_PRECACHE.has(chemin))) {
+    event.respondWith(depuisCacheDabord(requete, url, contenuAdresse(chemin) || icone(chemin)));
   }
   // Anything else in scope stays the browser's own business.
 });
@@ -161,9 +169,9 @@ async function depuisCacheDabord(requete, url, garderAuPassage) {
   const en_cache = await caches.match(url.href);
   if (en_cache !== undefined) return en_cache;
   const reponse = await fetch(requete);
-  // SW-PRECACHE-1 — a lazy chunk is kept the first time it is drawn. Only a
-  // content-addressed name may be kept this way (see contenuAdresse), and
-  // only a good answer: a 404 or a proxy page must never be pinned.
+  // SW-PRECACHE-1 — a lazy chunk or an icon is kept the first time it is
+  // fetched (see contenuAdresse), and only a good answer: a 404 or a proxy
+  // page must never be pinned.
   if (garderAuPassage && reponse.ok) {
     const cache = await caches.open(CACHE);
     await cache.put(url.href, reponse.clone());

@@ -322,6 +322,9 @@ describe('StorefrontDO — the durable read path GET /s/{slug}, Shape C slug poi
   it('PERSONNALISER-REAL-1: a saved presentation is DURABLE and reaches the buyer read path', async () => {
     const cmd = { ...SELLER_001, commandId: 'c-ident', id: 'sf-ident', shortCode: 'SELLER-0021' };
     await create(cmd);
+    // (a pin is kept only for a product the shop sells, so this shop sells pv-1)
+    const prend = await mf.dispatchFetch('http://sf/storefronts/sf-ident/items', { method: 'POST', body: JSON.stringify({ pid: 'pv-1' }) });
+    expect(prend.status).toBe(200);
     const save = await mf.dispatchFetch('http://sf/storefronts/sf-ident/identity', {
       method: 'POST',
       body: JSON.stringify({

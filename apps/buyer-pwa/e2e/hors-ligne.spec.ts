@@ -54,15 +54,28 @@ test('installed once, the shell cold-opens offline — the directory, then a dee
   await expect(page.locator('[data-role="offline"]')).toBeVisible();
   await expect(page.locator('main')).not.toContainText('CHEZ AÏCHA');
 
-  // INSTALLABLE-1 — the manifest and its icons answer from the worker's cache
-  // with no network (fetched from the PAGE, so the worker is on the road; an
-  // APIRequestContext would bypass it).
-  const servis = await page.evaluate(async () => {
-    const chemins = ['manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
-    const reponses = await Promise.all(chemins.map((c) => fetch(c).then((r) => r.ok).catch(() => false)));
-    return Object.fromEntries(chemins.map((c, i) => [c, reponses[i]]));
-  });
-  expect(servis).toEqual({
+  // INSTALLABLE-1 — the manifest answers from the worker's install cache with
+  // no network. The icons are NOT downloaded at install (they would weigh on
+  // her first visit): each is kept the first time it is fetched, and from then
+  // on answers offline too. Fetched from the PAGE, so the worker is on the
+  // road; an APIRequestContext would bypass it.
+  const icones = ['icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+  const servis = (chemins: string[]) =>
+    page.evaluate(async (cs) => {
+      const reponses = await Promise.all(cs.map((c) => fetch(c).then((r) => r.ok).catch(() => false)));
+      return Object.fromEntries(cs.map((c, i) => [c, reponses[i]]));
+    }, chemins);
+  const iconesEnCache = () =>
+    page.evaluate(async () => {
+      const noms = await caches.keys();
+      const cache = await caches.open(noms.find((n) => n.startsWith('coquille-shop-plus-')) ?? '');
+      return (await cache.keys()).map((r) => new URL(r.url).pathname.replace(/^\//, '')).filter((p) => p.startsWith('icons/'));
+    });
+  expect(await iconesEnCache(), 'the install downloaded no icon').toEqual([]);
+  await context.setOffline(false);
+  expect(await servis(icones), 'each icon fetched once, online').toEqual(Object.fromEntries(icones.map((c) => [c, true])));
+  await context.setOffline(true);
+  expect(await servis(['manifest.webmanifest', ...icones])).toEqual({
     'manifest.webmanifest': true,
     'icons/icon-192.png': true,
     'icons/icon-512.png': true,

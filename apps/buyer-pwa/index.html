@@ -34,7 +34,14 @@
               return s.replace(/~and~/g, '&');
             })
             .join('?');
-          window.history.replaceState(null, null, l.pathname.slice(0, -1) + decoded + l.hash);
+          // Never another site: another origin or a « // » path restores the base.
+          var cible = l.pathname.slice(0, -1) + decoded + l.hash;
+          var u = null;
+          try {
+            u = new URL(cible, l.href);
+          } catch (e) {}
+          if (u === null || u.origin !== l.origin || u.pathname.slice(0, 2) === '//') cible = l.pathname;
+          window.history.replaceState(null, null, cible);
         }
       })(window.location);
     </script>

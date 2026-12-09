@@ -32,6 +32,10 @@
 import type { Storefront } from './customize/storefront';
 import type { Verdict } from '../offline/queue';
 import { DELAI_ENVOI_MS, DELAI_LECTURE_MS, fetchBorne, baseSure } from './fetch-borne';
+// The ONE list of shop-name rules the service judges with — this single file,
+// not the commerce-core package entry, so none of the money vault rides into
+// her phone's bundle beside it. It imports nothing.
+import { refuseShortCodeLetters } from '../../../../packages/commerce-core/src/store-name-policy';
 
 /** The service's `CreateStorefrontCommand` (storefront-core.ts), mirrored. `shortCode`
  * is validated to `[A-Z]{2,12}-[0-9]{4}` server-side; the canon slug DERIVES from it. */
@@ -130,6 +134,8 @@ export function saveRefusalToastKey(reason: string): string {
   // reasons, each the plain rule she broke. Shared with the create road below.
   const nom = nomRefuseToastKey(reason);
   if (nom !== undefined) return nom;
+  const texte = texteRefuseToastKey(reason);
+  if (texte !== undefined) return texte;
   if (reason === 'featured_over_cap') return 'k.une.refus_cap';
   if (reason === 'sections_over_cap') return 'k.sections.refus_cap';
   if (reason === 'section_name_empty' || reason === 'section_name_too_long') return 'k.enreg.section_nom';
@@ -161,9 +167,13 @@ export function publierRefusalToastKey(reason: string): string {
   if (reason === 'storefront_absent') return 'fiche.publier.pas_de_boutique';
   if (reason === 'supply_unavailable') return 'fiche.publier.reessayer';
   if (reason === 'markup_over_cap') return 'k.publier.plafond';
-  // NOM-BOUTIQUE-1 (SP5.2) — the create is moderated exactly as the rename is.
+  // NOM-BOUTIQUE-1 (SP5.2) — the create is moderated exactly as the rename is:
+  // the same bounds, the same rules on the name and on every text she typed.
+  if (reason === 'name_too_short' || reason === 'name_too_long') return 'k.identite.nom_requis';
   const nom = nomRefuseToastKey(reason);
   if (nom !== undefined) return nom;
+  const texte = texteRefuseToastKey(reason);
+  if (texte !== undefined) return texte;
   return 'k.publier.refus';
 }
 
@@ -173,6 +183,16 @@ export function nomRefuseToastKey(reason: string): string | undefined {
   if (reason === 'name_impersonates_platform') return 'k.identite.nom_plateforme';
   if (reason === 'name_carries_contact') return 'k.identite.nom_contact';
   if (reason === 'name_offensive') return 'k.identite.nom_mots';
+  return undefined;
+}
+
+/** The same three rules on her other texts (quartier, category, phrase
+ *  d'accueil, presentation, section names): one mapping for both doors. An
+ *  older app does not know these reasons and says « not saved », still true. */
+export function texteRefuseToastKey(reason: string): string | undefined {
+  if (reason === 'text_impersonates_platform') return 'k.identite.texte_plateforme';
+  if (reason === 'text_carries_contact') return 'k.identite.texte_contact';
+  if (reason === 'text_offensive') return 'k.identite.texte_mots';
   return undefined;
 }
 
@@ -410,7 +430,12 @@ export interface StorefrontServicePort {
  */
 export function deriveShortCode(name: string, digitsSuffix: string): string {
   const letters = name.normalize('NFD').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 12);
-  const stem = letters.length >= 2 ? letters : 'BOUTIK';
+  // Her code becomes her address for good, and the service judges its letters
+  // as it judges a name. A fine name can still spell a reserved word once its
+  // letters are glued (« Sera », « Mer De »): such letters fall back to the
+  // same stem a name with no letters gets, so her create is never refused for
+  // a word she did not write.
+  const stem = letters.length >= 2 && refuseShortCodeLetters(letters) === undefined ? letters : 'BOUTIK';
   const digits = (digitsSuffix.replace(/\D/g, '') + '0000').slice(0, 4);
   return `${stem}-${digits}`;
 }

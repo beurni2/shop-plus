@@ -121,7 +121,7 @@ describe('REVENDEUSE-VRAIE-1 — a boutique edit made offline waits on the phone
     expect(direct.ok).toBe(false);
     expect(!direct.ok && svc.raisonReseau(direct.reason), 'the dead network is the reason the App keeps it').toBe(true);
     await garder(q1, { tagline: 'Première phrase' });
-    await garder(q1, { tagline: 'Le wax de Gounghin', bio: 'Livré par Séra.' });
+    await garder(q1, { tagline: 'Le wax de Gounghin', bio: 'Pagnes et wax du marché.' });
     expect(q1.tout(), 'ONE entry for her boutique, her last word per field').toHaveLength(1);
     const mort = await q1.rejouer(envoyer);
     expect(mort).toEqual({ livres: 0, refuses: 0, restants: 1, arret: 'reseau' });
@@ -134,7 +134,7 @@ describe('REVENDEUSE-VRAIE-1 — a boutique edit made offline waits on the phone
     expect(await q2.rejouer(envoyer)).toEqual({ livres: 1, refuses: 0, restants: 0, arret: 'aucun' });
     const page = await boutique();
     expect(page.tagline, 'THE LEDGER: her newest phrase, not the one she replaced').toBe('Le wax de Gounghin');
-    expect(page.bio).toBe('Livré par Séra.');
+    expect(page.bio).toBe('Pagnes et wax du marché.');
     expect(page.name, 'a field she did not touch is untouched').toBe('Boutique Awa');
     expect((await box.FileAttente.ouvrir(store(fichier))).tout(), 'the delivered change left the file').toEqual([]);
   }, 60_000);

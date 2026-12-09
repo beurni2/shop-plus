@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { defineConfig, type Plugin, type ResolvedConfig } from 'vite';
+import { defineConfig, transformWithEsbuild, type Plugin, type ResolvedConfig } from 'vite';
 
 /**
  * COQUILLE-HORS-LIGNE-1 — write dist/sw.js at the end of every build.
@@ -17,9 +17,12 @@ import { defineConfig, type Plugin, type ResolvedConfig } from 'vite';
  * `assets/*` files index.html itself references (the same reading of « first
  * load » as scripts/gates/pwa-payload-budget.mjs), never every chunk on disk —
  * the header styles behind dynamic import() are cached by the worker on first
- * use instead. The faces, the manifest and the icons stay precached (see the
- * template's docblock for why the faces must). The VERSION hashes every file
- * the worker may serve, precached or not, so a re-subset face or a changed
+ * use instead. The faces and the manifest stay precached (see the template's
+ * docblock for why the faces must). The icons are NOT precached: the install
+ * runs on her first visit, so every byte it fetches counts against the
+ * founder's 320 KB, and the page never draws an icon — each is kept the first
+ * time it is fetched instead. The VERSION hashes every file the worker may
+ * serve, precached or not, so a re-subset face, a changed icon or a changed
  * lazy chunk rolls the cache.
  */
 export function precacheEtVersion(sortie: string): { fichiers: string[]; version: string } {
@@ -35,7 +38,7 @@ export function precacheEtVersion(sortie: string): { fichiers: string[]; version
       if (dossier === 'icons' && !nom.endsWith('.png')) continue;
       const chemin = `${dossier}/${nom}`;
       servis.push(chemin);
-      if (dossier !== 'assets' || entree.has(chemin)) fichiers.push(chemin);
+      if (dossier === 'assets' ? entree.has(chemin) : dossier === 'fonts') fichiers.push(chemin);
     }
   }
   fichiers.sort();
@@ -56,14 +59,17 @@ function coquilleHorsLigne(): Plugin {
     configResolved(c) {
       config = c;
     },
-    closeBundle() {
+    async closeBundle() {
       const sortie = resolve(config.root, config.build.outDir);
       const { fichiers, version } = precacheEtVersion(sortie);
       const gabarit = readFileSync(resolve(config.root, 'sw.template.js'), 'utf8');
-      writeFileSync(
-        join(sortie, 'sw.js'),
-        gabarit.replace('__VERSION__', version).replace('__PRECACHE__', JSON.stringify(fichiers)),
-      );
+      const rempli = gabarit.replace('__VERSION__', version).replace('__PRECACHE__', JSON.stringify(fichiers));
+      // Shipped minified, by the esbuild Vite already carries: the worker is
+      // fetched on her first visit, so its comments would count in her 320 KB.
+      // A classic script's top-level names are kept by the transform, so the
+      // budget gate still reads PRECACHE by name in the built file.
+      const { code } = await transformWithEsbuild(rempli, 'sw.js', { minify: true });
+      writeFileSync(join(sortie, 'sw.js'), code);
     },
   };
 }
