@@ -63,16 +63,19 @@ on:
         type: string
 
 # `actions: read` and `pull-requests: read` are for the guard alone: it asks
-# GitHub whether ci passed on this commit and whether it is main's head.
+# GitHub whether ci's push run is green on main's newest commit.
 permissions:
   contents: read
   actions: read
   pull-requests: read
 
-# Its own group, never the deploy's: a waiting deploy must never be replaced
-# by a rewind, nor a rewind by a deploy. One rewind at a time, never cancelled.
+# ONE QUEUE FOR THE SERVICE: the release, the rollback, this rewind and the
+# payment-key rotation of the same Worker wait in one group, so a rewind never
+# runs while a release or a rollback changes the Worker under it. A run in
+# flight is never cancelled; a WAITING run replaced by a newer one shows
+# « cancelled » and is started again by hand (docs/runbooks/RESTAURATION.md).
 concurrency:
-  group: restauration
+  group: storefront-service
   cancel-in-progress: false
 
 jobs:
@@ -85,12 +88,14 @@ jobs:
     environment: production
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      # Only a commit ci has passed, whose newest finished ci run is green and
-      # which is main's head, can act on the live Worker.
-      - name: Only a commit green in ci can act on the live Worker
+      # The rewind's own form of the guard: only main's newest commit, with a
+      # green push run of ci on it — a red scheduled or dispatched run on that
+      # commit does not lock it, because a rewind is for the day something
+      # else is red.
+      - name: Only main's newest commit, green in ci's push run, can act on the live Worker
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/release-guard.sh
+        run: bash scripts/release-guard.sh secours
       # Read from the event file and masked at once, so every later line of
       # this run shows *** in its place. A line break would end the mask early,
       # so it is refused, and so is a name the door would refuse anyway.

@@ -506,6 +506,17 @@ capture copy-lint-inline-refus-negative-scan-veuillez fail node scripts/gates/co
 log "gate: French Voice — NEGATIVE (§6.1's forbidden word in index.html, outside src/, must fail)"
 capture copy-lint-inline-refus-negative-scan-outside-src fail node scripts/gates/copy-lint-inline-refus.mjs --scan-root gates/fixtures/negative/copy-lint-inline-refus/scan-outside-src
 
+# The default scan reads every app's product files (skips named, each with its
+# reason), read here from a stand-in repository root.
+log "gate: French Voice — NEGATIVE (a forbidden word in a RESELLER app screen line: the default scan reads every app, must fail)"
+capture copy-lint-inline-refus-negative-revendeuse fail node scripts/gates/copy-lint-inline-refus.mjs --repo-root gates/fixtures/negative/copy-lint-inline-refus/racine-mot-revendeuse
+
+log "gate: French Voice — the forbidden words only inside tests and end-to-end specs, which plant them on purpose (must pass)"
+capture copy-lint-inline-refus-mots-en-test pass node scripts/gates/copy-lint-inline-refus.mjs --repo-root gates/fixtures/negative/copy-lint-inline-refus/racine-mot-en-test
+
+log "gate: French Voice — a root where every file is in a skipped path: the scan read nothing (must exit 2)"
+capture copy-lint-inline-refus-rien-lu 2 node scripts/gates/copy-lint-inline-refus.mjs --repo-root gates/fixtures/negative/copy-lint-inline-refus/racine-rien-lu
+
 log "gate: E2 failure path — the real service path end-to-end (must pass)"
 capture e2-failure-path pass node scripts/e2-failure-path.mjs
 

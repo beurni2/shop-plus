@@ -271,19 +271,23 @@ describe('RESTAURATION-1 — the rewind workflow, read as text', () => {
     expect(perms.sort()).toEqual(['actions: read', 'contents: read', 'pull-requests: read']);
   });
 
-  it('queues in its own concurrency group and never cancels a run in flight', () => {
+  it('queues with every release, rollback and key rotation of the same Worker, and never cancels a run in flight', () => {
     const conc = (blocDuHaut(lignes(), 'concurrency') ?? []).slice(1).map((l) => l.trim()).filter(Boolean);
-    // Never the deploy's group: a waiting deploy could be replaced by a rewind, or the other way round.
-    expect(conc.sort()).toEqual(['cancel-in-progress: false', 'group: restauration']);
+    // One run on the Worker at a time: a rewind never runs beside a deploy, a
+    // rollback or a key rotation. A waiting run a newer one replaces shows
+    // « cancelled » and is started again; it never began, so nothing changed.
+    expect(conc.sort()).toEqual(['cancel-in-progress: false', 'group: storefront-service']);
   });
 
-  it('runs one job, on main only, behind the production environment, with the release guard as its first run step', () => {
+  it('runs one job, on main only, behind the production environment, with the release guard in its rescue form as its first run step', () => {
     const { tache, pas } = laTache();
     expect(tache.lignes.filter((l) => /^ {4}if:/.test(l))).toEqual(["    if: github.ref == 'refs/heads/main'"]);
     expect(tache.lignes.filter((l) => /^ {4}environment:/.test(l))).toEqual(['    environment: production']);
 
     const premierRun = pas.findIndex((p) => scriptDe(p) !== '');
-    expect(scriptDe(pas[premierRun]!).trim()).toBe('bash scripts/release-guard.sh');
+    // `secours`: main's newest commit with a green push run of ci, whatever a
+    // newer scheduled run says — a red board must not lock the way back.
+    expect(scriptDe(pas[premierRun]!).trim()).toBe('bash scripts/release-guard.sh secours');
     expect(pas[premierRun]!.join('\n')).toMatch(/^\s+GH_TOKEN: \$\{\{ github\.token \}\}\s*$/m);
     // Only the checkout of this commit may come before the guard.
     for (const avant of pas.slice(0, premierRun)) {
@@ -293,7 +297,7 @@ describe('RESTAURATION-1 — the rewind workflow, read as text', () => {
 
   it('masks the object\'s name the moment it reads it, in the step right after the guard, before any other step touches it', () => {
     const { pas, texte } = laTache();
-    const garde = pas.findIndex((p) => scriptDe(p).trim() === 'bash scripts/release-guard.sh');
+    const garde = pas.findIndex((p) => scriptDe(p).trim() === 'bash scripts/release-guard.sh secours');
     const lecteurs = texte.map((t, i) => (/GITHUB_EVENT_PATH|\bnom\b/.test(t) ? i : -1)).filter((i) => i >= 0);
     expect(lecteurs.length).toBeGreaterThan(0);
     const masque = lecteurs[0]!;

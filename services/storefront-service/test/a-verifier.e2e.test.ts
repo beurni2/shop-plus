@@ -1,12 +1,12 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { buildSync } from 'esbuild';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OPS_SECRET, cleC, seance, boutiqueDe } from './seance';
 import { T0, offerDouble, porteRegle, regleWorker, safeJson, sleep } from './regle-helpers';
+import { fichierVoisin } from './bundle-voisin';
 
 /**
  * ═══ THE FOUNDER SEES WHAT NEEDS CHECKING ON HIS COMMANDES TAB ═══
@@ -69,20 +69,11 @@ const { audit, jusqua, creerCommande, retenter, postWebhook } = porteRegle(mf);
 
 /* ─────────────── the Boutik+ console, from its own clone ─────────────── */
 
-const ICI = dirname(fileURLToPath(import.meta.url));
-const BOUTIK = (() => {
-  const brut = process.env['BOUTIK_PLUS_REPO'];
-  return brut !== undefined && brut.trim() !== '' ? resolve(brut.trim()) : resolve(ICI, '../../../../boutik-plus');
-})();
-const PORT_CONSOLE = join(BOUTIK, 'apps/supplier-app/src/operations/dispatch-service.ts');
-const CAPTURE = join(BOUTIK, 'apps/supplier-app/test/fixtures/a-verifier-lignes.json');
-const absent = existsSync(PORT_CONSOLE)
-  ? null
-  : `pas de clone boutik-plus à ${BOUTIK} (clone boutik-plus à côté de ce dépôt ou BOUTIK_PLUS_REPO)`;
 // The house rule of test/bundle-voisin.ts: a CI run that skipped the console
 // half would read as proven, so under CI it is never skipped.
-const raisonSaut = (process.env['CI'] ?? '').trim() !== '' ? null : absent;
-const titre = (t: string): string => (raisonSaut === null ? t : `${t} — SAUTÉ : ${raisonSaut}`);
+const CONSOLE_BOUTIK = fichierVoisin({ depot: 'boutik-plus', env: 'BOUTIK_PLUS_REPO', chemin: 'apps/supplier-app/src/operations/dispatch-service.ts' });
+const PORT_CONSOLE = CONSOLE_BOUTIK.fichier;
+const CAPTURE = fichierVoisin({ depot: 'boutik-plus', env: 'BOUTIK_PLUS_REPO', chemin: 'apps/supplier-app/test/fixtures/a-verifier-lignes.json' }).fichier;
 
 interface ConsolePort {
   listLivraisons(cle: string): Promise<{ ok: boolean; rows?: { orderId: string; aVerifier?: unknown; remboursement?: unknown }[]; reason?: string }>;
@@ -91,7 +82,7 @@ interface ConsolePort {
 /** The console's own source, bundled as it stands in its clone (this runner
  *  will not load a file outside its own root), then imported unchanged. */
 function consolePort(): ConsolePort {
-  if (absent !== null) throw new Error(absent);
+  CONSOLE_BOUTIK.exiger();
   const out = join(mkdtempSync(join(tmpdir(), 'console-port-')), 'dispatch-service.cjs');
   buildSync({ entryPoints: [PORT_CONSOLE], bundle: true, format: 'cjs', platform: 'node', outfile: out, logLevel: 'silent' });
   const mod = createRequire(import.meta.url)(out) as { resolveDispatchService: () => ConsolePort | null };
@@ -466,7 +457,7 @@ describe('the dead-letter book answers a count on the same door', () => {
 /* ─────────────── through the Boutik+ console's own port ─────────────── */
 
 describe('the Boutik+ console reads it through its own port', () => {
-  it.skipIf(raisonSaut !== null)(titre('its dispatch read carries each class; its dead-letter read answers 1; the captured bytes keep their shape'), async () => {
+  it.skipIf(CONSOLE_BOUTIK.raisonSaut !== null)(CONSOLE_BOUTIK.titre('its dispatch read carries each class; its dead-letter read answers 1; the captured bytes keep their shape'), async () => {
     const port = consolePort();
     pages.length = 0;
     const lu = await port.listLivraisons(OPS_SECRET);
@@ -571,7 +562,7 @@ describe('a refund asked and never confirmed past the limit', () => {
     expect(row?.['remboursement']).toEqual({ etat: 'bloque', raison: 'sans_confirmation' });
     expect(row?.['contact']).toEqual(CONTACT);
 
-    if (raisonSaut === null) {
+    if (CONSOLE_BOUTIK.raisonSaut === null) {
       const lu = await consolePort().listLivraisons(OPS_SECRET);
       expect(lu.ok, JSON.stringify(lu)).toBe(true);
       const r = (lu.rows ?? []).find((x) => x.orderId === o.orderId);

@@ -37,6 +37,8 @@ The rollback goes **never below the floor**. The floor only goes up, and **only 
 
 The rollback reaches only the newest ten versions Cloudflare lists; an older one is refused. That is about the last three releases.
 
+One run per service at a time. A waiting run replaced by a newer one shows « cancelled »: start it again. The rollback, every release, the data rewind and the key change of the same service wait in one queue, so none of them changes the service while another one does.
+
 ### The keys go back too
 
 Each version of a service carries its own keys (its secrets). Going back to an older version puts back the key values that version had. When a key was changed since, Cloudflare refuses the switch first.

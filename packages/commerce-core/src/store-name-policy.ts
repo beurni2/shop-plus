@@ -82,6 +82,25 @@ const SERA_WORD = /(?<![a-zà-ÿ])séra(?![a-zà-ÿ])/;
  * off-link payment, not a wall.
  */
 const PHONE = /\d{8,}|(?:\d{2}[\s.\-/]){3,}\d{2}|\+\s?\d{3}[\s.\-/]?\d|(?<!\d[\s.\-/]?)[567](?:[\s.\-/]?\d){7}(?![\s.\-/]?\d)/;
+/**
+ * A landline — eight digits starting with 2 — grouped any way, like a mobile
+ * number above, but for the two groupings it shares with what a shop writes
+ * every day: two groups of four (« 2024-2025 », a season) and a date
+ * (« 25/12/2024 »: day, a month from 01 to 12, a year from 1900 to 2099, one
+ * separator throughout). A landline written in exactly those shapes passes;
+ * the founder chose that over refusing every season and date (2026-12-09).
+ */
+const LANDLINE = /(?<!\d[\s.\-/]?)2(?:[\s.\-/]?\d){7}(?![\s.\-/]?\d)/g;
+const SEASON = /^2\d{3}[\s.\-/]\d{4}$/;
+const DATE = /^2\d([\s.\-/])(?:0[1-9]|1[0-2])\1(?:19|20)\d{2}$/;
+
+function carriesPhone(s: string): boolean {
+  if (PHONE.test(s)) return true;
+  for (const m of s.matchAll(LANDLINE)) {
+    if (!SEASON.test(m[0]) && !DATE.test(m[0])) return true;
+  }
+  return false;
+}
 const LINK = /https?:\/\/|www\.|\.(?:com|bf|net|org|fr|io|co|app|shop)\b/;
 const HANDLE = /@[a-z0-9_.]{2,}/;
 /** Whole words: « Le Télégramme » is a name (verifier finding). */
@@ -105,7 +124,7 @@ function ruleBroken(text: string): 'platform' | 'contact' | 'offensive' | undefi
   if (PLATFORM_WORDS.test(s) || SERA_WORD.test(withoutFormatCharacters(text).normalize('NFC').toLowerCase())) {
     return 'platform';
   }
-  if (PHONE.test(s) || LINK.test(s) || HANDLE.test(s) || MESSAGING.test(s)) return 'contact';
+  if (carriesPhone(s) || LINK.test(s) || HANDLE.test(s) || MESSAGING.test(s)) return 'contact';
   for (const word of s.split(/[^a-z]+/)) {
     if (word !== '' && OFFENSIVE_WORDS.has(word)) return 'offensive';
   }
@@ -122,6 +141,42 @@ export function refuseShopText(text: string): ShopTextRefusal | undefined {
   const r = ruleBroken(text);
   if (r === undefined) return undefined;
   return r === 'platform' ? 'text_impersonates_platform' : r === 'contact' ? 'text_carries_contact' : 'text_offensive';
+}
+
+/**
+ * A BIO AND A SECTION NAME MAY SAY WHAT A SHOP REALLY SAYS (founder,
+ * 2026-12-09, « narrow them »): three phrases are taken out before the same
+ * three rules read what is left, so the rest of the text is judged exactly as
+ * before — a number, an insult or a platform name beside them is still refused.
+ *
+ *   · the delivery fact « livré / livrée / livrés / livrées par Séra », with
+ *     the accent on Séra, not followed by « + », and only in a text that does
+ *     not say « officiel » — a text naming Séra as official claims to BE it;
+ *   · « pique-nique » written with one hyphen (any other joint leaves the
+ *     insult standing alone);
+ *   · a run of sizes: four numbers or more of two digits, each from 30 to 49,
+ *     each one up by the same 1 or 2, one separator throughout, and no other
+ *     digit beside the run — so no phone number can be read in or across it.
+ *
+ * A shop's name, tagline, quartier and category keep `refuseShopText`: the
+ * name is the one text that says who she is.
+ */
+const DELIVERY_FACT = /(?<![a-zà-ÿ])livr(?:é|ée|és|ées) par séra(?![a-zà-ÿ]|\s?\+)/g;
+const OFFICIAL = /\bofficiel/;
+const PICNIC = /(?<![a-z-])pique-nique(?![a-z])/g;
+const SIZE_RUN = /(?<!\d[\s.\-/]?)\d{2}([ \-/])\d{2}(?:\1\d{2}){2,}(?![\s.\-/]?\d)/g;
+
+function isSizeRun(run: string): boolean {
+  const n = run.split(/[ \-/]/).map(Number);
+  const pas = n[1]! - n[0]!;
+  return (pas === 1 || pas === 2) && n.every((x, i) => x >= 30 && x <= 49 && (i === 0 || x - n[i - 1]! === pas));
+}
+
+export function refuseBioOrSectionText(text: string): ShopTextRefusal | undefined {
+  let reste = withoutFormatCharacters(text).normalize('NFC').toLowerCase().replace(/\s+/g, ' ');
+  if (!OFFICIAL.test(stripped(reste))) reste = reste.replace(DELIVERY_FACT, ' ');
+  reste = reste.replace(PICNIC, ' ').replace(SIZE_RUN, (run) => (isSizeRun(run) ? ' ' : run));
+  return refuseShopText(reste);
 }
 
 /**

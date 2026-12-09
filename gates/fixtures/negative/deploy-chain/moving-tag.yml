@@ -4,6 +4,9 @@ on:
 permissions:
   contents: read
   actions: read
+concurrency:
+  group: storefront-service
+  cancel-in-progress: false
 jobs:
   deploy:
     runs-on: ubuntu-latest

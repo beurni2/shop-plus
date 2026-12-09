@@ -1,13 +1,13 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { buildSync } from 'esbuild';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { composeSandboxConfirmation } from '../../../scripts/sandbox-payment-confirm.mjs';
 import { OPS_SECRET, seance, boutiqueDe } from './seance';
+import { fichierVoisin } from './bundle-voisin';
 
 /**
  * ═══ ONE TRUE FAULT PER DOORSTEP, AND ONE BUYER WHATEVER THE SPELLING ═══
@@ -393,18 +393,9 @@ describe('one Burkina number is one buyer, with or without its trunk 0', () => {
 
 /* ───────────── the founder's console, from the Boutik+ clone ───────────── */
 
-const ICI = dirname(fileURLToPath(import.meta.url));
-const BOUTIK = (() => {
-  const brut = process.env['BOUTIK_PLUS_REPO'];
-  return brut !== undefined && brut.trim() !== '' ? resolve(brut.trim()) : resolve(ICI, '../../../../boutik-plus');
-})();
-const PORT_CONSOLE = join(BOUTIK, 'apps/supplier-app/src/operations/dispatch-service.ts');
-const absent = existsSync(PORT_CONSOLE)
-  ? null
-  : `pas de clone boutik-plus à ${BOUTIK} (clone boutik-plus à côté de ce dépôt ou BOUTIK_PLUS_REPO)`;
 // test/bundle-voisin.ts's house rule: under CI the console half never skips.
-const raisonSaut = (process.env['CI'] ?? '').trim() !== '' ? null : absent;
-const titre = (t: string): string => (raisonSaut === null ? t : `${t} — SAUTÉ : ${raisonSaut}`);
+const CONSOLE_BOUTIK = fichierVoisin({ depot: 'boutik-plus', env: 'BOUTIK_PLUS_REPO', chemin: 'apps/supplier-app/src/operations/dispatch-service.ts' });
+const PORT_CONSOLE = CONSOLE_BOUTIK.fichier;
 
 /** The console's names for this rule's answers, in ONE place: what its port
  *  says for « not refused by the buyer », for « already noted for this bag »,
@@ -422,7 +413,7 @@ interface ConsoleLecture { listLivraisons(cle: string): Promise<{ ok: boolean; r
 let module_: { resolveRefusService: () => unknown; resolveDispatchService: () => unknown } | undefined;
 /** The console's own source, bundled as it stands in its clone, imported unchanged. */
 function consoleBoutik(): { refus: ConsoleRefus & Record<string, unknown>; lecture: ConsoleLecture } {
-  if (absent !== null) throw new Error(absent);
+  CONSOLE_BOUTIK.exiger();
   if (module_ === undefined) {
     const out = join(mkdtempSync(join(tmpdir(), 'console-signalement-')), 'dispatch-service.cjs');
     buildSync({ entryPoints: [PORT_CONSOLE], bundle: true, format: 'cjs', platform: 'node', outfile: out, logLevel: 'silent' });
@@ -456,7 +447,7 @@ describe('the founder’s console keeps the rule: one fault per refused bag, onl
     globalThis.fetch = avant;
   });
 
-  it.skipIf(raisonSaut !== null)(titre('« Signaler » on an order Séra recorded as the seller’s fault: the console says so by name, and her ladder stays empty'), async () => {
+  it.skipIf(CONSOLE_BOUTIK.raisonSaut !== null)(CONSOLE_BOUTIK.titre('« Signaler » on an order Séra recorded as the seller’s fault: the console says so by name, and her ladder stays empty'), async () => {
     const vendeur = await seule('70 44 55 07');
     await refuseeFauteVendeur(vendeur);
 
@@ -465,7 +456,7 @@ describe('the founder’s console keeps the rule: one fault per refused bag, onl
     expect((await echelle('70445507')).known, 'nothing was written on her ladder').toBe(false);
   }, 60_000);
 
-  it.skipIf(raisonSaut !== null)(titre('one bag refused at her door: the second « Signaler » from the console is « already noted for this bag », and both rows show the bag and its one fault'), async () => {
+  it.skipIf(CONSOLE_BOUTIK.raisonSaut !== null)(CONSOLE_BOUTIK.titre('one bag refused at her door: the second « Signaler » from the console is « already noted for this bag », and both rows show the bag and its one fault'), async () => {
     const { oa, ob, packageId } = await sac('70 44 55 08');
     await refuseeParElle(oa);
     await refuseeParElle(ob);
@@ -484,7 +475,7 @@ describe('the founder’s console keeps the rule: one fault per refused bag, onl
     }
   }, 60_000);
 
-  it.skipIf(raisonSaut !== null)(titre('« Annuler ce signalement » from the console: her ladder says zero, his rows carry no fault, and a second press changes nothing'), async () => {
+  it.skipIf(CONSOLE_BOUTIK.raisonSaut !== null)(CONSOLE_BOUTIK.titre('« Annuler ce signalement » from the console: her ladder says zero, his rows carry no fault, and a second press changes nothing'), async () => {
     const { oa, ob } = await sac('70 44 55 09');
     await refuseeParElle(oa);
     await refuseeParElle(ob);

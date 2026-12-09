@@ -18,15 +18,24 @@ import { basename, join } from 'node:path';
  *   3. a workflow with no top-level `permissions:` block;
  *   4. a `${{ secrets.… }}` written inside a `run:` script — a secret reaches
  *      a shell only through that step's `env:`, never pasted into its text;
- *   5. a workflow that holds CLOUDFLARE_API_TOKEN with a job whose first `run:`
- *      step is not `bash scripts/release-guard.sh` — except an app publish (rule 7, which starts with
- *      its own decision) and the one rollback workflow (rule 8), by name;
- *      and an unnamed workflow that publishes an app (EXPO_TOKEN, a Pages
- *      upload): every publish is one of the files rule 7 names.
+ *   5. a workflow that names a DEPLOY KEY (CONFIG.deployKeys: the Cloudflare
+ *      token, the provider's webhook keys) anywhere outside a comment — a
+ *      name only in a comment is not a key the workflow holds — with a job
+ *      whose FIRST STEP OF ANY KIND (`uses:` or `run:`) is not the guard —
+ *      save ONE actions/checkout before it (pinned, rule 1), whose `with:` holds only
+ *      fetch-depth and/or persist-credentials. The guard step carries no
+ *      `if:` and no `continue-on-error:`, either of which lets a run skip or
+ *      ignore it. The guard is `bash scripts/release-guard.sh`, and its
+ *      `secours` form only in the files CONFIG.secours names (the data rewind
+ *      and the payment-key rotation). Except an app publish (rule 7, which
+ *      starts with its own decision) and the one rollback workflow (rule 8),
+ *      by name; and an unnamed workflow that publishes an app (EXPO_TOKEN, a
+ *      Pages upload): every publish is one of the files rule 7 names.
  * And the release rules on the files this repository names:
- *   6. SERVICE RELEASES (storefront-deploy, payment-webhook-secret): the guard first in every job,
- *      `environment: production` on every job, `actions: read` in the
- *      permissions (and `pull-requests: read`), never `cancel-in-progress: true`;
+ *   6. SERVICE RELEASES (storefront-deploy, payment-webhook-secret): the guard first in every job
+ *      (rule 5's reading), `environment: production` on every job,
+ *      `actions: read` in the permissions (and `pull-requests: read`), never
+ *      `cancel-in-progress: true`;
  *   7. APP PUBLISHES (expo-preview, pwa-preview): started by a finished `ci` run on
  *      main (`workflow_run`, types completed, branches main) or a dispatch,
  *      never by a push; the job runs only when that run concluded success
@@ -40,7 +49,14 @@ import { basename, join } from 'node:path';
  *   8. ROLLBACK (rollback.yml): dispatch only, on main only,
  *      `environment: production` on every job, and it never builds,
  *      bundles or uploads code — it only points the service back at a
- *      version Cloudflare already holds;
+ *      version Cloudflare already holds. It runs only rollback and read
+ *      commands (CONFIG.rollbackAllows): its actions are checkout, pnpm
+ *      setup and node setup; every `wrangler` call is a list or a view
+ *      (versions list, versions view, versions secret list, deployments
+ *      list); every Cloudflare API path it names is the API itself, the
+ *      account list, or the service's deployments (the one switch). BLIND TO:
+ *      a call made inside an inline node script, and a command or URL
+ *      assembled from pieces;
  *  10. ci.yml re-runs the board on a `schedule:` three times a day (05:00,
  *      11:00 and 17:00 UTC), not only on a push; and the live watch
  *      (CONFIG.watch) runs half an hour after each of those runs, its first
@@ -62,7 +78,11 @@ import { basename, join } from 'node:path';
  *      `${{ }}`, by name or by index, nor — where the file declares it —
  *      inside the whole `inputs`, `github.event` or `github`: the runner
  *      prints a step's env in its log, so the step reads it from the event
- *      file and masks it first.
+ *      file and masks it first;
+ *  14. ONE QUEUE PER SERVICE: every workflow that holds a deploy key (an app
+ *      publish aside) waits in the one top-level concurrency group
+ *      CONFIG.serviceQueue, never cancelling — a release, a rollback, a
+ *      rewind and a key rotation of the same Worker never run at once.
  * Scanning `.github/workflows` (the default), every file rules 6–10 name must
  * exist. A fixture folder or file is scanned for what it holds.
  *
@@ -70,6 +90,34 @@ import { basename, join } from 'node:path';
  */
 const CONFIG = {
   "guard": "bash scripts/release-guard.sh",
+  "secours": [
+    "restauration.yml",
+    "payment-webhook-secret.yml"
+  ],
+  "deployKeys": [
+    "CLOUDFLARE_API_TOKEN",
+    "PAYMENT_WEBHOOK_SECRET",
+    "PAYMENT_WEBHOOK_SECRET_NEXT"
+  ],
+  "serviceQueue": "storefront-service",
+  "rollbackAllows": {
+    "uses": [
+      "actions/checkout",
+      "pnpm/action-setup",
+      "actions/setup-node"
+    ],
+    "wrangler": [
+      "versions list",
+      "versions view",
+      "versions secret list",
+      "deployments list"
+    ],
+    "paths": [
+      "",
+      "/accounts",
+      "/accounts/$ACCOUNT/workers/scripts/$SERVICE/deployments"
+    ]
+  },
   "services": [
     "storefront-deploy.yml",
     "payment-webhook-secret.yml"
@@ -285,6 +333,67 @@ function stepKey(step, key) {
 /** An `if:` expression without its optional `${{ }}`. */
 const bare = (expr) => (expr ?? '').trim().replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/, '$1').trim();
 
+/** A step's own `run:` command (the first line of a block), or null. */
+function runOf(step) {
+  const item = indentOf(step[0]);
+  for (const [i, l] of step.entries()) {
+    if (i > 0 && indentOf(l) !== item + 2) continue;
+    const m = l.match(/^\s*(?:-\s+)?run:\s*(.*)$/);
+    if (!m) continue;
+    const v = m[1].trim();
+    if (/^[|>][-+]?$/.test(v)) return step.slice(i + 1).find((x) => x.trim() !== '')?.trim() ?? '';
+    return v;
+  }
+  return null;
+}
+
+/** The keys under a step's own `with:` (an inline value counts as one unread key). */
+function withKeysOf(step) {
+  const item = indentOf(step[0]);
+  const at = step.findIndex((l, i) => (i === 0 ? /^\s*-\s+with:/.test(l) : indentOf(l) === item + 2 && /^\s*with:/.test(l)));
+  if (at < 0) return [];
+  const inline = step[at].replace(/^\s*(?:-\s+)?with:/, '').trim();
+  if (inline !== '') return [inline];
+  const keys = [];
+  let deep = -1;
+  for (const l of step.slice(at + 1)) {
+    if (l.trim() === '') continue;
+    const ind = indentOf(l);
+    if (ind <= item + 2) break;
+    if (deep < 0) deep = ind;
+    if (ind === deep) keys.push(l.match(/^\s*([\w-]+):/)?.[1] ?? l.trim());
+  }
+  return keys;
+}
+
+/**
+ * Rule 5's reading of a job that holds a deploy key: what is wrong with its
+ * guard, or null. One checkout may come first (rule 1 holds it to a pinned
+ * commit), setting only how much history it fetches and whether it keeps its
+ * credentials; the very next step is the guard, with nothing that lets a run
+ * skip or ignore it.
+ */
+const CHECKOUT = /^actions\/checkout@\S+$/;
+const CHECKOUT_WITH = ['fetch-depth', 'persist-credentials'];
+function guardProblem(job, expected) {
+  const steps = stepsOf(job);
+  let i = 0;
+  if (steps[0] !== undefined && CHECKOUT.test(stepKey(steps[0], 'uses') ?? '')) {
+    const extra = withKeysOf(steps[0]).filter((k) => !CHECKOUT_WITH.includes(k));
+    if (extra.length > 0) return `its checkout before the guard sets ${extra.join(', ')} (only ${CHECKOUT_WITH.join(' and ')} may come before the guard)`;
+    i = 1;
+  }
+  const step = steps[i];
+  const run = step === undefined ? null : runOf(step);
+  if (run !== expected) {
+    const found = step === undefined ? 'no step' : run !== null ? `run: ${run}` : `uses: ${stepKey(step, 'uses') ?? step[0].trim()}`;
+    return `its first step (after one checkout) is not \`${expected}\` (found ${found})`;
+  }
+  if (stepKey(step, 'if') !== null) return 'its guard step carries an if: (a run could skip the guard)';
+  if (stepKey(step, 'continue-on-error') !== null) return 'its guard step carries continue-on-error: (a run could go on past a refusal)';
+  return null;
+}
+
 const hasLine = (block, re) => (block ?? []).some((l) => re.test(l));
 const has = (lines, re) => lines.some((l) => re.test(strip(l)));
 
@@ -294,7 +403,7 @@ for (const file of files) {
   const allowedNpx = CONFIG.npxAllowed[name] ?? [];
   let hasPermissions = false;
   let runIndent = -1; // >= 0 while inside a `run: |` block
-  let holdsDeployToken = false;
+  const deployKeysHeld = new Set();
   const npxOk = (text) => {
     const calls = text.match(/(^|[\s;|&(])npx\s+\S+/g) ?? [];
     return calls.every((c) => allowedNpx.includes(c.trim().replace(/^[;|&(]/, '').trim()));
@@ -312,7 +421,8 @@ for (const file of files) {
       runIndent = -1;
     }
     if (/^permissions:/.test(line)) hasPermissions = true;
-    if (/CLOUDFLARE_API_TOKEN/.test(code)) holdsDeployToken = true;
+    // `code` has its comment cut off: a key named only in a comment is not held.
+    for (const k of CONFIG.deployKeys) if (new RegExp(`\\b${k}\\b`).test(code)) deployKeysHeld.add(k);
     const uses = code.match(/^\s*(?:-\s+)?uses:\s*(\S+)/);
     if (uses && !/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/.test(uses[1])) {
       refused.push(`${at} action not pinned to a commit SHA: ${uses[1]}`);
@@ -338,12 +448,18 @@ for (const file of files) {
   const perms = topBlock(raw, 'permissions');
   const conc = topBlock(raw, 'concurrency');
   const jobs = jobsOf(raw);
+  const holdsDeployKey = deployKeysHeld.size > 0;
+  const guard = CONFIG.secours.includes(name) ? `${CONFIG.guard} secours` : CONFIG.guard;
 
-  if (holdsDeployToken && !isPublish && !isRollback && !isService) {
+  if (holdsDeployKey && !isPublish && !isRollback && !isService) {
     for (const job of jobs) {
-      const first = firstRunOf(job);
-      if (first !== CONFIG.guard) refused.push(`${file} job ${job.name} deploys but its first run: step is not \`${CONFIG.guard}\` (found: ${first ?? 'none'})`);
+      const problem = guardProblem(job, guard);
+      if (problem !== null) refused.push(`${file} job ${job.name} holds a deploy key (${[...deployKeysHeld].join(', ')}): ${problem}`);
     }
+  }
+  // 14. ONE QUEUE PER SERVICE.
+  if (holdsDeployKey && !isPublish && (!hasLine(conc, new RegExp(`^\\s+group:\\s*${CONFIG.serviceQueue}\\s*$`)) || !hasLine(conc, /^\s+cancel-in-progress:\s*false\s*$/))) {
+    refused.push(`${file} holds a deploy key (${[...deployKeysHeld].join(', ')}) but does not wait in the service's one queue (top-level concurrency: group: ${CONFIG.serviceQueue}, cancel-in-progress: false)`);
   }
   if (publishesApp && !isPublish && !isRollback && !isService) {
     refused.push(`${file} publishes an app but is not one of the app publishes this gate knows (${CONFIG.publishes.join(', ') || 'none'})`);
@@ -354,8 +470,8 @@ for (const file of files) {
 
   if (isService) {
     for (const job of jobs) {
-      const first = firstRunOf(job);
-      if (first !== CONFIG.guard) refused.push(`${file} job ${job.name} is a service release whose first run: step is not \`${CONFIG.guard}\` (found: ${first ?? 'none'})`);
+      const problem = guardProblem(job, guard);
+      if (problem !== null) refused.push(`${file} job ${job.name} is a service release: ${problem}`);
     }
     for (const need of CONFIG.servicePermissions) {
       if (!hasLine(perms, new RegExp(`^\\s+${need}:\\s*read\\s*$`))) refused.push(`${file} is a service release without \`${need}: read\` (its guard reads ci through the job's own token)`);
@@ -448,6 +564,22 @@ for (const file of files) {
       if (CONFIG.requireEnvironment && !hasLine(job.lines, /^ {4}environment:\s*production\s*$/)) refused.push(`${file} job ${job.name} rolls back without \`environment: production\``);
     }
     if (has(raw, /pnpm build|bundle:worker|wrangler(\s+\S+)*\s+deploy\b|pages deploy|eas update|esbuild/)) refused.push(`${file} is the rollback but builds or uploads code (it may only point a service back at a version Cloudflare holds)`);
+    const allows = CONFIG.rollbackAllows;
+    for (const job of jobs) {
+      for (const step of stepsOf(job)) {
+        const action = stepKey(step, 'uses')?.replace(/@.*$/, '');
+        if (action !== undefined && !allows.uses.includes(action)) refused.push(`${file} job ${job.name} is the rollback but runs the action ${action} (it runs only ${allows.uses.join(', ')})`);
+      }
+      const text = job.lines.join('\n');
+      for (const m of text.matchAll(/(?<![\w-])wrangler[ \t]+(?!\])((?:[a-z][a-z-]*[ \t]*){0,3})/g)) {
+        const words = m[1].trim().split(/\s+/).filter(Boolean).join(' ');
+        if (!allows.wrangler.some((a) => words === a || words.startsWith(`${a} `))) refused.push(`${file} job ${job.name} is the rollback but calls wrangler ${words || m[0].trim()} (it may only read: ${allows.wrangler.map((a) => `wrangler ${a}`).join(', ')})`);
+      }
+      for (const m of text.matchAll(/(?:https:\/\/api\.cloudflare\.com\/client\/v4|\$\{?API\}?)([^\s"'?)`;|&]*)/g)) {
+        const path = m[1].replace(/\$\{(\w+)\}/g, '$$$1');
+        if (!allows.paths.includes(path)) refused.push(`${file} job ${job.name} is the rollback but calls Cloudflare's API at ${path} (it may call only ${allows.paths.map((p) => p || 'the API itself').join(', ')})`);
+      }
+    }
   }
 
   if (CONFIG.keyWrite && name === CONFIG.keyWrite.file) {
@@ -596,4 +728,4 @@ if (refused.length > 0) {
   for (const r of refused) console.error(`  - ${r}`);
   process.exit(1);
 }
-console.log(`deploy-chain-locked OK — ${files.length} workflow(s): actions SHA-pinned, no npx beyond the named exact one, permissions declared, no secret in a script, every service release starts with its guard, every app publish follows a green ci on main, obeys its decision and never cancels, the rollback only rolls back, every key read inside its environment${CONFIG.keyWrite ? ', the delivery key is written only when asked' : ''}${CONFIG.ciSchedule ? ', the board runs three times a day' : ''}${CONFIG.watch ? ', the live watch follows each board and prints the age of the last passes' : ''}${wranglers.size ? `; wrangler ${[...wranglers][0]} pinned exactly` : ''}`);
+console.log(`deploy-chain-locked OK — ${files.length} workflow(s): actions SHA-pinned, no npx beyond the named exact one, permissions declared, no secret in a script, every job holding a deploy key (${CONFIG.deployKeys.join(', ')}) starts with its guard (one checkout before it at most; no if:, no continue-on-error:; the secours form only in ${CONFIG.secours.join(' and ')}) and waits in the one queue ${CONFIG.serviceQueue}, every app publish follows a green ci on main, obeys its decision and never cancels, the rollback only rolls back and reads (blind to calls inside inline node scripts and to commands or URLs assembled from pieces), every key read inside its environment${CONFIG.keyWrite ? ', the delivery key is written only when asked' : ''}${CONFIG.ciSchedule ? ', the board runs three times a day' : ''}${CONFIG.watch ? ', the live watch follows each board and prints the age of the last passes' : ''}${wranglers.size ? `; wrangler ${[...wranglers][0]} pinned exactly` : ''}`);

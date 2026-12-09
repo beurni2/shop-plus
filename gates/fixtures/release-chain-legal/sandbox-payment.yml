@@ -1,0 +1,23 @@
+name: sandbox-payment
+# A tool that names the provider's key PAYMENT_WEBHOOK_SECRET only in this
+# comment holds no deploy key: it keeps its own queue and needs no guard.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sandbox-payment
+  cancel-in-progress: false
+jobs:
+  confirm:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Confirm one sandbox payment
+        env:
+          SANDBOX_CONFIRM_SECRET: ${{ secrets.SANDBOX_CONFIRM_SECRET }}
+        run: |
+          # The Worker accepts this key only while its provider is the sandbox,
+          # so PAYMENT_WEBHOOK_SECRET never has to sit in this tool.
+          node scripts/sandbox-payment-confirm.mjs

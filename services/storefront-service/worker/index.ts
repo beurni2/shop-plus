@@ -36,6 +36,7 @@ import { SUPPLY_COLLECTION_ROUTE, SUPPLY_DIAGNOSTIC_ROUTE } from '../src/supply-
 import { signPrice } from '../src/publish-price.js';
 import { resolveSupplySource } from '../src/supply-source.js';
 import { resolveColisGrouping } from '../src/colis-source.js';
+import { SUPPLY_READ_TIMEOUT_MS } from '../src/delais.js';
 import { orderIdForQuote } from '../src/order-core.js';
 import type { R2BucketLike } from '../src/media/media-store.js';
 import { IMAGE_MAX_BYTES } from '../src/media/service.js';
@@ -891,8 +892,9 @@ async function repondre(request: Request, env: Env): Promise<Response> {
         // handed in only when the book is bound: a paused owner's shop mints
         // no quote. Same explicit-grant law as its neighbours; absent, the
         // door issues as before (fail-open on the binding, as on a hiccup).
+        // Bounded by the buyer-path read's ceiling: a busy book is a hiccup.
         ...(env.COMPTES !== undefined
-          ? { ACCES: { enPause: (resellerId: string): Promise<boolean> => compteEnPause(env, resellerId) } }
+          ? { ACCES: { enPause: (resellerId: string): Promise<boolean> => compteEnPause(env, resellerId, AbortSignal.timeout(SUPPLY_READ_TIMEOUT_MS)) } }
           : {}),
         ...(listePrix !== undefined ? { LISTE: listePrix } : {}),
       });
@@ -2811,9 +2813,11 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       // PAUSE-VENTE-1 — the access port over the book's internal /state-of:
       // TRUE only on a positive « paused » for the shop's owner, so her page
       // answers the designed pause instead of her products. False on every
-      // hiccup (the port's own law), and absent when the book is unbound.
+      // hiccup (the port's own law), and absent when the book is unbound. Both
+      // book reads on her page stop at the buyer-path read's ceiling: a book
+      // busy with password work is a hiccup, never a page that hangs.
       ...(env.COMPTES !== undefined
-        ? { ACCES: { enPause: (resellerId: string): Promise<boolean> => compteEnPause(env, resellerId) } }
+        ? { ACCES: { enPause: (resellerId: string): Promise<boolean> => compteEnPause(env, resellerId, AbortSignal.timeout(SUPPLY_READ_TIMEOUT_MS)) } }
         : {}),
       // VITRINE-VRAIE-1 (SP8) — her delivered-sales count from her feed book;
       // `undefined` on any hiccup, so the page claims nothing it could not read.
@@ -2838,7 +2842,7 @@ async function repondre(request: Request, env: Env): Promise<Response> {
               whatsappOf: async (resellerId: string): Promise<string | undefined> => {
                 const res = await env
                   .COMPTES!.get(env.COMPTES!.idFromName(RESELLER_ACCOUNTS_NAME))
-                  .fetch(new Request('https://do/contact-of', { method: 'POST', body: JSON.stringify({ accountId: resellerId }) }))
+                  .fetch(new Request('https://do/contact-of', { method: 'POST', body: JSON.stringify({ accountId: resellerId }), signal: AbortSignal.timeout(SUPPLY_READ_TIMEOUT_MS) }))
                   .catch(() => undefined);
                 if (res === undefined || !res.ok) return undefined;
                 const body = (await res.json().catch(() => null)) as { phone?: unknown } | null;

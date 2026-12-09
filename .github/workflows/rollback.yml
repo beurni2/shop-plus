@@ -58,8 +58,12 @@ on:
 permissions:
   contents: read
 
+# ONE QUEUE FOR THE SERVICE: the release, this rollback, the data rewind and
+# the payment-key rotation of the same Worker wait in one group, never
+# cancelling a run in flight; a WAITING run replaced by a newer one shows
+# « cancelled » and is started again (docs/runbooks/ROLLBACK.md).
 concurrency:
-  group: rollback
+  group: storefront-service
   cancel-in-progress: false
 
 jobs:

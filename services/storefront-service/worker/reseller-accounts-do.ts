@@ -251,6 +251,22 @@ export async function sondePbkdf2(): Promise<SondePbkdf2> {
   }
 }
 
+/** The salt a refused login derives against when there is no account to
+ *  prove, so an unknown e-mail costs the same derivation as a wrong password.
+ *  The buyer book's own (buyer-accounts-do.ts, `SEL_FACTICE`), copied. */
+const SEL_FACTICE = '5a17fac71ce0000000000000a55e7b1e';
+
+/** The two rows that make a session revocable by id: the row itself and its
+ *  entry under the account's index. */
+function lignesSession(accountId: string, hash: string): Record<string, unknown> {
+  const now = new Date().toISOString();
+  const row: SessionRow = { accountId, issuedAt: now, lastSeenAt: now };
+  return {
+    [`${SESSION_PREFIX}${hash}`]: row,
+    [`${SESSION_INDEX_PREFIX}${accountId}:${hash}`]: now,
+  };
+}
+
 /** Constant-time hex compare — a mismatch costs the same as a match. */
 export function egaleConstante(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
@@ -326,21 +342,12 @@ export class ResellerAccountsDO {
   }
 
   /** SESSION-VIE-1 — mint a session and the two rows that make it revocable
-   *  by id: the row itself and its entry under the account's index. Returned
-   *  as the keys to write, so signup can land them in the SAME put as the
-   *  account and the email index. */
+   *  by id (`lignesSession`). Returned as the keys to write, so a login lands
+   *  them in the SAME put as a lifted hash; signup mints its own before the
+   *  e-mail is read again, and writes them with the account. */
   private async minterSession(accountId: string): Promise<{ session: string; ecritures: Record<string, unknown> }> {
     const session = mintToken('SPS');
-    const hash = await sha256Hex(session);
-    const now = new Date().toISOString();
-    const row: SessionRow = { accountId, issuedAt: now, lastSeenAt: now };
-    return {
-      session,
-      ecritures: {
-        [`${SESSION_PREFIX}${hash}`]: row,
-        [`${SESSION_INDEX_PREFIX}${accountId}:${hash}`]: now,
-      },
-    };
+    return { session, ecritures: lignesSession(accountId, await sha256Hex(session)) };
   }
 
   /** Delete one session by hash — the row and its index entry. Idempotent. */
@@ -447,26 +454,33 @@ export class ResellerAccountsDO {
       }
 
       const emailKey = `${EMAIL_PREFIX}${await sha256Hex(email)}`;
-      if ((await this.state.storage.get(emailKey)) !== undefined) {
-        // Named, not an oracle problem: signup is where « this email already
-        // has an account » is the USEFUL answer (login is where we stay mute).
-        return Response.json({ ok: false, reason: 'email_taken' }, { status: 409 });
-      }
+      // Named, not an oracle problem: signup is where « this email already
+      // has an account » is the USEFUL answer (login is where we stay mute).
+      const prise = () => Response.json({ ok: false, reason: 'email_taken' }, { status: 409 });
+      if ((await this.state.storage.get(emailKey)) !== undefined) return prise();
+
+      // ONE E-MAIL, ONE ACCOUNT, even if the runtime pauses inside the password
+      // work: every non-storage await (the derivation, the session's digest)
+      // runs FIRST; the e-mail is then READ AGAIN, the id minted and the
+      // account written with only storage awaits between them — which the
+      // object's input gate serialises, so a second sign-up for the same e-mail
+      // reads the first one's row.
+      const saltHex = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      const passwordHashHex = await derivePassword(password, saltHex);
+      const session = mintToken('SPS');
+      const hashSession = await sha256Hex(session);
+      if ((await this.state.storage.get(emailKey)) !== undefined) return prise();
 
       const accountId = await this.minterId();
       if (accountId === null) return Response.json({ ok: false, reason: 'ids_exhausted' }, { status: 503 });
-
-      const saltHex = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-      const passwordHashHex = await derivePassword(password, saltHex);
       const createdAt = new Date().toISOString();
       const record: AccountRecord = {
         accountId, name, email, phone, ...(categories !== undefined ? { categories } : {}), state: 'pending_access', createdAt, passwordSaltHex: saltHex, passwordHashHex, passwordIterations: PBKDF2_ITERATIONS,
       };
-      const { session, ecritures } = await this.minterSession(accountId);
       await this.state.storage.put({
         [`${ACCOUNT_PREFIX}${accountId}`]: record,
         [emailKey]: accountId,
-        ...ecritures,
+        ...lignesSession(accountId, hashSession),
       });
       await this.consigner(accountId, 'pending_access', 'signup');
       // The session exists BEFORE admission so the admission call can prove
@@ -516,9 +530,13 @@ export class ResellerAccountsDO {
       // both count the same against the same key.
       const refuse = () => Response.json({ ok: false, reason: 'bad_credentials' }, { status: 401 });
       const accountId = await this.state.storage.get<string>(`${EMAIL_PREFIX}${emailHash}`);
-      if (accountId === undefined) return refuse();
-      const record = await this.compte(accountId);
-      if (record === undefined) return refuse();
+      const record = accountId === undefined ? undefined : await this.compte(accountId);
+      if (accountId === undefined || record === undefined) {
+        // The same password work as a wrong password (the buyer book's own
+        // way), so how long a refusal takes never says the e-mail is known.
+        await derivePassword(password, SEL_FACTICE);
+        return refuse();
+      }
       const iterations = record.passwordIterations ?? PBKDF2_ITERATIONS_HERITEES;
       const derived = await derivePassword(password, record.passwordSaltHex, iterations);
       if (!egaleConstante(derived, record.passwordHashHex)) return refuse();
@@ -586,19 +604,24 @@ export class ResellerAccountsDO {
         return Response.json({ ok: false, reason: 'access_paused' }, { status: 403 });
       }
       const code = typeof body?.code === 'string' ? body.code.trim() : '';
-      // The digest is taken up front, so that from here to the seating write
-      // the only awaits are storage's own — which the object's input gate
-      // covers — never a non-storage promise between a read and its write.
       const presente = code === '' ? null : await sha256Hex(code);
-      if (presente === null || record.accessCodeHash === undefined) {
+      // ONE CODE, ONE ADMISSION, even if the runtime pauses inside the digest:
+      // the account is READ AGAIN after it, so from this read to the seating
+      // write the only awaits are storage's own, which the object's input gate
+      // serialises. A twin admission that landed meanwhile is seen here, and
+      // so is a code the founder minted again or a pause he set.
+      const frais = await this.compte(record.accountId);
+      if (frais?.state === 'active') return Response.json({ ok: true, state: 'active', deja: true });
+      if (frais?.state === 'paused') return Response.json({ ok: false, reason: 'access_paused' }, { status: 403 });
+      if (presente === null || frais?.accessCodeHash === undefined) {
         return Response.json({ ok: false, reason: 'code_refused' }, { status: 401 });
       }
-      if (!egaleConstante(presente, record.accessCodeHash)) {
+      if (!egaleConstante(presente, frais.accessCodeHash)) {
         return Response.json({ ok: false, reason: 'code_refused' }, { status: 401 });
       }
       // CONSUMED: the hash is deleted in the same write that flips the state,
       // so the code cannot admit a second device later.
-      const { accessCodeHash: _spent, accessCode: _clair, ...rest } = record;
+      const { accessCodeHash: _spent, accessCode: _clair, ...rest } = frais;
       await this.state.storage.put(`${ACCOUNT_PREFIX}${record.accountId}`, { ...rest, state: 'active' });
       await this.consigner(record.accountId, 'active', 'admission');
       return Response.json({ ok: true, state: 'active' });
@@ -994,14 +1017,20 @@ export async function resoudreCompte(
  * worse failure than one paused reseller selling for the length of the
  * hiccup (her own app refuses her by name regardless, and the next request
  * asks again). The supply-hiccup law, applied to access.
+ *
+ * A buyer's page and price hand in a `signal` with the buyer-path read's
+ * ceiling, so a book busy with password work answers « not paused » in time
+ * rather than holding the buyer; a wait cut short is one more hiccup. The
+ * order create hands none: it keeps the full wait.
  */
 export async function compteEnPause(
   env: { readonly COMPTES?: DurableObjectNamespace },
   accountId: string,
+  signal?: AbortSignal,
 ): Promise<boolean> {
   if (env.COMPTES === undefined) return false;
   const res = await env.COMPTES.get(env.COMPTES.idFromName(RESELLER_ACCOUNTS_NAME))
-    .fetch(new Request('https://do/state-of', { method: 'POST', body: JSON.stringify({ accountId }) }))
+    .fetch(new Request('https://do/state-of', { method: 'POST', body: JSON.stringify({ accountId }), ...(signal !== undefined ? { signal } : {}) }))
     .catch(() => null);
   if (res === null || res.status !== 200) return false;
   const body = (await res.json().catch(() => null)) as { ok?: boolean; state?: unknown } | null;

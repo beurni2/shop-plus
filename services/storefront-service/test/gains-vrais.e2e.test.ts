@@ -1,8 +1,7 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
 import { buildSync } from 'esbuild';
 import { Miniflare } from 'miniflare';
 import { PackageLostEventSchema, PlatformEventSchema } from '@platform/contracts';
@@ -11,6 +10,7 @@ import { ENREGISTREMENTS, formeConnue } from '@platform/recorded-answers';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { composeSandboxRefund } from '../../../scripts/sandbox-payment-confirm.mjs';
 import { OPS_SECRET, cleC, seance, type Seance, boutiqueDe } from './seance';
+import { fichierVoisin } from './bundle-voisin';
 
 /**
  * ═══ THE FOUNDER'S « VOS GAINS » LISTS A SALE ONLY WHEN ITS MONEY CAME IN
@@ -37,9 +37,10 @@ import { OPS_SECRET, cleC, seance, type Seance, boutiqueDe } from './seance';
  * record, ledger lines), then of the founder's door.
  *
  * The last case reads the same answers through the Boutik+ console's OWN
- * gains port, bundled from the Boutik+ clone. Without the clone (this
- * repository's CI checks out one repository) it SKIPS with the reason in its
- * title, so a green run never reads as proven.
+ * gains port, bundled from the Boutik+ clone. Without the clone on a laptop
+ * it SKIPS with the reason in its title, so a green run never reads as proven;
+ * under CI, which places the clone beside this one, nothing skips and an
+ * absent clone FAILS naming the file it needed.
  */
 
 const SCRIPT = 'dist/worker/worker.mjs';
@@ -651,16 +652,10 @@ describe('« Vos gains » serves a sale once its money is in, and never one that
 
 /* ─────────────── the Boutik+ console's own gains port, from its clone ─────────────── */
 
-const ICI = dirname(fileURLToPath(import.meta.url));
-const BOUTIK = (() => {
-  const brut = process.env['BOUTIK_PLUS_REPO'];
-  return brut !== undefined && brut.trim() !== '' ? resolve(brut.trim()) : resolve(ICI, '../../../../boutik-plus');
-})();
-const PORT_CONSOLE = join(BOUTIK, 'apps/supplier-app/src/operations/dispatch-service.ts');
-const raisonSaut = existsSync(PORT_CONSOLE)
-  ? null
-  : `pas de clone boutik-plus à ${BOUTIK} (clone boutik-plus à côté de ce dépôt ou BOUTIK_PLUS_REPO)`;
-const titre = (t: string): string => (raisonSaut === null ? t : `${t} — SAUTÉ : ${raisonSaut}`);
+// The house rule of test/bundle-voisin.ts: a CI run that skipped the console
+// half would read as proven, so under CI it is never skipped.
+const CONSOLE_BOUTIK = fichierVoisin({ depot: 'boutik-plus', env: 'BOUTIK_PLUS_REPO', chemin: 'apps/supplier-app/src/operations/dispatch-service.ts' });
+const PORT_CONSOLE = CONSOLE_BOUTIK.fichier;
 
 interface GainsPort {
   listGains(cle: string): Promise<{ ok: boolean; rows?: { orderId: string; livree: boolean }[]; incomplet?: boolean; reason?: string }>;
@@ -669,6 +664,7 @@ interface GainsPort {
 let port: GainsPort | null = null;
 function portGains(): GainsPort {
   if (port !== null) return port;
+  CONSOLE_BOUTIK.exiger();
   const out = join(mkdtempSync(join(tmpdir(), 'console-gains-')), 'dispatch-service.cjs');
   buildSync({ entryPoints: [PORT_CONSOLE], bundle: true, format: 'cjs', platform: 'node', outfile: out, logLevel: 'silent' });
   const mod = createRequire(import.meta.url)(out) as { resolveGainsService: () => GainsPort | null };
@@ -686,7 +682,7 @@ async function consoleLit(mf: Miniflare): Promise<string[]> {
 }
 
 describe('R5 — the Boutik+ console\'s own « Vos gains » port reads the same truth', () => {
-  it.skipIf(raisonSaut !== null)(titre('R5a — over the roads above it lists every paid sale nothing ended, and none that ended'), async () => {
+  it.skipIf(CONSOLE_BOUTIK.raisonSaut !== null)(CONSOLE_BOUTIK.titre('R5a — over the roads above it lists every paid sale nothing ended, and none that ended'), async () => {
     expect(servies.size, 'the roads above ran in this file first').toBeGreaterThan(0);
     expect(finies.size).toBeGreaterThan(0);
     const lus = await consoleLit(principal.mf);
@@ -694,7 +690,7 @@ describe('R5 — the Boutik+ console\'s own « Vos gains » port reads the same 
     for (const id of finies) expect(lus, `${id} ended before acceptance`).not.toContain(id);
   }, 90_000);
 
-  it.skipIf(raisonSaut !== null)(titre('R5b — a door order appears only once its door leg is confirmed'), async () => {
+  it.skipIf(CONSOLE_BOUTIK.raisonSaut !== null)(CONSOLE_BOUTIK.titre('R5b — a door order appears only once its door leg is confirmed'), async () => {
     const S = await seance(principal.mf, 'gvr5');
     const porte = await commandePayee(principal.mf, S, '0016', 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR');
     expect((await audit(principal.mf, porte)).doorLeg).toBe('due');
@@ -704,7 +700,7 @@ describe('R5 — the Boutik+ console\'s own « Vos gains » port reads the same 
     expect(await consoleLit(principal.mf), 'every leg confirmed').toContain(porte);
   }, 90_000);
 
-  it.skipIf(raisonSaut !== null)(titre('R5c — where the provider declined the refund, only the clean sale is read'), async () => {
+  it.skipIf(CONSOLE_BOUTIK.raisonSaut !== null)(CONSOLE_BOUTIK.titre('R5c — where the provider declined the refund, only the clean sale is read'), async () => {
     expect(ailleurs.finie, 'the road above ran in this file first').not.toBe('');
     const lus = await consoleLit(refusant.mf);
     expect(lus, 'CONTROL — its clean sale is read').toContain(ailleurs.servie);

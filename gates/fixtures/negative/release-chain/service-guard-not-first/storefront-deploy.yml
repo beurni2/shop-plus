@@ -6,7 +6,7 @@ permissions:
   actions: read
   pull-requests: read
 concurrency:
-  group: fixture
+  group: storefront-service
   cancel-in-progress: false
 jobs:
   deploy:
