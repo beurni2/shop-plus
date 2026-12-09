@@ -25,16 +25,21 @@ import { basename, join } from 'node:path';
  *      save ONE actions/checkout before it (pinned, rule 1), whose `with:` holds only
  *      fetch-depth and/or persist-credentials. The guard step carries no
  *      `if:` and no `continue-on-error:`, either of which lets a run skip or
- *      ignore it, and no `shell:`; no `defaults:` sits above it (workflow or
- *      job), and no env key but CONFIG.guardEnv reaches it from the step, the
- *      job or the workflow — each could run something else in the guard's
- *      place. After the guard, a step whose `if:` calls always(), failure(),
- *      cancelled() or !cancelled() runs even when the guard refuses: it may
- *      only read or remove a key — no action, every `wrangler` call one
+ *      ignore it, no `shell:` and no `working-directory:`; its `run:` is one
+ *      inline line that no deeper line goes on (a `|` or `>` block is
+ *      refused); its job has no `container:`; no `defaults:` sits above it
+ *      (workflow or job), and no env key but CONFIG.guardEnv reaches it from
+ *      the step, the job or the workflow — each could run something else in
+ *      the guard's place. After the guard, a step whose text names always(),
+ *      failure(), cancelled() or success() (any letter case) can run even
+ *      when the guard refuses, unless its `if:` is exactly success(), or
+ *      success() && X with no other status call and no || in X (an `if:`
+ *      naming none gets GitHub's success() and waits): it may only read or
+ *      remove a key — no action, every `wrangler` call one
  *      CONFIG.afterRefusal names, and no curl, wget, gh, cf, package manager
  *      (save `pnpm exec wrangler`) or script file. BLIND TO: a write inside
- *      an inline node script, a command assembled from pieces (a variable or
- *      eval as the command), and the guard step's own working-directory:.
+ *      an inline node script, and a command assembled from pieces (a
+ *      variable or eval as the command).
  *      The guard is `bash scripts/release-guard.sh`, and its
  *      `secours` form only in the files CONFIG.secours names (the data rewind
  *      and the payment-key rotation). Except an app publish (rule 7, which
@@ -424,12 +429,13 @@ function blockKeys(block) {
  * removing a key, or null. An action cannot be read here; every `wrangler`
  * call must be one CONFIG.afterRefusal names; and no other tool that could
  * deploy or write is called: curl, wget, gh, cf, a package manager (save
- * `pnpm exec wrangler`) or a script file.
+ * `pnpm exec wrangler`) or a script file. The step's whole text is read, so
+ * a step written on one line in braces is read like any other.
  */
 function afterRefusalProblem(step) {
-  const action = stepKey(step, 'uses');
+  const action = stepKey(step, 'uses') ?? step.join('\n').match(/(?:^|[\s{,])uses\s*:\s*([^\s,}]+)/)?.[1] ?? null;
   if (action !== null) return `runs the action ${action.replace(/@.*$/, '')}`;
-  const run = (stepBlock(step, 'run') ?? []).join('\n');
+  const run = step.join('\n');
   for (const m of run.matchAll(/(?<![\w-])wrangler(?![\w-])(?![ \t]*\])[ \t]*((?:[a-z][a-z-]*[ \t]*){0,3})/g)) {
     const words = m[1].trim().split(/\s+/).filter(Boolean).join(' ');
     if (!CONFIG.afterRefusal.some((a) => words === a || words.startsWith(`${a} `))) return `calls wrangler ${words || 'with no command it names'}`;
@@ -444,14 +450,30 @@ function afterRefusalProblem(step) {
  * guard, or null. One checkout may come first (rule 1 holds it to a pinned
  * commit), setting only how much history it fetches and whether it keeps its
  * credentials; the very next step is the guard, with nothing that lets a run
- * skip or ignore it, or run something else in its place: no shell, no
- * default from above, no env key but CONFIG.guardEnv from the step, the job
- * or the workflow (`top`: the workflow's env keys and defaults). After it, a
- * step that runs whatever the guard said only reads or removes a key.
+ * skip or ignore it, or run something else in its place: its run: one whole
+ * line, no shell, no working directory, no container on the job, no default
+ * from above, no env key but CONFIG.guardEnv from the step, the job or the
+ * workflow (`top`: the workflow's env keys and defaults). After it, a step
+ * that can run whatever the guard said only reads or removes a key.
  */
 const CHECKOUT = /^actions\/checkout@\S+$/;
 const CHECKOUT_WITH = ['fetch-depth', 'persist-credentials'];
-const STATUS = /(?<![\w.])(always|failure|cancelled)\s*\(\s*\)/i;
+const STATUS = /(?<![\w.])(always|failure|cancelled|success)\s*\(\s*\)/i;
+
+/** A step's if: as one line, without its quotes or ${{ }}; or null. */
+function ifOf(step) {
+  const block = stepBlock(step, 'if');
+  if (block === null) return null;
+  const text = block.join(' ').replace(/^\s*(?:-\s+)?if:\s*/, '').replace(/^[|>][-+0-9]*\s+/, '').replace(/\s+/g, ' ').trim();
+  return bare(text.replace(/^(['"])([\s\S]*)\1$/, '$2'));
+}
+
+/** An if: that still waits for every step before it: success() alone, or
+ *  success() && X with no other status call and no || in X. */
+function waitsForGuard(cond) {
+  const m = cond.match(/^success\(\)(?:\s*&&\s*([\s\S]+))?$/i);
+  return m !== null && (m[1] === undefined || (!STATUS.test(m[1]) && !m[1].includes('||')));
+}
 function guardProblem(job, expected, top) {
   const steps = stepsOf(job);
   let i = 0;
@@ -469,6 +491,9 @@ function guardProblem(job, expected, top) {
   if (stepKey(step, 'if') !== null) return 'its guard step carries an if: (a run could skip the guard)';
   if (stepKey(step, 'continue-on-error') !== null) return 'its guard step carries continue-on-error: (a run could go on past a refusal)';
   if (stepKey(step, 'shell') !== null) return 'its guard step carries shell: (a shell of its own may never run the guard)';
+  if (stepKey(step, 'working-directory') !== null) return 'its guard step carries working-directory: (it could run another release-guard.sh)';
+  if ((stepBlock(step, 'run') ?? []).slice(1).some((l) => l.trim() !== '')) return "its guard step's run: is not one whole line (a block, or a line the next one goes on, could run more than the guard)";
+  if (jobBlock(job, 'container') !== null) return "its job runs in a container: (the image's shell and the container's env would reach the guard)";
   if (top.defaults || jobBlock(job, 'defaults') !== null) return `its guard step takes defaults: from the ${top.defaults ? 'workflow' : 'job'} (a default shell may never run the guard)`;
   const env = [
     ...top.env.map((k) => [k, 'the workflow']),
@@ -476,12 +501,16 @@ function guardProblem(job, expected, top) {
     ...blockKeys(stepBlock(step, 'env')).map((k) => [k, 'its own env:']),
   ].filter(([k]) => !CONFIG.guardEnv.includes(k));
   if (env.length > 0) return `its guard step is given ${env.map(([k, from]) => `${k} (from ${from})`).join(', ')} (only ${CONFIG.guardEnv.join(', ')} may reach the guard)`;
+  // A step whose text names a status function can run past a refusal,
+  // unless its if: still waits for the guard; an if: naming none gets
+  // GitHub's success() and waits.
   for (const later of steps.slice(i + 1)) {
-    const cond = (stepBlock(later, 'if') ?? []).join(' ');
-    const status = cond.match(STATUS);
-    if (status === null) continue;
+    const cond = ifOf(later);
+    if (cond !== null && !STATUS.test(cond)) continue;
+    const named = later.join('\n').match(STATUS);
+    if (named === null || (cond !== null && waitsForGuard(cond))) continue;
     const problem = afterRefusalProblem(later);
-    if (problem !== null) return `its step « ${stepKey(later, 'name') ?? stepKey(later, 'uses') ?? later[0].trim()} » runs even when the guard refuses (its if: calls ${status[1].toLowerCase()}()) and ${problem} (such a step may only read or remove a key: ${CONFIG.afterRefusal.map((a) => `wrangler ${a}`).join(', ')})`;
+    if (problem !== null) return `its step « ${stepKey(later, 'name') ?? stepKey(later, 'uses') ?? later[0].trim()} » runs even when the guard refuses (${cond !== null ? `its if: calls ${cond}` : `it names ${named[0]}`}) and ${problem} (such a step may only read or remove a key: ${CONFIG.afterRefusal.map((a) => `wrangler ${a}`).join(', ')})`;
   }
   return null;
 }
@@ -893,4 +922,4 @@ if (refused.length > 0) {
   for (const r of refused) console.error(`  - ${r}`);
   process.exit(1);
 }
-console.log(`deploy-chain-locked OK — ${files.length} workflow(s): actions SHA-pinned, no npx beyond the named exact one, permissions declared, no secret in a script, every job holding a deploy key (${CONFIG.deployKeys.join(', ')}) starts with its guard (one checkout before it at most; no if:, no continue-on-error:, no shell:, no defaults: above it, no env key but ${CONFIG.guardEnv.join(', ')}; the secours form only in ${CONFIG.secours.join(' and ')}; a step that runs after a refusal only reads or removes a key) and waits in the one queue ${CONFIG.serviceQueue}, every app publish follows a green ci on main, obeys its decision and never cancels, the rollback only rolls back and reads, its curl and gh api calls written out sending nothing (blind to calls inside inline node scripts, to commands or URLs assembled from pieces, to curl options handed through a variable, an array or a config file, and to other tools that send), every key read inside its environment${CONFIG.keyWrite ? ', the delivery key is written only when asked' : ''}${CONFIG.ciSchedule ? ', the board runs three times a day' : ''}${CONFIG.watch ? ', the live watch follows each board and prints the age of the last passes' : ''}${wranglers.size ? `; wrangler ${[...wranglers][0]} pinned exactly` : ''}`);
+console.log(`deploy-chain-locked OK — ${files.length} workflow(s): actions SHA-pinned, no npx beyond the named exact one, permissions declared, no secret in a script, every job holding a deploy key (${CONFIG.deployKeys.join(', ')}) starts with its guard (one checkout before it at most; its run: one whole line; no if:, no continue-on-error:, no shell:, no working-directory:, no container: on its job, no defaults: above it, no env key but ${CONFIG.guardEnv.join(', ')}; the secours form only in ${CONFIG.secours.join(' and ')}; a step that can run after a refusal only reads or removes a key) and waits in the one queue ${CONFIG.serviceQueue}, every app publish follows a green ci on main, obeys its decision and never cancels, the rollback only rolls back and reads, its curl and gh api calls written out sending nothing (blind to calls inside inline node scripts, to commands or URLs assembled from pieces, to curl options handed through a variable, an array or a config file, and to other tools that send), every key read inside its environment${CONFIG.keyWrite ? ', the delivery key is written only when asked' : ''}${CONFIG.ciSchedule ? ', the board runs three times a day' : ''}${CONFIG.watch ? ', the live watch follows each board and prints the age of the last passes' : ''}${wranglers.size ? `; wrangler ${[...wranglers][0]} pinned exactly` : ''}`);
