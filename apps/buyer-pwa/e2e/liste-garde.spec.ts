@@ -179,7 +179,7 @@ test('her first name is checked before it leaves the phone; a Mooré name goes t
   await page.locator('[data-role="liste-quartier"]').selectOption('Dassasgo');
   await page.locator('[data-role="liste-repere"]').fill('Portail bleu');
 
-  await page.locator('[data-role="liste-nom"]').fill('Awa 💕');
+  await page.locator('[data-role="liste-nom"]').fill('Awa \u{1F495}');
   await page.locator('[data-action="liste-valider"]').click();
   await expect(page.locator('[data-role="liste-alerte"]')).toHaveText('Ce prénom a un signe qu’on ne peut pas afficher. Écrivez-le avec des lettres.');
   await page.waitForTimeout(500);
