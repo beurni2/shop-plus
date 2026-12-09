@@ -145,7 +145,9 @@ describe('a save judges the texts it changes, and only those', () => {
  * name and every new field use one rule, so every table holds every form.
  * Seasons, years and dates stay fine texts: digits alone cannot tell a
  * landline from « 2024-2025 » or « 25/12/2024 », so a number starting with 2 is
- * caught in every grouping but exactly two groups of four and a real date.
+ * caught in every grouping but a season (two groups of four that read as
+ * years, the second not before the first) and a real date; any other two
+ * groups of four are caught too.
  */
 const FORMES_TELEPHONE = [
   '+226 070 12 34 56', '00226 70123456', '+226 0 70 12 34 56', '226 70 12 34 56', '0 70 12 34 56',

@@ -67,34 +67,44 @@ export interface Limiteur {
 
 /** The caller as Cloudflare names it — set by the edge, never by the client. */
 export const CLE_SANS_ADRESSE = 'sans-adresse';
-export function cleAppelant(request: Request): string {
+export function cleAppelant(request: Request, groupes = 4): string {
   const adresse = request.headers.get('CF-Connecting-IP');
-  return adresse === null ? CLE_SANS_ADRESSE : cleAdresse(adresse);
+  return adresse === null ? CLE_SANS_ADRESSE : cleAdresse(adresse, groupes);
 }
+
+/**
+ * The reseller's account doors — sign-up, login, and the PBKDF2 probe that
+ * spends the login budget — count an IPv6 caller by its /48 (the founder's
+ * choice for these doors, 2026-12-09): a /48 is what one site is handed, so a
+ * caller stepping from /64 to /64 of it is still one caller there. Every other
+ * door keeps the /64.
+ */
+export const GROUPES_COMPTE_REVENDEUSE = 3;
 
 /**
  * An IPv6 client owns a whole /64 (2^64 addresses), so keyed on the full
  * address a deliberate caller would never meet the ceiling; keyed on the /64
  * it is one caller. IPv4 — every Burkina mobile network today, behind carrier
- * NAT — is the address itself.
+ * NAT — is the address itself. `groupes` is how many 16-bit groups the key
+ * keeps: 4 for the /64, 3 for the /48.
  */
-export function cleAdresse(adresse: string): string {
+export function cleAdresse(adresse: string, groupes = 4): string {
   if (!adresse.includes(':') || adresse.includes('.')) return adresse;
   const [tete = '', queue = ''] = adresse.split('::');
   const gauche = tete === '' ? [] : tete.split(':');
   const droite = queue === '' ? [] : queue.split(':');
   const zeros = Array.from({ length: Math.max(8 - gauche.length - droite.length, 0) }, () => '0');
   return [...gauche, ...zeros, ...droite]
-    .slice(0, 4)
+    .slice(0, groupes)
     .map((g) => g.toLowerCase().replace(/^0+(?=.)/, ''))
-    .join(':') + '::/64';
+    .join(':') + `::/${groupes * 16}`;
 }
 
 /** Is this request within the ceiling? Open when no ceiling exists or it cannot be asked. */
-export async function admis(limiteur: Limiteur | undefined, request: Request): Promise<boolean> {
+export async function admis(limiteur: Limiteur | undefined, request: Request, groupes = 4): Promise<boolean> {
   if (limiteur === undefined) return true;
   try {
-    return (await limiteur.limit({ key: cleAppelant(request) })).success;
+    return (await limiteur.limit({ key: cleAppelant(request, groupes) })).success;
   } catch {
     return true;
   }

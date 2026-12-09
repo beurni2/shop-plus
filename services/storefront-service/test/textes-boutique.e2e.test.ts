@@ -273,7 +273,7 @@ describe('a bio and a section name may say « livré par Séra », « pique-niqu
   });
 });
 
-describe('a landline in a shop text, in every grouping but two groups of four and a real date', () => {
+describe('a landline in a shop text, in every grouping but a season and a real date; any other two groups of four too', () => {
   it('refused by name in a bio and a section name, the store untouched; seasons, years and dates are saved', async () => {
     const S = await seance(mf, 'fixe');
     const d = chiffres(S);

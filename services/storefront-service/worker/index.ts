@@ -41,7 +41,7 @@ import { orderIdForQuote } from '../src/order-core.js';
 import type { R2BucketLike } from '../src/media/media-store.js';
 import { IMAGE_MAX_BYTES } from '../src/media/service.js';
 import { servirTuile } from '../src/tuiles.js';
-import { admis, cleAppelant, refusLimite, refusLimiteCompte, type Limiteur } from '../src/limite.js';
+import { GROUPES_COMPTE_REVENDEUSE, admis, cleAppelant, refusLimite, refusLimiteCompte, type Limiteur } from '../src/limite.js';
 import {
   isWrite,
   rejectUnauthorizedOpsRead,
@@ -621,14 +621,14 @@ async function repondre(request: Request, env: Env): Promise<Response> {
     // doors' own shape (`{ ok, reason }`), which the app already reads as
     // « attendez ». The PBKDF2 probe on /health spends the LOGIN budget: it
     // costs exactly what a login costs (one derivation) and must not be a
-    // free way to burn it.
-    if (request.method === 'POST' && pathname === '/reseller/signup' && !(await admis(env.LIMITE_INSCRIPTIONS, request))) {
+    // free way to burn it. An IPv6 caller is one /48 at these three doors.
+    if (request.method === 'POST' && pathname === '/reseller/signup' && !(await admis(env.LIMITE_INSCRIPTIONS, request, GROUPES_COMPTE_REVENDEUSE))) {
       return withResellerCors(refusLimiteCompte());
     }
-    if (request.method === 'POST' && pathname === '/reseller/login' && !(await admis(env.LIMITE_CONNEXIONS, request))) {
+    if (request.method === 'POST' && pathname === '/reseller/login' && !(await admis(env.LIMITE_CONNEXIONS, request, GROUPES_COMPTE_REVENDEUSE))) {
       return withResellerCors(refusLimiteCompte());
     }
-    if (request.method === 'GET' && pathname === '/health' && url.searchParams.get('pbkdf2') === '1' && !(await admis(env.LIMITE_CONNEXIONS, request))) {
+    if (request.method === 'GET' && pathname === '/health' && url.searchParams.get('pbkdf2') === '1' && !(await admis(env.LIMITE_CONNEXIONS, request, GROUPES_COMPTE_REVENDEUSE))) {
       return withReadCors(refusLimite());
     }
     // COMPTE-CLIENTE — the buyer's two anonymous account doors, each its OWN
@@ -1833,8 +1833,8 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       // signup/login carry credentials in the body VERBATIM — the DO's own
       // allowlist refuses a smuggled field rather than this layer stripping it.
       // COMPTES-PORTE-1 — the login counts failures per email AND caller; the
-      // caller is set here, on a request built here.
-      const appelant: Record<string, string> = pathname === '/reseller/login' ? { [ENTETE_APPELANT]: cleAppelant(request) } : {};
+      // caller is set here, on a request built here (an IPv6 caller's /48).
+      const appelant: Record<string, string> = pathname === '/reseller/login' ? { [ENTETE_APPELANT]: cleAppelant(request, GROUPES_COMPTE_REVENDEUSE) } : {};
       const answer = await comptes.fetch(
         new Request(`https://do${pathname.slice('/reseller'.length)}`, { method: 'POST', body: await request.text(), headers: appelant }),
       );

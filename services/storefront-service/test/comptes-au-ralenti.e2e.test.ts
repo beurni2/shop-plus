@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { compteCrypto, modulesAvecCrypto, pauseCrypto } from './crypto-compteur';
+import { ecrireLivre, lireLivre } from './livre-disque';
 import { cleC, MOT_DE_PASSE } from './seance';
 
 /**
@@ -23,6 +24,12 @@ import { cleC, MOT_DE_PASSE } from './seance';
  *     the work of two admissions with the same code at once: one is the
  *     admission, the other is told she is already in, and the book writes
  *     one admission row.
+ *   · A code never undoes an admission: the founder's new code, given while
+ *     her admission is inside its work, is refused as « not pending ».
+ *   · A hundred sign-ups a UTC day: a full day refuses before any password
+ *     work, and the day's last seat goes to ONE of two sign-ups paused inside
+ *     their password work at once (its count planted on disk, as a day that
+ *     already took ninety-nine).
  */
 
 const SCRIPT = 'dist/worker/worker.mjs';
@@ -152,5 +159,84 @@ describe('the book holds while the runtime pauses inside its password work', () 
     const ligne = (await registre()).find((x) => x.accountId === accountId);
     expect(ligne?.state).toBe('active');
     expect(ligne?.accessCodePending).toBe(false);
+  });
+
+  it('A CODE NEVER UNDOES AN ADMISSION: the founder gives a new code while her admission is inside its work ⇒ she stays admitted, his code is refused as « not pending »', async () => {
+    const s = await inscription('code-croise@example.bf', 'Awa Croisée');
+    expect(s.status, s.text).toBe(200);
+    const accountId = s.json['accountId'] as string;
+    const m = await poste('/reseller/accounts/access-code', { accountId }, { ...cleC });
+    expect(m.status, m.text).toBe(200);
+
+    // Her admission takes two digests (her session, her code) and writes after
+    // them; his second code leaves while she is between the two, so its own
+    // digest ends after her write.
+    await pauseCrypto(mf, PAUSE_MS);
+    let admise: Awaited<ReturnType<typeof admission>>;
+    let deuxieme: Awaited<ReturnType<typeof poste>>;
+    try {
+      [admise, deuxieme] = await Promise.all([
+        admission(s.json['session'] as string, m.json['code'] as string),
+        apres(PAUSE_MS + 100, () => poste('/reseller/accounts/access-code', { accountId }, { ...cleC })),
+      ]);
+    } finally {
+      await pauseCrypto(mf, 0);
+    }
+    expect(admise.status, admise.text).toBe(200);
+    expect(deuxieme.status, deuxieme.text).toBe(409);
+    expect(deuxieme.json).toEqual({ ok: false, reason: 'not_pending' });
+    const ligne = (await registre()).find((x) => x.accountId === accountId);
+    expect(ligne?.state, 'still admitted — the code did not write her back to « pending »').toBe('active');
+    expect(ligne?.accessCodePending).toBe(false);
+  });
+});
+
+/* ───── the day's ceiling, watched at the password work (a second book, its count planted on disk) ───── */
+
+describe('a hundred sign-ups a UTC day: the count is read before the password work, and again before the write', () => {
+  const dossier = mkdtempSync(join(tmpdir(), 'comptes-au-ralenti-jour-'));
+  const monterJour = (): Miniflare =>
+    new Miniflare({
+      ...modulesAvecCrypto(SCRIPT),
+      durableObjects: { COMPTES: 'ResellerAccountsDO' },
+      durableObjectsPersist: dossier,
+      bindings: { CHECKOUT_OPS_SECRET: cleC.Authorization.slice('Bearer '.length) },
+    });
+  let livre: Miniflare;
+  afterAll(async () => {
+    await livre?.dispose();
+    rmSync(dossier, { recursive: true, force: true });
+  });
+  const inscrireIci = async (email: string): Promise<number> =>
+    (await livre.dispatchFetch('http://c/reseller/signup', {
+      method: 'POST',
+      headers: JSON_TYPE,
+      body: JSON.stringify({ name: 'Awa Jour', email, phone: '+226 70 11 22 33', password: MOT_DE_PASSE }),
+    })).status;
+
+  it('the day\'s last seat, two sign-ups paused inside their password work at once: one is in, one is refused, and the day counts a hundred', async () => {
+    // Never straddle a UTC midnight: the walk is a few seconds.
+    const resteDuJour = 86_400_000 - (Date.now() % 86_400_000);
+    if (resteDuJour < 30_000) await new Promise((ok) => setTimeout(ok, resteDuJour + 1_000));
+    const jour = new Date().toISOString().slice(0, 10);
+    livre = monterJour();
+    expect(await inscrireIci('premiere.jour@example.bf')).toBe(200);
+    await livre.dispose();
+    ecrireLivre(dossier, { [`inscriptions:${jour}`]: 99 });
+    livre = monterJour();
+
+    await pauseCrypto(livre, PAUSE_MS);
+    const [a, b] = await Promise.all([inscrireIci('jumelle.a@example.bf'), apres(DECALAGE_MS, () => inscrireIci('jumelle.b@example.bf'))]);
+    await pauseCrypto(livre, 0);
+    expect([a, b].sort()).toEqual([200, 429]);
+    const cles = lireLivre(dossier);
+    expect(cles.get(`inscriptions:${jour}`)).toBe(100);
+    expect([...cles.keys()].filter((k) => k.startsWith('account:')).length, 'the first account and ONE of the two').toBe(2);
+  }, 30_000);
+
+  it('on a full day a sign-up is refused before any password work: no derivation is spent on it', async () => {
+    const avant = (await compteCrypto(livre)).deriveBits;
+    expect(await inscrireIci('trop.tard@example.bf')).toBe(429);
+    expect((await compteCrypto(livre)).deriveBits).toBe(avant);
   });
 });

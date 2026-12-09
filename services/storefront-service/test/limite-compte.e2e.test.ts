@@ -24,7 +24,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  *     carries no probe and costs nothing;
  *   · the buyer's budgets are SEPARATE: with the create budget spent first,
  *     signups and logins from the same address still reach their doors, and
- *     the create door's own refusal stands on its own count.
+ *     the create door's own refusal stands on its own count;
+ *   · an IPv6 caller is counted by its /48 at signup, login and the probe
+ *     (the founder's choice for these doors, 2026-12-09): two /64s of one
+ *     site share each budget, while the buyer's door still counts the /64.
  *
  * MINIFLARE'S LIMITER IS A FIXED WINDOW aligned on the wall clock; `beforeAll`
  * waits out the last seconds of a minute so the walk cannot straddle a reset.
@@ -34,6 +37,10 @@ const SCRIPT = 'dist/worker/worker.mjs';
 const A = '203.0.113.9';
 const B = '198.51.100.7';
 const C = '192.0.2.44';
+/** Two /64s of one /48 — one site — and a /48 elsewhere. */
+const SITE_UN = '2001:db8:aa:1::5';
+const SITE_DEUX = '2001:db8:aa:2::5';
+const AILLEURS = '2001:db8:ab:1::5';
 const PERIODE_MS = 60_000;
 const MARGE_MS = 5_000;
 
@@ -132,5 +139,26 @@ describe('LIMITE-REVENDEUSE-1 — signup and login, two budgets per address', ()
     const sante = await de(C, '/health');
     expect(sante.status).toBe(200);
     expect((await sante.json()) as Record<string, unknown>).not.toHaveProperty('pbkdf2');
+  });
+
+  it('an IPv6 caller is counted by its /48 at signup, login and the probe: two /64s of one site share each budget; another /48 does not', async () => {
+    // Signup, ceiling 2: one ask from each /64 reaches the door, then either /64 meets the ceiling.
+    expect((await de(SITE_UN, '/reseller/signup', corps)).status).not.toBe(429);
+    expect((await de(SITE_DEUX, '/reseller/signup', corps)).status).not.toBe(429);
+    expect((await de(SITE_UN, '/reseller/signup', corps)).status).toBe(429);
+    expect((await de(SITE_DEUX, '/reseller/signup', corps)).status).toBe(429);
+    expect((await de(AILLEURS, '/reseller/signup', corps)).status, 'another /48 has its own budget').not.toBe(429);
+    // Login, ceiling 3: a probe from one /64 and two logins from the other spend it together.
+    expect((await de(SITE_UN, '/health?pbkdf2=1')).status).toBe(200);
+    expect((await de(SITE_DEUX, '/reseller/login', corps)).status).toBe(401);
+    expect((await de(SITE_UN, '/reseller/login', corps)).status).toBe(401);
+    expect((await de(SITE_DEUX, '/reseller/login', corps)).status).toBe(429);
+    expect((await de(SITE_UN, '/health?pbkdf2=1')).status).toBe(429);
+    expect((await de(AILLEURS, '/reseller/login', corps)).status).toBe(401);
+    // The buyer's create door keeps the /64: two /64s of the site are two callers there.
+    expect((await de(SITE_UN, '/checkout/quote', corps)).status).not.toBe(429);
+    expect((await de(SITE_UN, '/checkout/quote', corps)).status).not.toBe(429);
+    expect((await de(SITE_UN, '/checkout/quote', corps)).status).toBe(429);
+    expect((await de(SITE_DEUX, '/checkout/quote', corps)).status, 'the next /64 is another caller at the buyer\'s door').not.toBe(429);
   });
 });

@@ -56,6 +56,9 @@ const SESSION_PREFIX = 'session:'; // session:{sha256(token)} → SessionRow (pr
 const SESSION_INDEX_PREFIX = 'sessions-of:'; // sessions-of:{accountId}:{sha256(token)} → issuedAt
 const ECHECS_PREFIX = 'echecs:'; // echecs:{sha256(lowercased email)}:{sha256(caller)} → LoginFailures
 const AUDIT_PREFIX = 'audit:'; // audit:{accountId}:{isoAt} → canon change row
+const INSCRIPTIONS_PREFIX = 'inscriptions:'; // inscriptions:{YYYY-MM-DD, UTC} → the accounts that day took
+const ATTENTE_PREFIX = 'attente:'; // attente:{effaceApres}:{accountId} → accountId, while she waits for admission
+const CURSEUR_ATTENTE = 'attente-curseur'; // the last `account:` key the backfill read
 
 /**
  * ═══ SESSION-VIE-1 (AUDIT-SHOP-2 F-07, F-32) — A SESSION HAS A LIFE ═══
@@ -98,6 +101,30 @@ export const SESSION_IDLE_MS = 90 * 24 * 60 * 60 * 1000;
 export const SESSION_TOUCH_MS = 60 * 60 * 1000;
 export const LOGIN_FAIL_LIMIT = 10;
 export const LOGIN_FAIL_WINDOW_MS = 15 * 60 * 1000;
+
+/**
+ * ═══ TWO BOUNDS ON ACCOUNTS NOBODY ADMITTED (the founder, 2026-12-09) ═══
+ *
+ * A HUNDRED NEW ACCOUNTS A UTC DAY, every caller together: the sign-up reads
+ * the day's count before its password work and again before its write, and
+ * the count is written in the same put as the account. Past it the door
+ * answers `429 too_many_signups_today` until the next UTC day.
+ *
+ * AN ACCOUNT NEVER ADMITTED IS ERASED thirty days after her sign-up or after
+ * the founder's last code for her, whichever is later (`effaceApres`, indexed
+ * under `attente:` in time order). Each sign-up and each code sweeps up to
+ * fifty due keys; an account goes only if it is still pending and its time is
+ * the one its key names. With it go her e-mail, her sessions and their index;
+ * her history rows stay, and none is written (the canon `by` list has no word
+ * for it). An admitted account is never erased. Records from before this rule
+ * carry no time: each sign-up reads fifty account records from a cycling
+ * cursor and gives a pending one now + thirty days — its last code's time is
+ * not known, so the latest it can be.
+ */
+export const INSCRIPTIONS_PAR_JOUR = 100;
+export const DELAI_EFFACEMENT_MS = 30 * 24 * 60 * 60 * 1000;
+/** What each sweep and the backfill read at a time. */
+const LOT = 50;
 
 interface SessionRow {
   readonly accountId: string;
@@ -144,6 +171,9 @@ export interface AccountRecord {
    *  still verifies with its own. Absent on pre-slice records = the constant
    *  as it stood then (60 000). */
   readonly passwordIterations?: number;
+  /** While never admitted: when the book erases her (see INSCRIPTIONS_PAR_JOUR's
+   *  note). Absent on a record from before the rule until the backfill reaches it. */
+  readonly effaceApres?: string;
   /** SHA-256 of the one-time admission code, present only while one is live. */
   readonly accessCodeHash?: string;
   /** CODE-REVU (founder ruling 2026-08-09, all code desks): the plaintext,
@@ -266,6 +296,9 @@ function lignesSession(accountId: string, hash: string): Record<string, unknown>
     [`${SESSION_INDEX_PREFIX}${accountId}:${hash}`]: now,
   };
 }
+
+/** The day's sign-up count, keyed by its UTC date. */
+const cleDuJour = (iso: string): string => `${INSCRIPTIONS_PREFIX}${iso.slice(0, 10)}`;
 
 /** Constant-time hex compare — a mismatch costs the same as a match. */
 export function egaleConstante(a: string, b: string): boolean {
@@ -403,6 +436,77 @@ export class ResellerAccountsDO {
     return null;
   }
 
+  /**
+   * Up to fifty due `attente:` keys (they sort by time). An account goes only
+   * if it is STILL pending and its time is the one its key names — a later
+   * code moved it, an admission ended it, and then only the stale key goes.
+   * With her go her e-mail, her sessions and their index, and the bare rows
+   * from before SESSION-VIE-1 (an id is drawn again once freed, and must
+   * never open with an old token). Her history rows stay. The e-mail's key
+   * needs a digest — a non-storage await — so the digests come first and each
+   * account is read AGAIN after them, with only storage awaits from that read
+   * to the delete.
+   */
+  private async effacerEnAttente(): Promise<void> {
+    const maintenant = new Date().toISOString();
+    const dus: { cle: string; accountId: string; effaceApres: string }[] = [];
+    for (const [cle, accountId] of await this.state.storage.list<string>({ prefix: ATTENTE_PREFIX, limit: LOT })) {
+      const effaceApres = cle.slice(ATTENTE_PREFIX.length, cle.length - accountId.length - 1);
+      if (effaceApres > maintenant) break;
+      dus.push({ cle, accountId, effaceApres });
+    }
+    if (dus.length === 0) return;
+    const courriels = new Map<string, { email: string; cle: string }>();
+    for (const d of dus) {
+      const r = await this.compte(d.accountId);
+      if (r !== undefined) courriels.set(d.accountId, { email: r.email, cle: `${EMAIL_PREFIX}${await sha256Hex(r.email)}` });
+    }
+    const effacer: string[] = [];
+    const effaces = new Set<string>();
+    for (const d of dus) {
+      effacer.push(d.cle);
+      const r = await this.compte(d.accountId);
+      const courriel = courriels.get(d.accountId);
+      if (r === undefined || r.state !== 'pending_access' || r.effaceApres !== d.effaceApres || courriel?.email !== r.email) continue;
+      effacer.push(`${ACCOUNT_PREFIX}${d.accountId}`);
+      if ((await this.state.storage.get(courriel.cle)) === d.accountId) effacer.push(courriel.cle);
+      const index = `${SESSION_INDEX_PREFIX}${d.accountId}:`;
+      for (const cle of (await this.state.storage.list({ prefix: index })).keys()) effacer.push(cle, `${SESSION_PREFIX}${cle.slice(index.length)}`);
+      effaces.add(d.accountId);
+    }
+    if (effaces.size > 0) {
+      for (const [cle, valeur] of await this.state.storage.list<SessionRow | string>({ prefix: SESSION_PREFIX })) {
+        if (typeof valeur === 'string' && effaces.has(valeur)) effacer.push(cle);
+      }
+    }
+    // a delete takes at most 128 keys
+    for (let i = 0; i < effacer.length; i += 128) await this.state.storage.delete(effacer.slice(i, i + 128));
+  }
+
+  /** The backfill: fifty `account:` records from a cursor that cycles; a
+   *  pending one with no time gets now + thirty days, and its key. */
+  private async remplirAttente(): Promise<void> {
+    const curseur = await this.state.storage.get<string>(CURSEUR_ATTENTE);
+    const lot = await this.state.storage.list<AccountRecord>({ prefix: ACCOUNT_PREFIX, limit: LOT, ...(curseur !== undefined ? { startAfter: curseur } : {}) });
+    const effaceApres = new Date(Date.now() + DELAI_EFFACEMENT_MS).toISOString();
+    const ecritures: Record<string, unknown> = {};
+    for (const [cle, r] of lot) {
+      if (r.state !== 'pending_access' || r.effaceApres !== undefined) continue;
+      ecritures[cle] = { ...r, effaceApres } satisfies AccountRecord;
+      ecritures[`${ATTENTE_PREFIX}${effaceApres}:${r.accountId}`] = r.accountId;
+    }
+    const dernier = [...lot.keys()].at(-1);
+    if (lot.size === LOT && dernier !== undefined) ecritures[CURSEUR_ATTENTE] = dernier;
+    if (Object.keys(ecritures).length > 0) await this.state.storage.put(ecritures);
+    if (lot.size < LOT && curseur !== undefined) await this.state.storage.delete(CURSEUR_ATTENTE);
+  }
+
+  /** The days before today, fifty at a time (the keys sort by date). */
+  private async balayerJours(aujourdhui: string): Promise<void> {
+    const passes = [...(await this.state.storage.list({ prefix: INSCRIPTIONS_PREFIX, limit: LOT })).keys()].filter((k) => k < aujourdhui);
+    if (passes.length > 0) await this.state.storage.delete(passes);
+  }
+
   async fetch(request: Request): Promise<Response> {
     if (estRestauration(request)) return restauration(request, this.state);
     const { pathname } = new URL(request.url);
@@ -453,36 +557,51 @@ export class ResellerAccountsDO {
         categories = nettoyees.length > 0 ? nettoyees : undefined;
       }
 
+      // Accounts past their time go first, so an e-mail whose account is due
+      // is free for this very sign-up; then fifty records of the backfill.
+      await this.effacerEnAttente();
+      await this.remplirAttente();
+
       const emailKey = `${EMAIL_PREFIX}${await sha256Hex(email)}`;
       // Named, not an oracle problem: signup is where « this email already
       // has an account » is the USEFUL answer (login is where we stay mute).
       const prise = () => Response.json({ ok: false, reason: 'email_taken' }, { status: 409 });
       if ((await this.state.storage.get(emailKey)) !== undefined) return prise();
+      // A full day is refused here, before any password work is spent on it.
+      const complet = () => Response.json({ ok: false, reason: 'too_many_signups_today' }, { status: 429 });
+      if (((await this.state.storage.get<number>(cleDuJour(new Date().toISOString()))) ?? 0) >= INSCRIPTIONS_PAR_JOUR) return complet();
 
-      // ONE E-MAIL, ONE ACCOUNT, even if the runtime pauses inside the password
-      // work: every non-storage await (the derivation, the session's digest)
-      // runs FIRST; the e-mail is then READ AGAIN, the id minted and the
-      // account written with only storage awaits between them — which the
-      // object's input gate serialises, so a second sign-up for the same e-mail
-      // reads the first one's row.
+      // ONE E-MAIL, ONE ACCOUNT, and one seat of the day's hundred, even if the
+      // runtime pauses inside the password work: every non-storage await (the
+      // derivation, the session's digest) runs FIRST; the e-mail and the day's
+      // count are then READ AGAIN, the id minted and the account written with
+      // only storage awaits between them — which the object's input gate
+      // serialises, so a second sign-up reads the first one's rows.
       const saltHex = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
       const passwordHashHex = await derivePassword(password, saltHex);
       const session = mintToken('SPS');
       const hashSession = await sha256Hex(session);
       if ((await this.state.storage.get(emailKey)) !== undefined) return prise();
+      const createdAt = new Date().toISOString();
+      const cleJour = cleDuJour(createdAt);
+      const duJour = (await this.state.storage.get<number>(cleJour)) ?? 0;
+      if (duJour >= INSCRIPTIONS_PAR_JOUR) return complet();
 
       const accountId = await this.minterId();
       if (accountId === null) return Response.json({ ok: false, reason: 'ids_exhausted' }, { status: 503 });
-      const createdAt = new Date().toISOString();
+      const effaceApres = new Date(Date.parse(createdAt) + DELAI_EFFACEMENT_MS).toISOString();
       const record: AccountRecord = {
-        accountId, name, email, phone, ...(categories !== undefined ? { categories } : {}), state: 'pending_access', createdAt, passwordSaltHex: saltHex, passwordHashHex, passwordIterations: PBKDF2_ITERATIONS,
+        accountId, name, email, phone, ...(categories !== undefined ? { categories } : {}), state: 'pending_access', createdAt, passwordSaltHex: saltHex, passwordHashHex, passwordIterations: PBKDF2_ITERATIONS, effaceApres,
       };
       await this.state.storage.put({
         [`${ACCOUNT_PREFIX}${accountId}`]: record,
         [emailKey]: accountId,
         ...lignesSession(accountId, hashSession),
+        [cleJour]: duJour + 1,
+        [`${ATTENTE_PREFIX}${effaceApres}:${accountId}`]: accountId,
       });
       await this.consigner(accountId, 'pending_access', 'signup');
+      await this.balayerJours(cleJour);
       // The session exists BEFORE admission so the admission call can prove
       // which account it is for; every other read refuses on the state.
       return Response.json({ ok: true, accountId, name, ...(categories !== undefined ? { categories } : {}), state: 'pending_access', session });
@@ -881,6 +1000,11 @@ export class ResellerAccountsDO {
       if (accountId === null || Object.keys(body ?? {}).length !== 1) {
         return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
       }
+      // The code's digest is taken BEFORE the account is read, so from that
+      // read to the write only storage awaits stand: an admission landing
+      // meanwhile is seen, never written over.
+      const code = mintToken('SPA');
+      const accessCodeHash = await sha256Hex(code);
       const record = await this.compte(accountId);
       if (record === undefined) return Response.json({ ok: false, reason: 'not_found' }, { status: 404 });
       if (record.state !== 'pending_access') {
@@ -888,13 +1012,23 @@ export class ResellerAccountsDO {
         // for a paused account would let an old handout undo the founder's cut.
         return Response.json({ ok: false, reason: 'not_pending' }, { status: 409 });
       }
-      const code = mintToken('SPA');
-      await this.state.storage.put(`${ACCOUNT_PREFIX}${accountId}`, {
-        ...record,
-        accessCodeHash: await sha256Hex(code),
-        // CODE-REVU: kept while unconsumed so /access-code/reveal can answer.
-        accessCode: code,
+      // His code gives her thirty days from now — never fewer than she had.
+      const dansTrenteJours = new Date(Date.now() + DELAI_EFFACEMENT_MS).toISOString();
+      const effaceApres = record.effaceApres !== undefined && record.effaceApres > dansTrenteJours ? record.effaceApres : dansTrenteJours;
+      await this.state.storage.put({
+        [`${ACCOUNT_PREFIX}${accountId}`]: {
+          ...record,
+          accessCodeHash,
+          // CODE-REVU: kept while unconsumed so /access-code/reveal can answer.
+          accessCode: code,
+          effaceApres,
+        } satisfies AccountRecord,
+        [`${ATTENTE_PREFIX}${effaceApres}:${accountId}`]: accountId,
       });
+      if (record.effaceApres !== undefined && record.effaceApres !== effaceApres) {
+        await this.state.storage.delete(`${ATTENTE_PREFIX}${record.effaceApres}:${accountId}`);
+      }
+      await this.effacerEnAttente();
       return Response.json({ ok: true, accountId, code });
     }
 

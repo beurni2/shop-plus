@@ -89,18 +89,24 @@ export const AUTOUR_DU_NUMERO = (f: string): readonly string[] => [
 
 /**
  * A Burkina landline (eight digits, starting with 2) in every grouping but the
- * two it shares with what a shop writes every day: exactly two groups of four
- * (a season) and a date (day, a month from 01 to 12, a year from 1900 to 2099,
- * one separator throughout). Written as a date that is not one, it is refused.
+ * two it shares with what a shop writes every day: two groups of four that
+ * read as years (a season: each from 1900 to 2099, the second not before the
+ * first) and a date (day, a month from 01 to 12, a year from 1900 to 2099,
+ * one separator throughout). Written as a season or a date that is not one, it
+ * is refused — and so is any other two groups of four that are not a season.
  */
 export const FIXES_EN_GROUPES = [
   '25 304 050', '25 30 4050', '253 04 050', '25.304.050', '25-304-050', '25 30 40 5 0',
   '20 304 050', '24 30 4050', '2530 40 50', '25 3040 50', '2 530 40 50',
   '20 13 2024', '25/00/2024', '25 12 3456', '20.11.1850', '24-06-2150', '25/12-2024',
+  '2530 4050', '2025-2024', '1899 1900', '2100 2101', '3456 7890',
 ] as const;
 
 /** Seasons and years — fine texts in every field, before and after. */
-export const SAISONS = ['Collection 2025-2026', 'depuis 2010-2020', 'Saison 2024 2025', '2024/2025', '2025 2026 2027'] as const;
+export const SAISONS = [
+  'Collection 2025-2026', 'depuis 2010-2020', 'Saison 2024 2025', '2024/2025', '2025 2026 2027',
+  'Collection 2024-2025', '2024 2024', '1999-2000',
+] as const;
 
 /** Dates whose day starts with 2 — fine texts in every field where they fit. */
 export const DATES = ['Ouvert depuis le 25/12/2024', 'Soldes du 20.11.2025', 'le 21-03-2025', '29/02/2024'] as const;

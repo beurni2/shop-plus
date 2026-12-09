@@ -85,19 +85,30 @@ const PHONE = /\d{8,}|(?:\d{2}[\s.\-/]){3,}\d{2}|\+\s?\d{3}[\s.\-/]?\d|(?<!\d[\s
 /**
  * A landline — eight digits starting with 2 — grouped any way, like a mobile
  * number above, but for the two groupings it shares with what a shop writes
- * every day: two groups of four (« 2024-2025 », a season) and a date
- * (« 25/12/2024 »: day, a month from 01 to 12, a year from 1900 to 2099, one
- * separator throughout). A landline written in exactly those shapes passes;
- * the founder chose that over refusing every season and date (2026-12-09).
+ * every day: a season (« 2024-2025 ») and a date (« 25/12/2024 »: day, a month
+ * from 01 to 12, a year from 1900 to 2099, one separator throughout). A
+ * landline written in exactly those shapes passes; the founder chose that over
+ * refusing every season and date (2026-12-09). Two groups of four are a season
+ * only when both read as years, 1900 to 2099, the second not before the first;
+ * any other two groups of four are refused, whatever digit they start with.
  */
 const LANDLINE = /(?<!\d[\s.\-/]?)2(?:[\s.\-/]?\d){7}(?![\s.\-/]?\d)/g;
-const SEASON = /^2\d{3}[\s.\-/]\d{4}$/;
+const FOUR_FOUR = /(?<!\d[\s.\-/]?)\d{4}[\s.\-/]\d{4}(?![\s.\-/]?\d)/g;
+const YEARS = /^((?:19|20)\d{2})[\s.\-/]((?:19|20)\d{2})$/;
 const DATE = /^2\d([\s.\-/])(?:0[1-9]|1[0-2])\1(?:19|20)\d{2}$/;
+
+function isSeason(s: string): boolean {
+  const m = YEARS.exec(s);
+  return m !== null && Number(m[2]) >= Number(m[1]);
+}
 
 function carriesPhone(s: string): boolean {
   if (PHONE.test(s)) return true;
   for (const m of s.matchAll(LANDLINE)) {
-    if (!SEASON.test(m[0]) && !DATE.test(m[0])) return true;
+    if (!isSeason(m[0]) && !DATE.test(m[0])) return true;
+  }
+  for (const m of s.matchAll(FOUR_FOUR)) {
+    if (!isSeason(m[0])) return true;
   }
   return false;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLE_SANS_ADRESSE, RETRY_AFTER_S, admis, cleAdresse, cleAppelant, refusLimite, refusLimiteCompte, type Limiteur } from '../src/limite';
+import { CLE_SANS_ADRESSE, GROUPES_COMPTE_REVENDEUSE, RETRY_AFTER_S, admis, cleAdresse, cleAppelant, refusLimite, refusLimiteCompte, type Limiteur } from '../src/limite';
 
 /**
  * LIMITE-ANONYME-1 — the pure rules of the ceiling: who the caller is, what
@@ -44,6 +44,19 @@ describe('LIMITE-ANONYME-1 — the caller is the edge-stamped address', () => {
     expect(cleAdresse('::ffff:203.0.113.9')).toBe('::ffff:203.0.113.9');
     expect(cleAppelant(requete('2001:db8:1:2:3:4:5:6'))).toBe('2001:db8:1:2::/64');
   });
+
+  it('the reseller\'s account doors key an IPv6 caller on its /48 — every /64 of one site is one caller there — and leave IPv4 whole', () => {
+    expect(GROUPES_COMPTE_REVENDEUSE).toBe(3);
+    expect(cleAdresse('2001:db8:1:2:3:4:5:6', GROUPES_COMPTE_REVENDEUSE)).toBe('2001:db8:1::/48');
+    // Two /64s of one /48 share the key; the next /48 does not.
+    expect(cleAdresse('2001:DB8:1:ffff::1', GROUPES_COMPTE_REVENDEUSE)).toBe('2001:db8:1::/48');
+    expect(cleAdresse('2001:db8:2::1', GROUPES_COMPTE_REVENDEUSE)).toBe('2001:db8:2::/48');
+    expect(cleAdresse('::1', GROUPES_COMPTE_REVENDEUSE)).toBe('0:0:0::/48');
+    expect(cleAdresse('203.0.113.9', GROUPES_COMPTE_REVENDEUSE)).toBe('203.0.113.9');
+    expect(cleAdresse('::ffff:203.0.113.9', GROUPES_COMPTE_REVENDEUSE)).toBe('::ffff:203.0.113.9');
+    expect(cleAppelant(requete('2001:db8:1:2:3:4:5:6'), GROUPES_COMPTE_REVENDEUSE)).toBe('2001:db8:1::/48');
+    expect(cleAppelant(requete(), GROUPES_COMPTE_REVENDEUSE)).toBe(CLE_SANS_ADRESSE);
+  });
 });
 
 describe('LIMITE-ANONYME-1 — admis', () => {
@@ -52,6 +65,13 @@ describe('LIMITE-ANONYME-1 — admis', () => {
     expect(await admis(l, requete('203.0.113.9'))).toBe(true);
     expect(await admis(l, requete('203.0.113.9'))).toBe(false);
     expect(l.cles).toEqual(['203.0.113.9', '203.0.113.9']);
+  });
+
+  it('asked for the reseller\'s account doors, it hands the binding the /48', async () => {
+    const l = limiteur([true, true]);
+    await admis(l, requete('2001:db8:1:2::5'), GROUPES_COMPTE_REVENDEUSE);
+    await admis(l, requete('2001:db8:1:2::5'));
+    expect(l.cles).toEqual(['2001:db8:1::/48', '2001:db8:1:2::/64']);
   });
 
   it('FAIL OPEN: no binding at all leaves the door open, and never touches a limiter', async () => {
