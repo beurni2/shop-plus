@@ -1,6 +1,39 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-09 · Batch 24 on Shop+ — canon 3.39.0, shop texts judged on every door, a paid gift kept on her list, the buyer site's first visit inside its budget, lists read in pages, answers that keep what is true · coordinator + lane P44 · on the branch, NOT merged, NOT deployed
+
+**Founder.** « in the meantime you can start the next batch » (2026-12-08 18:11 UTC) = build batch 24. His card « Yes, all of them » (19:12 UTC): the batch 24 words and choices 1 to 4, among them a shop category of at most 40 letters (1), the buyer site's icons saved the first time a phone asks for them and not at install (2), and a gift a friend paid for always staying on her list, even past twenty (3). Build only: nothing merges or deploys before his word on the batch report.
+
+**What changed (lane P44: red tests `ad33366`, the shop-name rules moved unchanged `5a426cb`, build `921c2db`, four older tests `d9928d1`, then after the verifier red `c48bb33` and fix `3754342`).**
+- *Shop texts.* The shop's name, quartier, category, code letters, tagline, presentation and section names follow one shared rule set, at creation and at every save; only the texts she changed are judged. A category is at most 40 letters. The reseller app says why in the founder's words. The rules live in the shared commerce package, unchanged by the move.
+- *Lists read in pages.* The founder's shop directory answers 40 shops a page, with the next page named in a header; her own list reads her one shop.
+- *A save keeps what the shop sells.* Pins and section rows are kept only for products the shop sells.
+- *Gifts.* A gift a friend paid for stays on her list, takes none of her twenty places and offers no « Retirer ». If that payment is refunded and the gift had brought back a wish she had taken off her list, it leaves her list again; a wish she kept stays hers. A list name needs at least one letter and refuses the invisible joiner among the accent marks; the buyer site checks the same pattern (a test holds the two equal).
+- *Answers that keep what is true.* Old reports stored without their own time are ordered on Séra's clock; « Signaler » answers 503 `ladder_unavailable` by name when her record cannot be read. A late hold answer or a gift already given never releases a held unit. The refund is asked before the lost-parcel relay. A restored address stays on the site. Price asks and list writes end after the same limit as the reads. A shop creation sent again with the same command gets its shop back, even if today's rules would refuse its name; another command with that name is still refused.
+- *The buyer site's first visit.* The offline helper ships minified; the app icons are saved the first time a phone asks for them; the budget gate counts the helper's install list and fails loudly when it cannot read it.
+- *Older tests.* Four tests follow today's rules (a pinned product is sold first; a queued bio names no platform; a given gift offers no « Retirer »; the page-weight walk reads the minified helper's list by name). None was loosened.
+- *Rollback.* ROLLBACK.md names what pauses below this release, the refunded gift included.
+
+**What changed (coordinator).** Shop+'s founder doors were recorded into the canon from a green run of Shop+'s own suites (109 files / 1 182 tests): « Signaler » when her record cannot be read, the take-back's reason, the dispatch rows with a refund beside a standing fault; only additions. Canon pin 3.38.0 → 3.39.0 at `6088103` (`123c804`): the rule book's batch 24 lines, the buyer site's first-visit count and the recorded answers; docs copied, frozen install clean, drift check OK, typecheck 18 of 18.
+
+**Sizes.** Buyer site first load 321 180 B, worst case 325 429 B of its signed 327 680 B (2 251 B of room: the next buyer-site change must make room first). Install measured 319 560 B in 13 requests on the board. Offline helper 1 073 B.
+
+**Evidence.**
+- *Lane P44.* Every rule red first, then green, on the real storefront Worker asking the store, and in the buyer and reseller walks. At the end: storefront 160 files / 1 769, buyer units 88 / 1 676, buyer browser walks 378 passed and the 2 known fallback-font tests this machine cannot run, reseller 1 049, typechecks clean, budget gate OK. 58 mutations red (one more equivalent), each anchor matched once, restored, checked by hash; no mutant text is left in the branch.
+- *Re-runs by the coordinator.* After rebuilding the three Worker bundles: the gift, create-replay and list-name files 27/27, the buyer list-name test 2/2.
+- *Board (coordinator, at `123c804`, CI=true, nothing cached, Séra and Boutik+ batch 24 beside the clone).* Typecheck 18 of 18. Reseller kit 34, reseller money 12, supply 30, store projection 9, commerce core 253, buyer units 88 files / 1 676, reseller app 111 / 1 049, storefront 160 / 1 769, attribution 45. The recorded-answers gate (110 files / 1 184 on the real Worker) green and its negative red. Budget gate OK at the numbers above. Browser walks 378 passed and the 2 known fallback-font tests. 231 gates; one real red: the list-name walk typed a heart emoji in an app file, which the no-emoji scan refuses. `f91b8ab` writes it as an escape (the same text reaches the field); the scan is green and the walk's file 8/8. The gate is unchanged.
+
+**Verifier.** One fresh-context pass on the lane at `7aa4086`: no blocker, one major, three minor, six notes. Handled once, nothing re-inspected (the 2026-08-08 law): the major (a refunded gift that had come back stayed on her list) and two minors (a creation sent again refused for a name its shop already has; list names) plus one note (a comment) are `3754342`. The other minor is a question for the founder in the batch report. The remaining notes are kept here or in the private batch record: the reseller app's bundle carries the shared rules file and no money code (checked on an Android export); a creation's too-long texts get the general message; the price ask is bounded like its neighbour.
+
+**What did not change.** No money amount, waterfall, contract shape, secret or binding. No dependency added. Delivery is still priced from Shop+'s table (the founder's open decision). Fee rates stay at 0.
+
+**Release order.** Séra first, then Boutik+ (offer, media, console, supplier page), then Shop+.
+
+**Still open.** Other open items are held in the private batch record until their fixes deploy.
+
+---
+
 ## 2026-12-08 · Batch 23 on Shop+ — DEPLOYED, MERGED, buyer site and reseller app published
 
 **Founder.** His card « Yes, release batch 23 » (2026-12-08 16:53 UTC): release batch 23 in the report's order, Shop+ last. The storefront deploy waited for his approval in the `production` environment.
