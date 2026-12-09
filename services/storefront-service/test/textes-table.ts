@@ -93,14 +93,21 @@ export const AUTOUR_DU_NUMERO = (f: string): readonly string[] => [
  * read as years (a season: each from 1900 to 2099, the second not before the
  * first) and a date (day, a month from 01 to 12, a year from 1900 to 2099,
  * one separator throughout). Written as a season or a date that is not one, it
- * is refused — and so is any other two groups of four that are not a season.
+ * is refused.
  */
 export const FIXES_EN_GROUPES = [
   '25 304 050', '25 30 4050', '253 04 050', '25.304.050', '25-304-050', '25 30 40 5 0',
   '20 304 050', '24 30 4050', '2530 40 50', '25 3040 50', '2 530 40 50',
   '20 13 2024', '25/00/2024', '25 12 3456', '20.11.1850', '24-06-2150', '25/12-2024',
-  '2530 4050', '2025-2024', '1899 1900', '2100 2101', '3456 7890',
+  '2530 4050', '2025-2024', '2000 1999', '2100 2101',
 ] as const;
+
+/**
+ * Two groups of four that do not start with 2 are not a landline: fine texts,
+ * as they were before the founder's landline rule (a mobile — 5, 6 or 7 —
+ * stays refused by the mobile rule).
+ */
+export const PAS_UN_FIXE = ['3456 7890', '1899 1900'] as const;
 
 /** Seasons and years — fine texts in every field, before and after. */
 export const SAISONS = [

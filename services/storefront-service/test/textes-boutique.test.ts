@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { refuseStoreName, withoutFormatCharacters } from '@shop-plus/commerce-core';
 import { decideCreate, decideSaveIdentity, StorefrontShortCodeError, type StorefrontEntry } from '../src/storefront-core.js';
-import { AUTOUR_DU_NUMERO, DATES, DEVENUS_SAINS, FIXES_EN_GROUPES, RESTENT_SAINS, SAISONS, TOUJOURS_REFUSES } from './textes-table';
+import { AUTOUR_DU_NUMERO, DATES, DEVENUS_SAINS, FIXES_EN_GROUPES, PAS_UN_FIXE, RESTENT_SAINS, SAISONS, TOUJOURS_REFUSES } from './textes-table';
 
 /**
  * THE SHOP-TEXT RULES IN THE CORE ITSELF — the router pre-checks a create
@@ -146,8 +146,8 @@ describe('a save judges the texts it changes, and only those', () => {
  * Seasons, years and dates stay fine texts: digits alone cannot tell a
  * landline from « 2024-2025 » or « 25/12/2024 », so a number starting with 2 is
  * caught in every grouping but a season (two groups of four that read as
- * years, the second not before the first) and a real date; any other two
- * groups of four are caught too.
+ * years, the second not before the first) and a real date. Two groups of four
+ * that do not start with 2 are not a landline, and stay fine.
  */
 const FORMES_TELEPHONE = [
   '+226 070 12 34 56', '00226 70123456', '+226 0 70 12 34 56', '226 70 12 34 56', '0 70 12 34 56',
@@ -156,7 +156,7 @@ const FORMES_TELEPHONE = [
   '70-123-456', '70 12 34 5 6', '70/12/34/56', '+226/70/12/34/56',
   ...FIXES_EN_GROUPES,
 ] as const;
-const TEXTES_SAINS = [...SAISONS, ...DATES] as const;
+const TEXTES_SAINS = [...SAISONS, ...DATES, ...PAS_UN_FIXE] as const;
 
 describe('a phone number in any field she types, however it is grouped', () => {
   const entry = decideCreate(undefined, cmd).next as StorefrontEntry;

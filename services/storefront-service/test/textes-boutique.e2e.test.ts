@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OPS_SECRET, seance, type Seance } from './seance';
-import { DATES, DEVENUS_SAINS, FIXES_EN_GROUPES, RESTENT_SAINS, SAISONS, TOUJOURS_REFUSES } from './textes-table';
+import { DATES, DEVENUS_SAINS, FIXES_EN_GROUPES, PAS_UN_FIXE, RESTENT_SAINS, SAISONS, TOUJOURS_REFUSES } from './textes-table';
 
 /**
  * ═══ EVERY TEXT A BUYER READS ON HER SHOP KEEPS THE SHOP-NAME RULES ═══
@@ -273,8 +273,8 @@ describe('a bio and a section name may say « livré par Séra », « pique-niqu
   });
 });
 
-describe('a landline in a shop text, in every grouping but a season and a real date; any other two groups of four too', () => {
-  it('refused by name in a bio and a section name, the store untouched; seasons, years and dates are saved', async () => {
+describe('a landline in a shop text, in every grouping but a season and a real date', () => {
+  it('refused by name in a bio and a section name, the store untouched; seasons, years, dates and two groups of four not starting with 2 are saved', async () => {
     const S = await seance(mf, 'fixe');
     const d = chiffres(S);
     expect((await creer(S, `AWA-${d}`)).status).toBe(200);
@@ -286,7 +286,7 @@ describe('a landline in a shop text, in every grouping but a season and a real d
         expect((await objet(`sf-${d}`)).sf, `${JSON.stringify(patch)} left the stored shop as it was`).toEqual(avant);
       }
     }
-    for (const t of [...SAISONS, ...DATES]) {
+    for (const t of [...SAISONS, ...DATES, ...PAS_UN_FIXE]) {
       const r = await enregistrer(S, { bio: t, ...(t.length <= 20 ? { sections: [{ id: 'sec-1', name: t, pids: [] }] } : {}) });
       expect(r.status, `${t}: ${r.text}`).toBe(200);
       expect((await objet(`sf-${d}`)).sf['bio']).toBe(t);

@@ -17,8 +17,9 @@ import { MOT_DE_PASSE, OPS_SECRET, cleC } from './seance';
  * stays. An admitted account is never erased. On the REAL shipped bundle under
  * Miniflare, the runtime's clock set by the stated stand-in in `horloge.ts`;
  * every outcome asked of the book: its roster, its own keys on disk, its
- * history rows — and, for a record from before the rule, a row planted on
- * disk in the shape that release wrote.
+ * history rows — and, for a record from before the rule or a bare session row
+ * from before SESSION-VIE-1, a row planted on disk in the shape that release
+ * wrote.
  */
 
 const SCRIPT = 'dist/worker/worker.mjs';
@@ -177,5 +178,24 @@ describe('an account never admitted is erased after thirty days; an admitted one
     await reglerHorloge(mf, new Date(Date.parse(apres!) + 60_000).toISOString());
     await inscrire('declic.441@example.bf');
     expect(sesCles(ancienne)).toEqual([]);
+  });
+
+  it('a bare session row from before SESSION-VIE-1 goes with the account it names; a bare row naming an account that stays, stays', async () => {
+    await reglerHorloge(mf, jour(450));
+    const dorcas = await inscrire('dorcas.nue@example.bf');
+    // Two rows as the release before SESSION-VIE-1 wrote them: `session:{hash}` → the bare id.
+    const nueDorcas = `session:${hex('nue-dorcas')}`;
+    const nueClarisse = `session:${hex('nue-clarisse')}`;
+    await mf.dispose();
+    ecrireLivre(persist, { [nueDorcas]: dorcas.accountId, [nueClarisse]: clarisse.accountId });
+    expect(lireLivre(persist).get(nueDorcas)).toBe(dorcas.accountId);
+    mf = monter();
+
+    await reglerHorloge(mf, new Date(Date.parse(effaceApresDe(dorcas.accountId)!) + 60_000).toISOString());
+    await inscrire('declic.481@example.bf');
+    expect(sesCles(dorcas), 'her account, her e-mail, her session and her erase key are gone').toEqual([]);
+    const livre = lireLivre(persist);
+    expect(livre.has(nueDorcas), 'the bare row naming her is gone — a new account drawing her id can never open with it').toBe(false);
+    expect(livre.get(nueClarisse), 'the bare row naming an admitted account is kept').toBe(clarisse.accountId);
   });
 });

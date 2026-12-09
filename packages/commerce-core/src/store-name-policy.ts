@@ -89,11 +89,9 @@ const PHONE = /\d{8,}|(?:\d{2}[\s.\-/]){3,}\d{2}|\+\s?\d{3}[\s.\-/]?\d|(?<!\d[\s
  * from 01 to 12, a year from 1900 to 2099, one separator throughout). A
  * landline written in exactly those shapes passes; the founder chose that over
  * refusing every season and date (2026-12-09). Two groups of four are a season
- * only when both read as years, 1900 to 2099, the second not before the first;
- * any other two groups of four are refused, whatever digit they start with.
+ * only when both read as years, 1900 to 2099, the second not before the first.
  */
 const LANDLINE = /(?<!\d[\s.\-/]?)2(?:[\s.\-/]?\d){7}(?![\s.\-/]?\d)/g;
-const FOUR_FOUR = /(?<!\d[\s.\-/]?)\d{4}[\s.\-/]\d{4}(?![\s.\-/]?\d)/g;
 const YEARS = /^((?:19|20)\d{2})[\s.\-/]((?:19|20)\d{2})$/;
 const DATE = /^2\d([\s.\-/])(?:0[1-9]|1[0-2])\1(?:19|20)\d{2}$/;
 
@@ -106,9 +104,6 @@ function carriesPhone(s: string): boolean {
   if (PHONE.test(s)) return true;
   for (const m of s.matchAll(LANDLINE)) {
     if (!isSeason(m[0]) && !DATE.test(m[0])) return true;
-  }
-  for (const m of s.matchAll(FOUR_FOUR)) {
-    if (!isSeason(m[0])) return true;
   }
   return false;
 }
