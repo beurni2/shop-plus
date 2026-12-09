@@ -26,6 +26,14 @@ The rollback goes **never below the floor**. The floor only goes up, and **only 
 - A buyer's number written another way (with or without the 0, or with 226 in front) is found only as it was typed: her refusals and her account kept under another way of writing it are not seen. An account she opens while the older release runs, typing her number another way, stays a second account once the service moves forward: nothing joins the two.
 - A parcel lost on the road: Shop+ does not tell Boutik+ yet. A note already waiting is kept, and goes out once the service moves forward again, the next time that order is worked on. A parcel lost while the older release runs gets no note.
 - A gift a friend paid for after the buyer had taken that wish off her list: if the payment is refunded while the older release runs, the wish stays on her list as one of her own, as it did before batch 24.
+- Reseller accounts nobody admitted (from batch 25). This release stores five new things in the reseller accounts book. An older release leaves all five as they are, and uses none of them:
+  - the date each account still waiting for its code is erased (`effaceApres`, on her account). An older release keeps it when it changes her account, but erases nobody;
+  - the list of those dates in time order (the `attente:` keys). Nothing reads it while the older release runs;
+  - the count of sign-ups each day (the `inscriptions:` keys). The hundred-a-day limit does not hold while the older release runs. Its sign-ups are not counted, so on the day the service moves forward a few more than a hundred can get in;
+  - where the book stopped giving a date to accounts from before batch 25 (the `attente-curseur` key);
+  - the book's alarm, which erases on the day. An older release has no way to run it: when it comes due, nothing is erased.
+  Once the service moves forward, the next sign-up or code sets the alarm again, and accounts whose date passed meanwhile are erased then, fifty at a time. An account that signed up while the older release ran gets its date later, thirty days from the day the book reaches it.
+  **A code given while the older release runs keeps the old erase date.** The older release does not write down when it gave a code (her account keeps her sign-up time, never a code's time), so this release cannot tell. Once the service moves forward, that account can be erased on its first date: thirty days after her sign-up or her code before, even though she was just given a code. To keep her, give her a new code once the service has moved forward. Her date then moves to thirty days from that day, and the new code replaces the one she has. If her first date has already passed, give her that code first: any other sign-up or code, or the alarm, would erase her before it.
 
 ### The easy road: the « rollback » workflow
 

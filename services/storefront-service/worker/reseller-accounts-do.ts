@@ -446,7 +446,9 @@ export class ResellerAccountsDO {
    * never open with an old token). Her history rows stay. The e-mail's key
    * needs a digest — a non-storage await — so the digests come first and each
    * account is read AGAIN after them, with only storage awaits from that read
-   * to the delete.
+   * to the delete. Her record and her erase key go last, in one delete, after
+   * everything else of hers: a run that stops between two deletes leaves
+   * every account it did not finish still keyed for the next run.
    */
   private async effacerEnAttente(): Promise<void> {
     const maintenant = new Date().toISOString();
@@ -463,13 +465,13 @@ export class ResellerAccountsDO {
       if (r !== undefined) courriels.set(d.accountId, { email: r.email, cle: `${EMAIL_PREFIX}${await sha256Hex(r.email)}` });
     }
     const effacer: string[] = [];
+    const derniers: string[] = [];
     const effaces = new Set<string>();
     for (const d of dus) {
-      effacer.push(d.cle);
       const r = await this.compte(d.accountId);
       const courriel = courriels.get(d.accountId);
       if (r === undefined || r.state !== 'pending_access' || r.effaceApres !== d.effaceApres || courriel?.email !== r.email) continue;
-      effacer.push(`${ACCOUNT_PREFIX}${d.accountId}`);
+      derniers.push(`${ACCOUNT_PREFIX}${d.accountId}`);
       if ((await this.state.storage.get(courriel.cle)) === d.accountId) effacer.push(courriel.cle);
       const index = `${SESSION_INDEX_PREFIX}${d.accountId}:`;
       for (const cle of (await this.state.storage.list({ prefix: index })).keys()) effacer.push(cle, `${SESSION_PREFIX}${cle.slice(index.length)}`);
@@ -480,8 +482,10 @@ export class ResellerAccountsDO {
         if (typeof valeur === 'string' && effaces.has(valeur)) effacer.push(cle);
       }
     }
-    // a delete takes at most 128 keys
+    // a delete takes at most 128 keys; the records and the erase keys (fifty
+    // of each at most) go together in the last one
     for (let i = 0; i < effacer.length; i += 128) await this.state.storage.delete(effacer.slice(i, i + 128));
+    await this.state.storage.delete([...derniers, ...dus.map((d) => d.cle)]);
   }
 
   /** The backfill: fifty `account:` records from a cursor that cycles; a

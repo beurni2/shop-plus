@@ -84,9 +84,11 @@ const SERA_WORD = /(?<![a-zà-ÿ])séra(?![a-zà-ÿ])/;
 const PHONE = /\d{8,}|(?:\d{2}[\s.\-/]){3,}\d{2}|\+\s?\d{3}[\s.\-/]?\d|(?<!\d[\s.\-/]?)[567](?:[\s.\-/]?\d){7}(?![\s.\-/]?\d)/;
 /**
  * A landline — eight digits starting with 2 — grouped any way, like a mobile
- * number above, but for the two groupings it shares with what a shop writes
- * every day: a season (« 2024-2025 ») and a date (« 25/12/2024 »: day, a month
- * from 01 to 12, a year from 1900 to 2099, one separator throughout). A
+ * number above, but for the groupings it shares with what a shop writes every
+ * day: a season (« 2024-2025 ») and a date, day first (« 25/12/2024 »: day, a
+ * month from 01 to 12, a year from 1900 to 2099, one separator throughout) or
+ * year first (« 2024-12-25 »: a year from 1900 to 2099, a month from 01 to 12,
+ * a day from 01 to 31, one separator throughout, « - », « / » or « . »). A
  * landline written in exactly those shapes passes; the founder chose that over
  * refusing every season and date (2026-12-09). Two groups of four are a season
  * only when both read as years, 1900 to 2099, the second not before the first.
@@ -94,6 +96,7 @@ const PHONE = /\d{8,}|(?:\d{2}[\s.\-/]){3,}\d{2}|\+\s?\d{3}[\s.\-/]?\d|(?<!\d[\s
 const LANDLINE = /(?<!\d[\s.\-/]?)2(?:[\s.\-/]?\d){7}(?![\s.\-/]?\d)/g;
 const YEARS = /^((?:19|20)\d{2})[\s.\-/]((?:19|20)\d{2})$/;
 const DATE = /^2\d([\s.\-/])(?:0[1-9]|1[0-2])\1(?:19|20)\d{2}$/;
+const DATE_YEAR_FIRST = /^(?:19|20)\d{2}([.\-/])(?:0[1-9]|1[0-2])\1(?:0[1-9]|[12]\d|3[01])$/;
 
 function isSeason(s: string): boolean {
   const m = YEARS.exec(s);
@@ -103,7 +106,7 @@ function isSeason(s: string): boolean {
 function carriesPhone(s: string): boolean {
   if (PHONE.test(s)) return true;
   for (const m of s.matchAll(LANDLINE)) {
-    if (!isSeason(m[0]) && !DATE.test(m[0])) return true;
+    if (!isSeason(m[0]) && !DATE.test(m[0]) && !DATE_YEAR_FIRST.test(m[0])) return true;
   }
   return false;
 }

@@ -100,6 +100,7 @@ export const FIXES_EN_GROUPES = [
   '20 304 050', '24 30 4050', '2530 40 50', '25 3040 50', '2 530 40 50',
   '20 13 2024', '25/00/2024', '25 12 3456', '20.11.1850', '24-06-2150', '25/12-2024',
   '2530 4050', '2025-2024', '2000 1999', '2100 2101',
+  '25 30 40 50', '2024-13-25', '2024-12-32', '2024-00-10', '2024-12-00', '2024 12 25', '2024-12/25', '2100-12-25',
 ] as const;
 
 /**
@@ -117,3 +118,15 @@ export const SAISONS = [
 
 /** Dates whose day starts with 2 — fine texts in every field where they fit. */
 export const DATES = ['Ouvert depuis le 25/12/2024', 'Soldes du 20.11.2025', 'le 21-03-2025', '29/02/2024'] as const;
+
+/**
+ * Dates written year first: a year from 1900 to 2099, a month from 01 to 12, a
+ * day from 01 to 31, one separator throughout (« - », « / » or « . »). Fine
+ * texts in every field where they fit, as they were before the landline rule.
+ * Written year first but not a date (month 13, day 32, a space, two
+ * separators, year 2100), it is a landline: those are in FIXES_EN_GROUPES.
+ */
+export const DATES_ANNEE_DABORD = ['Ouvert depuis 2024-12-25', 'Soldes du 2025/01/15', 'le 2025.03.21'] as const;
+
+/** A landline beside a date written year first is still a number. */
+export const FIXE_A_COTE_DATE = ['2024-12-25 tél 2530 4050', 'Le 2530 4050 depuis 2024-12-25', 'Soldes 2025/01/15 au 25 30 40 50'] as const;

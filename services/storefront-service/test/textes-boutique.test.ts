@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { refuseStoreName, withoutFormatCharacters } from '@shop-plus/commerce-core';
 import { decideCreate, decideSaveIdentity, StorefrontShortCodeError, type StorefrontEntry } from '../src/storefront-core.js';
-import { AUTOUR_DU_NUMERO, DATES, DEVENUS_SAINS, FIXES_EN_GROUPES, PAS_UN_FIXE, RESTENT_SAINS, SAISONS, TOUJOURS_REFUSES } from './textes-table';
+import { AUTOUR_DU_NUMERO, DATES, DATES_ANNEE_DABORD, DEVENUS_SAINS, FIXE_A_COTE_DATE, FIXES_EN_GROUPES, PAS_UN_FIXE, RESTENT_SAINS, SAISONS, TOUJOURS_REFUSES } from './textes-table';
 
 /**
  * THE SHOP-TEXT RULES IN THE CORE ITSELF — the router pre-checks a create
@@ -156,7 +156,7 @@ const FORMES_TELEPHONE = [
   '70-123-456', '70 12 34 5 6', '70/12/34/56', '+226/70/12/34/56',
   ...FIXES_EN_GROUPES,
 ] as const;
-const TEXTES_SAINS = [...SAISONS, ...DATES, ...PAS_UN_FIXE] as const;
+const TEXTES_SAINS = [...SAISONS, ...DATES, ...DATES_ANNEE_DABORD, ...PAS_UN_FIXE] as const;
 
 describe('a phone number in any field she types, however it is grouped', () => {
   const entry = decideCreate(undefined, cmd).next as StorefrontEntry;
@@ -202,6 +202,30 @@ describe('a phone number in any field she types, however it is grouped', () => {
       const section = t.length <= 20 ? [{ sections: [{ id: 's-1', name: t, pids: [] }] }] : [];
       for (const patch of [{ tagline: t }, { bio: t }, { zone: t }, ...section]) {
         expect(decideSaveIdentity(entry, patch, T1).decision.status, JSON.stringify(patch)).toBe('saved');
+      }
+    }
+  });
+});
+
+describe('a date written year first is not a landline; a landline beside it still is', () => {
+  const entry = decideCreate(undefined, cmd).next as StorefrontEntry;
+
+  it('« Ouvert depuis 2024-12-25 » and « Soldes du 2025/01/15 »: fine as a name, a tagline and a bio', () => {
+    for (const t of DATES_ANNEE_DABORD) {
+      expect(refuseStoreName(t), t).toBeUndefined();
+      expect(decideCreate(undefined, { ...cmd, name: t }).decision.status, t).toBe('created');
+      for (const patch of [{ name: t }, { tagline: t }, { bio: t }]) {
+        expect(decideSaveIdentity(entry, patch, T1).decision.status, JSON.stringify(patch)).toBe('saved');
+      }
+    }
+  });
+
+  it('a landline beside such a date, « 2530 4050 » and « 25 30 40 50 » stay refused as a name, a tagline and a bio', () => {
+    for (const t of [...FIXE_A_COTE_DATE, '2530 4050', '25 30 40 50']) {
+      expect(refuseStoreName(t), t).toBe('name_carries_contact');
+      if (t.length <= 24) expect(decideSaveIdentity(entry, { name: t }, T1).decision, t).toEqual({ status: 'refused', reason: 'name_carries_contact' });
+      for (const patch of [{ tagline: t }, { bio: t }]) {
+        expect(decideSaveIdentity(entry, patch, T1).decision, JSON.stringify(patch)).toEqual({ status: 'refused', reason: 'text_carries_contact' });
       }
     }
   });

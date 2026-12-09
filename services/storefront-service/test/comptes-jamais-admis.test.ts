@@ -18,12 +18,16 @@ import { DELAI_EFFACEMENT_MS, ResellerAccountsDO } from '../worker/reseller-acco
  * The alarm never fires by itself: `sonner()` runs `alarm()` the way the
  * runtime does — no alarm set while it runs (getAlarm() answers null inside
  * a running alarm under Miniflare 4.20260708.1), and what it sets stands.
+ * `casserApresUnLot()` makes the delete after the next one throw once — the
+ * stand-in for a run that stops between two deletes, copied from
+ * `casserFinDeSession()` in `sessions-toutes-fermees.test.ts`.
  * No transactions, no input gate — the concurrency laws the real object
  * relies on are NOT proven here, only the counting.
  */
 function memoire() {
   const m = new Map<string, unknown>();
   let alarme: number | null = null;
+  let arret: number | null = null;
   const storage = {
     async get<T>(key: string): Promise<T | undefined> {
       return m.get(key) as T | undefined;
@@ -35,6 +39,13 @@ function memoire() {
     async delete(keyOrKeys: string | string[]): Promise<boolean | number> {
       const keys = typeof keyOrKeys === 'string' ? [keyOrKeys] : keyOrKeys;
       if (keys.length > 128) throw new Error(`a delete takes at most 128 keys, asked ${keys.length}`);
+      if (arret !== null) {
+        if (arret === 0) {
+          arret = null;
+          throw new Error('the storage refused this delete');
+        }
+        arret -= 1;
+      }
       let n = 0;
       for (const k of keys) if (m.delete(k)) n += 1;
       return typeof keyOrKeys === 'string' ? n === 1 : n;
@@ -63,6 +74,7 @@ function memoire() {
     alarme: () => alarme,
     reglerAlarme: (t: number | null): void => { alarme = t; },
     sonner: async (): Promise<void> => { alarme = null; await livre.alarm(); },
+    casserApresUnLot: (): void => { arret = 1; },
   };
 }
 
@@ -275,5 +287,31 @@ describe('the book\'s one alarm — set at each sign-up and code, run on the day
     expect(m.has('attente-curseur'), 'the pass ended').toBe(false);
     expect(anciens.filter((id) => (m.get(`account:${id}`) as { effaceApres?: string }).effaceApres === undefined)).toEqual([]);
     expect(alarme(), 'then it waits for the first day').toBe(premiere(m));
+  });
+});
+
+describe('a run that stops between two deletes', () => {
+  it('leaves every account it did not finish with its record AND its erase key, so the next run erases it whole', async () => {
+    const { m, sonner, casserApresUnLot } = memoire();
+    const [a, b] = ids(6000, 2) as [string, string];
+    const quand = new Map([[a, passe(0)], [b, passe(1)]]);
+    await planter(m, a, { effaceApres: quand.get(a)! });
+    // Sixty-one more phones for the first account: its keys fill the first
+    // delete of 128 but one, so the second account's keys fall across two.
+    const now = new Date().toISOString();
+    for (let i = 0; i < 61; i += 1) {
+      const h = await sha256Hex(`${a}-telephone-${i}`);
+      m.set(`session:${h}`, { accountId: a, issuedAt: now, lastSeenAt: now });
+      m.set(`sessions-of:${a}:${h}`, now);
+    }
+    await planter(m, b, { effaceApres: quand.get(b)! });
+    casserApresUnLot();
+    await expect(sonner()).rejects.toThrow('the storage refused this delete');
+    expect(m.has(`account:${b}`), 'the run stopped before the second account was erased').toBe(true);
+    for (const id of [a, b]) {
+      if (m.has(`account:${id}`)) expect(m.has(`attente:${quand.get(id)}:${id}`), `${id} is still keyed for the next run`).toBe(true);
+    }
+    await sonner();
+    for (const id of [a, b]) expect(restes(m, id), id).toEqual([]);
   });
 });
