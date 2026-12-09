@@ -284,7 +284,7 @@ describe('the gestion sheet — one verb per row, no save word', () => {
     );
     expect(sheet).toContain('Sur votre liste');
     expect(sheet).toContain('Ajouter un article');
-    expect(sheet).toContain('data-action="liste-retirer" data-pid="p1"');
+    expect(sheet, 'a given gift stays on her list: its row offers no Retirer').not.toContain('data-action="liste-retirer" data-pid="p1"');
     expect(sheet).toContain('data-action="liste-retirer" data-pid="p3"'); // épuisé, still removable
     expect(sheet).toContain('data-action="liste-ajouter" data-pid="p2"');
     expect(sheet).not.toContain('data-action="liste-ajouter" data-pid="p3"'); // dead fiche stays un-addable

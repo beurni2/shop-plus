@@ -536,7 +536,7 @@ test.describe('POIDS-PAGE — the third moment: the service worker\'s install on
       Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 20_000))]),
     );
     await m.livre.auRepos(page);
-    const precache = JSON.parse(/const PRECACHE = (\[[^\]]*\]);/.exec(readFileSync(join(DIST, 'sw.js'), 'utf8'))![1]!) as string[];
+    const precache = JSON.parse(/\bPRECACHE\s*=\s*(\[[^\]]*\])/.exec(readFileSync(join(DIST, 'sw.js'), 'utf8'))![1]!) as string[];
     const duTravailleur = m.livre.lignes.filter((l) => l.duTravailleur);
     const vus = new Set(duTravailleur.map((l) => new URL(l.url).pathname.slice(1)));
     const manquants = precache.filter((f) => !vus.has(f));
@@ -567,7 +567,7 @@ test.describe('POIDS-PAGE — the third moment: the service worker\'s install on
       const prises = duTravailleur.filter((l) => !parLaPage.has(chemin(l)) && depuisLeCache.has(chemin(l)));
       const prisesOctets = prises.reduce((s, l) => s + l.octets, 0);
       dire(`  Of that, ${n(prisesOctets)} B are ${prises.length} faces the page then drew from the worker's cache (without the worker it fetches them itself);`);
-      dire(`  the rest, ${n(total - doublon - prisesOctets)} B, is what the worker costs a first visit beyond the page — faces not drawn, icons, manifest —`);
+      dire(`  the rest, ${n(total - doublon - prisesOctets)} B, is what the worker costs a first visit beyond the page — faces not drawn, manifest —`);
       dire('  plus its own script, whose size the harness does not report (see its line).');
     } else {
       let total = 0;
