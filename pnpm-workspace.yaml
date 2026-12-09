@@ -45,59 +45,14 @@ onlyBuiltDependencies:
 # FRAIS-ZERO) → b384da9; ui-tokens 1c98ad1 (v0.9.9, WO-7.0 unification) →
 # be2199c — lives in JOURNAL.md under the slice that made it.
 #
-# INSTALLED (verified 2026-10-02):
-#   @platform/contracts    d6f3882 → 3.27.0  the founder's 2026-10-02 rulings
-#                          (docs only): a vitrine not en ligne is closed to
-#                          buyers, « Vendeuse vérifiée » is earned by a Séra
-#                          delivery, the door key may live in her account.
-#                          3.26.0 (4f5c188) CODE-COLIS-1, Boutik+ docs only.
-#                          3.25.0 (aba11c1) MON-COMPTE-SEULE: nothing a phone
-#                          kept while no one was signed in joins an account
-#                          (docs only). 3.24.0 (635be1b)
-#                          MON-COMPTE-PLUS: her panier and hearts kept with her
-#                          account, shown by boutique, never a price; 3.23.0
-#                          (abc9f9c) COMPTE-CLIENTE-2; 3.22.0 (7d22bd9) offered
-#                          the account.
-#                          The last shape change is 3.20.0's (ac64d43,
-#                          COLIS-FOURNISSEUR-1): splitPackageDeliveryFee,
-#                          PackageGroupingRequest/Answer + isGroupingOf,
-#                          OrderPackage, and an optional `package` on
-#                          order.confirmed.v1.
-#   @platform/kernel-types d6f3882 → 3.27.0  moves WITH contracts, always.
-#   @platform/ui-tokens    be2199c → 1.1.0   ONE default instance for
-#                          buyer-pwa + reseller-app + the certification
-#                          transitive (Grand Teint API); the four manifests
-#                          that name it now name this same sha.
-#   @platform/i18n         NOT overridden — pinned directly in every manifest
-#                          to cfff2c5 (Boutik+ AUDIT-B+2 F-90, 2026-09-30: the
-#                          banned words in every form, on top of the F12
-#                          administrative-register stems it had at a418ca4).
-#                          gates/fixtures/negative/catalog.inflections.json
-#                          fails ONLY under this pin.
-# CANON 3.34.0 (batch 20) — re-pinned to canon 3.34.0 (sha 8e5b0fe): every
-# canon package moves together (contracts, kernel-types, certification, i18n,
-# ui-tokens, taxonomy), as Séra did in batch 19. Its packages declare zod
-# ^4.6.7, the version this workspace already runs.
-# CANON 3.35.0 (batch 20, founder's card 2026-12-06 « Yes, all of them ») — the 3.34.0
-# pins move to canon 3.35.0 (sha 508bb5a): the rule book carries his batch 20
-# rulings, the shared catalog the new delivery-fee words, and the shared shapes
-# the supplier number's form (letters without accents, digits, dashes).
-# Then sha 806efdf: the same 3.35.0 with Séra's four new desk doors recorded
-# (test data only, no version change).
-# CANON 3.36.0 (batch 21, founder's cards 2026-12-07 « Yes, all of them ») — the
-# rule book carries his batch 21 rulings and the door payment's time; no shape
-# changes.
-# CANON 3.37.0 (batch 22) — the rule book's rollback floor, and the one shared
-# « looks like a phone number » check (moved from this repo's supply consumer).
-# CANON 3.38.0 (batch 23) — the rule book's new lines (a lost parcel reaches
-# the supplier, the never-carries list, one fault per doorstep, the floor goes
-# up with the release that writes), the widened « looks like a phone number »
-# check, and the answers Séra and Shop+ recorded for their new doors.
-# CANON 3.39.0 (batch 24) — the rule book's lines for SOS places, the
-# founder's rescue buttons on his Boutik+ desk and a parcel cancelled after
-# the seal; the buyer site's first-visit count; the answers Séra and Shop+
-# recorded for the founder's doors.
+# INSTALLED (verified 2026-12-09): canon 3.40.0, every package from the one
+# commit cfcad9b — contracts, kernel-types and ui-tokens through the three
+# overrides below, and i18n, certification, taxonomy and recorded-answers
+# pinned to that same commit in each manifest that names them. A repin moves
+# this line, the overrides and every manifest together, in one commit; then
+# ask the installed package (`node -p "require('@platform/contracts/package.json').version"`
+# from a package that depends on it), never the manifest.
 overrides:
-  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#60881039f5f4b70fbcc015a0c04e1802c0d47334&path:packages/kernel-types"
-  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#60881039f5f4b70fbcc015a0c04e1802c0d47334&path:packages/contracts"
-  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#60881039f5f4b70fbcc015a0c04e1802c0d47334&path:packages/ui-tokens"
+  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#cfcad9b516913ea21a829a844335aab652fe10d8&path:packages/kernel-types"
+  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#cfcad9b516913ea21a829a844335aab652fe10d8&path:packages/contracts"
+  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#cfcad9b516913ea21a829a844335aab652fe10d8&path:packages/ui-tokens"
