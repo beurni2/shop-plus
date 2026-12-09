@@ -16,7 +16,7 @@ const fichiers = (d: string): string[] => readdirSync(d).flatMap((f) => (statSyn
 const texte = (k: unknown): string => Buffer.from(k as Uint8Array).toString('latin1');
 
 /** The one sqlite file holding `account:` keys. */
-function fichierDuLivre(dossier: string): string {
+export function fichierDuLivre(dossier: string): string {
   const trouves = fichiers(dossier).filter((f) => f.endsWith('.sqlite') && !f.includes('metadata')).filter((f) => {
     const db = new DatabaseSync(f, { readOnly: true });
     try {

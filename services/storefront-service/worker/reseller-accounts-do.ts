@@ -112,8 +112,9 @@ export const LOGIN_FAIL_WINDOW_MS = 15 * 60 * 1000;
  *
  * AN ACCOUNT NEVER ADMITTED IS ERASED thirty days after her sign-up or after
  * the founder's last code for her, whichever is later (`effaceApres`, indexed
- * under `attente:` in time order). Each sign-up and each code sweeps up to
- * fifty due keys; an account goes only if it is still pending and its time is
+ * under `attente:` in time order). The book's own alarm runs on that day, so
+ * no sign-up or code is needed; each sign-up and each code also sweeps. A
+ * sweep takes up to fifty due keys; an account goes only if it is still pending and its time is
  * the one its key names. With it go her e-mail, her sessions and their index;
  * her history rows stay, and none is written (the canon `by` list has no word
  * for it). An admitted account is never erased. Records from before this rule
@@ -283,7 +284,7 @@ export async function sondePbkdf2(): Promise<SondePbkdf2> {
 
 /** The salt a refused login derives against when there is no account to
  *  prove, so an unknown e-mail costs the same derivation as a wrong password.
- *  The buyer book's own (buyer-accounts-do.ts, `SEL_FACTICE`), copied. */
+ *  The same fixed salt the buyer's own accounts use, copied. */
 const SEL_FACTICE = '5a17fac71ce0000000000000a55e7b1e';
 
 /** The two rows that make a session revocable by id: the row itself and its
@@ -507,6 +508,49 @@ export class ResellerAccountsDO {
     if (passes.length > 0) await this.state.storage.delete(passes);
   }
 
+  /**
+   * The book's one alarm, only ever moved EARLIER: an alarm already waiting
+   * sooner (a sweep or backfill that must go on now) is never pushed back by
+   * a later wish. The wish is now while the backfill is mid-pass, else the
+   * first `attente:` time — already past when a full sweep left due keys, so
+   * the alarm runs again at once. Nothing waiting, nothing set; nothing in
+   * this book ever clears an alarm.
+   */
+  private async armer(bientot: boolean): Promise<void> {
+    let quand: number | undefined;
+    if (bientot) quand = Date.now();
+    else {
+      for (const [cle, accountId] of await this.state.storage.list<string>({ prefix: ATTENTE_PREFIX, limit: 1 })) {
+        quand = Date.parse(cle.slice(ATTENTE_PREFIX.length, cle.length - accountId.length - 1));
+      }
+    }
+    if (quand === undefined) return;
+    const actuelle = await this.state.storage.getAlarm();
+    if (actuelle === null || quand < actuelle) await this.state.storage.setAlarm(quand);
+  }
+
+  /**
+   * The erase on its day, with no sign-up or code needed: the same sweep and
+   * backfill the doors run, then the alarm again for what is left.
+   *
+   * ON A ROLLBACK the older release's class has no alarm(). When an alarm
+   * this release set comes due under it, the runtime does not run it: the
+   * workerd binary here (1.20260708.1) carries « Attempted to run a scheduled
+   * alarm without a handler, did you remember to export an alarm() function? »,
+   * and under Miniflare 4.20260708.1 that line was logged once, the alarm was
+   * cleared (getAlarm() then null), every stored row was left as it was, and
+   * it did not run again in the 28 s watched. How many times Cloudflare's own
+   * scheduler retries a failing alarm is not in the sources here. Nothing is
+   * lost either way: the alarm carries no fact — every erase time is in the
+   * `attente:` keys — and under this release the next sign-up or code arms it
+   * again.
+   */
+  async alarm(): Promise<void> {
+    await this.effacerEnAttente();
+    await this.remplirAttente();
+    await this.armer((await this.state.storage.get<string>(CURSEUR_ATTENTE)) !== undefined);
+  }
+
   async fetch(request: Request): Promise<Response> {
     if (estRestauration(request)) return restauration(request, this.state);
     const { pathname } = new URL(request.url);
@@ -561,6 +605,7 @@ export class ResellerAccountsDO {
       // is free for this very sign-up; then fifty records of the backfill.
       await this.effacerEnAttente();
       await this.remplirAttente();
+      await this.armer(false);
 
       const emailKey = `${EMAIL_PREFIX}${await sha256Hex(email)}`;
       // Named, not an oracle problem: signup is where « this email already
@@ -602,6 +647,7 @@ export class ResellerAccountsDO {
       });
       await this.consigner(accountId, 'pending_access', 'signup');
       await this.balayerJours(cleJour);
+      await this.armer(false);
       // The session exists BEFORE admission so the admission call can prove
       // which account it is for; every other read refuses on the state.
       return Response.json({ ok: true, accountId, name, ...(categories !== undefined ? { categories } : {}), state: 'pending_access', session });
@@ -1029,6 +1075,7 @@ export class ResellerAccountsDO {
         await this.state.storage.delete(`${ATTENTE_PREFIX}${record.effaceApres}:${accountId}`);
       }
       await this.effacerEnAttente();
+      await this.armer(false);
       return Response.json({ ok: true, accountId, code });
     }
 

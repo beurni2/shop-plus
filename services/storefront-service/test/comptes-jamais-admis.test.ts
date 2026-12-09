@@ -14,11 +14,16 @@ import { DELAI_EFFACEMENT_MS, ResellerAccountsDO } from '../worker/reseller-acco
  *
  * THE DOUBLE'S BOUND, stated: `get` / `put` (key or record) / `delete` (key or
  * keys) / `list({prefix, limit, startAfter})` over a sorted map, the calls this
- * object makes. No transactions, no input gate — the concurrency laws the real
- * object relies on are NOT proven here, only the counting.
+ * object makes, and its alarm held as one value (`getAlarm` / `setAlarm`).
+ * The alarm never fires by itself: `sonner()` runs `alarm()` the way the
+ * runtime does — no alarm set while it runs (getAlarm() answers null inside
+ * a running alarm under Miniflare 4.20260708.1), and what it sets stands.
+ * No transactions, no input gate — the concurrency laws the real object
+ * relies on are NOT proven here, only the counting.
  */
 function memoire() {
   const m = new Map<string, unknown>();
+  let alarme: number | null = null;
   const storage = {
     async get<T>(key: string): Promise<T | undefined> {
       return m.get(key) as T | undefined;
@@ -44,8 +49,21 @@ function memoire() {
       }
       return out;
     },
+    async getAlarm(): Promise<number | null> {
+      return alarme;
+    },
+    async setAlarm(t: number | Date): Promise<void> {
+      alarme = typeof t === 'number' ? t : t.getTime();
+    },
   };
-  return { m, livre: new ResellerAccountsDO({ storage } as unknown as ConstructorParameters<typeof ResellerAccountsDO>[0]) };
+  const livre = new ResellerAccountsDO({ storage } as unknown as ConstructorParameters<typeof ResellerAccountsDO>[0]);
+  return {
+    m,
+    livre,
+    alarme: () => alarme,
+    reglerAlarme: (t: number | null): void => { alarme = t; },
+    sonner: async (): Promise<void> => { alarme = null; await livre.alarm(); },
+  };
 }
 
 async function sha256Hex(value: string): Promise<string> {
@@ -190,5 +208,72 @@ describe('the backfill — fifty account records a sign-up, from a cursor that c
     }
     expect(m.has('attente-curseur'), 'the cycle ended').toBe(false);
     expect(remplis()).toEqual(anciens);
+  });
+});
+
+describe('the book\'s one alarm — set at each sign-up and code, run on the day, only ever moved earlier', () => {
+  const premiere = (m: Map<string, unknown>): number =>
+    Math.min(...[...m.keys()].filter((k) => k.startsWith('attente:')).map((k) => Date.parse(k.split(':').slice(1, -1).join(':'))));
+
+  it('a sign-up arms it at the first erase time waiting; an alarm waiting sooner is never pushed back, a later one is brought forward', async () => {
+    const { m, livre, alarme, reglerAlarme } = memoire();
+    const id = await inscrire(livre);
+    const t = Date.parse((m.get(`account:${id}`) as { effaceApres: string }).effaceApres);
+    expect(alarme(), 'the first sign-up arms it at her own day').toBe(t);
+    const tot = Date.now() - 1_000; // a run waiting to go on at once
+    reglerAlarme(tot);
+    await inscrire(livre);
+    expect(alarme(), 'never pushed back').toBe(tot);
+    reglerAlarme(t + JOUR_MS);
+    await inscrire(livre);
+    expect(alarme(), 'brought forward to the first day waiting').toBe(t);
+  });
+
+  it('a sign-up refused after its backfill still arms it: the old record it gave a day is waited for', async () => {
+    const { m, livre, alarme } = memoire();
+    const ancienne = await planter(m, 'rs-4300');
+    const r = await appel(livre, '/signup', { name: 'Declic', email: ancienne.email, phone: '+226 70 00 00 09', password: MOT_DE_PASSE });
+    expect(r.json['reason']).toBe('email_taken');
+    expect(alarme()).toBe(Date.parse((m.get('account:rs-4300') as { effaceApres: string }).effaceApres));
+  });
+
+  it('a code arms it when nothing else waits', async () => {
+    const { m, livre, alarme } = memoire();
+    await planter(m, 'rs-4200');
+    expect((await appel(livre, '/access-code', { accountId: 'rs-4200' })).status).toBe(200);
+    expect(alarme()).toBe(Date.parse((m.get('account:rs-4200') as { effaceApres: string }).effaceApres));
+  });
+
+  it('sixty due: the alarm erases fifty and runs again at once, then the other ten and waits for the next day; with nothing waiting it sets nothing', async () => {
+    const { m, sonner, alarme } = memoire();
+    const dus = ids(4000, 60);
+    for (const [i, id] of dus.entries()) await planter(m, id, { effaceApres: passe(i) });
+    const demain = new Date(Date.now() + JOUR_MS).toISOString();
+    await planter(m, 'rs-4100', { effaceApres: demain });
+    await sonner();
+    expect(dus.filter((id) => m.has(`account:${id}`))).toEqual(dus.slice(50));
+    expect(alarme(), 'it runs again').not.toBeNull();
+    expect(alarme()!, 'at once').toBeLessThanOrEqual(Date.now());
+    await sonner();
+    for (const id of dus) expect(restes(m, id), id).toEqual([]);
+    expect(alarme(), 'then it waits for the next day').toBe(Date.parse(demain));
+    m.delete(`attente:${demain}:rs-4100`);
+    await sonner();
+    expect(alarme(), 'nothing waits, nothing is set').toBeNull();
+  });
+
+  it('a hundred and twenty records from before the rule: the alarm goes on with the backfill at once, with no sign-up, until every one has its day', async () => {
+    const { m, sonner, alarme } = memoire();
+    const anciens = ids(5000, 120);
+    for (const id of anciens) await planter(m, id);
+    await sonner();
+    expect(m.get('attente-curseur'), 'mid-pass').toBeDefined();
+    expect(alarme(), 'it goes on').not.toBeNull();
+    expect(alarme()!, 'at once').toBeLessThanOrEqual(Date.now());
+    await sonner();
+    await sonner();
+    expect(m.has('attente-curseur'), 'the pass ended').toBe(false);
+    expect(anciens.filter((id) => (m.get(`account:${id}`) as { effaceApres?: string }).effaceApres === undefined)).toEqual([]);
+    expect(alarme(), 'then it waits for the first day').toBe(premiere(m));
   });
 });

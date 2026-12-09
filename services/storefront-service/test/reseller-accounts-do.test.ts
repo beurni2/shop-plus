@@ -17,13 +17,15 @@ import { ResellerAccountsDO, SONDE_PBKDF2_SEL_HEX, sondePbkdf2 } from '../worker
  *
  * THE DOUBLE'S BOUND, stated: `get` / `put` (key or record) / `delete` (key or
  * keys) / `list({prefix, limit})` over a sorted map, the four calls this object
- * makes. No transactions, no alarms, no input gate — the concurrency laws the
- * real object relies on are NOT proven here, only the storage arithmetic.
+ * makes, and `getAlarm` / `setAlarm` holding one value that never fires. No
+ * transactions, no input gate — the concurrency laws the real object relies
+ * on are NOT proven here, only the storage arithmetic.
  */
 function memoire() {
   const m = new Map<string, unknown>();
   /** The keys each `put` wrote, in order — so « one commit » can be asserted, not read. */
   const puts: string[][] = [];
+  let alarme: number | null = null;
   const storage = {
     async get<T>(key: string): Promise<T | undefined> {
       return m.get(key) as T | undefined;
@@ -46,6 +48,13 @@ function memoire() {
         out.set(k, m.get(k) as T);
       }
       return out;
+    },
+    // The reseller book arms its alarm at each sign-up and code: held as one value, it never fires here.
+    async getAlarm(): Promise<number | null> {
+      return alarme;
+    },
+    async setAlarm(t: number | Date): Promise<void> {
+      alarme = typeof t === 'number' ? t : t.getTime();
     },
   };
   return { m, puts, state: { storage } as unknown as ConstructorParameters<typeof ResellerAccountsDO>[0] };
