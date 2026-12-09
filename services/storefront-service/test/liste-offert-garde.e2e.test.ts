@@ -17,7 +17,9 @@ import { OPS_SECRET, boutiqueDe, seance } from './seance';
  *
  * A gift paid for a wish she took off before the payment was confirmed brings
  * it back, given — even past twenty, because the twenty bind only her own
- * wishes; her own twenty-first is still refused (founder, 2026-12-08).
+ * wishes; her own twenty-first is still refused (founder, 2026-12-08). If that
+ * payment is refunded, the gift leaves her list with it: the wish she took off
+ * never comes back as one of hers, and no friend can be asked to pay for it.
  *
  * A list's name is a first name as people here write it: Mooré and Dioula
  * letters (ɛ, ɔ, ŋ, ʋ, ẽ), accents typed either way, a final period. The buyer
@@ -30,6 +32,7 @@ import { OPS_SECRET, boutiqueDe, seance } from './seance';
 const SCRIPT = 'dist/worker/worker.mjs';
 const persist = mkdtempSync(join(tmpdir(), 'liste-offert-garde-'));
 const WEBHOOK_SECRET = 'test-payment-webhook-secret-log01';
+const BOUTIK_SECRET = 'test-progress-write-secret-og001';
 const signe = { 'Content-Type': 'application/json', 'X-Payment-Webhook-Key': WEBHOOK_SECRET };
 
 const SUPPLY = Array.from({ length: 22 }, (_, i) => `pv-og-${i + 1}`).map((pv, i) => ({
@@ -50,7 +53,7 @@ beforeAll(() => {
       COMPTES: 'ResellerAccountsDO',
     },
     durableObjectsPersist: persist,
-    bindings: { PAYMENT_WEBHOOK_SECRET: WEBHOOK_SECRET, CHECKOUT_OPS_SECRET: OPS_SECRET },
+    bindings: { PAYMENT_WEBHOOK_SECRET: WEBHOOK_SECRET, CHECKOUT_OPS_SECRET: OPS_SECRET, PROGRESS_WRITE_SECRET: BOUTIK_SECRET },
     serviceBindings: {
       OFFER: async (request: Request) => {
         const path = new URL(request.url).pathname;
@@ -146,6 +149,14 @@ async function marque(token: string, pid: string): Promise<boolean> {
     await new Promise((r) => setTimeout(r, 50));
   }
 }
+async function parti(token: string, pid: string): Promise<boolean> {
+  const fin = Date.now() + 8_000;
+  for (;;) {
+    if (!(await articles(token)).some((a) => a.pid === pid)) return true;
+    if (Date.now() > fin) return false;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
 const modifier = (token: string, editCle: string, pids: string[]) => poste(`/listes/${encodeURIComponent(token)}`, { editCle, pids });
 const cadeaux = async (token: string, editCle: string) =>
   ((await poste(`/listes/${encodeURIComponent(token)}/cadeaux`, { editCle })).json['cadeaux'] ?? []) as { pid: string; suivi?: unknown }[];
@@ -226,6 +237,41 @@ describe('a gift for a wish she took off before it was confirmed', () => {
     expect(echange.status, echange.text).toBe(200);
     expect((await articles(token)).find((a) => a.pid === 'pv-og-1')).toEqual({ pid: 'pv-og-1', offert: true });
   });
+
+  it('when that payment is refunded, the gift leaves her list: her twenty stay hers, and the wish she took off cannot be paid for again', async () => {
+    const b = await boutique('0006', 22);
+    const vingt = Array.from({ length: 20 }, (_, i) => `pv-og-${i + 1}`);
+    const { token, editCle } = await creerListe(b.slug, vingt);
+    const q = await poste('/checkout/quote', { slug: b.slug, pid: 'pv-og-1', paymentMode: 'FULL_PREPAY', listeRef: token, attributionResellerId: b.resellerId, requestKey: cle() });
+    expect(q.status, q.text).toBe(200);
+    const quoteId = String(q.json['quoteId']);
+    expect((await poste(`/checkout/quote/${encodeURIComponent(quoteId)}/reserve`, { commandId: 'cmd-og-r-0006', holderRef: 'h-og-0006' })).status).toBe(200);
+    const o = await poste('/checkout/order', { quoteId, holderRef: 'h-og-0006', commandId: 'cmd-og-o-0006', listeRef: token });
+    expect(o.status, o.text).toBe(200);
+    const sans = [...vingt.slice(1), 'pv-og-21'];
+    expect((await modifier(token, editCle, sans)).status, 'she takes it off before the payment').toBe(200);
+    const orderId = `ord-${quoteId}`;
+    await payer(orderId, Number(q.json['amountPaidAtCheckout']));
+    expect(await marque(token, 'pv-og-1'), 'the paid gift is back on her list, given').toBe(true);
+    expect(await articles(token), 'twenty of hers and the gift').toHaveLength(21);
+
+    // The seller cannot send it (Boutik+'s refusal, on its own key): her friend's refund is decided.
+    const at = new Date().toISOString();
+    const refus = await poste('/fulfillment/progress', {
+      name: 'fulfillment.rejected.v1',
+      envelope: { command_id: `ful-rejected-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 1, actor: 'offer-service:fulfillment', serverTime: at, version: '1' },
+      payload: { orderId, at },
+    }, { 'Content-Type': 'application/json', Authorization: `Bearer ${BOUTIK_SECRET}` });
+    expect(refus.status, refus.text).toBe(200);
+    expect(await parti(token, 'pv-og-1'), 'the refunded gift left her list').toBe(true);
+    const apres = await articles(token);
+    expect(apres.map((a) => a.pid).sort(), 'her twenty, as she left them').toEqual([...sans].sort());
+    expect(apres.filter((a) => a.offert), 'nothing on it is given').toEqual([]);
+    const garde = await modifier(token, editCle, sans);
+    expect(garde.status, `an edit keeping all twenty: ${garde.text}`).toBe(200);
+    const encore = await poste('/checkout/quote', { slug: b.slug, pid: 'pv-og-1', paymentMode: 'FULL_PREPAY', listeRef: token, attributionResellerId: b.resellerId, requestKey: cle() });
+    expect({ status: encore.status, json: encore.json }, 'the wish she took off is not on her list').toEqual({ status: 409, json: { ok: false, reason: 'liste_hors_boutique' } });
+  });
 });
 
 describe('a list’s name is a first name as people here write it', () => {
@@ -239,9 +285,9 @@ describe('a list’s name is a first name as people here write it', () => {
     }
   });
 
-  it('an emoji, another script, a symbol or an invisible character is still refused as the name', async () => {
+  it('an emoji, another script, a symbol, an invisible character or a name with no letter is still refused as the name', async () => {
     const b = await boutique('0004');
-    for (const nom of ['Awa 💕', 'محمد', 'Ἀλέξανδρος', 'Awa & Ali', 'Awa​', 'Awa‮', '<b>Awa</b>', 'x'.repeat(25)]) {
+    for (const nom of ['Awa 💕', 'محمد', 'Ἀλέξανδρος', 'Awa & Ali', 'Awa​', 'Awa‮', '<b>Awa</b>', 'x'.repeat(25), 'A\u034Fwa', '....', '   ', '\u0301\u0301', '- 12']) {
       const r = await poste('/listes', { slug: b.slug, nom, pids: ['pv-og-1'] });
       expect(r.status, JSON.stringify(nom)).toBe(400);
       expect(r.json['field'], JSON.stringify(nom)).toBe('nom');
