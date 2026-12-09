@@ -726,6 +726,24 @@
   "screenClass": "instruction"
  },
  {
+  "key": "k.identite.texte_plateforme",
+  "fr": "Ce texte fait penser à Shop+, Boutik+ ou Séra. Écrivez-le avec vos mots.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "k.identite.texte_contact",
+  "fr": "Pas de numéro ni de lien dans vos textes. Vos clientes ont déjà votre lien.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "k.identite.texte_mots",
+  "fr": "Ce texte a un mot qu’on ne peut pas afficher. Changez-le.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
   "key": "k.identite.zone_label",
   "fr": "QUARTIER",
   "register": "neutral",

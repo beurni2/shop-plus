@@ -210,8 +210,8 @@ export function httpPanierPort(baseUrl: string): PanierPort {
   const unique = httpQuotePort(base);
   async function poster(path: string, corps: string, borne = false): Promise<{ res: Response; body: unknown } | 'unreachable'> {
     let res: Response;
-    // `borne` — her package door, at her door: bounded like the single door's
-    // request, and a late answer is `unreachable`, which the screen watches.
+    // `borne` — her package door, at her door, and her basket's price: bounded
+    // like the single door's request, and a late answer is `unreachable`.
     const ctrl = borne && typeof AbortController === 'function' ? new AbortController() : null;
     const stall = ctrl === null ? null : setTimeout(() => ctrl.abort(), LECTURE_COMMANDE_TIMEOUT_MS);
     try {
@@ -230,7 +230,9 @@ export function httpPanierPort(baseUrl: string): PanierPort {
 
     async prix(quoteIds): Promise<PrixOutcome> {
       // The allowlist, as one literal: quote ids and nothing else — no amount.
-      const lu = await poster('/checkout/group/price', JSON.stringify({ quoteIds: [...quoteIds] }));
+      // Bounded like her door: a price that never comes leaves her nothing to
+      // press, and a late answer is « no connection », with nothing paid.
+      const lu = await poster('/checkout/group/price', JSON.stringify({ quoteIds: [...quoteIds] }), true);
       if (lu === 'unreachable') return { status: 'unreachable' };
       if (!lu.res.ok) {
         const r = refus(lu.body);

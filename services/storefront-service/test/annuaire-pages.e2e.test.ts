@@ -24,6 +24,7 @@ import { OPS_SECRET, boutiqueDe, cleC, seance, type Seance } from './seance';
 const SCRIPT = 'dist/worker/worker.mjs';
 const persist = mkdtempSync(join(tmpdir(), 'annuaire-pages-'));
 const N = 45;
+const RENOMMEE = 7;
 
 const mf = new Miniflare({
   modules: true,
@@ -103,7 +104,7 @@ describe('the founder’s directory answers one page at a time', () => {
   });
 
   it('a renamed shop shows its new name in the directory and in her own list', async () => {
-    const elle = sieges[7]!;
+    const elle = sieges[RENOMMEE]!;
     const r = await mf.dispatchFetch(`http://c/storefronts/${elle.id}/identity`, {
       method: 'POST', headers: elle.S.bearer, body: JSON.stringify({ patch: { name: 'Awa Pagnes' } }),
     });
@@ -118,7 +119,8 @@ describe('the founder’s directory answers one page at a time', () => {
 describe('her own list is her one shop, read from her shop alone', () => {
   it('her app’s own port finds her shop, even when it is not on the directory’s first page', async () => {
     const premiere = new Set((await page()).lignes.map((l) => l.id));
-    const elle = sieges.find((s) => !premiere.has(s.id))!;
+    // The ids are random, so the renamed shop may sit past the first page too; it no longer carries its first name.
+    const elle = sieges.find((s, i) => i !== RENOMMEE && !premiere.has(s.id))!;
     expect(elle, 'a shop past the first page exists').toBeDefined();
     const { HttpStorefrontService } = await import('../../../apps/reseller-app/src/vitrine/service.js');
     const port = new HttpStorefrontService('http://c', async () => elle.S.session);

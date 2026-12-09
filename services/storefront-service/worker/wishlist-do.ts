@@ -34,6 +34,8 @@ import { estRestauration, restauration } from './restauration.js';
 import {
   applyListeUpdate,
   applyOffert,
+  depassePlafond,
+  pidsOfferts,
   listeCadeaux,
   projectListe,
   retirerOffert,
@@ -163,6 +165,9 @@ export class WishlistDO {
       // here so no upstream branch can become an existence oracle for tokens.
       if (record === undefined || !(await timingSafeEqual(await sha256Hex(asked.value.editCle), record.editCleHash))) {
         return Response.json({ ok: false, reason: 'not_found' }, { status: 404 });
+      }
+      if (depassePlafond(asked.value.pids, pidsOfferts(record))) {
+        return Response.json({ ok: false, reason: 'trop_d_articles', field: 'pids' }, { status: 400 });
       }
       const next = applyListeUpdate(record, {
         ...(asked.value.nom !== undefined ? { nom: asked.value.nom } : {}),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { refuseStoreName } from '@shop-plus/commerce-core';
+import { refuseStoreName, withoutFormatCharacters } from '@shop-plus/commerce-core';
 import { decideCreate, decideSaveIdentity, StorefrontShortCodeError, type StorefrontEntry } from '../src/storefront-core.js';
 
 /**
@@ -32,6 +32,18 @@ describe('an invisible character never hides a word from the name rules', () => 
     // CONTROL — an ordinary name with an invisible character still passes.
     expect(refuseStoreName('Chez​ Aïcha')).toBeUndefined();
   });
+
+  it('the invisible characters taken out are exactly Unicode’s format characters, every code point checked', () => {
+    const format = /\p{Cf}/u;
+    const ecarts: string[] = [];
+    for (let c = 0; c <= 0x10ffff; c += 1) {
+      if (c >= 0xd800 && c <= 0xdfff) continue; // lone surrogates are not characters
+      const ch = String.fromCodePoint(c);
+      const retire = withoutFormatCharacters(`a${ch}b`) === 'ab';
+      if (retire !== format.test(ch)) ecarts.push(c.toString(16));
+    }
+    expect(ecarts).toEqual([]);
+  });
 });
 
 describe('the create, judged by the core on its own', () => {
@@ -60,6 +72,7 @@ describe('the create, judged by the core on its own', () => {
       [{ zone: '' }, 'zone_required'],
       [{ zone: '  ' }, 'zone_required'],
       [{ zone: 'Q'.repeat(41) }, 'zone_too_long'],
+      [{ category: 'C'.repeat(41) }, 'category_too_long'],
       [{ zone: 'Tampouy 70 12 34 56' }, 'text_carries_contact'],
       [{ zone: 'Séra Tampouy' }, 'text_impersonates_platform'],
       [{ category: 'Shop+ mode' }, 'text_impersonates_platform'],
@@ -112,5 +125,78 @@ describe('a save judges the texts it changes, and only those', () => {
     expect(r.decision.status).toBe('saved');
     expect(r.next?.storefront.name).toBe('Chez Fati Mode');
     expect(r.next?.storefront.tagline).toBe('Appelez 70 12 34 56');
+
+    // Her name too: a stored name the rules would refuse today rides a save unchanged…
+    const NOM = 'Le vrai Shop+ de Ouaga';
+    const ancienNom: StorefrontEntry = { ...entry, storefront: { ...entry.storefront, name: NOM } };
+    const r2 = decideSaveIdentity(ancienNom, { name: NOM, tagline: 'Bienvenue chez nous' }, T1);
+    expect(r2.decision.status, 'her stored name, sent back as it is').toBe('saved');
+    expect(r2.next?.storefront.tagline).toBe('Bienvenue chez nous');
+    // …while the same name, sent as a change, is judged.
+    expect(decideSaveIdentity(entry, { name: NOM }, T1).decision).toEqual({ status: 'refused', reason: 'name_impersonates_platform' });
+  });
+});
+
+/**
+ * A PHONE NUMBER AS IT IS WRITTEN HERE, IN EVERY FIELD SHE TYPES. The forms the
+ * canon contact check was widened for: after a country code with or without a
+ * 0, and a mobile number spaced, dotted, dashed or slashed in any grouping. The
+ * name and every new field use one rule, so every table holds every form.
+ * Seasons and years stay fine texts: digits alone cannot tell a landline from
+ * « 2024-2025 », so a number starting with 2 is caught only in pairs.
+ */
+const FORMES_TELEPHONE = [
+  '+226 070 12 34 56', '00226 70123456', '+226 0 70 12 34 56', '226 70 12 34 56', '0 70 12 34 56',
+  '00226 70 12 34 56', '70 12 34 56', '70.12.34.56', '70-12-34-56', '70123456', '25.30.40.50',
+  '7012 3456', '70 123 456', '70 12 3456', '701 23 456', '7012.3456', '70.123.456', '7012-3456',
+  '70-123-456', '70 12 34 5 6', '70/12/34/56', '+226/70/12/34/56',
+] as const;
+const TEXTES_SAINS = ['Collection 2025-2026', 'depuis 2010-2020'] as const;
+
+describe('a phone number in any field she types, however it is grouped', () => {
+  const entry = decideCreate(undefined, cmd).next as StorefrontEntry;
+
+  it('the name: refused at create and on a rename, in every form', () => {
+    for (const f of FORMES_TELEPHONE) {
+      const name = `Fati ${f}`;
+      expect(refuseStoreName(name), name).toBe('name_carries_contact');
+      expect(decideCreate(undefined, { ...cmd, name }).decision, name).toEqual({ status: 'refused', reason: 'name_carries_contact' });
+      expect(decideSaveIdentity(entry, { name }, T1).decision, name).toEqual({ status: 'refused', reason: 'name_carries_contact' });
+    }
+    // CONTROL — years and seasons stay fine names.
+    for (const name of ['Collection 2024-2025', 'Boutique 2000', 'Collection 2025-2026']) {
+      expect(refuseStoreName(name), name).toBeUndefined();
+    }
+  });
+
+  it('the quartier and the category at create: refused in every form', () => {
+    for (const f of FORMES_TELEPHONE) {
+      for (const champs of [{ zone: `Tampouy ${f}` }, { category: `Mode ${f}` }]) {
+        expect(decideCreate(undefined, { ...cmd, ...champs }).decision, JSON.stringify(champs)).toEqual({ status: 'refused', reason: 'text_carries_contact' });
+      }
+    }
+    for (const t of TEXTES_SAINS) {
+      for (const champs of [{ zone: t }, { category: t }]) {
+        expect(decideCreate(undefined, { ...cmd, ...champs }).decision.status, JSON.stringify(champs)).toBe('created');
+      }
+    }
+  });
+
+  it('the tagline, the presentation, the quartier and a section name on a save: refused in every form', () => {
+    for (const f of FORMES_TELEPHONE) {
+      for (const patch of [
+        { tagline: `Appelez ${f}` },
+        { bio: `Écrivez-moi au ${f}, je réponds vite.` },
+        { zone: `Tampouy ${f}` },
+        { sections: [{ id: 's-1', name: f, pids: [] }] },
+      ]) {
+        expect(decideSaveIdentity(entry, patch, T1).decision, JSON.stringify(patch)).toEqual({ status: 'refused', reason: 'text_carries_contact' });
+      }
+    }
+    for (const t of TEXTES_SAINS) {
+      for (const patch of [{ tagline: t }, { bio: t }, { zone: t }, { sections: [{ id: 's-1', name: t, pids: [] }] }]) {
+        expect(decideSaveIdentity(entry, patch, T1).decision.status, JSON.stringify(patch)).toBe('saved');
+      }
+    }
   });
 });

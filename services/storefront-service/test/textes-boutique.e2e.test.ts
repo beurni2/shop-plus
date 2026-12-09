@@ -138,6 +138,7 @@ describe('a new shop keeps the bounds and rules a renamed one keeps', () => {
       [{ zone: '' }, 'zone_required'],
       [{ zone: '   ' }, 'zone_required'],
       [{ zone: 'Q'.repeat(41) }, 'zone_too_long'],
+      [{ category: 'C'.repeat(41) }, 'category_too_long'],
     ] as const) {
       const r = await creer(S, `AWA-${d}`, champs);
       expect(r.status, `${JSON.stringify(champs)}: ${r.text}`).toBe(422);
@@ -151,6 +152,8 @@ describe('a new shop keeps the bounds and rules a renamed one keeps', () => {
     const d = chiffres(S);
     for (const [champs, raison] of [
       [{ zone: 'Gounghin 70 12 34 56' }, 'text_carries_contact'],
+      [{ zone: 'Gounghin 7012 3456' }, 'text_carries_contact'],
+      [{ category: 'Mode 70/12/34/56' }, 'text_carries_contact'],
       [{ zone: 'Séra Gounghin' }, 'text_impersonates_platform'],
       [{ zone: 'Merde' }, 'text_offensive'],
       [{ category: 'www.fati.com' }, 'text_carries_contact'],
@@ -173,6 +176,8 @@ describe('a new shop keeps the bounds and rules a renamed one keeps', () => {
       ['Boutik⁠+ Fati', 'name_impersonates_platform'],
       ['Mer​de Mode', 'name_offensive'],
       ['Chez Awa ‍70 12 34 56', 'name_carries_contact'],
+      ['Fati 70 123 456', 'name_carries_contact'],
+      ['Fati +226/70/12/34/56', 'name_carries_contact'],
     ] as const) {
       const r = await creer(S, `AWA-${d}`, { name });
       expect(r.status, `${JSON.stringify(name)}: ${r.text}`).toBe(422);
@@ -205,6 +210,9 @@ describe('the texts she saves later keep the same rules', () => {
       [{ sections: [{ id: 'sec-1', name: 'Shop plus', pids: [] }] }, 'text_impersonates_platform'],
       [{ sections: [{ id: 'sec-1', name: 'Fdp', pids: [] }] }, 'text_offensive'],
       [{ tagline: 'Wh​atsapp me' }, 'text_carries_contact'],
+      [{ tagline: 'Appelez 7012-3456' }, 'text_carries_contact'],
+      [{ bio: 'Mon numéro : 00226 70123456' }, 'text_carries_contact'],
+      [{ sections: [{ id: 'sec-1', name: '70.123.456', pids: [] }] }, 'text_carries_contact'],
     ] as const) {
       const r = await enregistrer(S, patch);
       expect(r.status, `${JSON.stringify(patch)}: ${r.text}`).toBe(422);
@@ -213,14 +221,14 @@ describe('the texts she saves later keep the same rules', () => {
     }
     // CONTROL — ordinary texts pass, and are what the store then holds.
     const ok = await enregistrer(S, {
-      tagline: 'Le bazin qui vous va',
-      bio: 'Depuis 2015 à Gounghin, 7 jours sur 7.',
+      tagline: 'Collection 2025-2026',
+      bio: 'Depuis 2015 à Gounghin, 7 jours sur 7, depuis 2010-2020 au marché.',
       zone: 'Gounghin, Ouagadougou',
       sections: [{ id: 'sec-1', name: 'Pagnes', pids: [] }],
     });
     expect(ok.status, ok.text).toBe(200);
     const apres = (await objet(`sf-${d}`)).sf;
-    expect(apres['tagline']).toBe('Le bazin qui vous va');
+    expect(apres['tagline']).toBe('Collection 2025-2026');
     expect(apres['zone']).toBe('Gounghin, Ouagadougou');
   });
 });

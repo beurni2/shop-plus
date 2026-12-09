@@ -15,8 +15,13 @@ import { OPS_SECRET, boutiqueDe, seance } from './seance';
  * A wish that was never given is still hers to remove, and a product the shop
  * does not hold still cannot be added.
  *
+ * A gift paid for a wish she took off before the payment was confirmed brings
+ * it back, given — even past twenty, because the twenty bind only her own
+ * wishes; her own twenty-first is still refused (founder, 2026-12-08).
+ *
  * A list's name is a first name as people here write it: Mooré and Dioula
- * letters (ɛ, ɔ, ŋ, ʋ, ẽ), accents typed either way, a final period.
+ * letters (ɛ, ɔ, ŋ, ʋ, ẽ), accents typed either way, a final period. The buyer
+ * site checks the very same pattern before sending.
  *
  * On the REAL combined Worker: the payment is confirmed through the provider's
  * door, and the list and her gifts are read back from the list's own doors.
@@ -27,7 +32,7 @@ const persist = mkdtempSync(join(tmpdir(), 'liste-offert-garde-'));
 const WEBHOOK_SECRET = 'test-payment-webhook-secret-log01';
 const signe = { 'Content-Type': 'application/json', 'X-Payment-Webhook-Key': WEBHOOK_SECRET };
 
-const SUPPLY = ['pv-og-1', 'pv-og-2', 'pv-og-3'].map((pv, i) => ({
+const SUPPLY = Array.from({ length: 22 }, (_, i) => `pv-og-${i + 1}`).map((pv, i) => ({
   productVersionId: pv, offerVersion: `ov-og-${i + 1}`, basePrice: 10_000, resellerCommission: 1_000, available: 9,
   productName: `Article ${i + 1}`, assetRefs: [] as string[], category: 'fashion_bags_fabrics', sellerTier: 'verified',
 }));
@@ -83,7 +88,7 @@ const poste = (path: string, body: unknown, headers: Record<string, string> = { 
 let seq = 0;
 const cle = (): string => `rk-og-${String((seq += 1)).padStart(4, '0')}-${'z'.repeat(10)}`;
 
-async function boutique(n: string) {
+async function boutique(n: string, combien = 3) {
   const S = await seance(mf, `og${n}`);
   const B = boutiqueDe(S, 'OG');
   const cree = await poste('/storefronts', {
@@ -92,7 +97,7 @@ async function boutique(n: string) {
   }, S.bearer);
   if (cree.status !== 200) throw new Error(`setup: storefront ${cree.text}`);
   await poste(`/storefronts/${encodeURIComponent(B.id)}/publish`, { correlationId: 'corr-en-ligne' }, S.bearer);
-  for (const [i, s] of SUPPLY.entries()) {
+  for (const [i, s] of SUPPLY.slice(0, combien).entries()) {
     const pub = await poste('/listings', {
       commandId: `cmd-og-l-${n}-${i}`, listingId: `lst-${B.id}-${s.productVersionId}`, storefrontId: B.id, resellerId: S.accountId,
       productVersionId: s.productVersionId, offerVersion: s.offerVersion, markup: 1_500, correlationId: `corr-og-${n}`,
@@ -143,13 +148,15 @@ async function marque(token: string, pid: string): Promise<boolean> {
 }
 const modifier = (token: string, editCle: string, pids: string[]) => poste(`/listes/${encodeURIComponent(token)}`, { editCle, pids });
 const cadeaux = async (token: string, editCle: string) =>
-  ((await poste(`/listes/${encodeURIComponent(token)}/cadeaux`, { editCle })).json['cadeaux'] ?? []) as { pid: string; orderId: string }[];
+  ((await poste(`/listes/${encodeURIComponent(token)}/cadeaux`, { editCle })).json['cadeaux'] ?? []) as { pid: string; suivi?: unknown }[];
+/** Her gifts as her sheet reads them: the gift's row, with its tracking read from the gift's own order (never its id). */
+const SUIVI_CONFIRME = { pid: 'pv-og-1', suivi: { livree: false, state: 'confirmed' } };
 
 describe('a gift already given stays on her list', () => {
   it('an edit that leaves out a given wish keeps it, with its mark, and her gifts still name it; a wish never given is removed', async () => {
     const b = await boutique('0001');
     const { token, editCle } = await creerListe(b.slug, ['pv-og-1', 'pv-og-2']);
-    const orderId = await offrir(b, 'pv-og-1', token, '0001');
+    await offrir(b, 'pv-og-1', token, '0001');
     expect(await marque(token, 'pv-og-1'), 'the payment marked the wish').toBe(true);
 
     const r = await modifier(token, editCle, ['pv-og-3']);
@@ -158,13 +165,13 @@ describe('a gift already given stays on her list', () => {
     expect(apres.find((a) => a.pid === 'pv-og-1'), 'the given wish is still on the list, still given').toEqual({ pid: 'pv-og-1', offert: true });
     expect(apres.some((a) => a.pid === 'pv-og-2'), 'the wish nobody gave is gone').toBe(false);
     expect(apres.some((a) => a.pid === 'pv-og-3')).toBe(true);
-    expect(await cadeaux(token, editCle)).toEqual([{ pid: 'pv-og-1', orderId }]);
+    expect(await cadeaux(token, editCle), 'her road to the gift’s tracking').toEqual([SUIVI_CONFIRME]);
   });
 
   it('a given wish whose product left the shop never blocks an edit; a product the shop does not hold still cannot be added', async () => {
     const b = await boutique('0002');
     const { token, editCle } = await creerListe(b.slug, ['pv-og-1', 'pv-og-2']);
-    const orderId = await offrir(b, 'pv-og-1', token, '0002');
+    await offrir(b, 'pv-og-1', token, '0002');
     expect(await marque(token, 'pv-og-1')).toBe(true);
     const retire = await poste(`/storefronts/${encodeURIComponent(b.id)}/items/remove`, { pid: 'pv-og-1' }, b.bearer);
     expect(retire.status, retire.text).toBe(200);
@@ -172,12 +179,52 @@ describe('a gift already given stays on her list', () => {
     const r = await modifier(token, editCle, ['pv-og-1', 'pv-og-3']);
     expect(r.status, `an edit naming the given wish: ${r.text}`).toBe(200);
     expect((await articles(token)).map((a) => a.pid).sort()).toEqual(['pv-og-1', 'pv-og-3']);
-    expect(await cadeaux(token, editCle)).toEqual([{ pid: 'pv-og-1', orderId }]);
+    expect(await cadeaux(token, editCle), 'her road to the gift’s tracking').toEqual([SUIVI_CONFIRME]);
 
     // CONTROL — the membership rule still holds for a wish nobody gave.
     const refus = await modifier(token, editCle, ['pv-og-1', 'pv-og-3', 'pv-jamais-tenu']);
     expect(refus.status).toBe(422);
     expect(refus.json['reason']).toBe('produit_hors_boutique');
+  });
+});
+
+describe('a gift for a wish she took off before it was confirmed', () => {
+  it('brings it back, given, even past twenty; her own twenty-first wish is still refused, a list a gift took past twenty still edits', async () => {
+    const b = await boutique('0005', 22);
+    const vingt = Array.from({ length: 20 }, (_, i) => `pv-og-${i + 1}`);
+    const { token, editCle } = await creerListe(b.slug, vingt);
+    // A friend takes pv-og-1 while it is on the list; the payment is not in yet.
+    const q = await poste('/checkout/quote', { slug: b.slug, pid: 'pv-og-1', paymentMode: 'FULL_PREPAY', listeRef: token, attributionResellerId: b.resellerId, requestKey: cle() });
+    expect(q.status, q.text).toBe(200);
+    const quoteId = String(q.json['quoteId']);
+    expect((await poste(`/checkout/quote/${encodeURIComponent(quoteId)}/reserve`, { commandId: 'cmd-og-r-0005', holderRef: 'h-og-0005' })).status).toBe(200);
+    const o = await poste('/checkout/order', { quoteId, holderRef: 'h-og-0005', commandId: 'cmd-og-o-0005', listeRef: token });
+    expect(o.status, o.text).toBe(200);
+    // …she takes it off and puts another in its place: twenty of her own.
+    const sans = [...vingt.slice(1), 'pv-og-21'];
+    const r = await modifier(token, editCle, sans);
+    expect(r.status, r.text).toBe(200);
+    expect((await articles(token)).some((a) => a.pid === 'pv-og-1'), 'taken off before the payment').toBe(false);
+
+    const orderId = `ord-${quoteId}`;
+    await payer(orderId, Number(q.json['amountPaidAtCheckout']));
+    expect(await marque(token, 'pv-og-1'), 'the paid gift is back on her list, given').toBe(true);
+    const apres = await articles(token);
+    expect(apres, 'twenty of hers and the gift').toHaveLength(21);
+    expect(apres.find((a) => a.pid === 'pv-og-1')).toEqual({ pid: 'pv-og-1', offert: true });
+    expect(await cadeaux(token, editCle), 'her road to the gift’s tracking').toEqual([SUIVI_CONFIRME]);
+
+    // Her own twenty-first is refused, whether or not she names the gift.
+    for (const pids of [[...sans, 'pv-og-22'], ['pv-og-1', ...sans, 'pv-og-22']]) {
+      const trop = await modifier(token, editCle, pids);
+      expect(trop.status, trop.text).toBe(400);
+      expect(trop.json['reason']).toBe('trop_d_articles');
+    }
+    // A list the gift took past twenty still edits: all twenty-one named, or the gift left out.
+    expect((await modifier(token, editCle, ['pv-og-1', ...sans])).status).toBe(200);
+    const echange = await modifier(token, editCle, [...sans.slice(1), 'pv-og-22']);
+    expect(echange.status, echange.text).toBe(200);
+    expect((await articles(token)).find((a) => a.pid === 'pv-og-1')).toEqual({ pid: 'pv-og-1', offert: true });
   });
 });
 
@@ -199,5 +246,14 @@ describe('a list’s name is a first name as people here write it', () => {
       expect(r.status, JSON.stringify(nom)).toBe(400);
       expect(r.json['field'], JSON.stringify(nom)).toBe('nom');
     }
+  });
+});
+
+describe('the buyer site checks her list’s name with the service’s own pattern', () => {
+  it('the two patterns are the same text and the same flags', async () => {
+    const service = await import('../src/wishlist-core.js');
+    const site = await import('../../../apps/buyer-pwa/src/vitrine/liste.js');
+    expect(site.NOM_LISTE.source).toBe(service.NOM_LISTE.source);
+    expect(site.NOM_LISTE.flags).toBe(service.NOM_LISTE.flags);
   });
 });

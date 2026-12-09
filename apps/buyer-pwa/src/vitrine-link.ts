@@ -43,6 +43,9 @@ export function vitrineSlugFromPath(pathname: string): string | undefined {
  */
 export function deployBaseFromPath(pathname: string): string {
   return pathname
+    // A path opening on « // » is not a base: every link built from it would
+    // be read as another site's address. Its leading slashes collapse to one.
+    .replace(/^\/{2,}/, '/')
     // a `/s/{slug}` or `/v/{slug}` route — in capitals too (AUDIT-4 B-05), or
     // every link built from a capitals address would nest under it
     .replace(/\/(?:s|v)\/[a-z0-9-]+\/?$/i, '')

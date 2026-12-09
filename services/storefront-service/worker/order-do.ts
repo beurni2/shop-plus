@@ -4003,6 +4003,10 @@ export class OrderDO {
     const referencePending = await this.flushDoorReferenceOutbox();
     const doorSignalPending = referencePending > 0 ? await this.doorSignalEnAttente() : await this.flushDoorSignalOutbox();
     const refusPending = await this.flushBoutikRefusedOutbox();
+    // REMBOURSEMENT-1 adds the TENTH — her refund asked of the provider — likewise.
+    // Asked before the lost parcel is sent on: a slow or failing relay to
+    // Boutik+ never stands in front of her money in this wake.
+    const remboursementPending = await this.flushRemboursement();
     // A lost parcel reaches the supplier's book — on the same terms.
     const perduPending = await this.flushBoutikLostOutbox();
     const offertPending = Math.max(await this.flushListeOffertOutbox(), await this.flushListePlusOffertOutbox());
@@ -4011,8 +4015,6 @@ export class OrderDO {
     const releasePending = await this.flushReleaseOutbox();
     // B5.1 adds the NINTH — the producer's hold release — likewise.
     const holdReleasePending = await this.flushHoldReleaseOutbox();
-    // REMBOURSEMENT-1 adds the TENTH — her refund asked of the provider — likewise.
-    const remboursementPending = await this.flushRemboursement();
     // NOTE-VOCALE-EFFACEE-1 adds the ELEVENTH — her recording, erased at Boutik+ media — likewise.
     const notePending = await this.flushNoteVocaleOutbox();
     const stuckDueAt = await this.watchStuckSaga();

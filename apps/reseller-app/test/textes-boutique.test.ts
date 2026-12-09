@@ -11,9 +11,9 @@ import { deriveShortCode, publierRefusalToastKey, saveRefusalToastKey } from '..
  *  · a create refused for the name's length earns the SAME sentence the rename
  *    road already gives (« Votre boutique doit garder un nom. »), never the
  *    generic « Rien n'a changé »;
- *  · the three text refusals stay on the generic « not saved » sentence of
- *    each road until their own words are approved — the older-app behaviour,
- *    and no promise to retry;
+ *  · the three text refusals earn their own sentence on both roads, the
+ *    words the founder approved (2026-12-08); a reason this app has never heard
+ *    of stays « not saved » with no promise — what an older app says to these;
  *  · the code letters the app derives from her name never spell a reserved
  *    word: when they would, the code falls back to the « BOUTIK » stem, so a
  *    fine name like « Sera » (the verb) is never refused because of its code.
@@ -27,11 +27,18 @@ describe('TEXTES-BOUTIQUE — which sentence a refused create earns', () => {
     expect(saveRefusalToastKey('name_too_short')).toBe('k.identite.nom_requis');
   });
 
-  it('the three text refusals stay on each road\'s « not saved » sentence until their words are approved', () => {
-    for (const r of ['text_carries_contact', 'text_impersonates_platform', 'text_offensive']) {
-      expect(saveRefusalToastKey(r), r).toBe('k.enreg.refus');
-      expect(publierRefusalToastKey(r), r).toBe('k.publier.refus');
+  it('the three text refusals earn their own sentence on both roads; an unknown reason stays « not saved »', () => {
+    for (const [r, cle] of [
+      ['text_impersonates_platform', 'k.identite.texte_plateforme'],
+      ['text_carries_contact', 'k.identite.texte_contact'],
+      ['text_offensive', 'k.identite.texte_mots'],
+    ] as const) {
+      expect(saveRefusalToastKey(r), r).toBe(cle);
+      expect(publierRefusalToastKey(r), r).toBe(cle);
     }
+    // What an older app, which never heard of these reasons, says to them.
+    expect(saveRefusalToastKey('text_jamais_vu')).toBe('k.enreg.refus');
+    expect(publierRefusalToastKey('text_jamais_vu')).toBe('k.publier.refus');
   });
 });
 

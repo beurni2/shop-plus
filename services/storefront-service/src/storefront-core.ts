@@ -8,7 +8,7 @@ import {
   type PlatformEvent,
   type Storefront,
 } from '@platform/contracts';
-import { refuseStoreName } from '@shop-plus/commerce-core';
+import { refuseShopText, refuseShortCodeLetters, refuseStoreName } from '@shop-plus/commerce-core';
 
 /**
  * STOREFRONT DECISION CORE (STOREFRONT-READ-PATH-1). The pure per-storefront
@@ -115,6 +115,40 @@ function publishedEvent(sf: Storefront, correlationId: string, at: string, seq: 
 }
 
 /**
+ * WHAT A NEW SHOP MUST KEEP — the same bounds and rules a rename keeps, so a
+ * shop can never be created with a name, a quartier or a category it could not
+ * be saved with later; and the letters of its short code, which become its
+ * public address for good. ONE function for both doors: the router asks it
+ * before the address is claimed (a refused create leaves nothing behind), the
+ * core asks it again on the entry. A short code of the wrong shape is not
+ * judged here: the slug derivation refuses it by its own error, as before.
+ */
+export function refuseCreate(cmd: { name?: unknown; zone?: unknown; category?: unknown; shortCode?: unknown }): string | undefined {
+  if (typeof cmd.name === 'string') {
+    const name = cmd.name.trim();
+    if (name.length < NAME_MIN) return 'name_too_short';
+    if (name.length > NAME_MAX) return 'name_too_long';
+    const nom = refuseStoreName(name);
+    if (nom !== undefined) return nom;
+  }
+  if (typeof cmd.zone === 'string') {
+    const zone = cmd.zone.trim();
+    if (zone.length === 0) return 'zone_required';
+    if (zone.length > ZONE_MAX) return 'zone_too_long';
+    const texte = refuseShopText(zone);
+    if (texte !== undefined) return texte;
+  }
+  if (typeof cmd.category === 'string') {
+    // The founder's bound (2026-12-08): a category is as long as a quartier.
+    if (cmd.category.trim().length > CATEGORY_MAX) return 'category_too_long';
+    const texte = refuseShopText(cmd.category);
+    if (texte !== undefined) return texte;
+  }
+  const lettres = typeof cmd.shortCode === 'string' ? /^([A-Z]{2,12})-\d{4}$/.exec(cmd.shortCode)?.[1] : undefined;
+  return lettres !== undefined ? refuseShortCodeLetters(lettres) : undefined;
+}
+
+/**
  * CREATE — idempotent on the create command_id; a different command_id can never
  * re-create an existing storefront (collision, surfaced). A first create derives
  * the slug (shape-enforced or throws) and builds the canon Storefront
@@ -132,8 +166,8 @@ export function decideCreate(
   }
   // NOM-BOUTIQUE-1 (SP5.2) — the name is moderated HERE, at the authority, on
   // a NEW shop only: a replay of an existing shop above stays idempotent, and
-  // the name it carries was judged when it was created.
-  const refus = typeof cmd.name === 'string' ? refuseStoreName(cmd.name) : undefined;
+  // what it carries was judged when it was created.
+  const refus = refuseCreate(cmd);
   if (refus !== undefined) return { decision: { status: 'refused', reason: refus } };
   const slug = slugFromShortCode(cmd.shortCode); // shape-enforced or throws
   const storefront: Storefront = StorefrontSchema.parse({
@@ -363,6 +397,8 @@ const BIO_MAX = 160;
  *  named FOUNDER DECISION still open (StorefrontSchema's own comment). 40
  *  holds « Gounghin, Ouagadougou » (21) with room for the long quartiers. */
 const ZONE_MAX = 40;
+/** The founder's bound (2026-12-08): the category is as long as a quartier. */
+const CATEGORY_MAX = 40;
 const SECTION_NAME_MAX = 20;
 const FEATURED_CAP = 2;
 const SECTIONS_CAP = 4;
@@ -423,7 +459,9 @@ export function decideSaveIdentity(
   }
   // NOM-BOUTIQUE-1 (SP5.2) — a RENAME is moderated exactly as a create is: the
   // same rule set, the same named reasons, so her screen says the same thing.
-  const nomRefuse = name !== undefined ? refuseStoreName(name) : undefined;
+  // Only a name she CHANGES is judged: a stored one is never judged again, so a
+  // rule that grows can never lock her out of saving something else.
+  const nomRefuse = name !== undefined && name !== sf.name ? refuseStoreName(name) : undefined;
   if (nomRefuse !== undefined) {
     return { decision: { status: 'refused', reason: nomRefuse } };
   }
@@ -449,6 +487,20 @@ export function decideSaveIdentity(
   }
   if (sections !== undefined && sections.some((s) => s.name.length > SECTION_NAME_MAX)) {
     return { decision: { status: 'refused', reason: 'section_name_too_long' } };
+  }
+  // Every other text of hers a buyer reads keeps the name's rules — judged
+  // only where she changed it, like the name above: a text stored before these
+  // rules existed is never judged again when she saves something else.
+  const nomsDeSections = new Set((sf.sections ?? []).map((s) => s.name));
+  const changes = [
+    tagline !== undefined && tagline !== sf.tagline ? tagline : undefined,
+    bio !== undefined && bio !== sf.bio ? bio : undefined,
+    zone !== undefined && zone !== sf.zone ? zone : undefined,
+    ...(sections ?? []).filter((s) => !nomsDeSections.has(s.name)).map((s) => s.name),
+  ];
+  for (const texte of changes) {
+    const refus = texte !== undefined ? refuseShopText(texte) : undefined;
+    if (refus !== undefined) return { decision: { status: 'refused', reason: refus } };
   }
   if (patch.theme !== undefined && !THEMES.has(patch.theme)) {
     return { decision: { status: 'refused', reason: 'unknown_theme' } };
@@ -508,6 +560,14 @@ export function decideSaveIdentity(
     return order === null ? (rest as T) : ({ ...rest, focus: { x: order.x, y: order.y } } as T);
   };
 
+  // WHAT SHE PINS AND GROUPS IS WHAT HER SHOP HOLDS — the same filter
+  // `decideRemoveItem` applies when a product leaves: a pin or a section row
+  // naming a product she does not hold is dropped, never refused, so an app
+  // holding a stale pin never fails the rest of her save.
+  const tenus = new Set(patch.curatedItems ?? sf.curatedItems);
+  const featuredItems = patch.featuredItems?.filter((p) => tenus.has(p));
+  const sectionsTenues = sections?.map((s) => ({ ...s, pids: s.pids.filter((p) => tenus.has(p)) }));
+
   const merged = {
     ...sf,
     ...(name !== undefined ? { name } : {}),
@@ -515,8 +575,8 @@ export function decideSaveIdentity(
     ...(bio !== undefined ? { bio } : {}),
     ...(zone !== undefined ? { zone } : {}),
     ...(patch.theme !== undefined ? { theme: patch.theme } : {}),
-    ...(patch.featuredItems !== undefined ? { featuredItems: [...patch.featuredItems] } : {}),
-    ...(sections !== undefined ? { sections } : {}),
+    ...(featuredItems !== undefined ? { featuredItems } : {}),
+    ...(sectionsTenues !== undefined ? { sections: sectionsTenues } : {}),
     ...(patch.curatedItems !== undefined ? { curatedItems: [...patch.curatedItems] } : {}),
     ...(patch.headerStyle !== undefined ? { headerStyle: patch.headerStyle } : {}),
     ...(patch.coverFocus !== undefined ? { cover: withFocus(sf.cover, patch.coverFocus) } : {}),

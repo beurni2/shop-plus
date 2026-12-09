@@ -207,10 +207,13 @@ describe('faults an earlier release stored are put in order on Séra’s clock',
     await refuseeParElle(u2, iso(10_000));
     await refuseeParElle(u3, iso(20_000));
     // What the ladder saved: the second reached it late, after Séra had already recorded the third.
+    // The third is an honest absence: it opens no window, so its own record carries no instant of
+    // its own — only Séra's clock can say it came after the second.
     expect((await auLadder(NOM, '/entry/refusal', { buyerRef: NOM, orderId: u1, reason: 'change_of_mind', at: iso(1_000), colis: [u1] })).status).toBe(200);
     const r2 = await auLadder(NOM, '/entry/refusal', { buyerRef: NOM, orderId: u2, reason: 'insufficient_balance', at: iso(25_000), colis: [u2] });
     expect(String(r2.json['rung'])).toBe('prepay_only_window');
-    expect((await auLadder(NOM, '/entry/refusal', { buyerRef: NOM, orderId: u3, reason: 'change_of_mind', at: iso(26_000), colis: [u3] })).status).toBe(200);
+    const r3 = await auLadder(NOM, '/entry/refusal', { buyerRef: NOM, orderId: u3, reason: 'honest_absence', at: iso(26_000), colis: [u3] });
+    expect(`${r3.status} ${String(r3.json['rung'])}`).toBe('200 no_escalation_honest');
 
     // As the earlier release stored them: the same entries, with no instant of their own.
     const fichier = await fichierLadder(NOM);
@@ -229,7 +232,11 @@ describe('faults an earlier release stored are put in order on Séra’s clock',
 
     // In the order Séra recorded them — the second, then the third — each at the
     // instant its record was built on: the second's own window, the third's Séra instant.
-    const attendu = appliquerRefus(appliquerRefus(eligibiliteInitiale(NOM), 'insufficient_balance', iso(25_000)).record, 'change_of_mind', iso(20_000)).record;
+    // Replayed the other way round (the third's Séra instant before the second's window),
+    // her record would end on the second's reason instead of the third's.
+    const attendu = appliquerRefus(appliquerRefus(eligibiliteInitiale(NOM), 'insufficient_balance', iso(25_000)).record, 'honest_absence', iso(20_000)).record;
+    const autreOrdre = appliquerRefus(appliquerRefus(eligibiliteInitiale(NOM), 'honest_absence', iso(20_000)).record, 'insufficient_balance', iso(25_000)).record;
+    expect(attendu, 'the two orders give two different records').not.toEqual(autreOrdre);
     expect((await auLadder(NOM, '/entry')).json['record'], 'her record, the second fault before the third').toEqual(attendu);
   }, 120_000);
 });
@@ -259,8 +266,9 @@ describe('one ladder that cannot be read never empties the founder’s rows', ()
     expect(l.rows[u]!['signalement'], 'no fault shown while her ladder cannot be read').toBeNull();
     expect(l.rows[autre]!['signalement']).toEqual({ orderId: autre, reason: 'change_of_mind' });
 
-    // Her ladder itself still refuses a second fault on the bag while it cannot be read.
-    expect((await signaler(u)).status).toBe(503);
+    // Her ladder itself still refuses a second fault on the bag while it cannot be read: by name, never a crash.
+    const encore = await signaler(u);
+    expect({ status: encore.status, reason: encore.json['reason'] }, encore.text).toEqual({ status: 503, reason: 'ladder_unavailable' });
 
     await relancer(() => ligneBrute(fichier, `refus:${u}`, ligne!));
     expect((await lignes()).rows[u]!['signalement'], 'read again, the fault shows').toEqual({ orderId: u, reason: 'change_of_mind' });

@@ -142,11 +142,12 @@ test('CREATOR — Retirer and Ajouter act on the tap: no save word, exact wires,
   await page.route('**/listes/**', async (route: Route) => {
     if (route.request().method() === 'POST') {
       updates.push(JSON.parse(route.request().postData() ?? '{}') as Record<string, unknown>);
-      // the scripted door answers each act with the truth it produced:
-      // 1st act (Ajouter p2) → [p1 offert, p2] · 2nd act (Retirer p1) → [p2]
+      // the scripted door answers each act with the truth it produced — a
+      // friend's gift for p1 landed between her opening and her first act:
+      // 1st act (Ajouter p2) → [p1 offert, p2] · 2nd act (Retirer p2) → [p1 offert]
       const articles = updates.length === 1
         ? [{ pid: 'p1', offert: true }, { pid: 'p2', offert: false }]
-        : [{ pid: 'p2', offert: false }];
+        : [{ pid: 'p1', offert: true }];
       await route.fulfill({
         status: 200, contentType: 'application/json',
         body: JSON.stringify({ ok: true, liste: { nom: 'Awa', slug: 'aicha-4821', articles } }),
@@ -159,7 +160,7 @@ test('CREATOR — Retirer and Ajouter act on the tap: no save word, exact wires,
     }
     await route.fulfill({
       status: 200, contentType: 'application/json',
-      body: JSON.stringify({ ok: true, liste: { nom: 'Awa', slug: 'aicha-4821', articles: [{ pid: 'p1', offert: true }] } }),
+      body: JSON.stringify({ ok: true, liste: { nom: 'Awa', slug: 'aicha-4821', articles: [{ pid: 'p1', offert: updates.length > 0 }] } }),
     });
   });
   await page.goto(`${BASE}/?demo-vitrine=aicha-4821`);
@@ -172,13 +173,13 @@ test('CREATOR — Retirer and Ajouter act on the tap: no save word, exact wires,
   horsLigne = false;
   await page.locator('[data-role="liste-sheet"] [data-action="liste-creer"]').click();
 
-  // THE GESTION SHEET — hers under « Sur votre liste » with Retirer and the
-  // badge; p2 under « Ajouter un article »; the dead p3 nowhere; NO save
-  // word, NO checkbox; the link promise stated.
+  // THE GESTION SHEET — hers under « Sur votre liste » with Retirer; p2
+  // under « Ajouter un article »; the dead p3 nowhere; NO save word, NO
+  // checkbox; the link promise stated. (The « Déjà offert » badge comes with
+  // the gift, after her first act.)
   await expect(page.locator('[data-action="liste-retirer"][data-pid="p1"]')).toBeVisible();
   await expect(page.locator('[data-action="liste-ajouter"][data-pid="p2"]')).toBeVisible();
   await expect(page.locator('[data-pid="p3"]')).toHaveCount(0); // épuisé and not hers — not addable
-  await expect(page.locator('[data-role="liste-sheet"]')).toContainText('Déjà offert');
   await expect(page.locator('[data-action="liste-enregistrer"]')).toHaveCount(0);
   await expect(page.locator('[data-role="liste-sheet"] input')).toHaveCount(0);
   await expect(page.locator('[data-role="liste-sheet"]')).toContainText('Votre lien reste le même.');
@@ -191,7 +192,6 @@ test('CREATOR — Retirer and Ajouter act on the tap: no save word, exact wires,
   expect(updates).toHaveLength(0);
   await page.locator('[data-action="liste-garder"]').click();
   await expect(page.locator('[data-action="liste-retirer"][data-pid="p1"]')).toBeVisible();
-  await expect(page.locator('[data-role="liste-sheet"]')).toContainText('Déjà offert');
   expect(updates).toHaveLength(0);
 
   // AJOUTER ACTS ON THE TAP — the exact body out, the row moves up.
@@ -202,18 +202,22 @@ test('CREATOR — Retirer and Ajouter act on the tap: no save word, exact wires,
   await expect(page.locator('[data-action="liste-ajouter"][data-pid="p4"]')).toBeVisible(); // the rest stays addable
   // (the empty add section's honest « Tout est déjà sur votre liste. » is
   // unit-covered — this demo boutique always has more in stock)
-
-  // RETIRER ACTS ON THE TAP — now that she has two, p1 can go.
-  await page.locator('[data-action="liste-retirer"][data-pid="p1"]').click();
+  // The service's answer carries a friend's gift for p1: badged, and never
+  // removable — a paid gift is not hers to take off.
+  await expect(page.locator('[data-role="liste-sheet"]')).toContainText('Déjà offert');
   await expect(page.locator('[data-action="liste-retirer"][data-pid="p1"]')).toHaveCount(0);
+
+  // RETIRER ACTS ON THE TAP — on her own article p2.
+  await page.locator('[data-action="liste-retirer"][data-pid="p2"]').click();
+  await expect(page.locator('[data-action="liste-retirer"][data-pid="p2"]')).toHaveCount(0);
   expect(updates).toHaveLength(2);
-  expect(updates[1]).toEqual({ editCle: 'E'.repeat(32), pids: ['p2'] });
+  expect(updates[1]).toEqual({ editCle: 'E'.repeat(32), pids: ['p1'] });
 
   // THE NEXT STEP IS REACHED — the handle followed the SERVICE's answers,
   // and a fresh visit agrees; the sheet's way out still works.
   await expect(page.locator('[data-role="vitrine-liste-carte"]')).toContainText('La liste de Awa · 1 envie');
   const handle = await page.evaluate(() => window.localStorage.getItem('shopplus.listes.v1'));
-  expect((JSON.parse(handle ?? '{}') as Record<string, { pids: string[] }>)['aicha-4821']?.pids).toEqual(['p2']);
+  expect((JSON.parse(handle ?? '{}') as Record<string, { pids: string[] }>)['aicha-4821']?.pids).toEqual(['p1']);
   await page.locator('[data-action="liste-fermer"]').click();
   await expect(page.locator('[data-role="liste-sheet"]')).toHaveCount(0);
   await page.reload();

@@ -490,16 +490,21 @@ export function httpQuotePort(baseUrl: string): QuotePort {
       } catch {
         return { status: 'unreadable' };
       }
+      // BOUNDED like the door charge beside it: a price request that never
+      // settles would leave her on « Calcul du prix » with nothing to press.
+      // An answer that does not come in time is « no connection », and nothing
+      // was paid — the refusal card says both and offers « Réessayer ».
       let res: Response;
+      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      const stall = ctrl === null ? null : setTimeout(() => ctrl.abort(), LECTURE_COMMANDE_TIMEOUT_MS);
       try {
-        res = await fetch(`${base}/checkout/quote`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: payload,
-        });
+        const init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload };
+        res = await fetch(`${base}/checkout/quote`, ctrl === null ? init : { ...init, signal: ctrl.signal });
       } catch {
         // NOTHING ANSWERED — the one place « Pas de connexion » is true.
         return { status: 'unreachable' };
+      } finally {
+        if (stall !== null) clearTimeout(stall);
       }
       const body: unknown = await res.json().catch(() => undefined);
       if (!res.ok) {

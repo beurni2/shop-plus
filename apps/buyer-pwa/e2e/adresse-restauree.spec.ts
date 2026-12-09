@@ -17,6 +17,9 @@ const PAGES = 'http://127.0.0.1:4174';
 
 test('a restored address never starts with two slashes, and nothing the page builds leads to another host', async ({ page }) => {
   const ailleurs: string[] = [];
+  // A browser refuses to move the address to another host by throwing; the page catches that case itself, so nothing throws.
+  const erreurs: string[] = [];
+  page.on('pageerror', (e) => erreurs.push(String(e.message ?? e)));
   await page.route('**/*', (r) => {
     const u = new URL(r.request().url());
     if (u.hostname === 'evil.example') {
@@ -35,4 +38,5 @@ test('a restored address never starts with two slashes, and nothing the page bui
     for (const h of hrefs) expect(new URL(h).host, `${lien}: a link to ${h}`).toBe('127.0.0.1:4174');
   }
   expect(ailleurs, 'no request ever went to another host').toEqual([]);
+  expect(erreurs, 'no error on the page').toEqual([]);
 });

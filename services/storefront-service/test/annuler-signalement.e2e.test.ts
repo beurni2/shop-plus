@@ -223,9 +223,10 @@ describe('« Annuler ce signalement » with faults an earlier release stored wit
     expect(`${trois.status} ${String(trois.json['rung'])}`, trois.text).toBe('200 prepay_only_window');
     const avantSonde = (await auLadder(NOM, '/entry')).json['record'];
 
-    // The ladder asks for exactly one instant — the first fault's — and writes nothing while it asks.
+    // The ladder asks for the Séra instant of both faults stored without one — the order is put on that one clock — and writes nothing while it asks.
+    // It names them in its stored-key order; the order ids are random, so that order is the sorted one.
     const sonde = await auLadder(NOM, '/entry/refusal/cancel', { orderIds: [u3], at: new Date().toISOString(), instants: {} });
-    expect({ status: sonde.status, json: sonde.json }).toEqual({ status: 409, json: { ok: false, reason: 'instants_needed', orderIds: [u1] } });
+    expect({ status: sonde.status, json: sonde.json }).toEqual({ status: 409, json: { ok: false, reason: 'instants_needed', orderIds: [u1, u2].sort() } });
     expect((await auLadder(NOM, '/entry')).json['record'], 'nothing written while it asks').toEqual(avantSonde);
     expect((await auLadder(NOM, '/entry/signalement', { orderIds: [u3] })).json['signalement']).toEqual({ orderId: u3, reason: 'change_of_mind' });
 

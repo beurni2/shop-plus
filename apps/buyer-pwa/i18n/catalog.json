@@ -630,6 +630,12 @@
   "screenClass": "status"
  },
  {
+  "key": "vit.liste_nom_signe",
+  "fr": "Ce prénom a un signe qu’on ne peut pas afficher. Écrivez-le avec des lettres.",
+  "register": "selling",
+  "screenClass": "status"
+ },
+ {
   "key": "vit.liste_vide_choix",
   "fr": "Choisissez au moins un article.",
   "register": "selling",

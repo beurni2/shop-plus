@@ -18,7 +18,7 @@ import {
 import { DispatchIndexDO, DISPATCH_INDEX_NAME, PAGE_DISPATCH } from './dispatch-index-do.js';
 import { ResellerFeedDO, RESELLER_FEED_NAME, compteCommeLivree } from './reseller-feed-do.js';
 import { WishlistDO, mintListeToken } from './wishlist-do.js';
-import { LISTE_REF, LISTE_TOKEN, validateListeCreate, validateListeUpdate } from '../src/wishlist-core.js';
+import { LISTE_REF, LISTE_TOKEN, depassePlafond, validateListeCreate, validateListeUpdate } from '../src/wishlist-core.js';
 import { BuyerLadderDO, ladderNames, ladderTenu } from './buyer-ladder-do.js';
 import {
   ENTETE_APPELANT,
@@ -1246,8 +1246,19 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       })());
       if (askedUpdate.ok) {
         const luRes = await listeStub(rawToken).fetch(new Request('https://do/entry'));
-        const lu = (await luRes.json().catch(() => null)) as { liste?: { slug?: unknown } } | null;
+        const lu = (await luRes.json().catch(() => null)) as { liste?: { slug?: unknown; articles?: unknown } } | null;
         const slugListe = lu?.liste?.slug;
+        // A wish a friend already gave is hers whatever the shop holds now:
+        // it is never checked against the catalogue and never counts toward
+        // her twenty (the object decides both again, on its own record).
+        const offerts = new Set(
+          (Array.isArray(lu?.liste?.articles) ? (lu.liste.articles as { pid?: unknown; offert?: unknown }[]) : [])
+            .filter((a) => a.offert === true && typeof a.pid === 'string')
+            .map((a) => a.pid as string),
+        );
+        if (depassePlafond(askedUpdate.value.pids, offerts)) {
+          return neverCache(Response.json({ ok: false, reason: 'trop_d_articles', field: 'pids' }, { status: 400 }));
+        }
         if (typeof slugListe === 'string') {
           const sfRes = await sfRouter.fetch(new Request(`https://svc/s/${encodeURIComponent(slugListe)}`), env);
           if (sfRes.status === 200) {
@@ -1257,7 +1268,7 @@ async function repondre(request: Request, env: Env): Promise<Response> {
             }
             const curatedSet = new Set(Array.isArray(entry?.curatedItems) ? (entry.curatedItems as string[]) : []);
             for (const pid of askedUpdate.value.pids) {
-              if (!curatedSet.has(pid)) {
+              if (!curatedSet.has(pid) && !offerts.has(pid)) {
                 return neverCache(Response.json({ ok: false, reason: 'produit_hors_boutique', field: pid }, { status: 422 }));
               }
             }
@@ -2236,6 +2247,8 @@ async function repondre(request: Request, env: Env): Promise<Response> {
 
         // The DO validates the reason against §6.4's closed vocabulary and
         // applies the rung; nothing here decides anything about her history.
+        // A ladder that cannot be read answers « unavailable » by name, never a
+        // crash, as the take-back door does: tried again later, it works.
         const reponse = await env.LADDER.get(env.LADDER.idFromName(name)).fetch(
           new Request('https://do/entry/refusal', {
             method: 'POST',
@@ -2253,7 +2266,8 @@ async function repondre(request: Request, env: Env): Promise<Response> {
               colis: faits.colis,
             }),
           }),
-        );
+        ).catch(() => null);
+        if (reponse === null) return withDispatchCors(Response.json({ ok: false, reason: 'ladder_unavailable' }, { status: 503 }));
         // Her ladder record names her by her keyed number (`buyerRef`): the
         // console reads the rung and the count, and her number never leaves.
         const lu = (await reponse.json().catch(() => null)) as Record<string, unknown> | null;
@@ -2579,17 +2593,18 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       const refus = await refuserHorsPropriete(appelante, request, pathname, env);
       if (refus !== null) return refus;
     }
+    // RESELLER-AUTH-1 — with a session, the admin list is HER list: rows of
+    // other resellers' shops never leave. Her shop carries her own number
+    // (`sf-{the digits of her rs- id}`), so her list is that one shop, read from
+    // the shop alone — one read however many shops exist, never the whole
+    // directory filtered afterwards. The founder's key-C read keeps the
+    // directory, one page at a time.
+    if (appelante !== undefined && request.method === 'GET' && pathname === '/storefronts') {
+      return Response.json(await saListe(env, appelante.accountId));
+    }
     // DO-management surfaces → the DO routers (idFromName addressing lives there).
     if (pathname === '/storefronts' || pathname.startsWith('/storefronts/')) {
-      const res = await sfRouter.fetch(request, env);
-      // RESELLER-AUTH-1 — with a session, the admin list is HER list: rows of
-      // other resellers' shops never leave. The founder's key-C read (the only
-      // other caller this far, ACCES-ARME-2) keeps the whole directory.
-      if (appelante !== undefined && request.method === 'GET' && pathname === '/storefronts' && res.status === 200) {
-        const rows = (await res.json().catch(() => null)) as { resellerId?: unknown }[] | null;
-        return Response.json((rows ?? []).filter((r) => r.resellerId === appelante.accountId));
-      }
-      return res;
+      return sfRouter.fetch(request, env);
     }
     // REAL-PRODUCT-RENDER-1 (a2) — MEMBERSHIP is stated HERE, at the composition
     // root, because it is CROSS-AGGREGATE: publishing a listing appends its pid to
@@ -2901,6 +2916,24 @@ async function saListeOuLibre(env: Env, accountId: string, listingId: string): P
   if (res.status !== 200) return false;
   const listing = (await res.json().catch(() => null)) as { resellerId?: unknown } | null;
   return listing?.resellerId === accountId;
+}
+
+/** Her list: her one shop if it exists and is hers, in the directory's row shape. */
+async function saListe(
+  env: Env,
+  accountId: string,
+): Promise<{ id: string; slug: string; name: string; discoverable: boolean; resellerId: string }[]> {
+  const chiffres = /^rs-(\d{4})$/.exec(accountId)?.[1];
+  if (chiffres === undefined) return [];
+  const res = await sfRouter.fetch(new Request(`https://do/storefronts/sf-${chiffres}`), env);
+  if (res.status !== 200) return [];
+  const sf = (await res.json().catch(() => null)) as
+    | { id?: unknown; slug?: unknown; name?: unknown; discoverable?: unknown; resellerId?: unknown }
+    | null;
+  if (sf === null || sf.resellerId !== accountId || typeof sf.id !== 'string' || typeof sf.slug !== 'string' || typeof sf.name !== 'string') {
+    return [];
+  }
+  return [{ id: sf.id, slug: sf.slug, name: sf.name, discoverable: sf.discoverable === true, resellerId: accountId }];
 }
 
 /**
@@ -3346,16 +3379,22 @@ async function refusColis(
   };
 }
 
-/** The fault standing on this order's bag, read on every ladder her number can be under; null when none, or when her number is gone. */
+/**
+ * The fault standing on this order's bag, read on every ladder her number can
+ * be under; null when none, or when her number is gone. A ladder that cannot
+ * be read answers nothing for this one row — it never takes the founder's
+ * other rows down with it.
+ */
 async function signalementDuColis(env: Env, orderId: string): Promise<unknown> {
   const order = await telephoneEchelle(env, orderId);
   const faits = await refusColis(env, orderId);
   const names = order === undefined || typeof order.phone !== 'string' ? null : ladderNames(order.phone);
   if (faits === undefined || names === null || env.LADDER === undefined) return null;
   for (const name of names) {
-    const res = await env.LADDER.get(env.LADDER.idFromName(name)).fetch(
-      new Request('https://do/entry/signalement', { method: 'POST', body: JSON.stringify({ orderIds: faits.colis }) }),
-    );
+    const res = await env.LADDER.get(env.LADDER.idFromName(name))
+      .fetch(new Request('https://do/entry/signalement', { method: 'POST', body: JSON.stringify({ orderIds: faits.colis }) }))
+      .catch(() => null);
+    if (res === null) continue;
     const lu = (await res.json().catch(() => null)) as { signalement?: unknown } | null;
     if (lu?.signalement !== undefined && lu.signalement !== null) return lu.signalement;
   }

@@ -1,14 +1,16 @@
-import { readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { shopPlusTheme } from '@platform/ui-tokens/legacy';
+import { precacheEtVersion } from '../vite.config';
 
 /**
  * INSTALLABLE-1 (AUDIT-SHOP-2 F-20) — the PWA is installable: the manifest
  * declares the 192/512 icon pair Chrome's install criteria need, the files
  * exist as real PNGs of the declared size, the page carries `theme-color`
  * and the iOS touch icon, and the SPA-fallback HEAD mirrors it. The live
- * proof (every icon served 200, and served offline from the worker's cache)
+ * proof (every icon served 200, and served offline after its first fetch)
  * is e2e/shell.spec.ts and e2e/hors-ligne.spec.ts.
  */
 
@@ -48,8 +50,18 @@ describe('the manifest declares real icons', () => {
     }
   });
 
-  it('the icons ride the worker precache (vite.config lists icons/*.png beside assets and fonts)', () => {
-    const config = readFileSync(join(appDir, 'vite.config.ts'), 'utf8');
-    expect(config).toContain("['assets', 'fonts', 'icons']");
+  it('the icons are kept by the worker on their first fetch, never downloaded at install: the install list leaves every real icon out, and a changed icon still rolls the version', () => {
+    const dist = mkdtempSync(join(tmpdir(), 'icones-'));
+    for (const dossier of ['assets', 'fonts', 'icons']) mkdirSync(join(dist, dossier));
+    writeFileSync(join(dist, 'index.html'), '<script type="module" crossorigin src="./assets/index-abc.js"></script>');
+    writeFileSync(join(dist, 'manifest.webmanifest'), '{}');
+    writeFileSync(join(dist, 'assets', 'index-abc.js'), 'entree');
+    const icones = [...manifest.icons.map((i) => i.src), 'icons/apple-touch-icon.png'];
+    for (const src of icones) copyFileSync(join(appDir, 'public', src), join(dist, src));
+    const { fichiers, version } = precacheEtVersion(dist);
+    expect(fichiers.filter((f) => f.startsWith('icons/')), 'no icon on the install list').toEqual([]);
+    writeFileSync(join(dist, icones[0]!), 'autre');
+    expect(precacheEtVersion(dist).version, 'a changed icon is a new worker version').not.toBe(version);
+    rmSync(dist, { recursive: true, force: true });
   });
 });

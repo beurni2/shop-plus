@@ -12,9 +12,9 @@ import { resetFiles } from './doubles/expo-file-system';
  *  · CREATE « Sera »: the verb is a fine name, but its letters spell the
  *    platform; the code the app sends must not, so her create is never refused
  *    for a word she did not write;
- *  · SAVE a phrase d'accueil carrying a number: the service refuses it by name,
- *    and until that refusal's own words are approved she reads the save road's
- *    « not saved » sentence, never « Enregistré », and keeps a way out.
+ *  · SAVE a phrase d'accueil carrying a number, or CREATE with one in the
+ *    quartier: the service refuses it by name, she reads the rule she broke,
+ *    never « Enregistré » or « En ligne », and keeps a way out.
  *
  * Only `fetch` is faked; the routes are CONTRACT-CERTIFIED to
  * `worker/storefront-do.ts` as it answers once the slice is in: a create whose
@@ -55,7 +55,7 @@ const supply: Route = (path) =>
     : null;
 
 const PHRASE_PLATEFORME = 'Ce nom fait penser à Shop+, Boutik+ ou Séra. Choisissez un nom à vous.';
-const PAS_ENREGISTRE = 'Pas enregistré. Ce changement n’a pas été accepté.';
+const TEXTE_CONTACT = 'Pas de numéro ni de lien dans vos textes. Vos clientes ont déjà votre lien.';
 const ENREGISTRE = 'Enregistré — visible immédiatement';
 
 /** The letters the service reserves in a code, as it judges them. */
@@ -111,7 +111,7 @@ describe('TEXTES-BOUTIQUE — her texts on the mounted screen', () => {
     screen.unmount();
   });
 
-  it('SAVE a phrase d\'accueil with a number: the service refuses it, she reads « not saved », never « Enregistré », and keeps a way out', async () => {
+  it('SAVE a phrase d\'accueil with a number: the service refuses it, she reads the rule, never « Enregistré », and keeps a way out', async () => {
     const fils = wire([
       supply,
       (path, body) =>
@@ -139,10 +139,45 @@ describe('TEXTES-BOUTIQUE — her texts on the mounted screen', () => {
     const envoye = fils.calls.find((c) => /\/identity$/.test(c.path) && c.method === 'POST');
     expect(envoye, 'the save never left the phone').toBeDefined();
     expect(String((envoye!.body as { patch?: { tagline?: string } }).patch?.tagline)).toBe('Appelez 70 12 34 56');
-    expect(screen.shows(PAS_ENREGISTRE), `on screen: ${JSON.stringify(screen.texts().slice(0, 30))}`).toBe(true);
+    expect(screen.shows(TEXTE_CONTACT), `on screen: ${JSON.stringify(screen.texts().slice(0, 30))}`).toBe(true);
     expect(screen.shows(ENREGISTRE), 'a refused save must never say « Enregistré »').toBe(false);
     expect(screen.texts().length, 'the tree died on the refusal').toBeGreaterThan(0);
     expect(screen.canPress('Enregistrer') || screen.canPress('Identité'), 'no way out after the refusal').toBe(true);
+    screen.unmount();
+  });
+
+  it('CREATE with a number in the quartier: the service refuses it, she reads the rule, no publish follows, and she can try again', async () => {
+    const fils = wire([
+      supply,
+      (path, body) =>
+        path === '/storefronts' && body !== null
+          ? { status: 422, json: { status: 'refused', reason: 'text_carries_contact' } }
+          : null,
+      (path, body) => (path === '/storefronts' && body === null ? { status: 200, json: [] as never } : null),
+      (path) => (/^\/storefronts\/[^/]+$/.test(path) ? { status: 404, json: { error: 'not_found' } } : null),
+    ]);
+    const screen = await mountApp();
+    await screen.settle();
+    await screen.press('Ma Vitrine', 1);
+    await screen.settle();
+    await screen.press('Personnaliser ma boutique');
+    await screen.settle();
+    await screen.press('Identité');
+    await screen.settle();
+    await screen.type('Chez Fati', 'NOM DE LA BOUTIQUE');
+    await screen.type('Tampouy 7012 3456', 'QUARTIER');
+    await screen.press('Enregistrer');
+    await screen.settle();
+    await screen.press('Mettre ma boutique en ligne');
+    await screen.settle();
+
+    const creates = fils.calls.filter((c) => c.path === '/storefronts' && c.method === 'POST');
+    expect(creates, 'the create never left the phone').toHaveLength(1);
+    expect(String(creates[0]!.body!['zone'])).toBe('Tampouy 7012 3456');
+    expect(fils.calls.some((c) => /\/publish$/.test(c.path)), 'a refused create must never be followed by a publish').toBe(false);
+    expect(screen.shows(TEXTE_CONTACT), `on screen: ${JSON.stringify(screen.texts().slice(0, 30))}`).toBe(true);
+    expect(screen.shows('En ligne :'), 'a refused create must never toast « En ligne »').toBe(false);
+    expect(screen.canPress('Mettre ma boutique en ligne'), 'the way out: she fixes the quartier and tries again').toBe(true);
     screen.unmount();
   });
 });

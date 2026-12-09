@@ -30,6 +30,12 @@
  *                   never becomes a licence for one bloated style.
  * The gate asserts WORST CASE, never the sum of all chunks. Twenty styles cost
  * a buyer one style.
+ *
+ * THE OFFLINE HELPER'S INSTALL IS PART OF THE FIRST LOAD. On her first visit
+ * the page registers the offline helper (`sw.js`), and its install downloads
+ * every file on its precache list right away. So the first load also counts
+ * `sw.js` itself and every file that list names, read from the BUILT worker —
+ * what the install really fetches, never what this script guesses it does.
  */
 import { execSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -41,7 +47,8 @@ const HARD_TOTAL_BYTES = 320 * 1024; // founder-signed, per surface (Amendment 1
 
 /**
  * Build a web surface fresh, then measure the gzip size of every byte the first
- * load fetches (index.html + JS entry chunks + optional manifest/fonts). Returns
+ * load fetches (index.html + JS entry chunks + optional manifest/fonts + the
+ * offline helper and what its install fetches). Returns
  * the compressed total and JS subtotal.
  */
 function measureSurface({ name, pkg, dir }) {
@@ -63,22 +70,45 @@ function measureSurface({ name, pkg, dir }) {
 
   const sizeOf = (file) => {
     const raw = readFileSync(join(dist, file));
-    // a woff2 is already compressed internally and served verbatim — its
-    // transfer cost IS its raw size; text is gzip-served.
-    return file.endsWith('.woff2') ? raw.length : gzipSync(raw, { level: 9 }).length;
+    // a woff2 or a png is already compressed internally and served verbatim —
+    // its transfer cost IS its raw size; text is gzip-served.
+    return file.endsWith('.woff2') || file.endsWith('.png') ? raw.length : gzipSync(raw, { level: 9 }).length;
   };
 
+  // The offline helper and its install list, as built. A worker whose list
+  // cannot be read would make this count a guess: fail loudly instead.
+  const installFiles = [];
+  if (existsSync(join(dist, 'sw.js'))) {
+    const sw = readFileSync(join(dist, 'sw.js'), 'utf8');
+    // Read by name in the BUILT (minified) worker: `PRECACHE=[…]`, spaced or not.
+    const liste = /\bPRECACHE\s*=\s*(\[[^\]]*\])/.exec(sw);
+    let precache = null;
+    try {
+      precache = liste === null ? null : JSON.parse(liste[1]);
+    } catch {
+      precache = null;
+    }
+    if (!Array.isArray(precache) || precache.length === 0 || !precache.every((f) => typeof f === 'string' && existsSync(join(dist, f)))) {
+      console.error(`[${name}] INSTALL LIST UNREADABLE — sw.js names no precache list this gate can resolve; its install would go uncounted.`);
+      process.exit(1);
+    }
+    installFiles.push('sw.js', ...precache);
+  }
+
   const firstLoadFiles = [
-    'index.html',
-    ...(existsSync(join(dist, 'manifest.webmanifest')) ? ['manifest.webmanifest'] : []),
-    ...allAssets.filter((f) => referenced.has(f)),
-    ...fonts,
+    ...new Set([
+      'index.html',
+      ...(existsSync(join(dist, 'manifest.webmanifest')) ? ['manifest.webmanifest'] : []),
+      ...allAssets.filter((f) => referenced.has(f)),
+      ...fonts,
+      ...installFiles,
+    ]),
   ];
   const lazyFiles = allAssets.filter((f) => f.endsWith('.js') && !referenced.has(f));
 
   let total = 0;
   let js = 0;
-  console.log(`\n[${name}] FIRST LOAD (index.html's own graph + fonts), compressed:`);
+  console.log(`\n[${name}] FIRST LOAD (index.html's own graph + fonts + the offline helper and its install list), compressed:`);
   for (const file of firstLoadFiles) {
     const size = sizeOf(file);
     total += size;

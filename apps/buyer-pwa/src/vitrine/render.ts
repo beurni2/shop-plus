@@ -652,9 +652,9 @@ export function renderListeSheet(articles: readonly VitrineProduct[], precoche: 
     '</label>',
   ].join(''));
   return [
-    '<div class="vt-liste-voile" data-role="liste-sheet">',
+    '<div class="vt-liste-voile" data-role="liste-sheet" role="dialog" aria-modal="true" aria-labelledby="liste-sheet-titre">',
     '<div class="vt-liste-sheet">',
-    `<div class="vt-liste-sheet-head"><div class="vt-liste-sheet-titre">${t('vit.liste_sheet_titre')}</div><button class="vt-liste-fermer" data-action="liste-fermer" aria-label="${t('vit.liste_fermer_aria')}">×</button></div>`,
+    `<div class="vt-liste-sheet-head"><div class="vt-liste-sheet-titre" id="liste-sheet-titre">${t('vit.liste_sheet_titre')}</div><button class="vt-liste-fermer" data-action="liste-fermer" aria-label="${t('vit.liste_fermer_aria')}">×</button></div>`,
     `<div class="vt-liste-texte">${t('vit.liste_sheet_texte')}</div>`,
     `<div class="vt-liste-rows">${rows.join('')}</div>`,
     `<label class="vt-liste-nom"><span class="vt-liste-nom-label">${t('vit.liste_nom_label')}</span>`,
@@ -842,8 +842,9 @@ export function renderListeGeo(
  *
  * NO SAVE WORD, NO CHECKBOX MODEL. Two plain sections and one verb per row:
  *  · « Sur votre liste » — her articles, each with « Retirer ». A given row
- *    wears « Déjà offert » where its price would sit; an épuisé article on
- *    the liste still renders (removing it is a reason she came).
+ *    wears « Déjà offert » where its price would sit, and no « Retirer »: a
+ *    gift stays on her liste. An épuisé article on the liste still renders
+ *    (removing it is a reason she came).
  *  · « Ajouter un article » — the in-stock articles NOT yet hers, each with
  *    « Ajouter »; empty → the honest « Tout est déjà sur votre liste. »
  * EVERY TAP ACTS IMMEDIATELY (one update-door call), the rows move, the
@@ -863,7 +864,8 @@ export function renderListeGestion(
       ? `<div class="vt-liste-offert-badge">${iconCheck(12, '#3F7D5C', 2.6)}${t('vit.liste_offert')}</div>`
       : `<div class="vt-liste-row-prix"><v>${fmtFcfa(p.priceFcfa)}</v></div>`,
     '</div>',
-    `<button class="vt-liste-row-btn" data-action="liste-retirer" data-pid="${esc(p.pid)}">${t('vit.liste_retirer')}</button>`,
+    // A wish a friend already gave is hers for good: no « Retirer » on it.
+    offert ? '' : `<button class="vt-liste-row-btn" data-action="liste-retirer" data-pid="${esc(p.pid)}">${t('vit.liste_retirer')}</button>`,
     '</div>',
   ].join('');
   const rowAjoutable = (p: VitrineProduct): string => [
@@ -874,9 +876,9 @@ export function renderListeGestion(
     '</div>',
   ].join('');
   return [
-    '<div class="vt-liste-voile" data-role="liste-sheet" data-face="gestion">',
+    '<div class="vt-liste-voile" data-role="liste-sheet" data-face="gestion" role="dialog" aria-modal="true" aria-labelledby="liste-sheet-titre">',
     '<div class="vt-liste-sheet">',
-    `<div class="vt-liste-sheet-head"><div class="vt-liste-sheet-titre">${t('vit.liste_sheet_titre')}</div><button class="vt-liste-fermer" data-action="liste-fermer" aria-label="${t('vit.liste_fermer_aria')}">×</button></div>`,
+    `<div class="vt-liste-sheet-head"><div class="vt-liste-sheet-titre" id="liste-sheet-titre">${t('vit.liste_sheet_titre')}</div><button class="vt-liste-fermer" data-action="liste-fermer" aria-label="${t('vit.liste_fermer_aria')}">×</button></div>`,
     `<div class="vt-liste-texte">${t('vit.liste_modif_texte')}</div>`,
     '<div class="vt-liste-alerte" data-role="liste-alerte" role="alert" hidden></div>',
     `<div class="vt-liste-section-titre">${t('vit.liste_mienne_titre')}</div>`,
@@ -915,9 +917,9 @@ export function renderListeGestion(
  */
 export function renderListeFermerConfirm(question: string): string {
   return [
-    '<div class="vt-liste-voile" data-role="liste-sheet" data-face="fermer">',
+    '<div class="vt-liste-voile" data-role="liste-sheet" data-face="fermer" role="dialog" aria-modal="true" aria-labelledby="liste-sheet-titre">',
     '<div class="vt-liste-sheet">',
-    `<div class="vt-liste-sheet-head"><div class="vt-liste-sheet-titre">${t('vit.liste_sheet_titre')}</div><button class="vt-liste-fermer" data-action="liste-fermer" aria-label="${t('vit.liste_fermer_aria')}">×</button></div>`,
+    `<div class="vt-liste-sheet-head"><div class="vt-liste-sheet-titre" id="liste-sheet-titre">${t('vit.liste_sheet_titre')}</div><button class="vt-liste-fermer" data-action="liste-fermer" aria-label="${t('vit.liste_fermer_aria')}">×</button></div>`,
     `<div class="vt-liste-texte" data-role="liste-fermer-question">${question}</div>`,
     '<div class="vt-liste-alerte" data-role="liste-alerte" role="alert" hidden></div>',
     `<button class="vt-liste-valider" data-action="liste-fermer-liste">${t('vit.liste_fermer_cta')}</button>`,
@@ -932,9 +934,9 @@ export function renderListeFermerConfirm(question: string): string {
  *  card is already back to the invitation). */
 export function renderListeFermee(): string {
   return [
-    '<div class="vt-liste-voile" data-role="liste-sheet" data-face="fermee">',
+    '<div class="vt-liste-voile" data-role="liste-sheet" data-face="fermee" role="dialog" aria-modal="true" aria-labelledby="liste-sheet-titre">',
     '<div class="vt-liste-sheet">',
-    `<div class="vt-liste-sheet-head"><div class="vt-liste-sheet-titre">${t('vit.liste_sheet_titre')}</div><button class="vt-liste-fermer" data-action="liste-fermer" aria-label="${t('vit.liste_fermer_aria')}">×</button></div>`,
+    `<div class="vt-liste-sheet-head"><div class="vt-liste-sheet-titre" id="liste-sheet-titre">${t('vit.liste_sheet_titre')}</div><button class="vt-liste-fermer" data-action="liste-fermer" aria-label="${t('vit.liste_fermer_aria')}">×</button></div>`,
     `<div class="vt-liste-texte" data-role="liste-fermee">${t('vit.liste_fermee')}</div>`,
     `<button class="vt-liste-valider" data-action="liste-fermer">${t('vit.liste_fermee_cta')}</button>`,
     '</div>',
@@ -1013,9 +1015,9 @@ export function renderListeCadeaux(etat: ListeCadeauxEtat): string {
     ].join('');
   }
   return [
-    '<div class="vt-liste-voile" data-role="liste-sheet" data-face="cadeaux">',
+    '<div class="vt-liste-voile" data-role="liste-sheet" data-face="cadeaux" role="dialog" aria-modal="true" aria-labelledby="liste-sheet-titre">',
     '<div class="vt-liste-sheet">',
-    `<div class="vt-liste-sheet-head"><div class="vt-liste-sheet-titre">${t('vit.liste_cadeaux_titre')}</div><button class="vt-liste-fermer" data-action="liste-fermer" aria-label="${t('vit.liste_fermer_aria')}">×</button></div>`,
+    `<div class="vt-liste-sheet-head"><div class="vt-liste-sheet-titre" id="liste-sheet-titre">${t('vit.liste_cadeaux_titre')}</div><button class="vt-liste-fermer" data-action="liste-fermer" aria-label="${t('vit.liste_fermer_aria')}">×</button></div>`,
     corps,
     '</div>',
     '</div>',
@@ -1051,9 +1053,9 @@ export function renderListeModif(etat: ListeModifEtat): string {
     ].join('');
   }
   return [
-    '<div class="vt-liste-voile" data-role="liste-sheet" data-face="attente">',
+    '<div class="vt-liste-voile" data-role="liste-sheet" data-face="attente" role="dialog" aria-modal="true" aria-labelledby="liste-sheet-titre">',
     '<div class="vt-liste-sheet">',
-    `<div class="vt-liste-sheet-head"><div class="vt-liste-sheet-titre">${t('vit.liste_sheet_titre')}</div><button class="vt-liste-fermer" data-action="liste-fermer" aria-label="${t('vit.liste_fermer_aria')}">×</button></div>`,
+    `<div class="vt-liste-sheet-head"><div class="vt-liste-sheet-titre" id="liste-sheet-titre">${t('vit.liste_sheet_titre')}</div><button class="vt-liste-fermer" data-action="liste-fermer" aria-label="${t('vit.liste_fermer_aria')}">×</button></div>`,
     corps,
     '</div>',
     '</div>',
@@ -1068,9 +1070,9 @@ export function renderListeModif(etat: ListeModifEtat): string {
  */
 export function renderListeLien(lien: string, notePerdue = false): string {
   return [
-    '<div class="vt-liste-voile" data-role="liste-sheet">',
+    '<div class="vt-liste-voile" data-role="liste-sheet" role="dialog" aria-modal="true" aria-labelledby="liste-sheet-titre">',
     '<div class="vt-liste-sheet">',
-    `<div class="vt-liste-sheet-head"><div class="vt-liste-sheet-titre">${iconCheck(16, '#3F7D5C', 2.4)} ${t('vit.liste_prete')}</div><button class="vt-liste-fermer" data-action="liste-fermer" aria-label="${t('vit.liste_fermer_aria')}">×</button></div>`,
+    `<div class="vt-liste-sheet-head"><div class="vt-liste-sheet-titre" id="liste-sheet-titre">${iconCheck(16, '#3F7D5C', 2.4)} ${t('vit.liste_prete')}</div><button class="vt-liste-fermer" data-action="liste-fermer" aria-label="${t('vit.liste_fermer_aria')}">×</button></div>`,
     `<div class="vt-liste-texte">${t('vit.liste_prete_texte')}</div>`,
     // LISTE-VOIX — the one loss spoken, on the order road's own create-only
     // discipline: her liste is fine, her typed repère stands, the note did
