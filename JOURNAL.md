@@ -1,6 +1,20 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-09 · Batch 24 on Shop+ — DEPLOYED, MERGED, buyer site and reseller app published
+
+**Founder.** His card « Yes, release batch 24 » (2026-12-09 13:49 UTC): release batch 24 in the report's order, Shop+ last. The storefront deploy waited for his approval in the `production` environment. His card « Yes, narrow them in batch 25 » (13:49 UTC): batch 25 narrows the shop-text rules so « Livré par Séra », « pique-nique » and a list of sizes like « 36 38 40 42 » pass in a bio or a section name.
+
+**Before the deploy.** Main merged into the branch first (`b5004e4`, no file changes); the pull request's ci green on it.
+
+**Deployed from the designated branch at `b5004e4`, before the merge.** storefront-deploy 151 green at 15:33 UTC: « PROVENANCE OK — live Worker is b5004e4… speaking canon 3.39.0. »
+
+**Merge.** PR #29 merged as `48aecc0` (merge commit) at 15:33 UTC. On main: ci 805 green. pwa-preview 558 published the buyer site at `48aecc0` (« publish allowed — 48aecc0… is main's newest commit and ci is green on it »); expo-preview 591 published the reseller app update.
+
+**Live check.** service-canon-drift 527 ran on the merge push before the buyer site was published and was red only for that (« buyer-site: canon=3.38.0 live=273e481 … a deploy is owed »). Dispatched again on main after the publish, 528 green: « IN SYNC … (3.39.0) », storefront « live=b5004e4 main=48aecc0 — OK: live runs main », buyer site « live=48aecc0 main=48aecc0 — OK ». Batch 24 is fully released on Shop+.
+
+---
+
 ## 2026-12-09 · Batch 24 on Shop+ — canon 3.39.0, shop texts judged on every door, a paid gift kept on her list, the buyer site's first visit inside its budget, lists read in pages, answers that keep what is true · coordinator + lane P44 · on the branch, NOT merged, NOT deployed
 
 **Founder.** « in the meantime you can start the next batch » (2026-12-08 18:11 UTC) = build batch 24. His card « Yes, all of them » (19:12 UTC): the batch 24 words and choices 1 to 4, among them a shop category of at most 40 letters (1), the buyer site's icons saved the first time a phone asks for them and not at install (2), and a gift a friend paid for always staying on her list, even past twenty (3). Build only: nothing merges or deploys before his word on the batch report.
