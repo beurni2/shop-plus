@@ -13,8 +13,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@platform/i18n": "git+https://github.com/beurni2/platform-contracts.git#cfcad9b516913ea21a829a844335aab652fe10d8&path:packages/i18n",
-    "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#cfcad9b516913ea21a829a844335aab652fe10d8&path:packages/ui-tokens"
+    "@platform/i18n": "git+https://github.com/beurni2/platform-contracts.git#e40f3a900c754a5316779be411cab197391ffa21&path:packages/i18n",
+    "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#e40f3a900c754a5316779be411cab197391ffa21&path:packages/ui-tokens"
   },
   "devDependencies": {
     "typescript": "^5.9.2",
