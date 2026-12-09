@@ -33,9 +33,10 @@ export const LISTE_MAX_ARTICLES = 20;
 /** Her liste's name as the service accepts it (`NOM_LISTE` in
  *  storefront-service/src/wishlist-core.ts — a test holds the two equal):
  *  every Latin letter, ɛ ɔ ŋ ʋ included, the marks a keyboard adds after a
- *  letter, digits, space, hyphen, dot, both apostrophes; 24 at most. Checked
- *  here so a name the service cannot show is told while under her thumb. */
-export const NOM_LISTE = /^[\p{Script=Latin}\u0300-\u036F0-9'’. -]{1,24}$/u;
+ *  letter (the invisible U+034F left out), digits, space, hyphen, dot, both
+ *  apostrophes; at least one letter; 24 at most. Checked here so a name the
+ *  service cannot show is told while under her thumb. */
+export const NOM_LISTE = /^(?=.*\p{L})[\p{Script=Latin}\u0300-\u034E\u0350-\u036F0-9'’. -]{1,24}$/u;
 
 /** The liste as the service projects it — the ONLY shape a friend ever sees.
  *  LISTE-ADRESSE: `livraison` says WHETHER the creator stored an address —

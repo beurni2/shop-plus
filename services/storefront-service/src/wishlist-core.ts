@@ -49,10 +49,11 @@ export const LISTE_REF = /^[A-Za-z0-9_-]{1,64}$/;
  *  the ɛ, ɔ, ŋ and ʋ of the languages spoken here included — with the accents
  *  and tone marks a keyboard adds after a letter, digits, space, hyphen, dot
  *  and both apostrophes. No other script, no symbol, no emoji, no invisible or
- *  direction character. Bounded at 24: a NAME, never a message field. The
- *  buyer site checks the same pattern before sending (a test holds the two
- *  equal). */
-export const NOM_LISTE = /^[\p{Script=Latin}\u0300-\u036F0-9'’. -]{1,24}$/u;
+ *  direction character (U+034F, the invisible joiner among the marks, is
+ *  left out), and at least one letter. Bounded at 24: a NAME, never a message
+ *  field. The buyer site checks the same pattern before sending (a test holds
+ *  the two equal). */
+export const NOM_LISTE = /^(?=.*\p{L})[\p{Script=Latin}\u0300-\u034E\u0350-\u036F0-9'’. -]{1,24}$/u;
 
 /** Vitrine slugs are minted lowercase (`aicha-4821`); the PWA's own path
  *  regex admits exactly this class. */
@@ -217,8 +218,11 @@ export interface ListeArticle {
   /** Present the moment a CONFIRMED order for this pid named the liste —
    *  first-wins, and kept until a refund of THAT order is decided (the gift
    *  will not arrive). The orderId is kept for the audit and for that check;
-   *  the PUBLIC projection reduces this to a boolean. */
-  readonly offert?: { readonly orderId: string; readonly at: string };
+   *  the PUBLIC projection reduces this to a boolean. `ramene` is set only
+   *  when the gift brought back a wish that was no longer on her liste: the
+   *  wish was never hers to keep, so its refund takes the row off rather than
+   *  leaving it as an open wish of hers. */
+  readonly offert?: { readonly orderId: string; readonly at: string; readonly ramene?: true };
 }
 
 export interface ListeRecord {
@@ -464,7 +468,7 @@ export function applyOffert(
 ): { readonly record: ListeRecord; readonly status: 'marked' | 'mine' | 'already' } {
   const index = record.articles.findIndex((a) => a.pid === pid);
   if (index === -1) {
-    return { record: { ...record, articles: [...record.articles, { pid, offert: { orderId, at } }] }, status: 'marked' };
+    return { record: { ...record, articles: [...record.articles, { pid, offert: { orderId, at, ramene: true } }] }, status: 'marked' };
   }
   const deja = record.articles[index]!.offert;
   if (deja !== undefined) return { record, status: deja.orderId === orderId ? 'mine' : 'already' };
@@ -476,7 +480,9 @@ export function applyOffert(
  * THE OFFERT MARK, lifted when its own order's refund is decided. Only the
  * order that set it can lift it: a mark another order set is a gift still
  * coming (`not_ours`). Like `applyOffert`, every outcome is complete for the
- * wire — no retry can change `not_ours` or `absent`.
+ * wire — no retry can change `not_ours` or `absent`. A row the gift brought
+ * back (`ramene`) leaves the liste with its refund; any other row stays as her
+ * own wish.
  */
 export function retirerOffert(
   record: ListeRecord,
@@ -486,6 +492,8 @@ export function retirerOffert(
   const index = record.articles.findIndex((a) => a.pid === pid);
   if (index === -1) return { record, status: 'absent' };
   if (record.articles[index]!.offert?.orderId !== orderId) return { record, status: 'not_ours' };
-  const articles = record.articles.map((a, i) => (i === index ? { pid: a.pid } : a));
+  const articles = record.articles[index]!.offert!.ramene === true
+    ? record.articles.filter((_, i) => i !== index)
+    : record.articles.map((a, i) => (i === index ? { pid: a.pid } : a));
   return { record: { ...record, articles }, status: 'cleared' };
 }

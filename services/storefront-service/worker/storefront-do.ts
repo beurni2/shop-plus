@@ -265,6 +265,14 @@ export class StorefrontDO {
       if (!entry) return Response.json({ error: 'not_found' }, { status: 404 });
       return Response.json(entry.storefront);
     }
+    // Read by the router's create alone (through this object's own stub), so a
+    // create sent again for a shop that exists reaches the core's idempotent
+    // answer instead of today's name rule.
+    if (request.method === 'GET' && pathname === '/entry/create-command') {
+      const entry = await this.state.storage.get<StorefrontEntry>(ENTRY_KEY);
+      if (!entry) return Response.json({ error: 'not_found' }, { status: 404 });
+      return Response.json({ createCommandId: entry.createCommandId });
+    }
     // STOREFRONT-DELETE-1 — erase this instance's entry. Absent → honest 404
     // (never a phantom success); deleted returns the slug so the ROUTER can
     // clear the pointer + index (cross-instance acts live where the stubs do).
@@ -446,8 +454,13 @@ export default {
       // and category, and the letters of its code) is answered BEFORE the slug
       // is claimed: a refused create must leave no pointer behind. The core
       // applies the SAME function on the entry (one rule, two doors), so the
-      // two can never disagree.
-      const nomRefuse = refuseCreate(cmd);
+      // two can never disagree. A create sent AGAIN for a shop that exists
+      // (same create command id) skips it: the core answers that replay
+      // `idempotent` before any name rule, and a shop made under an older rule
+      // must still get its own answer, never a 422 for a name it already has.
+      const deja = await sfStub(env, cmd.id).fetch(new Request('https://do/entry/create-command'));
+      const rejoue = deja.status === 200 && ((await deja.json()) as { createCommandId?: unknown }).createCommandId === cmd.commandId;
+      const nomRefuse = rejoue ? undefined : refuseCreate(cmd);
       if (nomRefuse !== undefined) {
         return Response.json({ status: 'refused', reason: nomRefuse }, { status: 422 });
       }

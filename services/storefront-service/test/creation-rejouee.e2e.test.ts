@@ -96,6 +96,14 @@ describe('a create sent again for the shop it made', () => {
       const autre = await mf.dispatchFetch('http://c/storefronts', { method: 'POST', headers: S.bearer, body: JSON.stringify({ ...commande, commandId: 'cmd-rejoue-2' }) });
       expect({ http: autre.status, corps: await autre.json() }).toEqual({ http: 422, corps: { status: 'refused', reason: 'name_carries_contact' } });
 
+      // The shop object's own create-command read has no public road: the Worker
+      // answers it as any path it does not know (its health handler's not-found).
+      const publique = await mf.dispatchFetch('http://c/entry/create-command', { headers: S.bearer });
+      expect({ http: publique.status, corps: await publique.json() }, 'no public road to the create command').toEqual({
+        http: 404,
+        corps: { service: 'storefront-service', status: 'not_found' },
+      });
+
       const annuaire = (await (await mf.dispatchFetch('http://c/storefronts', { headers: cleC })).json()) as Ligne[];
       expect(annuaire.filter((l) => l.id === B.id).map((l) => l.name), 'her directory row').toEqual([NOM_ANCIEN]);
     } finally {

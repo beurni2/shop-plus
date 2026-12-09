@@ -78,11 +78,8 @@ const SERA_WORD = /(?<![a-zà-ÿ])séra(?![a-zà-ÿ])/;
  * groups of two (« 70 12 34 56 »), an international prefix (« +226 … »), or a
  * mobile number — eight digits starting with 5, 6 or 7 — grouped any way by
  * single spaces, dots, dashes or slashes (« 7012 3456 », « 70/12/34/56 »), the
- * spellings the canon contact check counts. NOT two years with a dash
- * (« Collection 2024-2025 » is a name — verifier finding): a number starting
- * with 2 is therefore caught only in pairs or written whole, and « 2530 4050 »
- * passes — digits alone cannot tell a landline from a season. The rule is a
- * deterrent against off-link payment, not a wall, and that gap is journalled.
+ * spellings the canon contact check counts. The rule is a deterrent against
+ * off-link payment, not a wall.
  */
 const PHONE = /\d{8,}|(?:\d{2}[\s.\-/]){3,}\d{2}|\+\s?\d{3}[\s.\-/]?\d|(?<!\d[\s.\-/]?)[567](?:[\s.\-/]?\d){7}(?![\s.\-/]?\d)/;
 const LINK = /https?:\/\/|www\.|\.(?:com|bf|net|org|fr|io|co|app|shop)\b/;
