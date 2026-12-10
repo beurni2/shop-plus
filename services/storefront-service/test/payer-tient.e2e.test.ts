@@ -696,7 +696,13 @@ describe('PAYER-TIENT-1 — an order is absent or whole after a stop at ANY awai
   let persist = '';
   let base = '';
   const porteArret = porteDe([['pv-pt-s1', 1_000], ['pv-pt-s2', 1_000]]);
-  const bindings = { STUCK_SAGA_TTL_MS: '1500' };
+  // The stuck watch's window must hold from the stopped create until her
+  // second command: inside it, a whole order may not be charged again. 1.5 s
+  // was shorter than that span on a loaded runner, and the watch ended the
+  // attempt first, so her retry was rightly charged. 8 s holds it; the wait
+  // for the watch below is longer than the window.
+  const FENETRE_MS = 8_000;
+  const bindings = { STUCK_SAGA_TTL_MS: String(FENETRE_MS) };
   let shop: { slug: string; resellerId: string } | undefined;
   beforeAll(() => {
     dossier = mkdtempSync(join(SERVICE, 'dist', 'payer-tient-arrets-'));
@@ -780,8 +786,9 @@ describe('PAYER-TIENT-1 — an order is absent or whole after a stop at ANY awai
         expect(apres.attempts?.map((x) => x.outcome), 'born on her retry and charged once').toEqual(['accepted']);
       } else {
         expect(meme.json['buyerRef']).toBe(neuve.json['buyerRef']);
+        expect(apres.stuck ?? null, 'her second command came inside the watch’s window').toBeNull();
         expect(apres.attempts?.map((x) => x.outcome), 'a whole order is never charged twice — it waits on its watch').toEqual(['pending']);
-        const vu = await dr.jusqua(orderId, (x) => x.stuck !== null && x.stuck !== undefined, 10_000);
+        const vu = await dr.jusqua(orderId, (x) => x.stuck !== null && x.stuck !== undefined, FENETRE_MS + 15_000);
         expect(vu.stuck, 'its stuck watch fires').not.toBeNull();
       }
       // THE PANIER

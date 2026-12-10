@@ -1,6 +1,16 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-10 · A payment test's watch window made wide enough for a loaded runner
+
+**Why.** Main's checks after the fresh-start merge (`9bf268a`, run 48628113978) went red on ONE test of 1216: the stop sweep's case « the create stops after await 5 ». The same test passed in the same job's first e2e run and on the pull request; it failed in the recorded-answers re-run. The sweep set the stuck watch to 1.5 s, but the span from the stopped create to her second command (two quotes, two holds, a panier, a restart of the service, two commands) ran past 1.5 s on the loaded runner. The watch then ended the first attempt, as choice 15 says it must, and her retry was rightly charged: the test read that as « charged twice ». The code did what the rule says; the test's window was too short.
+
+**What changed (test only).** The sweep's window is 8 s, and the wait for the watch is 8 s + 15 s. Before reading the charge, the test now asks that her second command came inside the window (no stuck mark yet), so a window that runs out is named as such, never as a double charge.
+
+**Evidence.** The whole stop sweep (20 cases) green locally, the seven whole-order cases about 8.6 s each. Mutation: a 1 ms window makes the await-5 case fail loudly (the order is already ended when read), anchor matched once, restored. No product code, money rule or shape changed.
+
+---
+
 ## 2026-12-10 · The fresh start on Shop+ — a one-time erase of all test data, built, on the branch, not merged, not run
 
 **Founder.** His ask (2026-12-10 16:36 UTC): the orders, suppliers, earnings and the rest were only for testing, erase everything so the apps start fresh. His card « All three apps and the fund desk » (16:43 UTC): erase in Boutik+, Séra, Shop+ and the fund desk. In Séra this is a one-time exception to the never-erase custody record, for test data only. Nothing runs before his « go » and his tap on each run.
