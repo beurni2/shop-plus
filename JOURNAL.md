@@ -1,6 +1,16 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-10 · The fresh start: an erase run trusts each object's own answer, not Cloudflare's slow list
+
+**Why.** The first two erase runs (Shop+ 2026-12-10 22:51 UTC, Boutik+ 23:09 UTC) emptied every object through the door: 378 of 378 and 50 of 50 answered « emptied and restarted », none refused, Shop+ photos 25 to 0. Yet Cloudflare's own object list, read right after, still marked almost every emptied object as holding data (Boutik+ 50 of 50, Shop+ 338 of 378), and the driver ended the step red on that list alone. In Boutik+ that red skipped the photo step after it; Séra has the same two steps. No object writes on start (constructors read nothing, write nothing), so the list is behind the objects.
+
+**What changed (`scripts/remise-a-zero.mjs`, the same file in all four repos).** The verdict now rests on each object's own answer through the door: a run is red if any object refused, or if an object that was NOT in the run's « before » list shows data after (written while the run went). An emptied object Cloudflare's list still marks is reported as a notice (« every object answered that it was emptied; the list still marks N ») and the step ends green, so the next step runs. `compter` is unchanged and reads the list again later.
+
+**Evidence.** Red first in the fund desk's e2e (a stand-in list frozen at « holding data »): new case failed, then passed. Two mutations caught (object answers not recorded; appeared objects ignored), anchors matched once, restored. Every repo's driver e2e green with the new file: fund desk 8/8, offer 9/9, media 8/8, custody 9/9, logistics 8/8, storefront 9/9. No service code, money rule or shape changed; nothing to deploy.
+
+---
+
 ## 2026-12-10 · A payment test's watch window made wide enough for a loaded runner
 
 **Why.** Main's checks after the fresh-start merge (`9bf268a`, run 48628113978) went red on ONE test of 1216: the stop sweep's case « the create stops after await 5 ». The same test passed in the same job's first e2e run and on the pull request; it failed in the recorded-answers re-run. The sweep set the stuck watch to 1.5 s, but the span from the stopped create to her second command (two quotes, two holds, a panier, a restart of the service, two commands) ran past 1.5 s on the loaded runner. The watch then ended the first attempt, as choice 15 says it must, and her retry was rightly charged: the test read that as « charged twice ». The code did what the rule says; the test's window was too short.
