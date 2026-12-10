@@ -1,6 +1,20 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-10 · Batch 25 on Shop+ — DEPLOYED, MERGED, buyer site and reseller app published
+
+**Founder.** His card « Yes, release batch 25 » (2026-12-10 02:03 UTC): release batch 25 in the report's order, Shop+ last. The storefront deploy waited for his approval in the `production` environment.
+
+**Before the deploy.** The branch already held main's newest commit (`89a9817`, no file changes); the pull request's ci green on `519786d`.
+
+**Deployed from the designated branch at `519786d`, before the merge.** storefront-deploy 152 green at 16:26 UTC: « PROVENANCE OK — live Worker is 519786d… speaking canon 3.40.0. »
+
+**Merge.** PR #30 merged as `28333de` (merge commit) at 16:26 UTC. On main: ci 808 green. pwa-preview 560 published the buyer site at `28333de` (« publish allowed — 28333de… is main's newest commit and ci is green on it »; buyer site worst case 324 057 B as the publish measured it); expo-preview 593 published the reseller app update.
+
+**Live check.** service-canon-drift 530 ran on the merge push before the buyer site was published and was red only for that (« buyer-site: canon=3.39.0 live=48aecc0 … a deploy is owed »). Dispatched again on main after the publish, 531 green: storefront « canon=3.40.0 live=519786d main=28333de — OK: live runs main », buyer site « canon=3.40.0 live=28333de main=28333de — OK ». Batch 25 is fully released on Shop+.
+
+---
+
 ## 2026-12-09 · Batch 25 on Shop+ — canon 3.40.0, shop texts narrowed to let ordinary words pass, at most 100 reseller sign-ups a day, never-admitted accounts erased on their day, IPv6 callers counted by their /48, a busy accounts book never makes a buyer wait, the release chain read whole · coordinator + lane P45 · on the branch, NOT merged, NOT deployed
 
 **Founder.** His card « Yes, narrow them in batch 25 » (2026-12-09 13:49 UTC): shop texts must let « Livré par Séra », « pique-nique » and a run of sizes like « 36 38 40 42 » pass. His card « Yes, start batch 25 » (16:21 UTC) = build batch 25, the last audit batch. His card « Yes, all of them » (18:02 UTC): the six batch 25 choices and nine lines of words. For Shop+: (1) reseller sign-up and login count an IPv6 caller by its /48; (4) at most 100 reseller sign-ups a day, and an account nobody admitted is erased 30 days after its sign-up or its last code (her history kept, the id range unchanged); (5) a landline written as two groups of four is refused unless both halves are years from 1900 to 2099, the second not before the first; and the line for a day that reached its sign-up limit. Build only: nothing merges or deploys before his word on the batch report.
