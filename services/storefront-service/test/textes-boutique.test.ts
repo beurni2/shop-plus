@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { refuseStoreName, withoutFormatCharacters } from '@shop-plus/commerce-core';
 import { decideCreate, decideSaveIdentity, StorefrontShortCodeError, type StorefrontEntry } from '../src/storefront-core.js';
+import { AUTOUR_DU_NUMERO, DATES, DATES_ANNEE_DABORD, DEVENUS_SAINS, FIXE_A_COTE_DATE, FIXES_EN_GROUPES, PAS_UN_FIXE, RESTENT_SAINS, SAISONS, TOUJOURS_REFUSES } from './textes-table';
 
 /**
  * THE SHOP-TEXT RULES IN THE CORE ITSELF — the router pre-checks a create
@@ -142,16 +143,20 @@ describe('a save judges the texts it changes, and only those', () => {
  * canon contact check was widened for: after a country code with or without a
  * 0, and a mobile number spaced, dotted, dashed or slashed in any grouping. The
  * name and every new field use one rule, so every table holds every form.
- * Seasons and years stay fine texts: digits alone cannot tell a landline from
- * « 2024-2025 », so a number starting with 2 is caught only in pairs.
+ * Seasons, years and dates stay fine texts: digits alone cannot tell a
+ * landline from « 2024-2025 » or « 25/12/2024 », so a number starting with 2 is
+ * caught in every grouping but a season (two groups of four that read as
+ * years, the second not before the first) and a real date. Two groups of four
+ * that do not start with 2 are not a landline, and stay fine.
  */
 const FORMES_TELEPHONE = [
   '+226 070 12 34 56', '00226 70123456', '+226 0 70 12 34 56', '226 70 12 34 56', '0 70 12 34 56',
   '00226 70 12 34 56', '70 12 34 56', '70.12.34.56', '70-12-34-56', '70123456', '25.30.40.50',
   '7012 3456', '70 123 456', '70 12 3456', '701 23 456', '7012.3456', '70.123.456', '7012-3456',
   '70-123-456', '70 12 34 5 6', '70/12/34/56', '+226/70/12/34/56',
+  ...FIXES_EN_GROUPES,
 ] as const;
-const TEXTES_SAINS = ['Collection 2025-2026', 'depuis 2010-2020'] as const;
+const TEXTES_SAINS = [...SAISONS, ...DATES, ...DATES_ANNEE_DABORD, ...PAS_UN_FIXE] as const;
 
 describe('a phone number in any field she types, however it is grouped', () => {
   const entry = decideCreate(undefined, cmd).next as StorefrontEntry;
@@ -194,8 +199,86 @@ describe('a phone number in any field she types, however it is grouped', () => {
       }
     }
     for (const t of TEXTES_SAINS) {
-      for (const patch of [{ tagline: t }, { bio: t }, { zone: t }, { sections: [{ id: 's-1', name: t, pids: [] }] }]) {
+      const section = t.length <= 20 ? [{ sections: [{ id: 's-1', name: t, pids: [] }] }] : [];
+      for (const patch of [{ tagline: t }, { bio: t }, { zone: t }, ...section]) {
         expect(decideSaveIdentity(entry, patch, T1).decision.status, JSON.stringify(patch)).toBe('saved');
+      }
+    }
+  });
+});
+
+describe('a date written year first is not a landline; a landline beside it still is', () => {
+  const entry = decideCreate(undefined, cmd).next as StorefrontEntry;
+
+  it('« Ouvert depuis 2024-12-25 » and « Soldes du 2025/01/15 »: fine as a name, a tagline and a bio', () => {
+    for (const t of DATES_ANNEE_DABORD) {
+      expect(refuseStoreName(t), t).toBeUndefined();
+      expect(decideCreate(undefined, { ...cmd, name: t }).decision.status, t).toBe('created');
+      for (const patch of [{ name: t }, { tagline: t }, { bio: t }]) {
+        expect(decideSaveIdentity(entry, patch, T1).decision.status, JSON.stringify(patch)).toBe('saved');
+      }
+    }
+  });
+
+  it('a landline beside such a date, « 2530 4050 » and « 25 30 40 50 » stay refused as a name, a tagline and a bio', () => {
+    for (const t of [...FIXE_A_COTE_DATE, '2530 4050', '25 30 40 50']) {
+      expect(refuseStoreName(t), t).toBe('name_carries_contact');
+      if (t.length <= 24) expect(decideSaveIdentity(entry, { name: t }, T1).decision, t).toEqual({ status: 'refused', reason: 'name_carries_contact' });
+      for (const patch of [{ tagline: t }, { bio: t }]) {
+        expect(decideSaveIdentity(entry, patch, T1).decision, JSON.stringify(patch)).toEqual({ status: 'refused', reason: 'text_carries_contact' });
+      }
+    }
+  });
+});
+
+describe('a bio and a section name may say « livré par Séra », « pique-nique » and a run of sizes; nothing else moves', () => {
+  const entry = decideCreate(undefined, cmd).next as StorefrontEntry;
+  const section = (name: string) => ({ sections: [{ id: 's-1', name, pids: [] }] });
+  const tient = (max: number) => (t: string): boolean => t.length <= max;
+
+  it('fine in a bio and, where it fits, in a section name — and what the shop then holds', () => {
+    for (const t of [...DEVENUS_SAINS.map(([x]: readonly [string, string]) => x), ...RESTENT_SAINS]) {
+      const bio = decideSaveIdentity(entry, { bio: t }, T1);
+      expect(bio.decision.status, `bio ${JSON.stringify(t)}: ${JSON.stringify(bio.decision)}`).toBe('saved');
+      expect(bio.next?.storefront.bio).toBe(t);
+      if (!tient(20)(t)) continue;
+      const sec = decideSaveIdentity(entry, section(t), T1);
+      expect(sec.decision.status, `section ${JSON.stringify(t)}: ${JSON.stringify(sec.decision)}`).toBe('saved');
+      expect(sec.next?.storefront.sections?.[0]?.name).toBe(t);
+    }
+  });
+
+  it('still refused in a bio and a section name, each for its reason', () => {
+    for (const [t, raison] of TOUJOURS_REFUSES) {
+      expect(decideSaveIdentity(entry, { bio: t }, T1).decision, `bio ${JSON.stringify(t)}`).toEqual({ status: 'refused', reason: raison });
+      if (tient(20)(t)) {
+        expect(decideSaveIdentity(entry, section(t), T1).decision, `section ${JSON.stringify(t)}`).toEqual({ status: 'refused', reason: raison });
+      }
+    }
+  });
+
+  it('a phone number beside the delivery fact, a run of sizes or a picnic is still a number, in every form', () => {
+    for (const f of FORMES_TELEPHONE) {
+      for (const t of AUTOUR_DU_NUMERO(f)) {
+        expect(decideSaveIdentity(entry, { bio: t }, T1).decision, t).toEqual({ status: 'refused', reason: 'text_carries_contact' });
+      }
+    }
+  });
+
+  it('the name, the tagline, the quartier and the category keep the rules they had', () => {
+    for (const [t, ailleurs] of DEVENUS_SAINS) {
+      const texte = { status: 'refused', reason: `text_${ailleurs}` };
+      if (tient(40)(t)) {
+        expect(decideSaveIdentity(entry, { tagline: t }, T1).decision, `tagline ${JSON.stringify(t)}`).toEqual(texte);
+        expect(decideSaveIdentity(entry, { zone: t }, T1).decision, `quartier ${JSON.stringify(t)}`).toEqual(texte);
+        expect(decideCreate(undefined, { ...cmd, zone: t }).decision, `quartier at create ${JSON.stringify(t)}`).toEqual(texte);
+        expect(decideCreate(undefined, { ...cmd, category: t }).decision, `category ${JSON.stringify(t)}`).toEqual(texte);
+      }
+      if (tient(24)(t)) {
+        const nom = { status: 'refused', reason: `name_${ailleurs}` };
+        expect(refuseStoreName(t), `name ${JSON.stringify(t)}`).toBe(`name_${ailleurs}`);
+        expect(decideCreate(undefined, { ...cmd, name: t }).decision, `name at create ${JSON.stringify(t)}`).toEqual(nom);
+        expect(decideSaveIdentity(entry, { name: t }, T1).decision, `rename ${JSON.stringify(t)}`).toEqual(nom);
       }
     }
   });

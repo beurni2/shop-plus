@@ -1,6 +1,9 @@
 name: fixture
 on:
   workflow_dispatch:
+concurrency:
+  group: storefront-service
+  cancel-in-progress: false
 jobs:
   deploy:
     runs-on: ubuntu-latest

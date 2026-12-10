@@ -16,10 +16,20 @@ import { join, resolve } from 'node:path';
  * like an unreachable API when a value is unset, and records what it was asked.
  *
  * allowed — main's newest commit, green; an open pull request's head from this
- *           repository, green;
+ *           repository that contains main's newest commit, green; in the
+ *           `secours` form (the data rewind, the key rotation), main's newest
+ *           commit with a green push run of ci, whatever its newest run of
+ *           another kind says;
  * refused — no green run; the newest finished run red (an older one green);
  *           a commit that is neither main's newest nor an open PR's head; a
- *           fork's PR head; ci, the newest run, the PR list or main unreadable.
+ *           fork's PR head; a PR head that does not contain main's newest
+ *           commit, or whose history cannot be read; ci, the newest run, the PR
+ *           list or main unreadable; in the `secours` form, any commit but
+ *           main's newest, no green push run, the push runs unreadable; an
+ *           unknown form.
+ *
+ * The script runs from a clone of the stand-in remote, as it runs from the
+ * workflow's checkout: it reads history there.
  * Exit 0 when every case answers as it must, 1 otherwise, 2 when the proof
  * could not set itself up.
  */
@@ -43,6 +53,11 @@ const git = (args, cwd) => {
 const remote = join(work, 'remote');
 git(['init', '-q', '-b', 'main', remote]);
 const ident = ['-c', 'user.name=proof', '-c', 'user.email=proof@example.invalid'];
+git([...ident, 'commit', '-q', '--allow-empty', '-m', 'before'], remote);
+git(['checkout', '-q', '-b', 'behind'], remote);
+git([...ident, 'commit', '-q', '--allow-empty', '-m', 'a pull request branched before main moved'], remote);
+const behind = git(['rev-parse', 'HEAD'], remote);
+git(['checkout', '-q', 'main'], remote);
 git([...ident, 'commit', '-q', '--allow-empty', '-m', 'tip'], remote);
 const tip = git(['rev-parse', 'HEAD'], remote);
 git(['checkout', '-q', '-b', 'feature'], remote);
@@ -51,6 +66,14 @@ const prHead = git(['rev-parse', 'HEAD'], remote);
 git([...ident, 'commit', '-q', '--allow-empty', '-m', 'unshared'], remote);
 const stray = git(['rev-parse', 'HEAD'], remote);
 git(['checkout', '-q', 'main'], remote);
+const clone = join(work, 'clone');
+git(['clone', '-q', '--no-local', remote, clone]);
+const nowhere = join(work, 'not-a-checkout');
+mkdirSync(nowhere);
+// A checkout that holds the pull request's branch and not main's newest commit:
+// the script must fetch main before it can say whether the head contains it.
+const sansMain = join(work, 'clone-sans-main');
+git(['clone', '-q', '--no-local', '--single-branch', '--branch', 'behind', remote, sansMain]);
 
 const bin = join(work, 'bin');
 mkdirSync(bin);
@@ -60,6 +83,7 @@ writeFileSync(
   `#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "${argsLog}"
 case "$*" in
+  *event=push*)       v="\${GH_STUB_PUSH-__unset__}" ;;
   *status=success*)   v="\${GH_STUB_GREEN-__unset__}" ;;
   *status=completed*) v="\${GH_STUB_NEWEST-__unset__}" ;;
   *pulls*)            v="\${GH_STUB_PRS-__unset__}" ;;
@@ -71,7 +95,7 @@ printf '%s\\n' "$v"
 );
 chmodSync(join(bin, 'gh'), 0o755);
 
-const run = (sha, answers, remoteUrl = remote) => {
+const run = (sha, answers, remoteUrl = remote, args = [], cwd = clone) => {
   rmSync(argsLog, { force: true });
   const env = {
     PATH: `${bin}:${process.env.PATH}`,
@@ -82,7 +106,7 @@ const run = (sha, answers, remoteUrl = remote) => {
     DEPLOY_REMOTE: remoteUrl,
   };
   for (const [k, v] of Object.entries(answers)) env[`GH_STUB_${k}`] = v;
-  return spawnSync('bash', [script], { encoding: 'utf8', env });
+  return spawnSync('bash', [script, ...args], { encoding: 'utf8', env, cwd });
 };
 
 const failures = [];
@@ -121,10 +145,34 @@ expect("the newest run unreadable → refused", run(tip, { GREEN: '1' }), 1, "co
 expect('the open pull requests unreadable → refused', run(prHead, green), 1, 'could not read the open pull requests');
 expect('main unreadable → refused', run(tip, green, join(work, 'no-such-remote')), 1, "could not read main's newest commit");
 
+// A pull request's head must contain main's newest commit.
+expect("an open PR's head that does not contain main's newest commit → refused",
+  run(behind, { ...green, PRS: prs(`${REPO} ${behind}`) }), 1, "does not contain main's newest commit");
+expect("an open PR's head whose history cannot be read → refused",
+  run(prHead, { ...green, PRS: prs(`${REPO} ${prHead}`) }, remote, [], nowhere), 1, 'could not read whether');
+expect("a checkout without main's newest commit: main is fetched, and a head that lacks it is refused by name",
+  run(behind, { ...green, PRS: prs(`${REPO} ${behind}`) }, remote, [], sansMain), 1, "does not contain main's newest commit");
+
+// The `secours` form: main's newest commit, and a green PUSH run of ci on it.
+const secours = ['secours'];
+const ouvert = run(tip, { PUSH: '1', GREEN: '1', NEWEST: 'failure' }, remote, secours);
+expect("secours: main's newest commit, its push run green, a newer scheduled run red → allowed", ouvert, 0, 'release allowed (secours)');
+const demande = existsSync(argsLog) ? readFileSync(argsLog, 'utf8') : '';
+if (!demande.includes(`${base}&event=push&status=success`)) {
+  failures.push(`secours did not ask for ci's green push runs on main's newest commit — gh was asked: ${demande.trim() || '(nothing)'}`);
+} else {
+  console.log("  ok — secours asks for ci's green push runs on main's newest commit");
+}
+expect('secours: no green push run (a green dispatched run only) → refused', run(tip, { PUSH: '0', GREEN: '1', NEWEST: 'success' }, remote, secours), 1, 'no green push run');
+expect("secours: an open PR's head → refused",
+  run(prHead, { PUSH: '1', GREEN: '1', NEWEST: 'success', PRS: prs(`${REPO} ${prHead}`) }, remote, secours), 1, "secours runs only from main's newest commit");
+expect("secours: ci's push runs unreadable → refused", run(tip, { GREEN: '1', NEWEST: 'success' }, remote, secours), 1, "could not read ci's push runs");
+expect('an unknown form → refused', run(tip, green, remote, ['secour']), 1, 'unknown mode');
+
 rmSync(work, { recursive: true, force: true });
 if (failures.length > 0) {
   console.error(`release-guard-proof FAILED — ${failures.length} case(s):`);
   for (const f of failures) console.error(`  - ${f}`);
   process.exit(1);
 }
-console.log("release-guard-proof OK — only a green commit that is main's newest or an open pull request's head is allowed; every other case is refused");
+console.log("release-guard-proof OK — only a green commit that is main's newest, or an open pull request's head that contains it, is allowed; the secours form opens only on main's newest commit with a green push run of ci; every other case is refused");

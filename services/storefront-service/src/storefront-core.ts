@@ -8,7 +8,7 @@ import {
   type PlatformEvent,
   type Storefront,
 } from '@platform/contracts';
-import { refuseShopText, refuseShortCodeLetters, refuseStoreName } from '@shop-plus/commerce-core';
+import { refuseBioOrSectionText, refuseShopText, refuseShortCodeLetters, refuseStoreName } from '@shop-plus/commerce-core';
 
 /**
  * STOREFRONT DECISION CORE (STOREFRONT-READ-PATH-1). The pure per-storefront
@@ -490,16 +490,17 @@ export function decideSaveIdentity(
   }
   // Every other text of hers a buyer reads keeps the name's rules — judged
   // only where she changed it, like the name above: a text stored before these
-  // rules existed is never judged again when she saves something else.
+  // rules existed is never judged again when she saves something else. Her bio
+  // and her section names may also say « livré par Séra », « pique-nique » and
+  // a run of sizes (founder, 2026-12-09); the tagline and quartier may not.
   const nomsDeSections = new Set((sf.sections ?? []).map((s) => s.name));
   const changes = [
-    tagline !== undefined && tagline !== sf.tagline ? tagline : undefined,
-    bio !== undefined && bio !== sf.bio ? bio : undefined,
-    zone !== undefined && zone !== sf.zone ? zone : undefined,
-    ...(sections ?? []).filter((s) => !nomsDeSections.has(s.name)).map((s) => s.name),
+    tagline !== undefined && tagline !== sf.tagline ? refuseShopText(tagline) : undefined,
+    bio !== undefined && bio !== sf.bio ? refuseBioOrSectionText(bio) : undefined,
+    zone !== undefined && zone !== sf.zone ? refuseShopText(zone) : undefined,
+    ...(sections ?? []).filter((s) => !nomsDeSections.has(s.name)).map((s) => refuseBioOrSectionText(s.name)),
   ];
-  for (const texte of changes) {
-    const refus = texte !== undefined ? refuseShopText(texte) : undefined;
+  for (const refus of changes) {
     if (refus !== undefined) return { decision: { status: 'refused', reason: refus } };
   }
   if (patch.theme !== undefined && !THEMES.has(patch.theme)) {

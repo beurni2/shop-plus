@@ -19,8 +19,11 @@ permissions:
   actions: read
   pull-requests: read
 
+# ONE QUEUE FOR THE SERVICE: this release, the rollback, the data rewind and
+# the payment-key rotation of the same Worker wait in one group, never
+# cancelling a run in flight (docs/runbooks/ROLLBACK.md says it in plain words).
 concurrency:
-  group: storefront-deploy
+  group: storefront-service
   cancel-in-progress: false
 
 jobs:
@@ -34,7 +37,11 @@ jobs:
       # floating `npx --yes wrangler@4` fetched from the registry at deploy
       # time beside the Cloudflare token: it is a devDependency of the service
       # (4.130.0, lockfile + integrity) called through `pnpm exec`.
+      # The whole history: the guard asks git whether a pull request's head
+      # contains main's newest commit.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
       # Only a commit ci has passed — and whose newest finished ci run is
       # green — can go live. The reasons are in the script's header.
       - name: Only a commit green in ci can go live

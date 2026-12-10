@@ -1,6 +1,62 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-09 · Batch 25 on Shop+ — canon 3.40.0, shop texts narrowed to let ordinary words pass, at most 100 reseller sign-ups a day, never-admitted accounts erased on their day, IPv6 callers counted by their /48, a busy accounts book never makes a buyer wait, the release chain read whole · coordinator + lane P45 · on the branch, NOT merged, NOT deployed
+
+**Founder.** His card « Yes, narrow them in batch 25 » (2026-12-09 13:49 UTC): shop texts must let « Livré par Séra », « pique-nique » and a run of sizes like « 36 38 40 42 » pass. His card « Yes, start batch 25 » (16:21 UTC) = build batch 25, the last audit batch. His card « Yes, all of them » (18:02 UTC): the six batch 25 choices and nine lines of words. For Shop+: (1) reseller sign-up and login count an IPv6 caller by its /48; (4) at most 100 reseller sign-ups a day, and an account nobody admitted is erased 30 days after its sign-up or its last code (her history kept, the id range unchanged); (5) a landline written as two groups of four is refused unless both halves are years from 1900 to 2099, the second not before the first; and the line for a day that reached its sign-up limit. Build only: nothing merges or deploys before his word on the batch report.
+
+**What changed (lane P45, integrated as `4a2f20e` `e721d7e` `8cb220f` `f5516b6` `fdfc699` `84a7899` `aa9f059`).**
+- *Shop texts.* « Livré par Séra » is a fact in a bio or a section name, never beside « officiel » nor written « Séra+ »; « pique-nique » passes; a run of sizes passes. A landline (eight digits starting with 2) is refused in any grouping except a season (two years, 1900 to 2099, the second not before the first) and a real date, day first (« 25/12/2024 ») or year first (« 2024-12-25 », « 2025/01/15 »). Proven in the shared rules and on the real Worker.
+- *Reseller sign-up (accounts book).* At most 100 sign-ups a day (429 `too_many_signups_today`, and the reseller app says the founder's line). An account nobody admitted is erased 30 days after its sign-up or its last code: the book keeps its erase dates in time order and its own alarm runs on the day, fifty accounts at a time; her record and her erase key go last, so a run that stops halfway leaves every account it did not finish ready for the next run. A bare session row goes with an erased account. Accounts from before this release get their date from a small sweep.
+- *Sign-up and login doors.* An IPv6 caller is counted by its /48; IPv4 unchanged; no limit number changed.
+- *A busy accounts book.* The buyer's page, price and contact reads give the accounts book the buyer-path time limit: a book busy with password work is a short hiccup, never a wait. The book does its password work before the reads that decide (an unknown e-mail costs the same work; sign-up reads the e-mail again; admission reads the account again).
+- *Checks.* A crossing test never skips under CI. The raw word scan reads every app and fails when it read nothing.
+- *Release chain.* A pull request's head must contain main's newest commit; key rotation and data rewinds open only on main's newest commit with a green push run; one queue per service for every workflow holding a deploy key; the rollback offers only its list. The deploy-chain gate now holds: the guard step carries only its name, `GH_TOKEN` and an inline run read whole, with no `if:`, `continue-on-error:`, `shell:` or `working-directory:`; no `defaults:`, no `container:` and no env key but `GH_TOKEN` above it; a step that can run past a refusal (its text names `always()`, `failure()`, `cancelled()` or `success()`, except an `if:` that is `success()` alone or `success() && X` with no status function and no `||` in X) may only read or remove a key; the rollback's curl sends nothing and its gh api writes nothing.
+- *Rollback notes.* ROLLBACK.md lists the five new stored things of the accounts book and what an older release does with each, and says how to keep an account given a code while the service was rolled back (give her a new code once it moves forward).
+
+**What changed (coordinator).** Words `c872f66` (the sign-up limit line, the founder's approved text; copy-lint OK). Main merged in `89a9817` (no file changes). Canon pin 3.40.0, moved three times, additions only: `1ce2e22` (at `cfcad9b`: batch 25's rule-book lines and recorded answers; docs copied; the workspace file's pin note says only what is installed), `f2d5aa7` (at `e40f3a9`), `7ff6144` (at `49b4d4b`, final). Each time frozen install clean, installed 3.40.0, drift check OK. `8ca8809`: the two crossing tests that ask Boutik+'s founder door for a supplier number carry a founder key of 32 characters or more, since Boutik+ now treats a shorter key as no key.
+
+**Sizes.** The buyer site is unchanged in this batch: first load 321 180 B, worst case 325 429 B of the signed 327 680 B.
+
+**Evidence.**
+- *Lane P45.* Each rule red first, then green, on the real storefront Worker asking the store, and in a reseller-app walk for the daily-limit line. Mutations on every load-bearing rule, each anchor matched once, each red, restored byte-identical.
+- *Board (coordinator, CI=true, nothing cached, Séra and Boutik+ batch 25 beside the clone).* At `f2d5aa7`: typecheck 18 of 18; commerce core 253, buyer site 88 files / 1 676, reseller app 112 / 1 051, reseller kit 34, reseller money 12, supply 30, store projection 9; storefront 165 of 167 files. Red in three places, all one cause or the machine: the two crossing tests' Boutik+ founder key was now too short (fixed in `8ca8809`), the recorded-answers gate runs those same two files, and the browser walks could not start because this machine's temporary folder path was too long for the browser (a short one from then on). Re-run at `7ff6144`: build green; the recorded-answers gate green (storefront e2e 115 files / 1 207 tests) and its negative failing as required; browser walks 378 passed and the 2 known fallback-font tests this machine cannot run.
+- *Re-runs by the coordinator after the board.* At `aa9f059` (the verifier's fixes; 23:23–23:34 UTC): the deploy-chain gate OK on the 9 real workflows and both legal sets, 97 must-fail fixtures each failing, the six gate-gap probes refused, the release-guard, publish-decision and live-watch proofs green; build green; commerce core 17 files / 253; the touched storefront files with the two workflow files 10 / 128; storefront typecheck clean; the recorded-answers gate green on the whole storefront e2e suite and its negative failing as required.
+
+**Verifier.** One fresh-context pass on the batch at `fdfc699`: no blocker, two major, five minor, seven notes. The service rules held (/48, 100 a day, the 30-day erase and its alarm, the equal password work, the re-reads, the buyer-path limit, the narrowed texts, crossings under CI). Handled once, nothing re-inspected (the 2026-08-08 law): both majors and minor 1 (more ways a step could go past the guard) are `84a7899`, and the same were closed in Séra's and Boutik+'s gates; minor 2 (a date written year first was refused), minor 3 (the order of the erase run's deletes) and minor 5 (the rollback notes) are `aa9f059`. Minor 4 and the notes are kept below or in the private batch record; two go to the founder in the batch report.
+
+**Kept for the record.**
+- Sizes from 30 to 49 written as a run of four (« 44 46 48 50 ») read like a phone number and are refused; « 36 38 40 42 » passes.
+- The landline rule also applies to the shop's name, as the phone rule always did.
+- The sweep that gives a date to older accounts goes round and round; it costs only small reads.
+- One queue per service: a newer release waiting in the queue replaces an older one still waiting, and a deploy waiting for the founder's approval holds the queue.
+- While the accounts book is slow, a paused reseller's page can still show; creating an order keeps the full wait.
+- The word check skips test folders and `.mts` settings files.
+- The preview publish job is held by its own job-level decision; the gate reads its guarded steps, not that job's size-check step.
+- A code given while the service is rolled back keeps the old erase date: the older release does not write down a code's time.
+
+**What did not change.** No money amount, waterfall, contract shape, secret or binding. No dependency added. Delivery is still priced from Shop+'s table (the founder's open decision). Fee rates stay at 0. No limit number changed except the new daily sign-up limit he chose.
+
+**Release order.** Séra first (custody, then logistics), then Boutik+ (offer, media, console, supplier page), then Shop+.
+
+**Still open.** Other open items are held in the private batch record until their fixes deploy.
+
+---
+
+## 2026-12-09 · Batch 24 on Shop+ — DEPLOYED, MERGED, buyer site and reseller app published
+
+**Founder.** His card « Yes, release batch 24 » (2026-12-09 13:49 UTC): release batch 24 in the report's order, Shop+ last. The storefront deploy waited for his approval in the `production` environment. His card « Yes, narrow them in batch 25 » (13:49 UTC): batch 25 narrows the shop-text rules so « Livré par Séra », « pique-nique » and a list of sizes like « 36 38 40 42 » pass in a bio or a section name.
+
+**Before the deploy.** Main merged into the branch first (`b5004e4`, no file changes); the pull request's ci green on it.
+
+**Deployed from the designated branch at `b5004e4`, before the merge.** storefront-deploy 151 green at 15:33 UTC: « PROVENANCE OK — live Worker is b5004e4… speaking canon 3.39.0. »
+
+**Merge.** PR #29 merged as `48aecc0` (merge commit) at 15:33 UTC. On main: ci 805 green. pwa-preview 558 published the buyer site at `48aecc0` (« publish allowed — 48aecc0… is main's newest commit and ci is green on it »); expo-preview 591 published the reseller app update.
+
+**Live check.** service-canon-drift 527 ran on the merge push before the buyer site was published and was red only for that (« buyer-site: canon=3.38.0 live=273e481 … a deploy is owed »). Dispatched again on main after the publish, 528 green: « IN SYNC … (3.39.0) », storefront « live=b5004e4 main=48aecc0 — OK: live runs main », buyer site « live=48aecc0 main=48aecc0 — OK ». Batch 24 is fully released on Shop+.
+
+---
+
 ## 2026-12-09 · Batch 24 on Shop+ — canon 3.39.0, shop texts judged on every door, a paid gift kept on her list, the buyer site's first visit inside its budget, lists read in pages, answers that keep what is true · coordinator + lane P44 · on the branch, NOT merged, NOT deployed
 
 **Founder.** « in the meantime you can start the next batch » (2026-12-08 18:11 UTC) = build batch 24. His card « Yes, all of them » (19:12 UTC): the batch 24 words and choices 1 to 4, among them a shop category of at most 40 letters (1), the buyer site's icons saved the first time a phone asks for them and not at install (2), and a gift a friend paid for always staying on her list, even past twenty (3). Build only: nothing merges or deploys before his word on the batch report.

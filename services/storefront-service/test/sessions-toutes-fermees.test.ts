@@ -19,8 +19,9 @@ import { ResellerAccountsDO } from '../worker/reseller-accounts-do.js';
  * make — keeping ONE rule of the real storage: a `put` of more than 128
  * entries or a `delete` of more than 128 keys throws. `casserFinDeSession()`
  * makes the next delete that carries a session row throw once: the stand-in
- * for any throw while the sessions are being ended. No transactions, no
- * alarms, no input gate — the concurrency laws are NOT proven here, only the
+ * for any throw while the sessions are being ended. `getAlarm` / `setAlarm`
+ * hold one value that never fires. No transactions, no input gate — the
+ * concurrency laws are NOT proven here, only the
  * size and the order of the writes. A throw out of `fetch` is what the
  * runtime answers with a 500, and `appel` reads it as one. Sessions are made
  * through the books' own logins, never planted.
@@ -30,6 +31,7 @@ const MAX_CLES = 128;
 function memoire() {
   const m = new Map<string, unknown>();
   let casser = false;
+  let alarme: number | null = null;
   const storage = {
     async get<T>(key: string): Promise<T | undefined> {
       return m.get(key) as T | undefined;
@@ -59,6 +61,13 @@ function memoire() {
         out.set(k, m.get(k) as T);
       }
       return out;
+    },
+    // The reseller book arms its alarm at each sign-up and code: held as one value, it never fires here.
+    async getAlarm(): Promise<number | null> {
+      return alarme;
+    },
+    async setAlarm(t: number | Date): Promise<void> {
+      alarme = typeof t === 'number' ? t : t.getTime();
     },
   };
   return {

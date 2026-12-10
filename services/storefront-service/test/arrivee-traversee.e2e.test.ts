@@ -53,7 +53,8 @@ const PROGRESS_SERA = 'test-at-progress-sera';
 const SHOP_ARM = 'test-at-shop-arm';
 const INTAKE_SHOP = 'test-at-sera-intake-shop';
 const INTAKE_BOUTIK = 'test-at-sera-intake-boutik';
-const BOUTIK_OPS = 'test-at-boutik-ops';
+// Boutik+ treats a founder key shorter than 32 characters as no key at all.
+const BOUTIK_OPS = 'test-at-boutik-ops-founder-key-of-32-plus';
 const SERA_OPS = 'test-at-sera-ops';
 const CUSTODY_OPS = 'test-at-custody-ops';
 const VERIFY = 'test-at-sera-verify';

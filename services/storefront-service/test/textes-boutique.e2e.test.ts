@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OPS_SECRET, seance, type Seance } from './seance';
+import { DATES, DATES_ANNEE_DABORD, DEVENUS_SAINS, FIXES_EN_GROUPES, PAS_UN_FIXE, RESTENT_SAINS, SAISONS, TOUJOURS_REFUSES } from './textes-table';
 
 /**
  * ═══ EVERY TEXT A BUYER READS ON HER SHOP KEEPS THE SHOP-NAME RULES ═══
@@ -230,5 +231,65 @@ describe('the texts she saves later keep the same rules', () => {
     const apres = (await objet(`sf-${d}`)).sf;
     expect(apres['tagline']).toBe('Collection 2025-2026');
     expect(apres['zone']).toBe('Gounghin, Ouagadougou');
+  });
+});
+
+describe('a bio and a section name may say « livré par Séra », « pique-nique » and a run of sizes; nothing else moves', () => {
+  const section = (name: string) => ({ sections: [{ id: 'sec-1', name, pids: [] }] });
+
+  it('saved in a bio and, where it fits, in a section name — and the store then holds exactly that', async () => {
+    const S = await seance(mf, 'prose');
+    const d = chiffres(S);
+    expect((await creer(S, `AWA-${d}`)).status).toBe(200);
+    for (const t of [...DEVENUS_SAINS.map(([x]: readonly [string, string]) => x), ...RESTENT_SAINS]) {
+      const bio = await enregistrer(S, { bio: t });
+      expect(bio.status, `bio ${JSON.stringify(t)}: ${bio.text}`).toBe(200);
+      expect((await objet(`sf-${d}`)).sf['bio'], `the store holds the bio ${JSON.stringify(t)}`).toBe(t);
+      if (t.length > 20) continue;
+      const sec = await enregistrer(S, section(t));
+      expect(sec.status, `section ${JSON.stringify(t)}: ${sec.text}`).toBe(200);
+      expect(((await objet(`sf-${d}`)).sf['sections'] as { name: string }[])[0]?.name).toBe(t);
+    }
+  });
+
+  it('still refused in a bio and a section name, by name, and the store untouched; the tagline and quartier keep their rules', async () => {
+    const S = await seance(mf, 'prose-refus');
+    const d = chiffres(S);
+    expect((await creer(S, `AWA-${d}`)).status).toBe(200);
+    const avant = (await objet(`sf-${d}`)).sf;
+    const refus = async (patch: Record<string, unknown>, raison: string): Promise<void> => {
+      const r = await enregistrer(S, patch);
+      expect(`${r.status} ${JSON.stringify(r.json)}`, JSON.stringify(patch)).toBe(`422 ${JSON.stringify({ status: 'refused', reason: raison })}`);
+      expect((await objet(`sf-${d}`)).sf, `${JSON.stringify(patch)} left the stored shop as it was`).toEqual(avant);
+    };
+    for (const [t, raison] of TOUJOURS_REFUSES) {
+      await refus({ bio: t }, raison);
+      if (t.length <= 20) await refus(section(t), raison);
+    }
+    for (const [t, ailleurs] of DEVENUS_SAINS) {
+      await refus({ tagline: t }, `text_${ailleurs}`);
+      await refus({ zone: t }, `text_${ailleurs}`);
+    }
+  });
+});
+
+describe('a landline in a shop text, in every grouping but a season and a real date', () => {
+  it('refused by name in a bio and a section name, the store untouched; seasons, years, dates and two groups of four not starting with 2 are saved', async () => {
+    const S = await seance(mf, 'fixe');
+    const d = chiffres(S);
+    expect((await creer(S, `AWA-${d}`)).status).toBe(200);
+    const avant = (await objet(`sf-${d}`)).sf;
+    for (const f of FIXES_EN_GROUPES) {
+      for (const patch of [{ bio: `Boutique : ${f}` }, { sections: [{ id: 'sec-1', name: f, pids: [] }] }]) {
+        const r = await enregistrer(S, patch);
+        expect(`${r.status} ${JSON.stringify(r.json)}`, JSON.stringify(patch)).toBe('422 {"status":"refused","reason":"text_carries_contact"}');
+        expect((await objet(`sf-${d}`)).sf, `${JSON.stringify(patch)} left the stored shop as it was`).toEqual(avant);
+      }
+    }
+    for (const t of [...SAISONS, ...DATES, ...DATES_ANNEE_DABORD, ...PAS_UN_FIXE]) {
+      const r = await enregistrer(S, { bio: t, ...(t.length <= 20 ? { sections: [{ id: 'sec-1', name: t, pids: [] }] } : {}) });
+      expect(r.status, `${t}: ${r.text}`).toBe(200);
+      expect((await objet(`sf-${d}`)).sf['bio']).toBe(t);
+    }
   });
 });

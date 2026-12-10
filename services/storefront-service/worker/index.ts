@@ -36,11 +36,12 @@ import { SUPPLY_COLLECTION_ROUTE, SUPPLY_DIAGNOSTIC_ROUTE } from '../src/supply-
 import { signPrice } from '../src/publish-price.js';
 import { resolveSupplySource } from '../src/supply-source.js';
 import { resolveColisGrouping } from '../src/colis-source.js';
+import { SUPPLY_READ_TIMEOUT_MS } from '../src/delais.js';
 import { orderIdForQuote } from '../src/order-core.js';
 import type { R2BucketLike } from '../src/media/media-store.js';
 import { IMAGE_MAX_BYTES } from '../src/media/service.js';
 import { servirTuile } from '../src/tuiles.js';
-import { admis, cleAppelant, refusLimite, refusLimiteCompte, type Limiteur } from '../src/limite.js';
+import { GROUPES_COMPTE_REVENDEUSE, admis, cleAppelant, refusLimite, refusLimiteCompte, type Limiteur } from '../src/limite.js';
 import {
   isWrite,
   rejectUnauthorizedOpsRead,
@@ -620,14 +621,14 @@ async function repondre(request: Request, env: Env): Promise<Response> {
     // doors' own shape (`{ ok, reason }`), which the app already reads as
     // « attendez ». The PBKDF2 probe on /health spends the LOGIN budget: it
     // costs exactly what a login costs (one derivation) and must not be a
-    // free way to burn it.
-    if (request.method === 'POST' && pathname === '/reseller/signup' && !(await admis(env.LIMITE_INSCRIPTIONS, request))) {
+    // free way to burn it. An IPv6 caller is one /48 at these three doors.
+    if (request.method === 'POST' && pathname === '/reseller/signup' && !(await admis(env.LIMITE_INSCRIPTIONS, request, GROUPES_COMPTE_REVENDEUSE))) {
       return withResellerCors(refusLimiteCompte());
     }
-    if (request.method === 'POST' && pathname === '/reseller/login' && !(await admis(env.LIMITE_CONNEXIONS, request))) {
+    if (request.method === 'POST' && pathname === '/reseller/login' && !(await admis(env.LIMITE_CONNEXIONS, request, GROUPES_COMPTE_REVENDEUSE))) {
       return withResellerCors(refusLimiteCompte());
     }
-    if (request.method === 'GET' && pathname === '/health' && url.searchParams.get('pbkdf2') === '1' && !(await admis(env.LIMITE_CONNEXIONS, request))) {
+    if (request.method === 'GET' && pathname === '/health' && url.searchParams.get('pbkdf2') === '1' && !(await admis(env.LIMITE_CONNEXIONS, request, GROUPES_COMPTE_REVENDEUSE))) {
       return withReadCors(refusLimite());
     }
     // COMPTE-CLIENTE — the buyer's two anonymous account doors, each its OWN
@@ -891,8 +892,9 @@ async function repondre(request: Request, env: Env): Promise<Response> {
         // handed in only when the book is bound: a paused owner's shop mints
         // no quote. Same explicit-grant law as its neighbours; absent, the
         // door issues as before (fail-open on the binding, as on a hiccup).
+        // Bounded by the buyer-path read's ceiling: a busy book is a hiccup.
         ...(env.COMPTES !== undefined
-          ? { ACCES: { enPause: (resellerId: string): Promise<boolean> => compteEnPause(env, resellerId) } }
+          ? { ACCES: { enPause: (resellerId: string): Promise<boolean> => compteEnPause(env, resellerId, AbortSignal.timeout(SUPPLY_READ_TIMEOUT_MS)) } }
           : {}),
         ...(listePrix !== undefined ? { LISTE: listePrix } : {}),
       });
@@ -1831,8 +1833,8 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       // signup/login carry credentials in the body VERBATIM — the DO's own
       // allowlist refuses a smuggled field rather than this layer stripping it.
       // COMPTES-PORTE-1 — the login counts failures per email AND caller; the
-      // caller is set here, on a request built here.
-      const appelant: Record<string, string> = pathname === '/reseller/login' ? { [ENTETE_APPELANT]: cleAppelant(request) } : {};
+      // caller is set here, on a request built here (an IPv6 caller's /48).
+      const appelant: Record<string, string> = pathname === '/reseller/login' ? { [ENTETE_APPELANT]: cleAppelant(request, GROUPES_COMPTE_REVENDEUSE) } : {};
       const answer = await comptes.fetch(
         new Request(`https://do${pathname.slice('/reseller'.length)}`, { method: 'POST', body: await request.text(), headers: appelant }),
       );
@@ -2811,9 +2813,11 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       // PAUSE-VENTE-1 — the access port over the book's internal /state-of:
       // TRUE only on a positive « paused » for the shop's owner, so her page
       // answers the designed pause instead of her products. False on every
-      // hiccup (the port's own law), and absent when the book is unbound.
+      // hiccup (the port's own law), and absent when the book is unbound. Both
+      // book reads on her page stop at the buyer-path read's ceiling: a book
+      // busy with password work is a hiccup, never a page that hangs.
       ...(env.COMPTES !== undefined
-        ? { ACCES: { enPause: (resellerId: string): Promise<boolean> => compteEnPause(env, resellerId) } }
+        ? { ACCES: { enPause: (resellerId: string): Promise<boolean> => compteEnPause(env, resellerId, AbortSignal.timeout(SUPPLY_READ_TIMEOUT_MS)) } }
         : {}),
       // VITRINE-VRAIE-1 (SP8) — her delivered-sales count from her feed book;
       // `undefined` on any hiccup, so the page claims nothing it could not read.
@@ -2838,7 +2842,7 @@ async function repondre(request: Request, env: Env): Promise<Response> {
               whatsappOf: async (resellerId: string): Promise<string | undefined> => {
                 const res = await env
                   .COMPTES!.get(env.COMPTES!.idFromName(RESELLER_ACCOUNTS_NAME))
-                  .fetch(new Request('https://do/contact-of', { method: 'POST', body: JSON.stringify({ accountId: resellerId }) }))
+                  .fetch(new Request('https://do/contact-of', { method: 'POST', body: JSON.stringify({ accountId: resellerId }), signal: AbortSignal.timeout(SUPPLY_READ_TIMEOUT_MS) }))
                   .catch(() => undefined);
                 if (res === undefined || !res.ok) return undefined;
                 const body = (await res.json().catch(() => null)) as { phone?: unknown } | null;

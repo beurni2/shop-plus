@@ -63,6 +63,41 @@ export function voisin(o: { depot: string; env: string; service: string; dist: s
   };
 }
 
+export interface FichierVoisin {
+  /** The file's absolute path in the neighbour's clone. */
+  readonly fichier: string;
+  /** The reason the tests skip on this machine, or null (found, or under CI). */
+  readonly raisonSaut: string | null;
+  /** At first use: throws, naming the file, if it is absent. */
+  exiger(): void;
+  /** The title, with the reason it skipped written into it. */
+  titre(t: string): string;
+}
+
+/**
+ * Any other file of a neighbour's clone (its console's own port, a captured
+ * answer it keeps), found where `voisin` finds a bundle and under the same
+ * rule: off CI an absent file skips with its reason, under CI nothing skips
+ * and the first use fails naming the file.
+ */
+export function fichierVoisin(o: { depot: string; env: string; chemin: string }): FichierVoisin {
+  const brut = process.env[o.env];
+  const racine = brut !== undefined && brut.trim() !== '' ? resolve(brut.trim()) : resolve(ICI, '../../../..', o.depot);
+  const fichier = join(racine, o.chemin);
+  const absent = existsSync(fichier)
+    ? null
+    : `pas de fichier ${o.depot} à ${fichier} (clone ${o.depot} à côté de ce dépôt ou ${o.env})`;
+  const raisonSaut = (process.env['CI'] ?? '').trim() !== '' ? null : absent;
+  return {
+    fichier,
+    raisonSaut,
+    exiger: () => {
+      if (absent !== null) throw new Error(absent);
+    },
+    titre: (t) => (raisonSaut === null ? t : `${t} — SAUTÉ : ${raisonSaut}`),
+  };
+}
+
 /** The compatibility date and flags a wrangler.toml names; a missing date is a failure, never a default. */
 export function runtimeDe(toml: string): { compatibilityDate: string; compatibilityFlags: string[] } {
   const texte = readFileSync(toml, 'utf8');

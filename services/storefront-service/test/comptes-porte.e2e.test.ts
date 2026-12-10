@@ -18,7 +18,9 @@ import { afterAll, describe, expect, it } from 'vitest';
  * address still opens. The founder's recovery code is checked first and a
  * right code always opens: nothing a stranger types can hold the ruled road
  * back into her account shut. A recovery, and leaving, clear every count her
- * number carries — older ones included — so the number starts clean.
+ * number carries — older ones included — so the number starts clean. The
+ * reseller's door counts an IPv6 caller by its /48, the buyer's by its /64
+ * (the founder's choice for the reseller's doors, 2026-12-09).
  *
  * The real combined Worker under Miniflare; the caller's address is the
  * `CF-Connecting-IP` the edge sets. Every outcome is asked of the book: a
@@ -302,5 +304,31 @@ describe('the caller a login is counted under is the edge\'s address, never a he
     expect(s.json['ok']).toBe(true);
     // control: the ten were counted — under X, the address they came from
     expect((await poste('/reseller/login', { email, password: MOT }, {}, X)).status).toBe(429);
+  });
+});
+
+describe('the reseller\'s login counts an IPv6 caller by its /48 — the buyer\'s keeps the /64', () => {
+  /** Two /64s of one /48 — one site — and a /48 elsewhere. */
+  const SITE_UN = '2001:db8:aa:1::5';
+  const SITE_DEUX = '2001:db8:aa:2::5';
+  const AILLEURS = '2001:db8:ab:1::5';
+
+  it('the reseller\'s login: ten failures from one /64, then her right password from another /64 of the same site: refused — one caller there; from another /48 it opens', async () => {
+    const email = 'porte-site@example.bf';
+    const r = await poste('/reseller/signup', { name: 'Awa Porte Site', email, phone: '+226 71 00 98 00', password: MOT });
+    expect(r.status, r.text).toBe(200);
+    await dixEchecs('/reseller/login', { email, password: FAUX }, SITE_UN);
+    const voisine = await poste('/reseller/login', { email, password: MOT }, {}, SITE_DEUX);
+    expect(voisine.status, voisine.text).toBe(429);
+    expect(voisine.json).toEqual({ ok: false, reason: 'too_many_attempts' });
+    const elle = await poste('/reseller/login', { email, password: MOT }, {}, AILLEURS);
+    expect(elle.status, elle.text).toBe(200);
+  });
+
+  it('control · the buyer\'s login: ten failures from one /64, then her right password from another /64 of the same site: 200 — the /64 is still the caller there', async () => {
+    const { phone } = await cliente();
+    await dixEchecs('/buyer/login', { phone, password: FAUX }, SITE_UN);
+    const elle = await poste('/buyer/login', { phone, password: MOT }, {}, SITE_DEUX);
+    expect(elle.status, elle.text).toBe(200);
   });
 });

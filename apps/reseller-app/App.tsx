@@ -4922,6 +4922,7 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', rayons,
         : res.reason === 'refuse' ? 'compte.refuse'
         : res.reason === 'trop_vite' ? 'compte.trop_vite'
         : res.reason === 'trop_essais' ? 'compte.trop_essais'
+        : res.reason === 'trop_inscriptions' ? 'compte.trop_inscriptions'
         : 'compte.reseau',
       );
     })();

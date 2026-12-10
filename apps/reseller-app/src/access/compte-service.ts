@@ -40,8 +40,9 @@ export type InscriptionResult =
       /** LIMITE-REVENDEUSE-1 — `trop_vite`: the door's per-ADDRESS ceiling
        *  (a minute) answered 429 by its own name; `trop_essais`: the book's
        *  per-email count (a quarter hour). Two waits, two sentences — and
-       *  never « réseau »: the wire was fine. */
-      readonly reason: 'email_pris' | 'champ_invalide' | 'trop_vite' | 'trop_essais' | 'unreachable';
+       *  never « réseau »: the wire was fine. `trop_inscriptions`: the book
+       *  took its hundred new accounts this UTC day — tomorrow. */
+      readonly reason: 'email_pris' | 'champ_invalide' | 'trop_vite' | 'trop_essais' | 'trop_inscriptions' | 'unreachable';
       readonly field?: string;
     };
 
@@ -183,7 +184,9 @@ export function resolveCompteService(): CompteServicePort | null {
         const field = res.body?.['field'];
         return { ok: false, reason: 'champ_invalide', ...(typeof field === 'string' ? { field } : {}) };
       }
-      if (res.status === 429) return { ok: false, reason: attente(res.body) };
+      if (res.status === 429) {
+        return { ok: false, reason: res.body?.['reason'] === 'too_many_signups_today' ? 'trop_inscriptions' : attente(res.body) };
+      }
       const compte = lireCompte(res.body);
       const session = res.body?.['session'];
       if (res.status !== 200 || compte === null || typeof session !== 'string' || session === '') {

@@ -1,4 +1,4 @@
-name: fixture
+name: storefront-deploy
 on:
   workflow_dispatch:
 permissions:
@@ -6,7 +6,7 @@ permissions:
   actions: read
   pull-requests: read
 concurrency:
-  group: fixture
+  group: storefront-service
   cancel-in-progress: false
 jobs:
   deploy:
@@ -14,6 +14,8 @@ jobs:
     environment: production
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
       - name: The release guard
         env:
           GH_TOKEN: ${{ github.token }}

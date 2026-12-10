@@ -76,13 +76,15 @@ import { loadLintData } from '@platform/i18n/data-loader';
  *      commented-key shadow) — and every `cl.` key the catalog has is named by
  *      a live call (no orphan copy that nobody renders and nobody reads).
  *
- * …AND THE RAW SCAN STAYS AS IT WAS: every text file a buyer receives —
- * index.html, the service worker template, src/, public/, i18n/ — is scanned
- * for §6.1's two forbidden words and the lint's whole banned register, comments
- * and class names included. The catalog is in that walk, so the migrated copy
- * is scanned exactly as it was linted. `seed.ts` (the demo robe, the harness
- * prefill) is DATA and sits outside the tripwires on purpose; the scan still
- * reads it.
+ * …AND THE RAW SCAN READS EVERY APP: every text file under apps/ — the buyer
+ * site, the reseller app, the reseller kit, and any app added later — is
+ * scanned for §6.1's two forbidden words and the lint's whole banned register,
+ * comments and class names included. What it skips is a short list, each with
+ * its reason (`SAUTES` below), never a list of what it includes; a walk that
+ * read no file at all exits 2, because a scan of nothing proves nothing. The
+ * catalogs are in that walk, so the migrated copy is scanned exactly as it was
+ * linted. `seed.ts` (the demo robe, the harness prefill) is DATA and sits
+ * outside the tripwires on purpose; the scan still reads it.
  *
  * Usage:
  *   copy-lint-inline-refus.mjs                          the real catalog + module
@@ -91,6 +93,9 @@ import { loadLintData } from '@platform/i18n/data-loader';
  *   --source FILE          a NEGATIVE: the tripwires + key existence on that file
  *                          only (the orphan check is off; the scan reads it alone)
  *   --scan-root DIR        widen the raw scan to a fixture tree
+ *   --repo-root DIR        the raw scan walks DIR/apps instead of this
+ *                          repository's apps/ (a stand-in repository, for its
+ *                          must-fail and must-pass examples)
  */
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -99,6 +104,7 @@ const flag = (name) => { const i = process.argv.indexOf(name); return i > 0 ? pr
 const CATALOG_PATCH = flag('--catalog-patch');
 const SOURCE_FIXTURE = flag('--source');
 const SCAN_ROOT = flag('--scan-root');
+const REPO_ROOT = flag('--repo-root');
 const SCREENS = join(app, 'src/cliente/screens.ts');
 const FLOW = join(app, 'src/cliente/flow.ts');
 const SOURCES = SOURCE_FIXTURE !== undefined ? [SOURCE_FIXTURE] : [SCREENS, FLOW];
@@ -460,14 +466,30 @@ if (SOURCE_FIXTURE === undefined) {
   }
 }
 
-/* ══ 4. THE RAW SCAN, unchanged: §6.1's two words and the banned register, everywhere a buyer can read ══ */
+/* ══ 4. THE RAW SCAN: §6.1's two words and the banned register, in every app, everywhere a person can read ══ */
 
 const BANNED_WORDS = /s[eé]questres?|escrows?/iu;
 const SCAN_EXTENSIONS = ['.ts', '.tsx', '.js', '.mjs', '.cjs', '.html', '.css', '.json', '.webmanifest', '.txt', '.svg', '.md'];
+/** The folders the walk does not enter, each for its reason. Every other
+ *  folder under apps/ is read, so an app or a folder added later is read too. */
+const SAUTES = new Map([
+  ['node_modules', 'installed packages, not this repository’s text'],
+  ['dist', 'built from the sources the walk reads'],
+  ['test', 'tests write the forbidden words to prove each one is refused; no buyer or reseller reads them'],
+  ['e2e', 'end-to-end specs, for the same reason as tests'],
+  ['test-results', 'a test run’s output'],
+  ['playwright-report', 'a test run’s output'],
+]);
 const walk = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const full = join(dir, e.name);
     if (e.isDirectory()) return e.name === 'node_modules' || e.name === 'dist' || e.name.startsWith('.') ? [] : walk(full);
+    return SCAN_EXTENSIONS.some((ext) => e.name.endsWith(ext)) ? [full] : [];
+  });
+const walkApps = (dir) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const full = join(dir, e.name);
+    if (e.isDirectory()) return SAUTES.has(e.name) || e.name.startsWith('.') ? [] : walkApps(full);
     return SCAN_EXTENSIONS.some((ext) => e.name.endsWith(ext)) ? [full] : [];
   });
 let scanned;
@@ -479,8 +501,16 @@ if (SCAN_ROOT !== undefined) {
   scanned = [SOURCE_FIXTURE];
   scanDescription = rel(SOURCE_FIXTURE);
 } else {
-  scanned = [join(app, 'index.html'), join(app, 'sw.template.js'), ...walk(join(app, 'src')), ...walk(join(app, 'public')), ...walk(join(app, 'i18n'))];
-  scanDescription = 'apps/buyer-pwa — index.html, sw.template.js, src/, public/, i18n/ (' + SCAN_EXTENSIONS.join(' ') + ')';
+  const apps = join(REPO_ROOT !== undefined ? REPO_ROOT : root, 'apps');
+  scanned = walkApps(apps);
+  scanDescription =
+    `${rel(apps)}/ — every file of every app (${SCAN_EXTENSIONS.join(' ')}), skipping only folders named ` +
+    [...SAUTES].map(([nom, raison]) => `${nom} (${raison})`).join(', ') +
+    ', and every folder whose name starts with a dot (tool caches and settings)';
+}
+if (scanned.length === 0) {
+  console.error(`copy-lint-inline-refus: COULD NOT RUN — the raw scan read no file under ${scanDescription}. A scan of nothing proves nothing.`);
+  process.exit(2);
 }
 const lint = await loadLintData();
 const REGISTER_TOKENS = lint.bannedRegisterTokens.filter((t) => !BANNED_WORDS.test(t));
