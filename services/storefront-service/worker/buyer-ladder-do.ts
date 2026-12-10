@@ -1,4 +1,5 @@
 import { estRestauration, restauration } from './restauration.js';
+import { estRemise, remise } from './remise-a-zero.js';
 import {
   appliquerRefus,
   cleAcheteur,
@@ -155,6 +156,7 @@ export class BuyerLadderDO {
 
   async fetch(request: Request): Promise<Response> {
     if (estRestauration(request)) return restauration(request, this.state);
+    if (estRemise(request)) return remise(request, this.state);
     const { pathname } = new URL(request.url);
 
     /**

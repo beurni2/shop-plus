@@ -111,6 +111,12 @@ export interface WriteAuthEnv {
    * nothing. UNSET ⇒ the door is 401 for everyone.
    */
   readonly RESTAURATION_CLE?: string;
+  /**
+   * REMISE-A-ZERO — the fresh-start door's key, built like RESTAURATION_CLE:
+   * no `_NEXT` twin, made by the remise-a-zero workflow for one run, put at
+   * its start and deleted at its end. UNSET ⇒ the door is 401 for everyone.
+   */
+  readonly REMISE_A_ZERO_CLE?: string;
 }
 
 /** A write is any request whose method is not a safe read method. */
@@ -215,6 +221,19 @@ export async function restaurationAutorisee(request: Request, env: WriteAuthEnv)
   const auth = request.headers.get('Authorization') ?? '';
   const provided = auth.startsWith('Bearer ') ? auth.slice('Bearer '.length) : '';
   const cle = env.RESTAURATION_CLE ?? '';
+  const egale = await timingSafeEqual(provided, cle);
+  return cle.length > 0 && egale;
+}
+
+/**
+ * REMISE-A-ZERO — the fresh-start door's gate: `Authorization: Bearer`
+ * against REMISE_A_ZERO_CLE alone, with the same three properties as the
+ * rewind door's gate above.
+ */
+export async function remiseAZeroAutorisee(request: Request, env: WriteAuthEnv): Promise<boolean> {
+  const auth = request.headers.get('Authorization') ?? '';
+  const provided = auth.startsWith('Bearer ') ? auth.slice('Bearer '.length) : '';
+  const cle = env.REMISE_A_ZERO_CLE ?? '';
   const egale = await timingSafeEqual(provided, cle);
   return cle.length > 0 && egale;
 }

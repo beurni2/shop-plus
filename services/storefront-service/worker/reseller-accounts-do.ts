@@ -1,4 +1,5 @@
 import { estRestauration, restauration } from './restauration.js';
+import { estRemise, remise } from './remise-a-zero.js';
 import { CLE_SANS_ADRESSE } from '../src/limite.js';
 import {
   ResellerAccessChangeSchema,
@@ -557,6 +558,7 @@ export class ResellerAccountsDO {
 
   async fetch(request: Request): Promise<Response> {
     if (estRestauration(request)) return restauration(request, this.state);
+    if (estRemise(request)) return remise(request, this.state);
     const { pathname } = new URL(request.url);
 
     /* ── PUBLIC (routed through index.ts without a key, like checkout) ────── */

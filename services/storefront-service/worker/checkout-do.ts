@@ -1,4 +1,5 @@
 import { estRestauration, restauration } from './restauration.js';
+import { estRemise, remise } from './remise-a-zero.js';
 import {
   RESERVATION_TTL_MS,
   decideReservation,
@@ -180,6 +181,7 @@ export class CheckoutDO {
 
   async fetch(request: Request): Promise<Response> {
     if (estRestauration(request)) return restauration(request, this.state);
+    if (estRemise(request)) return remise(request, this.state);
     const { pathname } = new URL(request.url);
 
     // ── quote-instance ops (idFromName(quoteId)) ─────────────────────────────

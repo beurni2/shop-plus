@@ -49,8 +49,18 @@ import {
   unauthorized,
   progressWriter,
   restaurationAutorisee,
+  remiseAZeroAutorisee,
   type WriteAuthEnv,
 } from './auth.js';
+import {
+  REMISE_PREFIX,
+  compterPhotos,
+  lireDemandeRemise,
+  redemarrageRemiseConfirme,
+  viderPhotos,
+  type SeauRemise,
+  type VuRemise,
+} from './remise-a-zero.js';
 
 /**
  * THE COMBINED WORKER (STOREFRONT-DEPLOY-1, founder ruling: one combined Worker).
@@ -400,6 +410,111 @@ async function porteRestauration(request: Request, env: Env): Promise<Response> 
 }
 
 /**
+ * REMISE-A-ZERO — THE BOOKS THE FRESH-START DOOR EMPTIES, by binding name,
+ * fixed here and never read from env: all thirteen SQLite books of
+ * wrangler.toml (a test holds the three lists equal: this one, the file's and
+ * the workflow's). Unlike the rewind door, none is left out — a fresh start
+ * leaves no book behind, the accounts included.
+ */
+const CLASSES_REMISE = [
+  'STOREFRONT',
+  'LISTING',
+  'CHECKOUT',
+  'ORDER',
+  'DISPATCH',
+  'RESELLER',
+  'LADDER',
+  'COMPTES',
+  'ATTRIBUTION_LOCK',
+  'WISHLIST',
+  'DLQ',
+  'PAYMENT_GROUP',
+  'COMPTES_CLIENTES',
+] as const;
+type ClasseRemise = (typeof CLASSES_REMISE)[number];
+
+/** What the fresh-start door's log line may add: its book, its act and, once the whole body passed, the object's fingerprint. Never its id. */
+const VUE_REMISE = new WeakMap<Response, VuRemise>();
+
+/** The fresh-start prefix, read exactly as `cheminRestauration` reads its own. */
+function cheminRemise(pathname: string): boolean {
+  if (pathname.includes(REMISE_PREFIX)) return true;
+  return pathname
+    .split('/')
+    .map((segment) => decodeSur(segment) ?? segment)
+    .join('/')
+    .includes(REMISE_PREFIX);
+}
+
+/**
+ * REMISE-A-ZERO — THE FRESH-START DOOR, `POST /ops/remise-a-zero`, the
+ * founder's remise-a-zero workflow run alone, behind its own one-run key
+ * `REMISE_A_ZERO_CLE`. It empties ONE object, named by its Cloudflare id,
+ * and restarts it; or it counts or empties one page of the photo store. Every
+ * field is checked by name before anything is touched (worker/remise-a-zero.ts).
+ */
+async function porteRemiseAZero(request: Request, env: Env): Promise<Response> {
+  // ONE key, no `_NEXT` twin: it lives for one workflow run, like the rewind key.
+  if (!(await remiseAZeroAutorisee(request, env))) return unauthorized();
+  if (request.method !== 'POST') {
+    return Response.json({ ok: false, raison: 'methode_refusee' }, { status: 405, headers: { Allow: 'POST' } });
+  }
+  const vu: VuRemise = {};
+  const res = await remiseAZero(request, env, vu);
+  VUE_REMISE.set(res, vu);
+  return res;
+}
+
+async function remiseAZero(request: Request, env: Env, vu: VuRemise): Promise<Response> {
+  let corps: unknown;
+  try {
+    corps = JSON.parse(await request.text());
+  } catch {
+    corps = null;
+  }
+  const lu = lireDemandeRemise(corps, CLASSES_REMISE, vu);
+  if ('refus' in lu) return Response.json({ ok: false, ...lu.refus }, { status: 400 });
+  const demande = lu.demande;
+  if (demande.action === 'compter-photos' || demande.action === 'vider-photos') {
+    // The service's R2BucketLike names only put and get; the native binding also lists and deletes.
+    const seau = env.BUCKET as unknown as SeauRemise | undefined;
+    if (seau === undefined) return Response.json({ ok: false, raison: 'photos_indisponibles' }, { status: 503 });
+    return Response.json(demande.action === 'vider-photos' ? await viderPhotos(seau) : await compterPhotos(seau, demande.curseur));
+  }
+  const { id, action } = demande;
+  const classe = demande.classe as ClasseRemise;
+  const ns = env[classe];
+  if (ns === undefined) return Response.json({ ok: false, raison: 'classe_indisponible' }, { status: 503 });
+  let objetId: DurableObjectId;
+  try {
+    objetId = ns.idFromString(id);
+  } catch {
+    // An id this book never made: refused before anything is reached.
+    return Response.json({ ok: false, raison: 'champ_invalide', champ: 'id' }, { status: 400 });
+  }
+  const empreinte = await empreinteDe(classe, id);
+  vu.empreinte = empreinte;
+  // A new request with no body and no header: never the caller's key.
+  const appel = ns.get(objetId).fetch(`https://do${REMISE_PREFIX}${action}`, { method: 'POST' });
+  let res: Response;
+  try {
+    res = await appel;
+  } catch (e) {
+    if (action === 'redemarrer') {
+      return redemarrageRemiseConfirme(e)
+        ? Response.json({ ok: true, redemarre: true, empreinte }, { status: 202 })
+        : Response.json({ ok: false, raison: 'redemarrage_non_confirme' }, { status: 503 });
+    }
+    return Response.json({ ok: false, raison: 'appel_echoue' }, { status: 500 });
+  }
+  if (res.status >= 200 && res.status < 300) {
+    const corpsRendu = (await res.json()) as Record<string, unknown>;
+    return Response.json({ ...corpsRendu, empreinte }, { status: res.status });
+  }
+  return res;
+}
+
+/**
  * THE SERVICE'S LOG — every path this Worker answers, as a template. A line
  * names the template, never the path: a path can carry a reseller's shop
  * name, a buyer's map tile or a list's key. A literal template comes before
@@ -485,6 +600,7 @@ const ROUTES: readonly string[] = [
   '/buyer/delete',
   '/buyer/accounts/recovery-code',
   '/ops/restauration',
+  '/ops/remise-a-zero',
 ];
 
 type IdsRoute = { orderId?: string; quoteId?: string; groupId?: string };
@@ -529,10 +645,10 @@ export default {
     const { route, ids } = routeDe(new URL(request.url).pathname);
     const method = METHODES.has(request.method) ? request.method : 'OTHER';
     let res: Response;
-    let restauration: { classe: string; action: string } | undefined;
+    let restauration: VuRemise | undefined;
     try {
       const brut = await repondre(request, env);
-      restauration = VUE_RESTAURATION.get(brut);
+      restauration = VUE_RESTAURATION.get(brut) ?? VUE_REMISE.get(brut);
       res = sansCacheParDefaut(origineAccordee(request, brut));
     } catch (e) {
       // Said once, then thrown on unchanged: the caller gets the runtime's own answer.
@@ -574,6 +690,8 @@ async function repondre(request: Request, env: Env): Promise<Response> {
     // every ceiling, key and route: no pass-through, today's or a later one,
     // can carry it in.
     if (cheminRestauration(pathname)) return Response.json({ ok: false, raison: 'introuvable' }, { status: 404 });
+    // REMISE-A-ZERO — the same for the fresh start's object side.
+    if (cheminRemise(pathname)) return Response.json({ ok: false, raison: 'introuvable' }, { status: 404 });
 
     // ═══ LIMITE-ANONYME-1 — THE ANONYMOUS CREATE DOORS SHARE ONE CEILING ═══
     // A new quote, a new order and a new liste are the buyer's anonymous
@@ -674,6 +792,8 @@ async function repondre(request: Request, env: Env): Promise<Response> {
 
     // RESTAURATION-1 — the rewind door: its own one-run key, never a session.
     if (pathname === '/ops/restauration') return porteRestauration(request, env);
+    // REMISE-A-ZERO — the fresh-start door: its own one-run key, never a session.
+    if (pathname === '/ops/remise-a-zero') return porteRemiseAZero(request, env);
 
     // ═══ TUILES-PROXY (AUDIT-SHOP-2 F-24) — THE BUYER'S MAP TILES, PUBLIC AND READ-ONLY ═══
     // Above every gate on purpose: a buyer holds no key. The route matches its

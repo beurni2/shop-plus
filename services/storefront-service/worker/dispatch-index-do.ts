@@ -25,6 +25,7 @@
 
 import { provenance } from '@shop-plus/observability';
 import { estRestauration, restauration } from './restauration.js';
+import { estRemise, remise } from './remise-a-zero.js';
 import { journalService, nomErreur } from './order-do.js';
 
 export const DISPATCH_INDEX_NAME = 'dispatch-orders';
@@ -141,6 +142,7 @@ export class DispatchIndexDO {
 
   async fetch(request: Request): Promise<Response> {
     if (estRestauration(request)) return restauration(request, this.state);
+    if (estRemise(request)) return remise(request, this.state);
     if (!this.range) {
       await this.state.blockConcurrencyWhile(async () => {
         await rangerUneFois(this.state.storage);
