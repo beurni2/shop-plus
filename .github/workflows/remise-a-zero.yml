@@ -1,0 +1,160 @@
+name: remise-a-zero
+
+# THE FRESH START (founder's card, 2026-12-10 16:43 UTC: « All three apps and
+# the fund desk »). Empties every storefront book once — shops, listings,
+# quotes, orders, the dispatch and reseller indexes, refusal records,
+# accounts, lists, parked webhooks, grouped payments — and the photo store,
+# so the first real buyer lands in empty books. It changes no other app;
+# each app has its own run.
+#
+#   · compter → counts each book's objects and those holding data, and the
+#               photos. Changes no book and no photo.
+#   · effacer → counts, empties every object of every book through the
+#               Worker's door POST /ops/remise-a-zero and restarts it, empties
+#               the photo store, then counts again. Needs « confirmation » to
+#               be EFFACER TOUT. There is no way back.
+#
+# Cloudflare says which objects exist (scripts/remise-a-zero.mjs asks its API
+# with the deploy key); the Worker empties them. The photos can only be
+# counted through the door, so BOTH actions put the door's key on the Worker:
+# a fresh value made for THIS run, put at the start of the act and always
+# deleted by the last step, which goes red if it cannot prove the key is gone.
+# Emptying again is safe, so a run that stops half-way is finished by another.
+#
+# Only from main's newest commit with ci green on it, and only once the
+# founder approves the run (`production`). Each run writes two versions of the
+# live Worker with the same code (the key put, the key delete): right after
+# it, « the version before the current one » in the rollback workflow is this
+# run's, not the previous release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "compter changes nothing · effacer empties every storefront book and every photo (no way back)"
+        required: true
+        type: choice
+        options:
+          - compter
+          - effacer
+      confirmation:
+        description: "For effacer only: type EFFACER TOUT"
+        required: false
+        type: string
+
+# `actions: read` and `pull-requests: read` are for the guard alone: it asks
+# GitHub whether ci is green on this commit.
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+# ONE QUEUE FOR THE SERVICE: the release, the rollback, the rewind, the
+# payment-key rotation and this run of the same Worker never run at once. A
+# run in flight is never cancelled.
+concurrency:
+  group: storefront-service
+  cancel-in-progress: false
+
+jobs:
+  remise-a-zero:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # A run that hangs is stopped; the last step still removes the key.
+    timeout-minutes: 30
+    # Nothing changes live until the founder approves this run.
+    environment: production
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Only main's newest commit, green in ci, can act on the live Worker
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release-guard.sh
+      - name: effacer needs EFFACER TOUT
+        env:
+          ACTION: ${{ inputs.action }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          if [ "$ACTION" = "effacer" ] && [ "$CONFIRMATION" != "EFFACER TOUT" ]; then
+            echo "::error title=Not confirmed::effacer needs the confirmation EFFACER TOUT, typed exactly. Nothing was changed."
+            exit 1
+          fi
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0 (what the moving v4 resolves to)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      # wrangler comes from the lock file; the platform-contracts grant is the
+      # scoped one ci.yml explains (a temp gitconfig only this step reads,
+      # deleted after; nothing written when the secret is unset).
+      - name: Install (frozen lockfile) with a scoped platform-contracts grant, discarded after
+        env:
+          GIT_CONFIG_GLOBAL: ${{ runner.temp }}/platform-contracts.gitconfig
+          PLATFORM_CONTRACTS_READ_TOKEN: ${{ secrets.PLATFORM_CONTRACTS_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "${PLATFORM_CONTRACTS_READ_TOKEN}" ]; then
+            B="https://x-access-token:${PLATFORM_CONTRACTS_READ_TOKEN}@github.com/beurni2/platform-contracts"
+            git config --global url."$B".insteadOf "https://github.com/beurni2/platform-contracts"
+            git config --global --add url."$B".insteadOf "git@github.com:beurni2/platform-contracts"
+            git config --global --add url."$B".insteadOf "ssh://git@github.com/beurni2/platform-contracts"
+          fi
+          trap 'rm -f "$GIT_CONFIG_GLOBAL"' EXIT
+          pnpm install --frozen-lockfile --filter @shop-plus/storefront-service
+      # The key lives in this one shell: made here, masked here, piped onto the
+      # Worker (never an argument, which `ps` would show), handed to the driver
+      # through its environment, and never to a later step. The address is
+      # rollback.yml's for this Worker.
+      - name: One key for this run, then count, and for effacer empty every book and every photo
+        working-directory: services/storefront-service
+        timeout-minutes: 25
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ACTION: ${{ inputs.action }}
+          BASE: https://storefront-service.ilboudobernard2.workers.dev
+          WORKER_SCRIPT: storefront-service
+          CLASSES: '{"STOREFRONT":"StorefrontDO","LISTING":"ListingDO","CHECKOUT":"CheckoutDO","ORDER":"OrderDO","DISPATCH":"DispatchIndexDO","RESELLER":"ResellerFeedDO","LADDER":"BuyerLadderDO","COMPTES":"ResellerAccountsDO","ATTRIBUTION_LOCK":"AttributionLockDO","WISHLIST":"WishlistDO","DLQ":"DeadLetterDO","PAYMENT_GROUP":"PaymentGroupDO","COMPTES_CLIENTES":"BuyerAccountsDO"}'
+          PHOTOS: "1"
+        run: |
+          set -euo pipefail
+          echo "### remise-a-zero: $ACTION on storefront-service" >> "$GITHUB_STEP_SUMMARY"
+          CLE="$(openssl rand -hex 32)"
+          echo "::add-mask::$CLE"
+          # Refused while the newest version is not the live one (after a rollback).
+          printf '%s' "$CLE" | pnpm exec wrangler secret put REMISE_A_ZERO_CLE || { echo "::error title=The key could not be put::Nothing was changed. While a rolled-back version is live Cloudflare refuses to change a key: release the fix from main first, then start a new run."; exit 1; }
+          CLE="$CLE" node ../../scripts/remise-a-zero.mjs "$ACTION"
+      # ALWAYS, whatever happened above. No tool installed means the key step
+      # never ran, so no key was written. Otherwise the Worker's key list is
+      # read into a file (a list that cannot be read is red, never « absent »),
+      # the key is deleted if the list holds it, the list is read again, and
+      # the run is red if it cannot be read or still holds the key.
+      - name: Remove the run's key from the Worker, whatever happened
+        if: always()
+        working-directory: services/storefront-service
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ ! -x node_modules/.bin/wrangler ]; then
+            echo "The tools were never installed, so this run wrote no key: nothing to remove."
+            exit 0
+          fi
+          LISTE="$RUNNER_TEMP/remise-a-zero-liste.json"
+          trap 'rm -f "$LISTE"' EXIT
+          if ! pnpm exec wrangler secret list > "$LISTE"; then
+            echo "::error title=The fresh-start key may still be on the Worker::its list of keys could not be read. Remove REMISE_A_ZERO_CLE by hand now: Cloudflare dashboard, Workers & Pages, storefront-service, Settings, Variables and Secrets."
+            exit 1
+          fi
+          if grep -q '"name": *"REMISE_A_ZERO_CLE"' "$LISTE"; then
+            printf 'y\n' | pnpm exec wrangler secret delete REMISE_A_ZERO_CLE || { echo "::error title=The fresh-start key is still on the Worker::the delete of REMISE_A_ZERO_CLE failed. Remove it by hand now: Cloudflare dashboard, Workers & Pages, storefront-service, Settings, Variables and Secrets."; exit 1; }
+          fi
+          if ! pnpm exec wrangler secret list > "$LISTE"; then
+            echo "::error title=The fresh-start key may still be on the Worker::its list of keys could not be read after the delete. Remove REMISE_A_ZERO_CLE by hand now: Cloudflare dashboard, Workers & Pages, storefront-service, Settings, Variables and Secrets."
+            exit 1
+          fi
+          if grep -q '"name": *"REMISE_A_ZERO_CLE"' "$LISTE"; then
+            echo "::error title=The fresh-start key is still on the Worker::REMISE_A_ZERO_CLE is still listed. Remove it by hand now: Cloudflare dashboard, Workers & Pages, storefront-service, Settings, Variables and Secrets."
+            exit 1
+          fi
+          echo "REMISE_A_ZERO_CLE is not on the Worker (the list read after the delete says so): the door is shut."

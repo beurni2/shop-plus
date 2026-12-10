@@ -57,6 +57,7 @@
  */
 
 import { estRestauration, restauration } from './restauration.js';
+import { estRemise, remise } from './remise-a-zero.js';
 
 export const RESELLER_FEED_NAME = 'reseller-feed';
 const ROW_PREFIX = 'row:';
@@ -303,6 +304,7 @@ export class ResellerFeedDO {
 
   async fetch(request: Request): Promise<Response> {
     if (estRestauration(request)) return restauration(request, this.state);
+    if (estRemise(request)) return remise(request, this.state);
     if (!this.range) {
       await this.state.blockConcurrencyWhile(async () => {
         await rangerVentesUneFois(this.state.storage);

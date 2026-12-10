@@ -1,4 +1,5 @@
 import { estRestauration, restauration } from './restauration.js';
+import { estRemise, remise } from './remise-a-zero.js';
 import { timingSafeEqual } from './auth.js';
 import { PlatformEventSchema, QuoteSchema } from '@platform/contracts';
 import { decideBuyerRung } from '@shop-plus/commerce-core';
@@ -341,6 +342,7 @@ export class PaymentGroupDO {
 
   async fetch(request: Request): Promise<Response> {
     if (estRestauration(request)) return restauration(request, this.state);
+    if (estRemise(request)) return remise(request, this.state);
     const { pathname } = new URL(request.url);
     if (request.method === 'POST' && pathname === '/entry/pay') {
       const args = (await request.json().catch(() => null)) as PayArgs | null;

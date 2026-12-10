@@ -1,6 +1,22 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-10 · The fresh start on Shop+ — a one-time erase of all test data, built, on the branch, not merged, not run
+
+**Founder.** His ask (2026-12-10 16:36 UTC): the orders, suppliers, earnings and the rest were only for testing, erase everything so the apps start fresh. His card « All three apps and the fund desk » (16:43 UTC): erase in Boutik+, Séra, Shop+ and the fund desk. In Séra this is a one-time exception to the never-erase custody record, for test data only. Nothing runs before his « go » and his tap on each run.
+
+**What changed.** storefront-service: all 13 books (the accounts books included) and the photo store get the door; the class list sits in worker/index.ts so the buyer-accounts isolation law test stays green untouched. Lane integrated as `08ef0b4`.
+- *The driver* `scripts/remise-a-zero.mjs` (the same file in all four repos): asks Cloudflare which objects exist for this Worker and class, restarts each, empties it through the door, restarts it again, counts before and after; stops before erasing on any setup failure; safe to run again. Prints counts only, never an id.
+- *The workflow* `remise-a-zero.yml`: `compter` (counts) or `effacer` (needs EFFACER TOUT); the guard first; `production` approval; the door key made for this run only, always deleted and proven gone.
+
+**Evidence.** storefront-service 1826 tests, attribution-service 45 green (lane); new e2e 9/9 re-run after the verifier fix; 3 mutations caught. The ONE fresh-context verifier (all four repos, read-only): no blocker. Its two important points were fixed once: a timer job could write after the erase (the driver now restarts each object BEFORE emptying it as well as after), and the apps can refill each other while not all are empty (run order below, then a count in all four). Minor points: the object list now also stops on an empty page; the photo bin's daily sweep report comes back in the Boutik+ bucket by design.
+
+**Run order once he says go (each run waits for his tap).** Merge and release the door in each repo, then `effacer` in Shop+, Boutik+, Séra, then the fund desk; then `compter` in all four; `effacer` again wherever data shows. The test phones keep their own copy: clear each app's data after (supplier, reseller, rider apps; buyer site storage).
+
+**Still open.** The door and workflow are for this one fresh start: remove them in a follow-up once the counts show empty. Cloudflare's 30-day rewind is not relied on to undo an erase: treat it as permanent.
+
+---
+
 ## 2026-12-09 · Batch 25 on Shop+ — canon 3.40.0, shop texts narrowed to let ordinary words pass, at most 100 reseller sign-ups a day, never-admitted accounts erased on their day, IPv6 callers counted by their /48, a busy accounts book never makes a buyer wait, the release chain read whole · coordinator + lane P45 · on the branch, NOT merged, NOT deployed
 
 **Founder.** His card « Yes, narrow them in batch 25 » (2026-12-09 13:49 UTC): shop texts must let « Livré par Séra », « pique-nique » and a run of sizes like « 36 38 40 42 » pass. His card « Yes, start batch 25 » (16:21 UTC) = build batch 25, the last audit batch. His card « Yes, all of them » (18:02 UTC): the six batch 25 choices and nine lines of words. For Shop+: (1) reseller sign-up and login count an IPv6 caller by its /48; (4) at most 100 reseller sign-ups a day, and an account nobody admitted is erased 30 days after its sign-up or its last code (her history kept, the id range unchanged); (5) a landline written as two groups of four is refused unless both halves are years from 1900 to 2099, the second not before the first; and the line for a day that reached its sign-up limit. Build only: nothing merges or deploys before his word on the batch report.

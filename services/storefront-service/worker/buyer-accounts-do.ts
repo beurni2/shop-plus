@@ -1,4 +1,5 @@
 import { estRestauration, restauration } from './restauration.js';
+import { estRemise, remise } from './remise-a-zero.js';
 import { cleAcheteur, familleDuNumero } from '@shop-plus/commerce-core';
 import { CLE_SANS_ADRESSE } from '../src/limite.js';
 import {
@@ -219,6 +220,7 @@ export class BuyerAccountsDO {
 
   async fetch(request: Request): Promise<Response> {
     if (estRestauration(request)) return restauration(request, this.state);
+    if (estRemise(request)) return remise(request, this.state);
     const { pathname } = new URL(request.url);
     if (request.method !== 'POST') return refus('not_found', 404);
 

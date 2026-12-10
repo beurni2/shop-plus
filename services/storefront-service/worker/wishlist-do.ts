@@ -31,6 +31,7 @@
  */
 
 import { estRestauration, restauration } from './restauration.js';
+import { estRemise, remise } from './remise-a-zero.js';
 import {
   applyListeUpdate,
   applyOffert,
@@ -81,6 +82,7 @@ export class WishlistDO {
 
   async fetch(request: Request): Promise<Response> {
     if (estRestauration(request)) return restauration(request, this.state);
+    if (estRemise(request)) return remise(request, this.state);
     const { pathname } = new URL(request.url);
 
     if (request.method === 'POST' && pathname === '/entry/create') {
