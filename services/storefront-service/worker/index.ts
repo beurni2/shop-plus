@@ -15,8 +15,8 @@ import {
   PlatformEventSchema,
   TransitMessageV1Schema,
 } from '@platform/contracts';
-import { DispatchIndexDO, DISPATCH_INDEX_NAME, PAGE_DISPATCH } from './dispatch-index-do.js';
-import { ResellerFeedDO, RESELLER_FEED_NAME, compteCommeLivree } from './reseller-feed-do.js';
+import { DispatchIndexDO, DISPATCH_INDEX_NAME, PAGE_DISPATCH, estEntretienDispatch } from './dispatch-index-do.js';
+import { ResellerFeedDO, RESELLER_FEED_NAME, compteCommeLivree, estEntretienFlux } from './reseller-feed-do.js';
 import { WishlistDO, mintListeToken } from './wishlist-do.js';
 import { LISTE_REF, LISTE_TOKEN, depassePlafond, validateListeCreate, validateListeUpdate } from '../src/wishlist-core.js';
 import { BuyerLadderDO, ladderNames, ladderTenu } from './buyer-ladder-do.js';
@@ -57,6 +57,7 @@ import {
   compterPhotos,
   lireDemandeRemise,
   redemarrageRemiseConfirme,
+  resumerLecture,
   viderPhotos,
   type SeauRemise,
   type VuRemise,
@@ -433,6 +434,13 @@ const CLASSES_REMISE = [
 ] as const;
 type ClasseRemise = (typeof CLASSES_REMISE)[number];
 
+/** Per book, the keys it writes by itself on waking (its own housekeeping, never a person's record); a book not named writes none. */
+const ENTRETIEN_REMISE: Partial<Readonly<Record<ClasseRemise, (cle: string) => boolean>>> = {
+  DISPATCH: estEntretienDispatch,
+  RESELLER: estEntretienFlux,
+};
+const aucunEntretien = (): boolean => false;
+
 /** What the fresh-start door's log line may add: its book, its act and, once the whole body passed, the object's fingerprint. Never its id. */
 const VUE_REMISE = new WeakMap<Response, VuRemise>();
 
@@ -506,6 +514,12 @@ async function remiseAZero(request: Request, env: Env, vu: VuRemise): Promise<Re
         : Response.json({ ok: false, raison: 'redemarrage_non_confirme' }, { status: 503 });
     }
     return Response.json({ ok: false, raison: 'appel_echoue' }, { status: 500 });
+  }
+  if (action === 'lire') {
+    // Counts only leave the Worker: the object's key names stop here.
+    const resume = res.status === 200 ? resumerLecture(await res.json().catch(() => undefined), ENTRETIEN_REMISE[classe] ?? aucunEntretien) : undefined;
+    if (resume === undefined) return Response.json({ ok: false, raison: 'lecture_illisible' }, { status: 502 });
+    return Response.json({ ok: true, lu: true, ...resume, empreinte }, { status: 200 });
   }
   if (res.status >= 200 && res.status < 300) {
     const corpsRendu = (await res.json()) as Record<string, unknown>;

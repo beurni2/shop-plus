@@ -9,6 +9,8 @@ import { Miniflare } from 'miniflare';
 import { unstable_readConfig } from 'wrangler';
 import { afterAll, describe, expect, it } from 'vitest';
 import { MOT_DE_PASSE, OPS_SECRET, cleC, boutiqueDe, seance, type Seance } from './seance';
+import { estEntretienDispatch } from '../worker/dispatch-index-do';
+import { estEntretienFlux } from '../worker/reseller-feed-do';
 
 /**
  * ═══ REMISE-A-ZERO — THE FRESH START (founder's card, 2026-12-10 16:43 UTC:
@@ -335,6 +337,7 @@ describe('the door opens only with its own key, and reaches nothing otherwise', 
         for (const corps of [
           { classe: 'STOREFRONT', id: reel, action: 'effacer' },
           { classe: 'STOREFRONT', id: reel, action: 'redemarrer' },
+          { classe: 'STOREFRONT', id: reel, action: 'lire' },
           { action: 'vider-photos' },
           { action: 'compter-photos' },
         ]) {
@@ -505,6 +508,68 @@ describe('effacer then redemarrer empties a real, written object of EACH of the 
   }, LIMITE);
 });
 
+describe('lire says, as counts only, what an object holds, and changes nothing', () => {
+  it('every written book answers its entries; after the erase and the service’s own reads, every object holds nothing or only its own housekeeping', async () => {
+    const m = monde();
+    const p = await peupler(m);
+    await new Promise((r) => setTimeout(r, 1_500));
+    const avant = tenus(m.dir);
+    const lireTout = async (): Promise<Record<string, { entrees: number; entretien: number; plus: boolean }>> => {
+      const out: Record<string, { entrees: number; entretien: number; plus: boolean }> = {};
+      for (const [liaison, os] of Object.entries(objets(m.dir))) {
+        out[liaison] = { entrees: 0, entretien: 0, plus: false };
+        for (const { id } of os) {
+          const r = await porte(m, { classe: liaison, id, action: 'lire' });
+          expect(r.status, `${liaison} lire ${r.text}`).toBe(200);
+          expect(Object.keys(r.json).sort()).toEqual(['alarme', 'cles', 'empreinte', 'entretien', 'lu', 'ok', 'plus']);
+          expect(r.json).toMatchObject({ ok: true, lu: true, empreinte: empreinte(liaison, id) });
+          // Counts and the fingerprint only: no key name ever leaves the Worker.
+          expect(Object.values(r.json).filter((v) => typeof v === 'string')).toEqual([empreinte(liaison, id)]);
+          out[liaison]!.entrees += (r.json['cles'] as number) - (r.json['entretien'] as number);
+          out[liaison]!.entretien += r.json['entretien'] as number;
+          out[liaison]!.plus ||= r.json['plus'] === true;
+        }
+      }
+      return out;
+    };
+
+    const plein = await lireTout();
+    for (const liaison of Object.keys(DECLARES)) expect(plein[liaison]!.entrees, `${liaison} holds entries`).toBeGreaterThan(0);
+    expect(tenus(m.dir), 'lire changed nothing').toEqual(avant);
+    // Asked again, every book answers the same counts: the first read added and removed nothing.
+    expect(await lireTout()).toEqual(plein);
+
+    for (const [liaison, os] of Object.entries(objets(m.dir))) {
+      for (const { id } of os) {
+        expect((await porte(m, { classe: liaison, id, action: 'effacer' })).status).toBe(200);
+        expect((await porte(m, { classe: liaison, id, action: 'redemarrer' })).status).toBe(202);
+      }
+    }
+    expect((await porte(m, { action: 'vider-photos' })).status).toBe(200);
+    // The live books were read after the erase (her app, the console, the buyer site): the same reads here.
+    expect(await lectures(m, p)).toEqual({
+      boutique: 404, commande: false, dispatch: 0, dlq: 0, liste: 404, groupe: 404, revendeuse: 401, cliente: 401, photo: 404,
+    });
+    const vide = await lireTout();
+    for (const liaison of Object.keys(DECLARES)) {
+      // One read writes, by design: a buyer's login try on the emptied book is counted against her number
+      // (the wrong-try limit). That is the only entry the reads leave; every other book holds nothing or its housekeeping.
+      const attendues = liaison === 'COMPTES_CLIENTES' ? 1 : 0;
+      expect(vide[liaison], `${liaison}: nothing but its own housekeeping`).toEqual({ entrees: attendues, entretien: vide[liaison]!.entretien, plus: false });
+    }
+    // Waking the emptied reseller feed (the read wakes it too) lets it write its own notes again, as on the live list.
+    expect(vide['RESELLER']!.entretien, 'the woken reseller feed wrote its housekeeping notes').toBeGreaterThan(0);
+  }, LIMITE);
+
+  it('the housekeeping rules name only the two indexes’ own notes, never an order, a sale or a code', () => {
+    for (const cle of ['rangement:parDate', 'reveil-adresses', 'reveil-adresses-version']) expect(estEntretienDispatch(cle), cle).toBe(true);
+    for (const cle of ['dispatch:ord-1', 'parDate:2026-12-11:ord-1', 'rangement:', 'reveil-adresses:x', 'row:x']) expect(estEntretienDispatch(cle), cle).toBe(false);
+    for (const cle of ['purge:codes-retires', 'rattrapage:livrees', 'rangement:ventes']) expect(estEntretienFlux(cle), cle).toBe(true);
+    for (const cle of ['row:x', 'livree:x', 'livrees:x', 'vente:x', 'codehash:x', 'resellercode:x', 'rangement:parDate', 'purge:', 'rattrapage:livrees:x'])
+      expect(estEntretienFlux(cle), cle).toBe(false);
+  });
+});
+
 /* ═══════════════════════════ the photo store ═══════════════════════════ */
 
 describe('the photo store is counted and emptied over the whole bucket, one page of 1000 at a time', () => {
@@ -565,7 +630,7 @@ describe('the photo store is counted and emptied over the whole bucket, one page
  * exactly when its own storage file holds a row. It never claims anything
  * about Cloudflare's timing (its count can lag; the driver says so).
  */
-async function standIn(m: Monde): Promise<{ url: string; lectures: string[] }> {
+async function standIn(m: Monde, figee = false): Promise<{ url: string; lectures: string[] }> {
   const etat = { url: '', lectures: [] as string[] };
   const NS = Object.entries(DECLARES).map(([liaison, classe]) => ({ liaison, classe, id: `ns-${liaison.toLowerCase()}` }));
   const server = createServer((req, res) => {
@@ -592,7 +657,8 @@ async function standIn(m: Monde): Promise<{ url: string; lectures: string[] }> {
     if (n !== undefined) {
       const tous = objets(m.dir)[n.liaison] ?? [];
       const at = Number(u.searchParams.get('cursor') ?? '0');
-      const page = tous.slice(at, at + 1).map((o) => ({ id: o.id, hasStoredData: o.tient }));
+      // Frozen: as the live list behaved for hours on 2026-12-11, still marking every emptied object.
+      const page = tous.slice(at, at + 1).map((o) => ({ id: o.id, hasStoredData: figee || o.tient }));
       return envoyer({ success: true, result: page, result_info: { count: page.length, cursor: at + 1 < tous.length ? String(at + 1) : '' } });
     }
     return envoyer({ success: false, errors: [{ code: 7003 }] }, 404);
@@ -656,6 +722,41 @@ describe('end to end: the workflow’s driver empties every live book and the ph
     const encore = await conduire('effacer', env);
     expect(encore.code, encore.out).toBe(0);
     expect(tenus(m.dir)).toEqual(Object.fromEntries(Object.keys(DECLARES).map((l) => [l, 0])));
+  }, LIMITE);
+
+  it('compter with the run’s key asks every object the list marks: before the erase it says which hold entries and changes nothing; after it, under a list still marking them all, none does', async () => {
+    const m = monde();
+    const p = await peupler(m);
+    await new Promise((r) => setTimeout(r, 1_500));
+    const stand = await standIn(m, true);
+    const url = (await m.mf.ready).toString().replace(/\/$/, '');
+    const classes = /CLASSES: '(\{[^']+\})'/.exec(readFileSync(WORKFLOW, 'utf8'))![1]!;
+    const env = { CLOUDFLARE_API_TOKEN: 'cf-token', CF_API_BASE: stand.url, WORKER_SCRIPT: 'storefront-service', CLASSES: classes, PHOTOS: '1', BASE: url, CLE };
+    const avant = tenus(m.dir);
+
+    const plein = await conduire('compter', env);
+    expect(plein.code, plein.out).toBe(0);
+    for (const liaison of Object.keys(DECLARES)) {
+      expect(plein.out).toMatch(new RegExp(`storefront-service · ${liaison} asked one by one: of (\\d+) marked, \\d+ hold nothing, \\d+ hold only their own housekeeping, [1-9]\\d* hold entries \\([1-9]\\d* in all\\)`));
+    }
+    expect(plein.out).toContain('the list marks still hold entries');
+    expect(tenus(m.dir), 'compter changed nothing').toEqual(avant);
+    for (const os of Object.values(objets(m.dir))) for (const o of os) expect(plein.out, 'no object id is printed').not.toContain(o.id);
+
+    expect((await conduire('effacer', env)).code).toBe(0);
+    const vide = await conduire('compter', env);
+    expect(vide.code, vide.out).toBe(0);
+    for (const liaison of Object.keys(DECLARES)) {
+      expect(vide.out).toMatch(new RegExp(`storefront-service · ${liaison} asked one by one: of (\\d+) marked, \\d+ hold nothing, \\d+ hold only their own housekeeping, 0 hold entries \\(0 in all\\)`));
+    }
+    expect(vide.out).not.toContain('still hold entries');
+
+    // Then a buyer tries to log in on the emptied book: her try is counted, and the next count says so.
+    await lectures(m, p);
+    const apres = await conduire('compter', env);
+    expect(apres.code, apres.out).toBe(0);
+    expect(apres.out).toMatch(/storefront-service · COMPTES_CLIENTES asked one by one: of 1 marked, 0 hold nothing, 0 hold only their own housekeeping, 1 hold entries \(1 in all\)/);
+    expect(apres.out).toContain('1 object(s) the list marks still hold entries');
   }, LIMITE);
 
   it('a wrong door key, or a Worker with no such book, stops the run before anything is emptied', async () => {

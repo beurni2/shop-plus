@@ -8,7 +8,11 @@ name: remise-a-zero
 # each app has its own run.
 #
 #   · compter → counts each book's objects and those holding data, and the
-#               photos. Changes no book and no photo.
+#               photos, then asks each object the list marks what it holds
+#               (read only, through the same door: Cloudflare's list kept
+#               marking emptied objects for hours, seen 2026-12-11).
+#               Changes no entry and no photo (waking the reseller feed
+#               lets it write its own housekeeping notes, as any visit does).
 #   · effacer → counts, empties every object of every book through the
 #               Worker's door POST /ops/remise-a-zero and restarts it, empties
 #               the photo store, then counts again. Needs « confirmation » to
