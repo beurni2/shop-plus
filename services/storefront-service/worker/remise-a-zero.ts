@@ -11,7 +11,11 @@
  *    checked first in its `fetch()`, before any route of its own, in all
  *    thirteen classes. `effacer` reads the object's bookmark (the moment just
  *    before), takes off its alarm and erases all of its storage; `redemarrer`
- *    restarts it, so nothing it still held in memory can be written back.
+ *    restarts it, so nothing it still held in memory can be written back;
+ *    `lire` changes nothing and says what the object holds now (its keys
+ *    and whether a timer is set), because Cloudflare's own list kept
+ *    marking emptied objects for hours (seen 2026-12-11) and only the
+ *    object itself can say it is empty.
  *    Only the Worker's door builds these paths: the Worker answers 404 to
  *    every incoming path that holds the prefix.
  *  · THE WORKER SIDE — the check of every field against the fixed list of
@@ -30,7 +34,9 @@
 
 export const REMISE_PREFIX = '/__remise-a-zero/';
 
-const ACTIONS = ['effacer', 'redemarrer'] as const;
+const ACTIONS = ['effacer', 'redemarrer', 'lire'] as const;
+/** `lire` reads at most this many keys: enough to tell an empty object from one still holding entries. */
+export const LIRE_MAX = 1000;
 const CHAMPS: ReadonlySet<string> = new Set(['classe', 'id', 'action']);
 /** A Durable Object id as Cloudflare writes it: 64 lowercase hex. */
 const ID = /^[0-9a-f]{64}$/;
@@ -57,6 +63,14 @@ export async function remise(request: Request, state: DurableObjectState): Promi
     // Never delivered while the abort works: an answer here means the object did not restart.
     return json({ ok: false, raison: 'redemarrage_absent' }, 500);
   }
+  if (action === 'lire') {
+    // This branch writes nothing. Waking an object runs its constructor, and the reseller feed's
+    // then writes its own housekeeping receipts and arms its catch-up timer, as any visit does;
+    // the Worker counts those as housekeeping. The names go back to the Worker alone, which answers counts.
+    const cles = [...(await state.storage.list({ limit: LIRE_MAX + 1 })).keys()];
+    const alarme = (await state.storage.getAlarm()) !== null;
+    return json({ ok: true, cles, alarme }, 200);
+  }
   if (action !== 'effacer') return json({ ok: false, raison: 'introuvable' }, 404);
   const storage = state.storage;
   // The moment just before, for the run's record. Local storage answers the zero bookmark.
@@ -74,7 +88,7 @@ export async function remise(request: Request, state: DurableObjectState): Promi
 // ── the Worker side ─────────────────────────────────────────────────────────
 
 export type DemandeRemise =
-  | { readonly action: 'effacer' | 'redemarrer'; readonly classe: string; readonly id: string }
+  | { readonly action: 'effacer' | 'redemarrer' | 'lire'; readonly classe: string; readonly id: string }
   | { readonly action: 'compter-photos'; readonly curseur?: string }
   | { readonly action: 'vider-photos' };
 
@@ -129,7 +143,24 @@ export function lireDemandeRemise(body: unknown, classes: readonly string[], vu:
   vu.action = action;
   const inconnu = inconnuParmi(b, CHAMPS);
   if (inconnu !== undefined) return inconnu;
-  return { demande: { classe, id, action: action as 'effacer' | 'redemarrer' } };
+  return { demande: { classe, id, action: action as 'effacer' | 'redemarrer' | 'lire' } };
+}
+
+/**
+ * What `lire` found, as counts: never a key's name. `entretien` counts the
+ * keys the object writes by itself on waking (its own housekeeping, never a
+ * person's record): the Worker names them per book, beside each book's keys.
+ * Undefined when the object's answer is not one `lire` gives.
+ */
+export function resumerLecture(
+  corps: unknown,
+  estEntretien: (cle: string) => boolean,
+): { cles: number; entretien: number; plus: boolean; alarme: boolean } | undefined {
+  if (typeof corps !== 'object' || corps === null) return undefined;
+  const { cles, alarme } = corps as { cles?: unknown; alarme?: unknown };
+  if (!Array.isArray(cles) || !cles.every((k) => typeof k === 'string') || typeof alarme !== 'boolean') return undefined;
+  const vus = (cles as string[]).slice(0, LIRE_MAX);
+  return { cles: vus.length, entretien: vus.filter(estEntretien).length, plus: cles.length > LIRE_MAX, alarme };
 }
 
 /** The stub call failing because the object aborted itself for this door. */

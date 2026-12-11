@@ -1,6 +1,27 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-11 · The fresh start: a count asks each object Cloudflare's list still marks what it holds, read only
+
+**Why.** The erase run (2026-12-10 22:51 UTC) answered « emptied » for 378 of 378 objects and took the photos to 0. Yet the count run 2026-12-11 16:00 UTC still found Cloudflare's list marking 235 objects as holding data (shops 7, lists 45, quotes 163, orders 12, dispatch 1, reseller feed 1, buyer accounts 1, attribution locks 5). That is the same figure as at 23:50 UTC, so it had not moved in 16 hours, and no object count had grown, so nothing new was made. His card « Yes, check inside them » (17:04 UTC): add a read-only count to the door, release it, then ask each marked object.
+
+**What changed.**
+- *The door* (`POST /ops/remise-a-zero`, same one-run key) takes a third action, `lire`. The object lists its own key names (up to 1000) and whether it keeps a timer. Only the Worker sees the names: it answers counts (names, how many are the book's own housekeeping, more than 1000, timer) and the fingerprint. The door's own branch writes nothing. Waking an object runs its constructor, and the reseller feed's constructor then writes its own housekeeping notes and arms its catch-up timer, as any visit does.
+- *Housekeeping, named per book:*
+  - dispatch index: its tidy receipt and its address-wake notes, which its every visit writes;
+  - reseller feed: its old-code purge receipt, its catch-up receipt and its sales-tidy receipt, which it writes on waking.
+
+  Every other name counts as an entry. That includes a buyer's wrong login try on an emptied accounts book: the try counter is a real entry made after the erase, not test data.
+- *The driver* `scripts/remise-a-zero.mjs` (the same file in all four repos): `compter` (which already puts the key for the photos) asks every marked object. It prints, per book, how many hold nothing, only a timer, only their own housekeeping, or entries (« at least » past 1000 names). Entries or a timer are a notice: effacer empties them. An object it cannot read turns the count red.
+
+**Evidence.** Red first: 2 of 11 failed on the old code. Storefront 168 files, 1828 tests green; after the review fixes, the fresh-start e2e 12/12. Every written book answers entries and is unchanged; read again it answers the same counts. After the erase, the photo emptying and the service's own reads (her app, the console, the buyer site), every book holds nothing or only its own housekeeping, except the buyer's one login-try entry. The woken reseller feed holds its own notes. Typecheck green. Mutation caught, with its anchor matched and the code restored: the dispatch tidy receipt dropped from its housekeeping rule. The rules are pinned against orders, sales, codes and rows.
+
+The ONE fresh-context verifier (four repos, read-only) found no blocker. Its important point was handled here: the comments said « nothing writes », yet waking the reseller feed writes its housekeeping. The door comment and workflow header now say so, and a test asserts it. The minor points were handled once (see the platform journal).
+
+**Still open.** Release the storefront (his tap), count with the key, erase again where entries show. Then remove the door and workflow in a follow-up.
+
+---
+
 ## 2026-12-11 · The fresh start: a key that has not reached every Cloudflare place yet is asked again, not counted as a refusal
 
 **Why.** The Séra erase (2026-12-11 00:49 UTC) put its one-time key, saw the door accept it once, then listed the books and began. The first 5 custody objects, asked within 3 seconds of that, answered 401: Cloudflare places not yet told the new key. They changed nothing; the other 12 custody and 7 parcel objects were emptied. The 5 counted as refusals, the custody step went red, and the logistics step after it was skipped. (Shop+ and Boutik+ list far more before starting, which gave the key time to spread.)
