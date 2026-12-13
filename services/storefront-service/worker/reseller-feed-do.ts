@@ -57,7 +57,6 @@
  */
 
 import { estRestauration, restauration } from './restauration.js';
-import { estRemise, remise } from './remise-a-zero.js';
 
 export const RESELLER_FEED_NAME = 'reseller-feed';
 const ROW_PREFIX = 'row:';
@@ -173,15 +172,6 @@ const HORLOGE = 24;
 const PAGE_VENTES = 40;
 /** The receipt of the one-time indexing of the rows stored before the time key existed. */
 const RECU_VENTES = 'rangement:ventes';
-
-/**
- * The keys this feed writes by itself when it wakes, never a sale: the purge
- * receipt, the catch-up receipt and the tidy receipt. The fresh-start door's
- * `lire` counts them apart (an emptied feed woken by any call writes them).
- */
-export function estEntretienFlux(cle: string): boolean {
-  return cle === PURGE_RECEIPT || cle === RATTRAPAGE_RECU || cle === RECU_VENTES;
-}
 /** 127 rows and the receipt: one put of 128 keys, the most one storage write accepts. */
 const LOT_RANGEMENT = 127;
 
@@ -313,7 +303,6 @@ export class ResellerFeedDO {
 
   async fetch(request: Request): Promise<Response> {
     if (estRestauration(request)) return restauration(request, this.state);
-    if (estRemise(request)) return remise(request, this.state);
     if (!this.range) {
       await this.state.blockConcurrencyWhile(async () => {
         await rangerVentesUneFois(this.state.storage);
