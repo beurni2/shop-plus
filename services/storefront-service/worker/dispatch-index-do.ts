@@ -25,7 +25,6 @@
 
 import { provenance } from '@shop-plus/observability';
 import { estRestauration, restauration } from './restauration.js';
-import { estRemise, remise } from './remise-a-zero.js';
 import { journalService, nomErreur } from './order-do.js';
 
 export const DISPATCH_INDEX_NAME = 'dispatch-orders';
@@ -81,15 +80,6 @@ interface RecuRangement {
 const MARCHE = 'reveil-adresses';
 /** The release that last reached the end of the book; older releases ignore it. */
 const MARCHE_VERSION = 'reveil-adresses-version';
-
-/**
- * The keys this book writes by itself when it wakes, never an order: the
- * tidy receipt and the address walk's progress. The fresh-start door's
- * `lire` counts them apart (an emptied book woken by any read writes them).
- */
-export function estEntretienDispatch(cle: string): boolean {
-  return cle === RECU_RANGEMENT || cle === MARCHE || cle === MARCHE_VERSION;
-}
 
 interface Marche {
   readonly curseur?: string;
@@ -151,7 +141,6 @@ export class DispatchIndexDO {
 
   async fetch(request: Request): Promise<Response> {
     if (estRestauration(request)) return restauration(request, this.state);
-    if (estRemise(request)) return remise(request, this.state);
     if (!this.range) {
       await this.state.blockConcurrencyWhile(async () => {
         await rangerUneFois(this.state.storage);
