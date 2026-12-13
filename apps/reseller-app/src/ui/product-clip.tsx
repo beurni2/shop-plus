@@ -50,8 +50,8 @@ export const CLIP_NATIF_DISPONIBLE = EXPO_VIDEO !== null;
  * opportunités, on ma vitrine ») — the ≤ 6 s product clip, on a PHONE.
  *
  * WHY A NATIVE MODULE EXISTS HERE AT ALL, stated because it cost a build: this
- * app had no video capability whatsoever. `expo-video` (~57.0.3, the version
- * Expo's own `bundledNativeModules.json` pairs with SDK 57 — read, not guessed)
+ * app had no video capability whatsoever. `expo-video` (~58.0.14 since SDK 58, the version
+ * Expo's own `bundledNativeModules.json` pairs with the SDK — read, not guessed)
  * is a native module, so this screen cannot arrive as an over-the-air update;
  * the founder authorized the rebuild explicitly.
  *
