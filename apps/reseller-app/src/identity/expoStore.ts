@@ -4,7 +4,7 @@
  *
  * WHY THESE TWO MODULES, confirmed against the installed SDK rather than assumed from
  * the general rule (`node_modules/expo/bundledNativeModules.json`, SDK 58):
- *   expo-file-system  ~58.0.17  expo-crypto  ~58.0.9
+ *   expo-file-system  ~58.0.17 (58.0.18 installed)  expo-crypto  ~58.0.9
  * Both are FIRST-PARTY EXPO SDK modules, so Expo Go ships their native halves by
  * definition and this reaches the founder over the air with no rebuild. A community
  * module would have been the riskier choice on that exact point.

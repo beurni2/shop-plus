@@ -1,6 +1,14 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-13 · The reseller app moves to Expo SDK 58, so it opens in today's Expo Go
+
+**Why.** His iPhone Expo Go is 58.0.8 and opens only SDK 58 projects; every published reseller update said « Not compatible with this version of Expo Go ». His card (2026-12-13 17:12 UTC): « Yes, move all three to 58 ».
+
+**What changed.** `apps/reseller-app/package.json`: every Expo module, React 19.3.0, React Native 0.88.2, react-native-svg 15.16.0 and react-native-webview 14.0.1 at the pins `expo@58.1.2/bundledNativeModules.json` names. No dependency added or removed. React Native 0.88 types, no behaviour change: scroll and text refs use `ScrollViewInstance` / `TextInputInstance`; `findNodeHandle` may now answer `undefined`, so the two call sites pass `?? null` to the existing `handle === null` guard (undefined used to slip past it); the « Ventes » list header and footer take `undefined` for « nothing » (the list checks them by truthiness, so it renders the same). Lockfile: the stale optional peer `@expo/dom-webview` 57 entry dropped so pnpm resolves 58.0.2. The allow-list test pins SDK 58; PREVIEW.md says SDK 58; the expo-file-system double's write roads were re-read on 58.0.18 (same behaviour; only new refusal is a move onto its own source, which the outbox never does).
+
+**Evidence.** Reseller app 112 files / 1051 tests (the screen walks included) and typecheck clean; `expo export` Android and iOS bundles (854/856 modules), sdkVersion 58.0.0. Gate board (TURBO_FORCE, CI=true, PW_EXECUTABLE on the sandbox's shell): 20/21 test tasks first; the storefront's 3 cross-app files failed only because Boutik+'s offer and media bundles were not built beside this clone, then 40/40 once built; the recorded-answers gate re-run 116 files / 1219 tests and its negative exit 1; buyer site Playwright 378 passed, 2 failed (cliente.spec :474 and :909, the known fallback-font reds that pass on GitHub). Payload budgets OK. The ONE fresh-context verifier (three repos): no blocker; its points (two false comment lines in the allow-list test, the double's line cite) fixed once.
+
 ## 2026-12-11 · The fresh start: a count asks each object Cloudflare's list still marks what it holds, read only
 
 **Why.** The erase run (2026-12-10 22:51 UTC) answered « emptied » for 378 of 378 objects and took the photos to 0. Yet the count run 2026-12-11 16:00 UTC still found Cloudflare's list marking 235 objects as holding data (shops 7, lists 45, quotes 163, orders 12, dispatch 1, reseller feed 1, buyer accounts 1, attribution locks 5). That is the same figure as at 23:50 UTC, so it had not moved in 16 hours, and no object count had grown, so nothing new was made. His card « Yes, check inside them » (17:04 UTC): add a read-only count to the door, release it, then ask each marked object.

@@ -95,7 +95,7 @@ describe('the typeface substrate (Archivo, Latin) — data only, loads nothing',
 
 describe('the approved dependencies (founder rulings) — nothing else', () => {
   // EXPO-57-1 (founder 2026-09-05: « go sdk ») — every version below is what
-  // `expo@57.0.20/bundledNativeModules.json` pins for SDK 58, read from the
+  // `expo@57.0.20/bundledNativeModules.json` pins for SDK 57, read from the
   // packed tarball, never guessed. The founder's Expo Go moved off SDK 54 with
   // its store update, so the WO-4.0d re-target (SDK 57 → 54) is reversed; the
   // rulings that admitted each dependency stand unchanged.
@@ -131,7 +131,7 @@ describe('the approved dependencies (founder rulings) — nothing else', () => {
     //
     // THE ONE NON-EXPO RUNTIME DEP IN THIS APP, and named as such: no first-party
     // Expo module renders arbitrary HTML, so the « prefer expo, it reaches Expo
-    // Go over the air » rule below has nothing to prefer here. 13.16.1 is what
+    // Go over the air » rule below has nothing to prefer here. 14.0.1 is what
     // `expo/bundledNativeModules.json` pins for SDK 58 — read, not guessed.
     expect(pkg.dependencies['react-native-webview']).toBe('14.0.1');
     // RESELLER-IDENTITY-1 — expo-crypto (the OS CSPRNG, replacing a Math.random mint)

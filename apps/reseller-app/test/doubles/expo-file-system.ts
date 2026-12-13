@@ -65,8 +65,9 @@ export function refuserEcritures(n = Number.POSITIVE_INFINITY): void {
 
 /**
  * P6 — THE TWO WRITE ROADS OF THE OUTBOX, as the native module walks them
- * (expo-file-system 57.0.6, re-read on 58.0.18 for SDK 58: same three roads), and a phone that dies in the middle:
- *   · `write` truncates then writes IN PLACE (`FileSystemFile.kt` :76-84):
+ * (expo-file-system 57.0.6, re-read on 58.0.18 for SDK 58: the same
+ * behaviour), and a phone that dies in the middle:
+ *   · `write` truncates then writes IN PLACE (`FileSystemFile.kt` :95-130 in 58.0.18):
  *     a death mid-write leaves a PREFIX of the new bytes (`moitie`) — or,
  *     dying right after the truncation, NOTHING: an empty file (`vide`) —
  *     the old bytes gone either way;
