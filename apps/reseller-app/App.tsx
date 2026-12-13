@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { AppState, FlatList, Image, KeyboardAvoidingView, Linking, Platform, Pressable, SafeAreaView, ScrollView, Share, StyleSheet, Text, TextInput, View, findNodeHandle } from 'react-native';
+import { AppState, FlatList, Image, KeyboardAvoidingView, Linking, Platform, Pressable, SafeAreaView, ScrollView, Share, StyleSheet, Text, TextInput, View, findNodeHandle, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 import { File } from 'expo-file-system';
 import { sharedColour, shopColour, type as t2, radius } from '@platform/ui-tokens';
 import { spacing, touch, interaction, dimension } from '@platform/ui-tokens/legacy';
@@ -210,7 +210,7 @@ function MarkupControl({
   onFocusField?: ((handle: number | null) => void) | undefined;
 }) {
   const [text, setText] = useState<string | null>(null); // null = not editing; show the value
-  const champ = useRef<TextInput>(null);
+  const champ = useRef<TextInputInstance>(null);
   /**
    * COMMIT AS SHE TYPES, and this is a correction rather than a preference.
    *
@@ -247,7 +247,7 @@ function MarkupControl({
             setText(v);
             pousser(v);
           }}
-          onFocus={() => onFocusField?.(findNodeHandle(champ.current))}
+          onFocus={() => onFocusField?.(findNodeHandle(champ.current) ?? null)}
           onBlur={() => commit(text ?? String(value))}
           onSubmitEditing={() => commit(text ?? String(value))}
           keyboardType="number-pad"
@@ -2486,7 +2486,7 @@ function AppSession({ fin, pile, onFin }: {
    * an `additionalOffset`, i.e. slack BELOW the target. The offset is the height
    * of what follows the field inside the money card.
    */
-  const ficheScroll = useRef<ScrollView>(null);
+  const ficheScroll = useRef<ScrollViewInstance>(null);
   const vitrineListe = useRef<FlatList<(typeof vitrineOffers)[number]>>(null);
   /** Enough for the ceiling note + the « Prix cliente » row + the card's foot. */
   const SOUS_LE_CHAMP = 120;
@@ -3851,7 +3851,7 @@ function AppSession({ fin, pile, onFin }: {
               showsVerticalScrollIndicator={false}
               contentContainerStyle={styles.scrollList}
               ListHeaderComponent={
-                ventesReelles.ecran.noticeKeys.length === 0 ? null : (
+                ventesReelles.ecran.noticeKeys.length === 0 ? undefined : (
                   <Card style={styles.problemeEncart}>
                     {ventesReelles.ecran.noticeKeys.map((k) => (
                       <Text key={k} style={styles.message}>{ventesReelles.ecran.noticeParams[k] === undefined ? t(k) : tf(k, ventesReelles.ecran.noticeParams[k]!)}</Text>
@@ -3876,7 +3876,7 @@ function AppSession({ fin, pile, onFin }: {
                   </View>
                 </View>
               )}
-              ListFooterComponent={ventesReelles.ecran.suiteSera ? <Text style={styles.noteLine}>{t('ventes.reel_suite')}</Text> : null}
+              ListFooterComponent={ventesReelles.ecran.suiteSera ? <Text style={styles.noteLine}>{t('ventes.reel_suite')}</Text> : undefined}
             />
           ) : (
             <ScrollView style={styles.screenScroll} contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>

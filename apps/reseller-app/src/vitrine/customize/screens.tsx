@@ -17,7 +17,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, findNodeHandle, type ImageStyle, type TextStyle, type ViewStyle } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, findNodeHandle, type ImageStyle, type ScrollViewInstance, type TextInputInstance, type TextStyle, type ViewStyle } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { t, tf } from '../../i18n';
 import { pwaColour, sharedColour, shopColour } from '@platform/ui-tokens';
@@ -760,7 +760,7 @@ function K2({ sf, onBack, onSave }: { sf: Storefront; onBack: () => void; onSave
    * fiche the same prop published a markup of 0 precisely because that field
    * committed on blur alone.
    */
-  const liste = useRef<ScrollView>(null);
+  const liste = useRef<ScrollViewInstance>(null);
   /** Enough for the field below plus « Enregistrer » and the pad under it. */
   const SOUS_LE_CHAMP = 140;
   const lever = (handle: number | null): void => {
@@ -805,7 +805,7 @@ function K2({ sf, onBack, onSave }: { sf: Storefront; onBack: () => void; onSave
 
 function CountedField({ label, value, max, onChange, onCommit, placeholder, multiline, invalid, invalidNote, onFocusField }: { label: string; value: string; max: number; onChange: (v: string) => void; onCommit?: (v: string) => void; placeholder?: string; multiline?: boolean; invalid?: boolean; invalidNote?: string; onFocusField?: ((handle: number | null) => void) | undefined }) {
   const [focused, setFocused] = useState(false);
-  const champ = useRef<TextInput>(null);
+  const champ = useRef<TextInputInstance>(null);
   return (
     <View style={S.field}>
       <View style={S.fieldHead}>
@@ -828,7 +828,7 @@ function CountedField({ label, value, max, onChange, onCommit, placeholder, mult
           setFocused(true);
           // CLAVIER-K2 — the screen owns the scroll surface and is the only
           // thing that can lift THIS row clear of the keypad.
-          onFocusField?.(findNodeHandle(champ.current));
+          onFocusField?.(findNodeHandle(champ.current) ?? null);
         }}
         onBlur={() => {
           setFocused(false);
