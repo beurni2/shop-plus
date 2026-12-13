@@ -9,6 +9,33 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 **Evidence.** Reseller app 112 files / 1051 tests (the screen walks included) and typecheck clean; `expo export` Android and iOS bundles (854/856 modules), sdkVersion 58.0.0. Gate board (TURBO_FORCE, CI=true, PW_EXECUTABLE on the sandbox's shell): 20/21 test tasks first; the storefront's 3 cross-app files failed only because Boutik+'s offer and media bundles were not built beside this clone, then 40/40 once built; the recorded-answers gate re-run 116 files / 1219 tests and its negative exit 1; buyer site Playwright 378 passed, 2 failed (cliente.spec :474 and :909, the known fallback-font reds that pass on GitHub). Payload budgets OK. The ONE fresh-context verifier (three repos): no blocker; its points (two false comment lines in the allow-list test, the double's line cite) fixed once.
 
+## 2026-12-13 · The fresh start is over: the erase door, its run and its driver are removed
+
+**Why.** The fresh start ended 2026-12-13 00:14 UTC. Of the 235 objects Cloudflare's list still marked, the last count (2026-12-12) found 234 holding nothing or only their own housekeeping. The other one is the storefront-deploy smoke check's key pointer: a price ask with no money and no order, left on every release. His card « Yes, remove them » (2026-12-13 16:25 UTC): take the door and its run out of all four apps, then merge and release with his taps.
+
+**What changed.**
+- Removed:
+  - the door `POST /ops/remise-a-zero` and its key check in `worker/auth.ts`;
+  - the photo actions and the internal path in all 13 books;
+  - every per-book housekeeping list the door used to tell housekeeping from entries;
+  - `worker/remise-a-zero.ts` and its test, the workflow and the driver.
+- `services/attribution-service/worker/attribution-lock-do.ts` and the 14 storefront files are byte for byte what they were at 28333de, before the door. The one other change in that window is kept: the test fix 36071cf.
+- New test `test/remise-a-zero-retiree.e2e.test.ts`, against the real bundle. The old one-run key is still set on the Worker.
+  - Every action at the old address answers exactly what an address that never existed answers, for every book and for photos. This holds with every key the Worker knows: checkout ops, progress (Boutik+ and Séra), payment webhook, sandbox confirm and restore.
+  - Each book, asked directly at the path the door used inside it, answers like a path that never existed. That includes the reseller book under the name that holds the account.
+  - The reseller still signs in and the photo stays.
+  - The workflow and driver are gone.
+
+**Evidence.**
+- Red first: on the door code the old key opened the door. After the removal the test passes.
+- Mutation: a door handler put back inside the reseller book only, answering only when the book holds data. The new test catches it. The first version of the test missed it, because it asked an empty book; that was the verifier's point. Anchor matched once, code restored.
+- Suites: storefront 168 files, 1819 tests, and attribution 45, all green. Gate board green except the 2 known fallback-font browser tests (378 of 380 browser tests pass); those two pass on GitHub.
+- The ONE fresh-context verifier (four repos, read only) found no blocker and nothing of the door left. Its points were handled once and never re-inspected: keys missing from the sweep, and a data check not linked to the attempts.
+
+**Still open.** Merge, then storefront-deploy from main (his tap). The one-run key was taken off the Worker at the end of every run.
+
+---
+
 ## 2026-12-11 · The fresh start: a count asks each object Cloudflare's list still marks what it holds, read only
 
 **Why.** The erase run (2026-12-10 22:51 UTC) answered « emptied » for 378 of 378 objects and took the photos to 0. Yet the count run 2026-12-11 16:00 UTC still found Cloudflare's list marking 235 objects as holding data (shops 7, lists 45, quotes 163, orders 12, dispatch 1, reseller feed 1, buyer accounts 1, attribution locks 5). That is the same figure as at 23:50 UTC, so it had not moved in 16 hours, and no object count had grown, so nothing new was made. His card « Yes, check inside them » (17:04 UTC): add a read-only count to the door, release it, then ask each marked object.

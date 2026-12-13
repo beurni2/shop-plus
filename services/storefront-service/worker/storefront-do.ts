@@ -1,5 +1,4 @@
 import { estRestauration, restauration } from './restauration.js';
-import { estRemise, remise } from './remise-a-zero.js';
 import {
   decideAddItem,
   decideRemoveItem,
@@ -85,7 +84,6 @@ export class StorefrontDO {
 
   async fetch(request: Request): Promise<Response> {
     if (estRestauration(request)) return restauration(request, this.state);
-    if (estRemise(request)) return remise(request, this.state);
     const { pathname } = new URL(request.url);
 
     // ── storefront-instance ops (idFromName(id)) ─────────────────────────────
