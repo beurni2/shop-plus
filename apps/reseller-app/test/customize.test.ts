@@ -34,7 +34,7 @@ import { StorefrontSchema, STOREFRONT_THEMES } from '@platform/contracts';
 const flat = (style: unknown): Record<string, unknown> => style as Record<string, unknown>;
 
 describe('K property pins — the Phase-0 table bytes in the runtime StyleSheet', () => {
-  it('C-K2 row: 64 min-height, pad 10/16, glyph 38 r12 soft/deep, title 14.5/700, sub 12 #64748B, divider = the hairline token (#E2E8F0; the table\u2019s #F3EDDE normalised, F-44)', () => {
+  it('C-K2 row: 64 min-height, pad 10/16, glyph 38 r12 soft/deep, title 14.5/700, sub 12 #475569, divider = the hairline token (#E2E8F0; the table\u2019s #F3EDDE normalised, F-44)', () => {
     expect(flat(S.row).minHeight).toBe(64);
     expect(flat(S.row).paddingVertical).toBe(10);
     expect(flat(S.row).paddingHorizontal).toBe(16);
@@ -42,17 +42,17 @@ describe('K property pins — the Phase-0 table bytes in the runtime StyleSheet'
     expect(flat(S.rowGlyph)).toMatchObject({ width: 38, height: 38, borderRadius: 12, backgroundColor: '#EEF2FF' });
     expect(flat(S.rowGlyphText).color).toBe('#312E81');
     expect(flat(S.rowTitle)).toMatchObject({ fontSize: 14.5, color: '#111827' });
-    expect(flat(S.rowSub)).toMatchObject({ fontSize: 12, color: '#64748B' });
+    expect(flat(S.rowSub)).toMatchObject({ fontSize: 12, color: '#475569' });
     // PERSONNALISER-JETONS-1 (F-44): the divider reads the family hairline
     // token — the table's #F3EDDE was one shade off it and had no token.
     expect(flat(S.rowDivider).borderTopColor).toBe(sharedColour.hairline);
   });
 
-  it('C-K3 counted field: r14 border 1.5 #E2E8F0, focus #3730A3, error #B91C1C, label 11/700 ls1.1', () => {
-    expect(flat(S.fieldInput)).toMatchObject({ borderRadius: 14, borderWidth: 1.5, borderColor: '#E2E8F0', fontSize: 16, paddingVertical: 14, paddingHorizontal: 15 });
+  it('C-K3 counted field: r14 border 1.5 #64748B (the pack\u2019s field boundary), focus #3730A3, error #B91C1C, label 11/700 ls1.1', () => {
+    expect(flat(S.fieldInput)).toMatchObject({ borderRadius: 14, borderWidth: 1.5, borderColor: '#64748B', fontSize: 16, paddingVertical: 14, paddingHorizontal: 15 });
     expect(flat(S.fieldInputFocus).borderColor).toBe('#3730A3');
     expect(flat(S.fieldInputError).borderColor).toBe('#B91C1C');
-    expect(flat(S.fieldLabel)).toMatchObject({ fontSize: 11, letterSpacing: 1.1, color: '#64748B' });
+    expect(flat(S.fieldLabel)).toMatchObject({ fontSize: 11, letterSpacing: 1.1, color: '#475569' });
     expect(flat(S.fieldCountLimit).color).toBe('#B45309');
   });
 
@@ -76,7 +76,7 @@ describe('K property pins — the Phase-0 table bytes in the runtime StyleSheet'
     expect(flat(S.defautPill).backgroundColor).toBe('#F1F5F9');
   });
 
-  it('C-K7 order row: min-h 62, art 44 r12, arrows and star at the 48 touch token (r9 / r12; pinned bg #EEF2FF), pills #EEF2FF/#312E81 + #F1F5F9/#64748B, épuisé opacity .62', () => {
+  it('C-K7 order row: min-h 62, art 44 r12, arrows and star at the 48 touch token (r9 / r12; pinned bg #EEF2FF), pills #EEF2FF/#312E81 + #F1F5F9/#475569, épuisé opacity .62', () => {
     expect(flat(S.orderRow).minHeight).toBe(62);
     expect(flat(S.orderRow).gap).toBe(11);
     expect(flat(S.orderArt)).toMatchObject({ width: 44, height: 44, borderRadius: 12 });

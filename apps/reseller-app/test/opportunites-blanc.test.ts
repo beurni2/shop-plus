@@ -166,6 +166,6 @@ describe('OPPORTUNITÉS-BLANC — what the white does to legibility, measured', 
     expect(bar).toContain('sharedColour.paper');
     expect(bar).toContain('borderTopColor: sharedColour.hairline');
     expect(ratio(PAPER, WHITE)).toBeLessThan(3); // a tint, not a border — said plainly
-    expect(ratio(PAPER, WHITE)).toBeGreaterThan(1.0); // still a tint, never pure white
+    expect(ratio(PAPER, WHITE)).toBeGreaterThan(1.05); // a faint tint (1.0528:1), never pure white
   });
 });

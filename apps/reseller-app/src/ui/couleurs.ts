@@ -22,7 +22,10 @@ export const sharedColour = {
   card: r4.surface,
   ink: r4.ink,
   body: r4.mutedOnSoft, // running text under a title: the pack's strong muted
-  sub: r4.muted,
+  // The pack's plain muted holds 4.5:1 only on white and canvas; secondary text
+  // here also sits on neutral pills and the Personnaliser sand grounds, so it
+  // takes the strong muted everywhere rather than fall under 4.5:1 on those.
+  sub: r4.mutedOnSoft,
   hairline: r4.border,
   hairlineStrong: r4.border,
   hairlineInput: r4.controlBorder, // the pack requires a visible field boundary
@@ -37,7 +40,7 @@ export const sharedColour = {
   dangerFg: r4.danger,
   dangerBg: r4.dangerBg,
   dangerBorder: r4.danger,
-  mutedFg: r4.muted,
+  mutedFg: r4.mutedOnSoft, // always on the neutral pill ground
   mutedBg: r4.commerceNeutral,
 } as const;
 

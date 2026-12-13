@@ -1,7 +1,7 @@
 /**
  * K-STYLES — the style values (PURE data, no react-native import) so the
  * property tests can pin them Node-side. Values are the Phase-0 table's bytes
- * (bp-K1…K5), read through the Faso Premium tokens that carry them since
+ * (bp-K1…K5), read through the app's colour roles (src/ui/couleurs.ts) since
  * PERSONNALISER-JETONS-1 (F-44); `screens.tsx` feeds this straight into
  * StyleSheet.create.
  */
@@ -13,7 +13,7 @@ import { DISPLAY_FAMILY, TEXT_FAMILY, TEXT_FAMILY_SEMIBOLD, TEXT_FAMILY_BOLD } f
 /**
  * ═══ PERSONNALISER-JETONS-1 (AUDIT-SHOP-2 F-44) — THE BYTES NO TOKEN CARRIES ═══
  *
- * Every other colour in this table is the Faso Premium token that carries its
+ * Every other colour in this table is the app colour role that carries its
  * byte (`sharedColour` / `shopColour`), so a token change reaches this screen
  * and the family DNA is enforced by construction. These are the Phase-0
  * table's bytes that NO token carries — a sand family and three soft borders
@@ -24,7 +24,7 @@ import { DISPLAY_FAMILY, TEXT_FAMILY, TEXT_FAMILY_SEMIBOLD, TEXT_FAMILY_BOLD } f
  *
  * ONE TOKEN GAP, NAMED (verifier, PERSONNALISER-JETONS-1): the quiet metadata
  * ink — chevrons, counters, the cover specs, the grip, the placeholder, the
- * icon strokes — is #8A7D6B, and the ONLY token carrying that byte is
+ * icon strokes — was #8A7D6B (now the Modern Indigo muted), and the ONLY token carrying it is
  * `sharedColour.disabledCtaFg`. It reads that token so the byte stays a
  * token's, but its ROLE is « disabled CTA foreground »: a retune of the
  * disabled button would recolour every hint glyph here. The v2 palette has no
@@ -135,7 +135,7 @@ export const K_RAW_STYLES = {
   fieldInput: {
     fontFamily: TEXT_FAMILY, fontSize: 16, color: sharedColour.ink,
     paddingVertical: 14, paddingHorizontal: 15, borderRadius: radius.art.max,
-    borderWidth: 1.5, borderColor: sharedColour.hairlineStrong, backgroundColor: sharedColour.card,
+    borderWidth: 1.5, borderColor: sharedColour.hairlineInput, backgroundColor: sharedColour.card,
   },
   fieldInputMulti: { minHeight: 88, textAlignVertical: 'top' },
   fieldInputFocus: { borderColor: shopColour.primary },
@@ -235,7 +235,7 @@ export const K_RAW_STYLES = {
   },
   /* ENTETES-B — the header cards reuse themeCard/themeCardSelected/themeCheck
      wholesale; this is the one net-new entry (the one-line whisper under the
-     name), on EXISTING palette bytes only (#6F6355 = rowSub/caps). */
+     name), on EXISTING palette roles only (sub = rowSub/caps). */
   enteteSub: { fontFamily: TEXT_FAMILY, fontSize: 12, lineHeight: 18, color: sharedColour.sub, paddingTop: 6, paddingHorizontal: 14 },
   // PERSONNALISER-HONESTY-1 — « Enregistrement… » sits where the check mark
   // would be, so the card says PENDING rather than drawing a stored state it
@@ -305,9 +305,9 @@ export const K_RAW_STYLES = {
   vPendingText: { fontFamily: TEXT_FAMILY_BOLD, fontSize: 11.5, fontWeight: '700', color: sharedColour.warnFgAlt },
   // ── A LIVE note is not a waiting one, and it must not look like one ──────
   // Same geometry as the pending pill, on the app's existing « ok » ground
-  // (`etatPillOk`, #DFEEE3). The ink is deeper than that pill's warm grey
-  // because this one carries a fact she is checking rather than a passive
-  // status: 6.98:1 on its ground, against the shipped pending pair's 5.79:1.
+  // (`etatPillOk`). The ink is deeper than that pill's grey because this one
+  // carries a fact she is checking rather than a passive status: 5.21:1 on its
+  // ground in Modern Indigo, against the pending pair's 4.72:1.
   vLivePill: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.pill, paddingVertical: 5, paddingHorizontal: 11, backgroundColor: sharedColour.okBg },
   vLiveText: { fontFamily: TEXT_FAMILY_BOLD, fontSize: 11.5, fontWeight: '700', color: sharedColour.okFg },
   vPlayBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, height: touch.minTargetPx, borderRadius: radius.buttonSecondary.min, paddingHorizontal: 14, borderWidth: 1.5, borderColor: sharedColour.hairlineStrong, backgroundColor: sharedColour.card },

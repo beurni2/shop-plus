@@ -27,7 +27,7 @@ import { groupFr } from '../money';
 /**
  * WO-FP-SHOP — the reseller kit on FASO PREMIUM (ui-tokens v1.0.0). The visual
  * layer moves off Grand Teint onto the v2 API: colour → sharedColour + shopColour
- * (the Shop+ magenta accent), type → the Bricolage/Instrument scale (families from
+ * (the Shop+ accent; Modern Indigo since 2026-12-13, through src/ui/couleurs.ts), type → the Bricolage/Instrument scale (families from
  * faso-fonts), radius → the rounded v2 geometry, motion → the seven fp* curves
  * (src/ui/motion.ts). The groups v2 defers to their own reskin slices — spacing,
  * touch, interaction, money, skeleton — resolve to /legacy VERBATIM. Warm paper,
@@ -543,7 +543,7 @@ const styles = StyleSheet.create({
     fontWeight: w(t2.scale.heroMoney.wght),
     fontVariant: ['tabular-nums'],
   },
-  // On-accent variant (the gains pending hero, frame L648–649 — light on magenta).
+  // On-accent variant (the gains pending hero, frame L648–649 — light on the accent).
   amountHeroLabelAccent: { color: shopColour.onPrimary, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size) },
   amountHeroAccent: {
     color: shopColour.onPrimary,
@@ -567,7 +567,7 @@ const styles = StyleSheet.create({
   // shrinks a child by default: a label longer than the room left would run
   // past the chip instead of wrapping inside it.
   chipText: { fontFamily: TEXT_FAMILY_BOLD, fontSize: t2.scale.pill.size, fontWeight: w(t2.scale.pill.wght), flexShrink: 1 },
-  skeleton: { backgroundColor: skeletonToken.bg, borderRadius: radius.tile, minHeight: spacing.xl },
+  skeleton: { backgroundColor: sharedColour.dim, borderRadius: radius.tile, minHeight: spacing.xl },
   emptyState: { alignItems: 'center', paddingVertical: spacing.xxl },
   emptyGlyph: { alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xs },
   emptyTitle: { color: sharedColour.ink, fontFamily: DISPLAY_FAMILY, fontSize: rmax(t2.scale.view.size), fontWeight: w(t2.scale.view.wght), textAlign: 'center' },

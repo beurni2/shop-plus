@@ -4156,7 +4156,7 @@ const styles = StyleSheet.create({
     minHeight: touch.minTargetPx,
     minWidth: touch.minTargetPx + spacing.xl,
     borderWidth: interaction.hairline.medium,
-    borderColor: sharedColour.hairlineStrong,
+    borderColor: sharedColour.hairlineInput,
     borderRadius: rmax(radius.buttonSecondary),
     paddingHorizontal: spacing.md,
     textAlign: 'right',
@@ -4797,7 +4797,7 @@ const styles = StyleSheet.create({
   profilInput: {
     minHeight: touch.minTargetPx,
     borderWidth: interaction.hairline.medium,
-    borderColor: sharedColour.hairlineStrong,
+    borderColor: sharedColour.hairlineInput,
     borderRadius: rmax(radius.buttonSecondary),
     paddingHorizontal: spacing.md,
     color: sharedColour.ink,
