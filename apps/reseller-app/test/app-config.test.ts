@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { sharedColour } from '@platform/ui-tokens';
+import { sharedColour } from '../src/ui/couleurs';
 
 /**
  * CONFIG-APP-1 (AUDIT-SHOP-2 F-77) — the app manifest tells the truth about the

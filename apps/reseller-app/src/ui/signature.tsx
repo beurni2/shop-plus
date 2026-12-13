@@ -1,5 +1,6 @@
 import { Image, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { sharedColour, shopColour, type as t2, radius } from '@platform/ui-tokens';
+import { type as t2, radius } from '@platform/ui-tokens';
+import { sharedColour, shopColour } from './couleurs';
 import { spacing, interaction, band, money, dimension } from '@platform/ui-tokens/legacy';
 import { DISPLAY_FAMILY, TEXT_FAMILY, TEXT_FAMILY_BOLD } from './faso-fonts';
 import { IconCoche } from './icons';

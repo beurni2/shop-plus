@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { pwaColour, sharedColour, shopColour } from '@platform/ui-tokens';
+import { pwaColour } from '@platform/ui-tokens';
+import { sharedColour, shopColour } from '../src/ui/couleurs';
 import { K_RAW_STYLES, K_SANS_JETON } from '../src/vitrine/customize/k-styles';
 
 /**

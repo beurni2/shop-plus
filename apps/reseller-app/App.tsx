@@ -3,7 +3,8 @@ import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { AppState, FlatList, Image, KeyboardAvoidingView, Linking, Platform, Pressable, SafeAreaView, ScrollView, Share, StyleSheet, Text, TextInput, View, findNodeHandle, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 import { File } from 'expo-file-system';
-import { sharedColour, shopColour, type as t2, radius } from '@platform/ui-tokens';
+import { type as t2, radius } from '@platform/ui-tokens';
+import { sharedColour, shopColour } from './src/ui/couleurs';
 import { spacing, touch, interaction, dimension } from '@platform/ui-tokens/legacy';
 import { DISPLAY_FAMILY, TEXT_FAMILY, TEXT_FAMILY_BOLD } from './src/ui/faso-fonts';
 import { IconAccueil, IconChevron, IconProduits, IconGains, IconProfil, IconVitrine, IconCoche, IconVoix, IconTelephone, IconCle, IconOeil } from './src/ui/icons';
@@ -4155,7 +4156,7 @@ const styles = StyleSheet.create({
     minHeight: touch.minTargetPx,
     minWidth: touch.minTargetPx + spacing.xl,
     borderWidth: interaction.hairline.medium,
-    borderColor: sharedColour.hairlineStrong,
+    borderColor: sharedColour.hairlineInput,
     borderRadius: rmax(radius.buttonSecondary),
     paddingHorizontal: spacing.md,
     textAlign: 'right',
@@ -4796,7 +4797,7 @@ const styles = StyleSheet.create({
   profilInput: {
     minHeight: touch.minTargetPx,
     borderWidth: interaction.hairline.medium,
-    borderColor: sharedColour.hairlineStrong,
+    borderColor: sharedColour.hairlineInput,
     borderRadius: rmax(radius.buttonSecondary),
     paddingHorizontal: spacing.md,
     color: sharedColour.ink,

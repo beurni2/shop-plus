@@ -15,7 +15,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { sharedColour } from '@platform/ui-tokens';
+import { sharedColour } from '../src/ui/couleurs';
 import {
   DEFAULT_STOREFRONT,
   FEATURED_CAP,
@@ -34,49 +34,49 @@ import { StorefrontSchema, STOREFRONT_THEMES } from '@platform/contracts';
 const flat = (style: unknown): Record<string, unknown> => style as Record<string, unknown>;
 
 describe('K property pins — the Phase-0 table bytes in the runtime StyleSheet', () => {
-  it('C-K2 row: 64 min-height, pad 10/16, glyph 38 r12 soft/deep, title 14.5/700, sub 12 #6F6355, divider = the hairline token (#EDE4D3; the table\u2019s #F3EDDE normalised, F-44)', () => {
+  it('C-K2 row: 64 min-height, pad 10/16, glyph 38 r12 soft/deep, title 14.5/700, sub 12 #475569, divider = the hairline token (#E2E8F0; the table\u2019s #F3EDDE normalised, F-44)', () => {
     expect(flat(S.row).minHeight).toBe(64);
     expect(flat(S.row).paddingVertical).toBe(10);
     expect(flat(S.row).paddingHorizontal).toBe(16);
     expect(flat(S.row).gap).toBe(13);
-    expect(flat(S.rowGlyph)).toMatchObject({ width: 38, height: 38, borderRadius: 12, backgroundColor: '#F8E4EC' });
-    expect(flat(S.rowGlyphText).color).toBe('#701134');
-    expect(flat(S.rowTitle)).toMatchObject({ fontSize: 14.5, color: '#1C1710' });
-    expect(flat(S.rowSub)).toMatchObject({ fontSize: 12, color: '#6F6355' });
+    expect(flat(S.rowGlyph)).toMatchObject({ width: 38, height: 38, borderRadius: 12, backgroundColor: '#EEF2FF' });
+    expect(flat(S.rowGlyphText).color).toBe('#312E81');
+    expect(flat(S.rowTitle)).toMatchObject({ fontSize: 14.5, color: '#111827' });
+    expect(flat(S.rowSub)).toMatchObject({ fontSize: 12, color: '#475569' });
     // PERSONNALISER-JETONS-1 (F-44): the divider reads the family hairline
     // token — the table's #F3EDDE was one shade off it and had no token.
     expect(flat(S.rowDivider).borderTopColor).toBe(sharedColour.hairline);
   });
 
-  it('C-K3 counted field: r14 border 1.5 #E5DCC9, focus #A31D4E, error #C4574B, label 11/700 ls1.1', () => {
-    expect(flat(S.fieldInput)).toMatchObject({ borderRadius: 14, borderWidth: 1.5, borderColor: '#E5DCC9', fontSize: 16, paddingVertical: 14, paddingHorizontal: 15 });
-    expect(flat(S.fieldInputFocus).borderColor).toBe('#A31D4E');
-    expect(flat(S.fieldInputError).borderColor).toBe('#C4574B');
-    expect(flat(S.fieldLabel)).toMatchObject({ fontSize: 11, letterSpacing: 1.1, color: '#6F6355' });
-    expect(flat(S.fieldCountLimit).color).toBe('#7A5104');
+  it('C-K3 counted field: r14 border 1.5 #64748B (the pack\u2019s field boundary), focus #3730A3, error #B91C1C, label 11/700 ls1.1', () => {
+    expect(flat(S.fieldInput)).toMatchObject({ borderRadius: 14, borderWidth: 1.5, borderColor: '#64748B', fontSize: 16, paddingVertical: 14, paddingHorizontal: 15 });
+    expect(flat(S.fieldInputFocus).borderColor).toBe('#3730A3');
+    expect(flat(S.fieldInputError).borderColor).toBe('#B91C1C');
+    expect(flat(S.fieldLabel)).toMatchObject({ fontSize: 11, letterSpacing: 1.1, color: '#475569' });
+    expect(flat(S.fieldCountLimit).color).toBe('#B45309');
   });
 
-  it('C-K4 cover slot: h120 r20; dashed #DDD2BC/#FCF9F2; error #C4574B/#F8E1DE; track 190×4 #ECE3D1 + bar #A31D4E', () => {
+  it('C-K4 cover slot: h120 r20; dashed #DDD2BC/#FCF9F2; error #B91C1C/#FEF2F2; track 190×4 #ECE3D1 + bar #3730A3', () => {
     expect(flat(S.coverSlot)).toMatchObject({ height: 120, borderRadius: 20 });
     expect(flat(S.coverSlotDashed)).toMatchObject({ borderWidth: 1.5, borderColor: '#DDD2BC', backgroundColor: '#FCF9F2' });
-    expect(flat(S.coverSlotError)).toMatchObject({ borderColor: '#C4574B', backgroundColor: '#F8E1DE' });
+    expect(flat(S.coverSlotError)).toMatchObject({ borderColor: '#B91C1C', backgroundColor: '#FEF2F2' });
     expect(flat(S.coverTrack)).toMatchObject({ width: 190, height: 4, backgroundColor: '#ECE3D1' });
-    expect(flat(S.coverBar).backgroundColor).toBe('#A31D4E');
+    expect(flat(S.coverBar).backgroundColor).toBe('#3730A3');
   });
 
-  it('C-K5 segments: piste #ECE3D1 r14 p4, seg h38 r11 13/700; C-K6 theme card r18, rest 1.5 #E0D6C2, selected 2 #A31D4E + check 26; swatches 20 r99', () => {
+  it('C-K5 segments: piste #ECE3D1 r14 p4, seg h38 r11 13/700; C-K6 theme card r18, rest 1.5 #64748B, selected 2 #3730A3 + check 26; swatches 20 r99', () => {
     expect(flat(S.segTrack)).toMatchObject({ backgroundColor: '#ECE3D1', borderRadius: 14, padding: 4 });
     expect(flat(S.segBtn)).toMatchObject({ height: 48, borderRadius: 11 }); // CIBLES-TACTILES-1 (F-45): the touch token, not the table's 38
     expect(flat(S.segText).fontSize).toBe(13);
     expect(flat(S.themeCard).borderRadius).toBe(18);
-    expect(flat(S.themeCardRest)).toMatchObject({ borderWidth: 1.5, borderColor: '#E0D6C2' });
-    expect(flat(S.themeCardSelected)).toMatchObject({ borderWidth: 2, borderColor: '#A31D4E' });
-    expect(flat(S.themeCheck)).toMatchObject({ width: 26, height: 26, backgroundColor: '#A31D4E' });
+    expect(flat(S.themeCardRest)).toMatchObject({ borderWidth: 1.5, borderColor: '#64748B' });
+    expect(flat(S.themeCardSelected)).toMatchObject({ borderWidth: 2, borderColor: '#3730A3' });
+    expect(flat(S.themeCheck)).toMatchObject({ width: 26, height: 26, backgroundColor: '#3730A3' });
     expect(flat(S.swatch)).toMatchObject({ width: 20, height: 20 });
-    expect(flat(S.defautPill).backgroundColor).toBe('#EFE8DA');
+    expect(flat(S.defautPill).backgroundColor).toBe('#F1F5F9');
   });
 
-  it('C-K7 order row: min-h 62, art 44 r12, arrows and star at the 48 touch token (r9 / r12; pinned bg #F8E4EC), pills #F8E4EC/#701134 + #EFE8DA/#6F6355, épuisé opacity .62', () => {
+  it('C-K7 order row: min-h 62, art 44 r12, arrows and star at the 48 touch token (r9 / r12; pinned bg #EEF2FF), pills #EEF2FF/#312E81 + #F1F5F9/#475569, épuisé opacity .62', () => {
     expect(flat(S.orderRow).minHeight).toBe(62);
     expect(flat(S.orderRow).gap).toBe(11);
     expect(flat(S.orderArt)).toMatchObject({ width: 44, height: 44, borderRadius: 12 });
@@ -84,17 +84,17 @@ describe('K property pins — the Phase-0 table bytes in the runtime StyleSheet'
     // pressables under the token; both now read `touch.minTargetPx`.
     expect(flat(S.arrowBtn)).toMatchObject({ width: 48, height: 48, borderRadius: 9 });
     expect(flat(S.starBtn)).toMatchObject({ width: 48, height: 48, borderRadius: 12 });
-    expect(flat(S.starBtnPinned).backgroundColor).toBe('#F8E4EC');
-    expect(flat(S.unePill).backgroundColor).toBe('#F8E4EC');
-    expect(flat(S.unePillText).color).toBe('#701134');
-    expect(flat(S.epuisePill).backgroundColor).toBe('#EFE8DA');
+    expect(flat(S.starBtnPinned).backgroundColor).toBe('#EEF2FF');
+    expect(flat(S.unePill).backgroundColor).toBe('#EEF2FF');
+    expect(flat(S.unePillText).color).toBe('#312E81');
+    expect(flat(S.epuisePill).backgroundColor).toBe('#F1F5F9');
     expect(flat(S.orderRowEpuise).opacity).toBe(0.62);
   });
 
-  it('C-K8 CTA 54 r16 #A31D4E, disabled #DDD5C3/#8A7D6B (checkbox/danger pins left with the K6 editor, founder order 2026-08-13)', () => {
-    expect(flat(S.cta)).toMatchObject({ height: 54, borderRadius: 16, backgroundColor: '#A31D4E' });
-    expect(flat(S.ctaDisabled).backgroundColor).toBe('#DDD5C3');
-    expect(flat(S.ctaTextDisabled).color).toBe('#8A7D6B');
+  it('C-K8 CTA 54 r16 #3730A3, disabled #E2E8F0/#64748B (checkbox/danger pins left with the K6 editor, founder order 2026-08-13)', () => {
+    expect(flat(S.cta)).toMatchObject({ height: 54, borderRadius: 16, backgroundColor: '#3730A3' });
+    expect(flat(S.ctaDisabled).backgroundColor).toBe('#E2E8F0');
+    expect(flat(S.ctaTextDisabled).color).toBe('#64748B');
   });
 
   /**
