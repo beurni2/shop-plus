@@ -5,7 +5,8 @@
  * PERSONNALISER-JETONS-1 (F-44); `screens.tsx` feeds this straight into
  * StyleSheet.create.
  */
-import { sharedColour, shopColour, type as t2, radius } from '@platform/ui-tokens';
+import { type as t2, radius } from '@platform/ui-tokens';
+import { sharedColour, shopColour } from '../../ui/couleurs';
 import { spacing, touch } from '@platform/ui-tokens/legacy';
 import { DISPLAY_FAMILY, TEXT_FAMILY, TEXT_FAMILY_SEMIBOLD, TEXT_FAMILY_BOLD } from '../../ui/faso-fonts';
 

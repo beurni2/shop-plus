@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { sharedColour, shopColour } from '@platform/ui-tokens';
+import { sharedColour, shopColour } from '../src/ui/couleurs';
 import { interaction } from '@platform/ui-tokens/legacy';
 import rawCatalog from '../i18n/catalog.json';
 

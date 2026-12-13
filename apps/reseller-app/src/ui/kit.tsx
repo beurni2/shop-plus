@@ -9,7 +9,8 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { sharedColour, shopColour, type as t2, radius } from '@platform/ui-tokens';
+import { type as t2, radius } from '@platform/ui-tokens';
+import { sharedColour, shopColour } from './couleurs';
 import {
   spacing,
   touch,

@@ -20,7 +20,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, findNodeHandle, type ImageStyle, type ScrollViewInstance, type TextInputInstance, type TextStyle, type ViewStyle } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { t, tf } from '../../i18n';
-import { pwaColour, sharedColour, shopColour } from '@platform/ui-tokens';
+import { pwaColour } from '@platform/ui-tokens';
+import { sharedColour, shopColour } from '../../ui/couleurs';
 import {
   DEFAULT_STOREFRONT,
   FEATURED_CAP,

@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { money, motion as legacyMotion } from '@platform/ui-tokens/legacy';
-import { type as t2, shopColour } from '@platform/ui-tokens';
+import { type as t2 } from '@platform/ui-tokens';
+import { shopColour } from '../src/ui/couleurs';
 
 /**
  * WO-4.2R / WO-FP-SHOP — the visual layer obeys the tokens. The scan test IS the

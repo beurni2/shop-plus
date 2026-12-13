@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { sharedColour, shopColour } from '@platform/ui-tokens';
+import { sharedColour, shopColour } from '../src/ui/couleurs';
 
 /**
  * ═══ OPPORTUNITÉS-BLANC — the appearance pin (founder order 2026-08-14) ═══
@@ -59,7 +59,7 @@ describe('OPPORTUNITÉS-BLANC — the ground is white, from the system’s own t
     expect(sharedColour.card).toBe('#FFFFFF');
   });
 
-  it('it is applied ONLY behind `surOpportunites` — the four other hubs keep the warm paper', () => {
+  it('it is applied ONLY behind `surOpportunites` — the four other hubs keep the paper', () => {
     const src = app();
     // The root composes the white OVER the shared ground, gated on this tab.
     expect(src).toContain('style={[styles.screen, surOpportunites && styles.screenBlanc]}');
@@ -70,10 +70,10 @@ describe('OPPORTUNITÉS-BLANC — the ground is white, from the system’s own t
     // gains still stand on paper.
     const base = /screen:\s*\{([^}]*)\}/.exec(src)?.[1] ?? 'STYLE NOT FOUND';
     expect(base).toContain('sharedColour.paper');
-    expect(sharedColour.paper).toBe('#F4EFE6');
+    expect(sharedColour.paper).toBe('#F8F9FC'); // Modern Indigo canvas (founder's card 2026-12-13)
   });
 
-  it('the status bar follows the ground it sits on — no warm strip above a white screen', () => {
+  it('the status bar follows the ground it sits on — no paper strip above a white screen', () => {
     // EXPO-57-1: expo-status-bar dropped `backgroundColor` at SDK 56 — Android
     // is edge-to-edge, so the bar's ground is the SafeAreaView's own fill, the
     // very style array pinned above (`styles.screen` + `screenBlanc`). A bar
@@ -146,7 +146,7 @@ describe('OPPORTUNITÉS-BLANC — what the white does to legibility, measured', 
     expect(ratio(shopColour.soft, WHITE)).toBeGreaterThan(ratio(shopColour.soft, PAPER));
   });
 
-  it('the tab bar is STILL THE WARM BAND — read from the kit, so the day it changes this pin says so', () => {
+  it('the tab bar sits on the paper with its top hairline — read from the kit, so the day it changes this pin says so', () => {
     /**
      * The verifier caught this asserting token arithmetic while never reading
      * `styles.tabBar` — it would have passed over a tab bar repainted white.
@@ -155,6 +155,10 @@ describe('OPPORTUNITÉS-BLANC — what the white does to legibility, measured', 
      * non-text boundary, which is why the band also carries a top hairline
      * and why leaving it warm is the founder's call, put to him with the
      * build rather than settled here.
+     *
+     * Modern Indigo (founder's card 2026-12-13): the paper is now the cool
+     * canvas, 1.05:1 against white — barely a tint, so the top hairline is
+     * what draws the band's edge. Pinned at that size, not above it.
      */
     const kit = stripComments(readFileSync(join(appDir, 'src/ui/kit.tsx'), 'utf8'));
     const bar = /tabBar:\s*\{([\s\S]*?)\n  \}/.exec(kit)?.[1] ?? 'STYLE NOT FOUND';
@@ -162,6 +166,6 @@ describe('OPPORTUNITÉS-BLANC — what the white does to legibility, measured', 
     expect(bar).toContain('sharedColour.paper');
     expect(bar).toContain('borderTopColor: sharedColour.hairline');
     expect(ratio(PAPER, WHITE)).toBeLessThan(3); // a tint, not a border — said plainly
-    expect(ratio(PAPER, WHITE)).toBeGreaterThan(1.1);
+    expect(ratio(PAPER, WHITE)).toBeGreaterThan(1.0); // still a tint, never pure white
   });
 });

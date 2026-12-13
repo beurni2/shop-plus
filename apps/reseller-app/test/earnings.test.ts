@@ -75,11 +75,11 @@ describe('reseller-app catalog discipline (same law as every app)', () => {
     expect(codeOnly).not.toMatch(/['"«][^'"»]*[àâçéèêëîïôùûüÀÂÇÉÈÊËÎÏÔÙÛÜ]/);
   });
 
-  it('app.json static backgroundColor stays equal to the ui-tokens paper (drift guard)', async () => {
-    // CONFIG-APP-1 (AUDIT-SHOP-2 F-77) — the ground the app PAINTS is the Faso
-    // Premium `sharedColour.paper`; the legacy theme's paper is the colour the
-    // cold start used to flash before it. The manifest matches what is painted.
-    const { sharedColour } = await import('@platform/ui-tokens');
+  it('app.json static backgroundColor stays equal to the painted paper (drift guard)', async () => {
+    // CONFIG-APP-1 (AUDIT-SHOP-2 F-77) — the ground the app PAINTS is its
+    // `sharedColour.paper` (Modern Indigo's canvas since the founder's card of
+    // 2026-12-13); the cold start must not flash another colour before it.
+    const { sharedColour } = await import('../src/ui/couleurs');
     const appConfig = JSON.parse(readFileSync(join(appDir, 'app.json'), 'utf8'));
     expect(appConfig.expo.backgroundColor).toBe(sharedColour.paper);
   });

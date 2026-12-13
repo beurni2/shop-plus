@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FlatList, Image, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { sharedColour, type as t2, radius } from '@platform/ui-tokens';
+import { type as t2, radius } from '@platform/ui-tokens';
+import { sharedColour } from './couleurs';
 import { spacing, interaction, touch } from '@platform/ui-tokens/legacy';
 import { TEXT_FAMILY_BOLD } from './faso-fonts';
 import { t, tf } from '../i18n';
