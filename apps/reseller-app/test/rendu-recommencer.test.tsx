@@ -104,7 +104,7 @@ async function surK1(w?: { routes: Route[] }) {
   const fils: Wire = wire((w ?? monde()).routes);
   const screen = await mountApp();
   await screen.settle();
-  await screen.press('Ma Vitrine');
+  await screen.press('Boutique');
   await screen.settle();
   await screen.press('Personnaliser ma boutique');
   await screen.settle();

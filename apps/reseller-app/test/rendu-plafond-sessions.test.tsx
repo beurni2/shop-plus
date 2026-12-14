@@ -120,7 +120,7 @@ describe('« Ajouter à ma vitrine » meets the ceiling: kept, waiting, and sent
     await screen.press('Bazin riche');
 
     p.actif = true;
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await laisserPasser(screen);
     expect(p.refus, 'the tap reached the door and met the ceiling').toEqual(['/listings']);
     expect(screen.shows('Ce n’est pas enregistré. Rien n’a changé.'), 'a ceiling is not a refusal').toBe(false);
@@ -128,7 +128,7 @@ describe('« Ajouter à ma vitrine » meets the ceiling: kept, waiting, and sent
     // ajouté" »): the kept add is said on the product page itself; the
     // waiting card is one tap away, on Ma Vitrine.
     expect(screen.shows('Ajout en attente'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    await screen.press('Voir dans ma vitrine');
+    await screen.press('Voir dans ma boutique');
     await laisserPasser(screen);
     expect(screen.shows('En attente d’envoi')).toBe(true);
     expect(screen.canPress('Envoyer maintenant')).toBe(true);
@@ -142,11 +142,11 @@ describe('« Ajouter à ma vitrine » meets the ceiling: kept, waiting, and sent
     expect(envois, 'the tap, then the send').toHaveLength(2);
     expect(envois[1]?.body?.['productVersionId']).toBe(PV_A);
     expect(svc.curated).toEqual([PV_A]);
-    expect(screen.shows('Envoyé. Votre vitrine est à jour.')).toBe(true);
+    expect(screen.shows('Envoyé. Votre boutique est à jour.')).toBe(true);
     expect(screen.shows('En attente d’envoi')).toBe(false);
     // PIN EVOLVED (REDESIGN-R4 phase 3): her product is a row on Ma Vitrine and its real control is on its page (R23), one tap away.
     await screen.press('Ouvrir Bazin riche');
-    expect(screen.canPress('Retirer de ma vitrine'), 'the product is on her shop, with its real control').toBe(true);
+    expect(screen.canPress('Retirer de ma boutique'), 'the product is on her shop, with its real control').toBe(true);
     screen.unmount();
   }, 20_000);
 
@@ -165,9 +165,9 @@ describe('« Ajouter à ma vitrine » meets the ceiling: kept, waiting, and sent
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
     reseau.mort = true;
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await laisserPasser(screen);
-    await screen.press('Voir dans ma vitrine'); // R18: she stays on the product
+    await screen.press('Voir dans ma boutique'); // R18: she stays on the product
     await laisserPasser(screen);
     expect(screen.shows('En attente d’envoi')).toBe(true);
 
@@ -197,7 +197,7 @@ describe('« Ajouter à ma vitrine » meets the ceiling: kept, waiting, and sent
     expect(envois.length, 'every meeting, then the send after the minute (the dead-network tap never left the phone)').toBe(rencontres + 1);
     expect(envois.at(-1)?.body?.['productVersionId'], 'the send after the minute is her add').toBe(PV_A);
     expect(svc.curated).toEqual([PV_A]);
-    expect(screen.shows('Envoyé. Votre vitrine est à jour.')).toBe(true);
+    expect(screen.shows('Envoyé. Votre boutique est à jour.')).toBe(true);
     expect(screen.shows('En attente d’envoi')).toBe(false);
     screen.unmount();
   }, 20_000);

@@ -56,17 +56,24 @@ function host(name: string): React.FC<AnyProps> {
 export const View = host('View');
 export const Text = host('Text');
 /**
- * Image carries the real module's ONE static the app calls: `getSize`. Here it
- * always reports FAILURE, asynchronously — exactly what a test:// url does on
- * a device with no network — so a screen's unmeasured branch is the branch a
- * walk drives. THE BOUND HOLDS: this double never measures a photograph and
- * never claims one loaded; a walk on it may not assert an image's size.
+ * Image carries the real module's ONE static the app calls: `getSize`. By
+ * default it reports FAILURE, asynchronously — exactly what a test:// url does
+ * on a device with no network — so a screen's unmeasured branch is the branch
+ * a walk drives. A walk that needs the MEASURED branch (REDESIGN-R4 R29/R30:
+ * which ways a photo can move in its frame) sets `Image.taille` to the pixel
+ * size the native call would report; it is answered asynchronously the same
+ * way. THE BOUND HOLDS: this double never loads or draws a photograph; a walk
+ * on it may assert what the app DOES with a reported size (the framing it
+ * stores), never how an image looks.
  */
 export const Image: React.FC<AnyProps> & {
   getSize: (uri: string, ok: (w: number, h: number) => void, fail?: (e: unknown) => void) => void;
+  taille: { readonly w: number; readonly h: number } | null;
 } = Object.assign(host('Image'), {
-  getSize: (_uri: string, _ok: (w: number, h: number) => void, fail?: (e: unknown) => void): void => {
-    queueMicrotask(() => fail?.(new Error('rendu-double: no network, no measurement')));
+  taille: null as { readonly w: number; readonly h: number } | null,
+  getSize: (_uri: string, ok: (w: number, h: number) => void, fail?: (e: unknown) => void): void => {
+    const taille = Image.taille;
+    queueMicrotask(() => (taille === null ? fail?.(new Error('rendu-double: no network, no measurement')) : ok(taille.w, taille.h)));
   },
 });
 export const SafeAreaView = host('SafeAreaView');

@@ -132,8 +132,8 @@ async function laisser(screen: Ecran, n = 8): Promise<void> {
 async function surVitrine(routes: Route[]): Promise<{ screen: Ecran; w: Wire }> {
   const w = wire(routes);
   const screen = await mountApp();
-  // THE TAB (capital V); the screen title « Ma vitrine » is inert text.
-  await screen.press('Ma Vitrine');
+  // THE TAB « Boutique »; the screen title « Ma boutique » is inert text.
+  await screen.press('Boutique');
   await laisser(screen, 10);
   return { screen, w };
 }
@@ -300,7 +300,7 @@ describe('R22 — her products as rows, with counts she can filter by', () => {
     expect(screen.shows('Ce produit n’a pas pu être lu pour le moment. On ne sait pas encore s’il est disponible.')).toBe(true);
     expect(screen.shows('pas proposé en ce moment'), '« not offered » is not said on a guess').toBe(false);
     expect(screen.shows('Partager ce produit')).toBe(false);
-    expect(screen.canPress('Retirer de ma vitrine')).toBe(true);
+    expect(screen.canPress('Retirer de ma boutique')).toBe(true);
 
     m.supply = 'ok';
     await screen.press('Actualiser la disponibilité');
@@ -335,7 +335,7 @@ describe('R23 — her product\'s own page: her gain first, then the price, then 
     expect(avant(screen, 'Votre gain net', 'Prix cliente'), 'her gain is the first figure').toBe(true);
     expect(avant(screen, 'Prix cliente', 'Partager ce produit')).toBe(true);
     expect(avant(screen, 'Partager ce produit', 'Changer le montant ajouté')).toBe(true);
-    expect(avant(screen, 'Changer le montant ajouté', 'Retirer de ma vitrine')).toBe(true);
+    expect(avant(screen, 'Changer le montant ajouté', 'Retirer de ma boutique')).toBe(true);
     expect(screen.shows('Disponibilité')).toBe(true);
 
     // « Partager ce produit » reaches the share screen for THIS product.
@@ -366,10 +366,10 @@ describe('R22/R23 — an add still waiting on her phone', () => {
     const screen = await mountApp();
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await laisser(screen);
     expect(screen.shows('Ajout en attente')).toBe(true);
-    await screen.press('Voir dans ma vitrine');
+    await screen.press('Voir dans ma boutique');
     await laisser(screen, 10);
 
     // Two facts, two counts (R22): in stock AND still on her phone.
@@ -383,7 +383,7 @@ describe('R22/R23 — an add still waiting on her phone', () => {
     await laisser(screen);
     expect(screen.shows('Votre gain net'), 'her gain is still first').toBe(true);
     expect(screen.shows('Partager ce produit'), 'not in her shop yet: no link to send').toBe(false);
-    expect(screen.shows('Retirer de ma vitrine'), 'nothing to remove: the way out is cancelling the add').toBe(false);
+    expect(screen.shows('Retirer de ma boutique'), 'nothing to remove: the way out is cancelling the add').toBe(false);
     expect(m.retraits).toEqual([]);
     screen.unmount();
   });
@@ -396,7 +396,7 @@ describe('R24 — taking a product off asks once', () => {
     await screen.press('Ouvrir Bazin riche');
     await laisser(screen);
 
-    await screen.press('Retirer de ma vitrine');
+    await screen.press('Retirer de ma boutique');
     expect(screen.shows('Retirer ce produit ?')).toBe(true);
     expect(screen.shows('Il ne sera plus proposé à vos clientes.')).toBe(true);
     expect(screen.shows('Les commandes déjà passées continuent.')).toBe(true);
@@ -405,7 +405,7 @@ describe('R24 — taking a product off asks once', () => {
     expect(w.calls.filter((c) => c.path.endsWith('/items/remove')), 'keeping it sends nothing').toHaveLength(0);
     expect(screen.shows('Votre gain net'), 'she is still on her product').toBe(true);
 
-    await screen.press('Retirer de ma vitrine');
+    await screen.press('Retirer de ma boutique');
     await screen.press('Retirer ce produit');
     await laisser(screen);
     expect(m.retraits).toEqual([PV_A]);
@@ -431,7 +431,7 @@ describe('R25 — a product she cannot sell today', () => {
     expect(screen.shows('Votre gain net'), 'no gain promised on a sale that cannot happen').toBe(false);
     // No signed price on this phone: no « last price » is invented.
     expect(screen.shows('Dernier prix connu')).toBe(false);
-    expect(screen.canPress('Retirer de ma vitrine')).toBe(true);
+    expect(screen.canPress('Retirer de ma boutique')).toBe(true);
 
     m.offres[PV_B] = 4;
     const lectures = m.lectures;
@@ -452,7 +452,7 @@ describe('R25 — a product she cannot sell today', () => {
 
     expect(screen.shows('Ce produit n’est pas proposé en ce moment. Aucune nouvelle commande ne peut partir de lui.')).toBe(true);
     expect(screen.shows('Partager ce produit')).toBe(false);
-    await screen.press('Retirer de ma vitrine');
+    await screen.press('Retirer de ma boutique');
     expect(screen.shows('Retirer ce produit ?')).toBe(true);
     await screen.press('Retirer ce produit');
     await laisser(screen);
@@ -470,7 +470,7 @@ describe('R25 — a product she cannot sell today', () => {
 
     delete m.offres[PV_A];
     await screen.press('Opportunités');
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisser(screen, 10);
     expect(screen.canPress('Ouvrir Bazin riche')).toBe(true);
     expect(screen.shows('Pas proposé en ce moment')).toBe(true);
@@ -561,7 +561,7 @@ describe('the review\'s points, walked', () => {
     const { screen } = await surVitrine(routes);
     await screen.press('Ouvrir Un de vos produits');
     await laisser(screen);
-    await screen.press('Retirer de ma vitrine');
+    await screen.press('Retirer de ma boutique');
     await screen.press('Retirer ce produit');
     await laisser(screen);
     expect(screen.shows('Retrait en attente'), 'kept on her phone, said as waiting').toBe(true);

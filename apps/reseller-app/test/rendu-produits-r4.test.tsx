@@ -192,7 +192,7 @@ describe('R11 — the list: her search, in her words', () => {
     expect(screen.shows('Bazin riche')).toBe(false);
     expect(screen.shows('Sac en cuir')).toBe(false);
     await screen.press('Pagne tissé');
-    expect(screen.canPress('Ajouter à ma vitrine'), 'a found product still opens and adds').toBe(true);
+    expect(screen.canPress('Ajouter à ma boutique'), 'a found product still opens and adds').toBe(true);
     await screen.press('← Retour');
 
     await screen.type('zzz', 'Rechercher un produit');
@@ -217,9 +217,9 @@ describe('R11 — the list: her search, in her words', () => {
   it('a search that finds nothing because a FILTER hides the match says so, and offers to clear the filters too', async () => {
     const svc = service({ curated: [PV_A] });
     const { screen } = await surOpportunites(svc.routes);
-    await attendre(screen, () => screen.shows('Déjà dans ma vitrine'));
+    await attendre(screen, () => screen.shows('Déjà dans ma boutique'));
     await screen.press('Filtres');
-    await screen.press('Cacher ceux de ma vitrine');
+    await screen.press('Cacher ceux de ma boutique');
     await screen.press('Appliquer les filtres');
     await screen.type('bazin', 'Rechercher un produit');
     expect(screen.shows('Aucun produit ne correspond à « bazin ».'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -233,18 +233,18 @@ describe('R11 — the list: her search, in her words', () => {
   it('a product she already has, or one waiting for the network, says which on its tile', async () => {
     const svc = service({ curated: [PV_A] });
     const { screen } = await surOpportunites(svc.routes);
-    await attendre(screen, () => screen.shows('Déjà dans ma vitrine'));
-    expect(screen.shows('Déjà dans ma vitrine')).toBe(true);
+    await attendre(screen, () => screen.shows('Déjà dans ma boutique'));
+    expect(screen.shows('Déjà dans ma boutique')).toBe(true);
     expect(screen.shows('Ajout en attente'), 'nothing waits yet').toBe(false);
 
     await screen.press('Pagne tissé');
     svc.etat.reseauMort = true;
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await attendre(screen, () => screen.shows('Continuer mes choix'));
     await screen.press('Continuer mes choix');
     await screen.settle();
     expect(screen.shows('Ajout en attente'), `the waiting tile; on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.shows('Déjà dans ma vitrine'), 'the product really in her shop keeps its own chip').toBe(true);
+    expect(screen.shows('Déjà dans ma boutique'), 'the product really in her shop keeps its own chip').toBe(true);
     screen.unmount();
   });
 });
@@ -253,11 +253,11 @@ describe('R12 — « Filtrer les produits »: her choices wait for « Appliquer 
   it('« Cacher ceux de ma vitrine » and « Disponibles aujourd’hui » narrow the list once applied; the chip counts them; « Réinitialiser » then « Appliquer » brings everything back', async () => {
     const svc = service({ curated: [PV_A] });
     const { screen } = await surOpportunites(svc.routes);
-    await attendre(screen, () => screen.shows('Déjà dans ma vitrine'));
+    await attendre(screen, () => screen.shows('Déjà dans ma boutique'));
 
     await screen.press('Filtres');
     expect(screen.shows('Filtrer les produits')).toBe(true);
-    await screen.press('Cacher ceux de ma vitrine');
+    await screen.press('Cacher ceux de ma boutique');
     await screen.press('Disponibles aujourd’hui');
     // Nothing moves behind the sheet before « Appliquer ».
     expect(screen.shows('Bazin riche')).toBe(true);
@@ -425,7 +425,7 @@ describe('R14/R15 — the product page: her gain first, the lines under it, the 
     expect(screen.canPress('Photo suivante'), 'nothing after the last photo').toBe(false);
     await screen.press('Fermer les photos');
     expect(screen.shows('2 sur 2')).toBe(false);
-    expect(screen.canPress('Ajouter à ma vitrine'), 'back on the page with her next step').toBe(true);
+    expect(screen.canPress('Ajouter à ma boutique'), 'back on the page with her next step').toBe(true);
     screen.unmount();
   });
 });
@@ -460,7 +460,7 @@ describe('R16 — the amount sleeps while an add is on its way', () => {
     await screen.press('Bazin riche');
     await ajouterMontant(screen, '1500');
     expect(screen.canPress('Changer le montant ajouté')).toBe(true);
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await attendre(screen, () => posts(fils).length > 0);
     expect(screen.shows('Envoi en cours…')).toBe(true);
     expect(screen.canPress('Changer le montant ajouté'), 'a change now would not ride the add in flight').toBe(false);
@@ -475,14 +475,14 @@ describe('R17 — « Produit ajouté »: she stays on the product, with her two 
     const { screen, fils } = await surOpportunites(svc.routes);
     await screen.press('Bazin riche');
     await ajouterMontant(screen, '1500');
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await attendre(screen, () => screen.shows('Produit ajouté'));
     expect(posts(fils)).toHaveLength(1);
     expect(posts(fils)[0]?.body?.['markup'], 'the amount she applied is the one sent').toBe(1_500);
     expect(screen.shows('Produit ajouté')).toBe(true);
-    expect(screen.shows('C’est ajouté à votre vitrine.')).toBe(true);
-    expect(screen.canPress('Ajouter à ma vitrine'), 'no second add').toBe(false);
-    expect(screen.canPress('Voir dans ma vitrine')).toBe(true);
+    expect(screen.shows('C’est ajouté à votre boutique.')).toBe(true);
+    expect(screen.canPress('Ajouter à ma boutique'), 'no second add').toBe(false);
+    expect(screen.canPress('Voir dans ma boutique')).toBe(true);
 
     await screen.press('Partager ce produit');
     await attendre(screen, () => screen.shows(NOM) || screen.shows('Bazin riche'));
@@ -500,15 +500,15 @@ describe('R17 — « Produit ajouté »: she stays on the product, with her two 
     const svc = service();
     const { screen } = await surOpportunites(svc.routes);
     await screen.press('Bazin riche');
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await attendre(screen, () => screen.shows('Produit ajouté'));
-    await screen.press('Voir dans ma vitrine');
+    await screen.press('Voir dans ma boutique');
     // PIN EVOLVED (REDESIGN-R4 phase 3): Ma Vitrine shows the product as a row (« Ouvrir {nom} », a control only her vitrine renders); « Retirer » is one tap deeper, on its page.
     await attendre(screen, () => screen.canPress('Ouvrir Bazin riche'));
     expect(screen.canPress('Ouvrir Bazin riche'), `her shop holds it: ${JSON.stringify(screen.texts())}`).toBe(true);
     await screen.press('Opportunités');
-    await attendre(screen, () => screen.shows('Déjà dans ma vitrine'));
-    expect(screen.shows('Déjà dans ma vitrine')).toBe(true);
+    await attendre(screen, () => screen.shows('Déjà dans ma boutique'));
+    expect(screen.shows('Déjà dans ma boutique')).toBe(true);
     screen.unmount();
   });
 });
@@ -519,7 +519,7 @@ describe('R18 — « Ajout en attente »: kept on her phone, said on the product
     const { screen } = await surOpportunites(svc.routes);
     await screen.press('Bazin riche');
     svc.etat.reseauMort = true;
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await attendre(screen, () => screen.shows('Ajout en attente'));
     expect(screen.shows('Cet ajout attend le réseau. Il n’est pas encore en ligne et partira tout seul.')).toBe(true);
     // The three named lines: the product, its state, her shop.
@@ -528,7 +528,7 @@ describe('R18 — « Ajout en attente »: kept on her phone, said on the product
     expect(tout, 'the state line').toContain('État | En attente du réseau');
     expect(tout, 'the shop line').toContain(`Boutique | ${NOM}`);
     expect(screen.shows('Produit ajouté'), 'never claimed as added').toBe(false);
-    expect(screen.canPress('Ajouter à ma vitrine'), 'no second add while it waits').toBe(false);
+    expect(screen.canPress('Ajouter à ma boutique'), 'no second add while it waits').toBe(false);
     await screen.press('Continuer mes choix');
     await screen.settle();
     expect(screen.shows('Pagne tissé'), 'back on the list').toBe(true);
@@ -543,7 +543,7 @@ describe('R19 — the product changed after she opened it: shown, never signed u
     await screen.press('Bazin riche');
     await ajouterMontant(screen, '1500');
     svc.etat.offres[0]!.basePrice = 12_000;
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await attendre(screen, () => screen.shows('Ce produit a changé'));
     expect(posts(fils), 'nothing was signed on terms she did not read').toHaveLength(0);
     expect(screen.shows(`Prix de base : ${F('10 000')} avant, ${F('12 000')} maintenant.`), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -551,7 +551,7 @@ describe('R19 — the product changed after she opened it: shown, never signed u
     expect(screen.shows(F('13 500')), 'the cliente price on the new base').toBe(true);
     expect(screen.shows('Produit ajouté')).toBe(false);
 
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await attendre(screen, () => screen.shows('Produit ajouté'));
     expect(posts(fils)).toHaveLength(1);
     expect(posts(fils)[0]?.body?.['markup'], 'her amount, unchanged').toBe(1_500);
@@ -565,7 +565,7 @@ describe('R19 — the product changed after she opened it: shown, never signed u
     await screen.press('Bazin riche');
     svc.etat.offres[0]!.resellerCommission = 800;
     svc.etat.offres[0]!.available = 0;
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await attendre(screen, () => screen.shows('Ce produit a changé'));
     expect(screen.shows(`Votre commission : ${F('1 000')} avant, ${F('800')} maintenant.`), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Il est épuisé pour le moment.')).toBe(true);
@@ -583,7 +583,7 @@ describe('R19 — the product changed after she opened it: shown, never signed u
     await screen.press('Bazin riche');
     await ajouterMontant(screen, '2000');
     svc.etat.offres[0]!.basePrice = 4_000; // limit now 1 000
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await attendre(screen, () => screen.shows('Ce produit a changé'));
     expect(screen.shows('Ce montant dépasse la nouvelle limite. Changez-le d’abord.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     await screen.press('Changer le montant ajouté');
@@ -597,7 +597,7 @@ describe('R19 — the product changed after she opened it: shown, never signed u
     const { screen, fils } = await surOpportunites(svc.routes);
     await screen.press('Bazin riche');
     svc.etat.offres = svc.etat.offres.filter((o) => o.productVersionId !== PV_A);
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await attendre(screen, () => screen.shows('Ce produit n’est plus proposé.'));
     expect(screen.shows('Ce produit n’est plus proposé.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(posts(fils)).toHaveLength(0);
@@ -612,7 +612,7 @@ describe('R19 — the product changed after she opened it: shown, never signed u
     const { screen, fils } = await surOpportunites(svc.routes);
     await screen.press('Bazin riche');
     svc.etat.offres[0]!.offerVersion = 'ov-2';
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await attendre(screen, () => screen.shows('Produit ajouté'));
     expect(screen.shows('Ce produit a changé')).toBe(false);
     expect(posts(fils)).toHaveLength(1);
@@ -620,7 +620,7 @@ describe('R19 — the product changed after she opened it: shown, never signed u
     await screen.press('← Retour');
     await screen.press('Pagne tissé');
     svc.etat.lectureMorte = true;
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await attendre(screen, () => screen.shows('Produit ajouté'));
     expect(posts(fils), 'the add went on as before the re-read existed').toHaveLength(2);
     expect(posts(fils)[1]?.body?.['productVersionId']).toBe(PV_C);

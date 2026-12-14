@@ -1585,7 +1585,7 @@ function AppSession({ fin, pile, onFin }: {
     };
   }, []);
   const publishOnline = useCallback(
-    async (sf: { name: string; zone: string; category: string }) => {
+    async (sf: { name: string; zone: string; category: string; tagline?: string; bio?: string; theme?: string; headerStyle?: string }) => {
       // RESELLER-SEAM-HONESTY-1 — the seam resolves to `null` when the
       // EXPO_PUBLIC_STOREFRONT_* pair is not inlined. It used to resolve to a demo
       // adapter whose create/publish CANNOT FAIL, so this function always reached
@@ -1629,6 +1629,49 @@ function AppSession({ fin, pile, onFin }: {
       if (created.value.slug === null || created.value.slug === '') {
         return setToast(t('k.publier.en_ligne_sans_slug'));
       }
+      // REDESIGN-R4 R37 — WHAT SHE PREPARED GOES OUT WITH HER SHOP. Before it
+      // existed, her phrase, presentation, colours and header were kept on the
+      // screen as a draft that the screens promise goes online with her shop
+      // (and the review page shows) — but the create carries only her name,
+      // quartier and category, so the rest was dropped by the first read-back.
+      // What differs from the shop the service created is sent ONCE, BEFORE
+      // any read-back is adopted (review MAJOR): adopting first redrew her
+      // screens on the bare shop while the save was out, and a quick edit there
+      // could have sent the bare fields over hers. The review page holds her
+      // (« Envoi en cours… ») until her address lands, below, after it.
+      const cree = pub.value.storefront ?? created.value.storefront;
+      const brouillon: StorefrontIdentityPatch = {
+        ...(sf.tagline !== undefined && sf.tagline !== (cree?.tagline ?? '') ? { tagline: sf.tagline } : {}),
+        ...(sf.bio !== undefined && sf.bio !== (cree?.bio ?? '') ? { bio: sf.bio } : {}),
+        ...(sf.theme !== undefined && cree !== undefined && sf.theme !== cree.theme ? { theme: sf.theme } : {}),
+        ...(sf.headerStyle !== undefined && cree !== undefined && sf.headerStyle !== (cree.headerStyle ?? 'classique') ? { headerStyle: sf.headerStyle } : {}),
+      };
+      let issueBrouillon: 'rien' | 'oui' | 'garde' | 'non' = 'rien';
+      let relu: Storefront | undefined;
+      if (Object.keys(brouillon).length > 0) {
+        const garde = await service.saveIdentity(identity.storefrontId, brouillon);
+        if (garde.ok) {
+          issueBrouillon = 'oui';
+          const fresh = await service.getById(identity.storefrontId);
+          // The service said « saved »: if its read-back is lost, her screen
+          // keeps what she prepared rather than the bare shop (the next read
+          // replaces it), so her next edit can never send the bare fields.
+          relu = fresh.ok && fresh.value !== undefined ? fresh.value : cree !== undefined ? ({ ...cree, ...brouillon } as Storefront) : undefined;
+        } else if (raisonReseau(garde.reason) && fileAttente.current !== null) {
+          // No network (Law 7): her draft is KEPT on the phone like any change
+          // to her shop, and leaves by itself; said as waiting, never as saved.
+          try {
+            await fileAttente.current.deposer('storefront.identity', PID_BOUTIQUE, { patch: brouillon });
+            rafraichirAttentes();
+            issueBrouillon = 'garde';
+          } catch {
+            issueBrouillon = 'non';
+          }
+        } else {
+          if (estSessionRefusee(garde.reason)) void verifierSession();
+          issueBrouillon = 'non';
+        }
+      }
       // ACCUEIL-PRO (verifier) — adopt the created storefront off the create
       // response itself. With only `liveShop` set, the accueil's honest-absent
       // sentence could outlive the publish (the vitrine re-read is dropped when
@@ -1638,10 +1681,17 @@ function AppSession({ fin, pile, onFin }: {
       if (created.value.storefront !== undefined) adopterStorefront(created.value.storefront);
       // EN-LIGNE-1 (verifier m1) — the publish answered the shop online: that is the newer read-back.
       if (pub.value.storefront !== undefined) adopterStorefront(pub.value.storefront);
+      if (relu !== undefined) adopterStorefront(relu);
       setLiveShop({ slug: created.value.slug, enLigne: true }); // the create response IS a read-back; publish answered yes above
-      setToast(tf('k.publier.en_ligne', { slug: created.value.slug }));
+      setToast(
+        issueBrouillon === 'non'
+          ? tf('k.publier.en_ligne_sans_brouillon', { slug: created.value.slug })
+          : issueBrouillon === 'garde'
+            ? tf('k.publier.en_ligne_brouillon_garde', { slug: created.value.slug })
+            : tf('k.publier.en_ligne', { slug: created.value.slug }),
+      );
     },
-    [service, identity, adopterStorefront],
+    [service, identity, adopterStorefront, rafraichirAttentes],
   );
   const listOnline = useCallback(async () => {
     // Same honesty on the read side: an unconfigured build cannot list what is online,
@@ -4422,13 +4472,23 @@ function AppSession({ fin, pile, onFin }: {
             // here, so the row could only refuse her; while the account is still
             // being read from the phone, nothing is offered yet.
             onRecommencer={compte === null ? () => { void recommencer(); } : undefined}
-            onRemettreEnLigne={() => { void remettreEnLigne(); }}
+            // REDESIGN-R4 R39 — awaited by the offline card, so its button rests while the publish is out.
+            onRemettreEnLigne={() => remettreEnLigne()}
+            // Her sales from the offline card: the state the accueil's « Toutes mes ventes » reaches (accueil, then ventes).
+            onVoirVentes={() => toHub('ventes')}
             onListStorefronts={listOnline}
             serviceUnconfigured={service === null}
             // PERSONNALISER-REAL-1 — HER shop, read back from the service, and the
             // save that persists every edit. A null read (not live yet) leaves the
             // screens on their local draft, which the K1 note states plainly.
             storefront={storefrontVu}
+            // REDESIGN-R4 R26 — her shop as the service stores it, beside the
+            // view above (which carries a waiting change): each K1 row says
+            // whether ITS part waits on the phone.
+            stocke={liveStorefront ?? undefined}
+            // REDESIGN-R4 R27/R35/R36 — a refused save answers only `false`; the
+            // sentence this App chose for it (its toast) is shown on the screen.
+            toastApp={toast}
             onSaveIdentity={saveIdentity}
             identiteEnAttente={identiteEnAttente}
             savesPersist={liveStorefront !== null && liveStorefront !== undefined}

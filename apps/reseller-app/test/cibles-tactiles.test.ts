@@ -44,12 +44,17 @@ describe('Personnaliser (k-styles, raw values) — each named control reaches th
   // The verifier's list beside the audit's (handled once): the voice sheet's
   // PRIMARY action sat at the charter floor (44) under the 48 token, with its
   // neighbours; the arrows and stars of the sections editor at 30 and 38.
-  it('vPublishBtn · vGhost · vPlayBtn · vRecBtn · ghostSmall (height) · vEcouteDisque · starBtn · arrowBtn (square)', () => {
+  // PIN EVOLVED (REDESIGN-R4 R35/R36): the star and the ▲▼ arrows left with
+  // the one-screen K5. A product is chosen by tapping its row (R35) and moved
+  // with the kit's « Monter » / « Descendre » buttons (R36), whose height is
+  // the kit's own (touch token + spacing) — so `starBtn` and `arrowBtn` are
+  // gone from the table rather than pinned as orphans.
+  it('vPublishBtn · vGhost · vPlayBtn · vRecBtn · ghostSmall (height) · vEcouteDisque (square)', () => {
     const S = K_RAW_STYLES as unknown as Record<string, Record<string, unknown>>;
     for (const name of ['vPublishBtn', 'vGhost', 'vPlayBtn', 'vRecBtn', 'ghostSmall']) {
       expect(taille(S[name]!, 'height'), name).toBeGreaterThanOrEqual(MIN);
     }
-    for (const name of ['vEcouteDisque', 'starBtn', 'arrowBtn']) {
+    for (const name of ['vEcouteDisque']) {
       expect(taille(S[name]!, 'height'), `${name} height`).toBeGreaterThanOrEqual(MIN);
       expect(taille(S[name]!, 'width'), `${name} width`).toBeGreaterThanOrEqual(MIN);
     }

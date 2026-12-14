@@ -23,12 +23,12 @@ import { resetFiles } from './doubles/expo-file-system';
  */
 
 const BANDEAU = 'Aperçu — bac à sable';
-const HUBS = ['Accueil', 'Opportunités', 'Ma Vitrine', 'Gains'] as const;
+const HUBS = ['Accueil', 'Opportunités', 'Boutique', 'Gains'] as const;
 /** The bar's five labels (Cercle is retired; Profil is a tab), so « own content »
  *  cannot be met by chrome alone — the title and « ← Retour » are two. */
-const ONGLETS = ['Accueil', 'Opportunités', 'Ma Vitrine', 'Gains', 'Profil'];
+const ONGLETS = ['Accueil', 'Opportunités', 'Boutique', 'Gains', 'Profil'];
 /** A string only the fiche renders — the grid already shows the product's name. */
-const FICHE = 'Ajouter à ma vitrine';
+const FICHE = 'Ajouter à ma boutique';
 
 const OFFER = {
   productVersionId: 'pv-1',

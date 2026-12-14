@@ -72,7 +72,7 @@ describe('NOM-BOUTIQUE-1 — a refused name is a sentence on her screen, never a
     ]);
     const screen = await mountApp();
     await screen.settle();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     await screen.press('Personnaliser ma boutique');
     await screen.settle();
@@ -94,7 +94,7 @@ describe('NOM-BOUTIQUE-1 — a refused name is a sentence on her screen, never a
     screen.unmount();
   });
 
-  it('CREATE: the service refuses « Fati 70 12 34 56 » by name → the sentence shows, no publish follows, and « Mettre ma boutique en ligne » stays pressable', async () => {
+  it('CREATE: the service refuses « Fati 70 12 34 56 » by name → the sentence shows, no publish follows, and « Publier ma boutique » stays pressable (PIN EVOLVED REDESIGN-R4 R37: the send is on the review page)', async () => {
     const fils = wire([
       supply,
       (path, body) =>
@@ -106,9 +106,9 @@ describe('NOM-BOUTIQUE-1 — a refused name is a sentence on her screen, never a
     ]);
     const screen = await mountApp();
     await screen.settle();
-    expect(screen.shows('Créez votre boutique dans « Ma Vitrine ».'), 'the walk must START from the honest absence').toBe(true);
+    expect(screen.shows('Créez votre boutique : touchez « Boutique », en bas.'), 'the walk must START from the honest absence').toBe(true);
     // The dock tab (the R4 home has no header naming « Ma Vitrine » since REDESIGN-R4 phase 2).
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     await screen.press('Personnaliser ma boutique');
     await screen.settle();
@@ -118,7 +118,9 @@ describe('NOM-BOUTIQUE-1 — a refused name is a sentence on her screen, never a
     await screen.type('Ouagadougou', 'QUARTIER');
     await screen.press('Enregistrer');
     await screen.settle();
+    // PIN EVOLVED (REDESIGN-R4 R37): the hub's button opens the review page; « Publier ma boutique » sends.
     await screen.press('Mettre ma boutique en ligne');
+    await screen.press('Publier ma boutique');
     await screen.settle();
 
     const creates = fils.calls.filter((c) => c.path === '/storefronts' && c.method === 'POST');
@@ -130,7 +132,8 @@ describe('NOM-BOUTIQUE-1 — a refused name is a sentence on her screen, never a
     ).toBe(false);
     expect(screen.shows(PHRASE_CONTACT), `on screen: ${JSON.stringify(screen.texts().slice(0, 30))}`).toBe(true);
     expect(screen.shows('En ligne :'), 'a refused create must never toast « En ligne »').toBe(false);
-    expect(screen.canPress('Mettre ma boutique en ligne'), 'the way out: she fixes the name and tries again').toBe(true);
+    // PIN EVOLVED (REDESIGN-R4 R37): she stays on the review page, whose send is pressable again.
+    expect(screen.canPress('Publier ma boutique'), 'the way out: she fixes the name and tries again').toBe(true);
     screen.unmount();
   });
 });

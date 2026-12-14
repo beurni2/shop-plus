@@ -73,11 +73,6 @@ export const K_RAW_STYLES = {
     borderWidth: 1, borderColor: sharedColour.hairlineStrong, alignItems: 'center', justifyContent: 'center',
   },
   headerTitle: { flex: 1, fontFamily: DISPLAY_FAMILY, fontSize: t2.scale.view.size.min, fontWeight: '800', color: sharedColour.ink, letterSpacing: -0.19 },
-  etatPill: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: radius.pill, paddingVertical: spacing.xs, paddingHorizontal: 9 },
-  etatPillOk: { backgroundColor: sharedColour.okBg },
-  etatPillNeutre: { backgroundColor: sharedColour.mutedBg },
-  etatPillText: { fontFamily: TEXT_FAMILY_BOLD, fontSize: t2.scale.caps.size.min, fontWeight: '700', color: sharedColour.mutedFg },
-  etatDot: { width: 6, height: 6, borderRadius: radius.pill },
   caps: { fontFamily: TEXT_FAMILY_BOLD, fontSize: t2.scale.caps.size.max, fontWeight: '700', letterSpacing: 1.1, color: sharedColour.sub, marginTop: spacing.lg, marginBottom: 10 },
   capsGap: { marginTop: 22 },
   subTitle: { fontFamily: TEXT_FAMILY, fontSize: 12.5, color: sharedColour.sub, marginBottom: 10 },
@@ -116,12 +111,12 @@ export const K_RAW_STYLES = {
   rowTitle: { fontFamily: TEXT_FAMILY_BOLD, fontSize: t2.scale.row.size, fontWeight: '700', color: sharedColour.ink },
   rowSub: { fontFamily: TEXT_FAMILY, fontSize: 12, color: sharedColour.sub, marginTop: 2 },
   rowChevron: { fontFamily: TEXT_FAMILY, fontSize: 15, color: sharedColour.disabledCtaFg },
+  // REDESIGN-R4 R26/R35/R36 — the state chip's line under a row's words.
+  rowEtat: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs },
+  // REDESIGN-R4 — a screen's kit buttons, stacked with the family gap (the kit
+  // buttons carry no margin of their own).
+  kActions: { marginTop: spacing.lg, gap: spacing.sm },
 
-  ghostBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9,
-    height: 50, borderRadius: radius.button, backgroundColor: sharedColour.card, borderWidth: 1.5, borderColor: sharedColour.hairlineStrong, marginTop: spacing.lg,
-  },
-  ghostBtnText: { fontFamily: DISPLAY_FAMILY, fontSize: t2.scale.row.size, fontWeight: '700', color: sharedColour.ink },
   inkBand: { borderRadius: radius.tile, backgroundColor: sharedColour.ink, padding: 14, paddingHorizontal: spacing.lg, marginTop: spacing.lg },
   inkBandText: { fontFamily: TEXT_FAMILY, fontSize: 12.5, lineHeight: 19, color: sharedColour.paper },
   inkBandBold: { fontFamily: TEXT_FAMILY_BOLD, fontWeight: '700' },
@@ -142,17 +137,19 @@ export const K_RAW_STYLES = {
   fieldInputError: { borderColor: sharedColour.dangerBorder },
   fieldError: { fontFamily: TEXT_FAMILY_SEMIBOLD, fontSize: 12, fontWeight: '600', color: sharedColour.dangerFg, marginTop: 6 },
   noteRose: { borderRadius: radius.art.max, backgroundColor: shopColour.soft, padding: spacing.md, marginTop: spacing.lg },
-  // RECOMMENCER — the confirm card's title and the spacing its two buttons share.
+  // RECOMMENCER — the confirm card's title (its buttons are the kit's).
   recommencerTitre: { fontFamily: TEXT_FAMILY_BOLD, fontSize: t2.scale.row.size, fontWeight: '700', color: shopColour.deep, marginBottom: spacing.xs },
-  mt8: { marginTop: spacing.sm },
   noteRoseText: { fontFamily: TEXT_FAMILY, fontSize: 12, lineHeight: 18, color: shopColour.deep },
+  // REDESIGN-R4 R38 — « Dernière version en ligne » under the waiting line.
+  attenteSuite: { marginTop: spacing.sm },
+  // R37 — the review page's sections, one under the other.
+  publierSection: { marginTop: spacing.md },
   cta: {
     height: 54, borderRadius: radius.button, backgroundColor: shopColour.primary, alignItems: 'center', justifyContent: 'center', marginTop: 18,
     shadowColor: shopColour.primary, shadowOpacity: 0.5, shadowRadius: 13, shadowOffset: { width: 0, height: 12 }, elevation: 5,
   },
   ctaDisabled: { backgroundColor: sharedColour.disabledCta, shadowOpacity: 0, elevation: 0 },
   ctaText: { fontFamily: DISPLAY_FAMILY, fontSize: 16.5, fontWeight: '700', color: shopColour.onPrimary },
-  ctaTextDisabled: { color: sharedColour.disabledCtaFg },
   /* RESELLER-SEAM-HONESTY-1 — the unconfigured note under the CTA. Deliberately the
      SAME quiet warm-neutral treatment as `previewLegend`, NOT an error style: no red,
      no alarm surface. Nothing is broken; this build has simply not been told where to
@@ -241,31 +238,32 @@ export const K_RAW_STYLES = {
   // would be, so the card says PENDING rather than drawing a stored state it
   // has not earned. Deliberately quiet: it is a status, not an action.
   enteteEnCours: { position: 'absolute', top: 12, right: 12, fontFamily: TEXT_FAMILY, fontSize: t2.scale.pill.size, lineHeight: 14, color: sharedColour.sub },
+  /* REDESIGN-R4 R31/R34 — her current header and colours, named in words; the
+     colours' summary card; the palette sheet (a full page, like the amount
+     sheet) and the words under each palette's name. */
+  apparenceActuel: { fontFamily: TEXT_FAMILY_BOLD, fontSize: t2.scale.row.size, fontWeight: '700', color: sharedColour.ink, marginBottom: spacing.xs },
+  couleursResume: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  couleursPastilles: { flexDirection: 'row', gap: 6 },
+  couleurEtat: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, paddingTop: spacing.xs, paddingHorizontal: 14 },
+  couleursPage: { flex: 1, backgroundColor: sharedColour.paper },
+  couleursCorps: { paddingHorizontal: spacing.lg, paddingTop: spacing.xl, paddingBottom: spacing.xl, gap: spacing.sm },
   noteCard: { borderRadius: radius.tile, backgroundColor: sharedColour.card, borderWidth: 1, borderColor: sharedColour.hairline, padding: 14, marginTop: spacing.lg },
   noteCardText: { fontFamily: TEXT_FAMILY, fontSize: 12, lineHeight: 18, color: sharedColour.body },
 
   /* C-K7 order rows */
   orderRow: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 62, paddingVertical: 9, paddingHorizontal: spacing.md },
   orderRowEpuise: { opacity: 0.62 },
-  grip: { fontFamily: TEXT_FAMILY, fontSize: 15, color: sharedColour.disabledCtaFg },
+  // R35 — a chosen product row wears the shop's soft ground (with its chip).
+  orderRowChoisi: { backgroundColor: shopColour.soft },
   orderArt: { width: 44, height: 44, borderRadius: 12, backgroundColor: K_SANS_JETON.sable },
-  orderNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   orderName: { flexShrink: 1, fontFamily: TEXT_FAMILY_BOLD, fontSize: 13.5, fontWeight: '700', color: sharedColour.ink },
-  orderPrice: { fontFamily: TEXT_FAMILY, fontSize: 11.5, color: sharedColour.sub, marginTop: 2 },
-  unePill: { borderRadius: radius.pill, backgroundColor: shopColour.soft, paddingVertical: 2, paddingHorizontal: 7 },
-  unePillText: { fontFamily: TEXT_FAMILY_BOLD, fontSize: 9, fontWeight: '700', color: shopColour.deep },
-  epuisePill: { borderRadius: radius.pill, backgroundColor: sharedColour.mutedBg, paddingVertical: 2, paddingHorizontal: 7 },
-  epuisePillText: { fontFamily: TEXT_FAMILY_BOLD, fontSize: 9, fontWeight: '700', color: sharedColour.mutedFg },
-  arrowBtn: {
-    width: touch.minTargetPx, height: touch.minTargetPx, borderRadius: 9, borderWidth: 1, borderColor: sharedColour.hairlineStrong, backgroundColor: sharedColour.card,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  arrowText: { fontSize: t2.scale.pill.size, color: sharedColour.ink },
-  starBtn: {
-    width: touch.minTargetPx, height: touch.minTargetPx, borderRadius: 12, backgroundColor: sharedColour.card, borderWidth: 1, borderColor: sharedColour.hairlineStrong,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  starBtnPinned: { backgroundColor: shopColour.soft, borderColor: shopColour.soft },
+
+  /* R36 — a product and its two move buttons under it, so « Monter » and
+     « Descendre » keep their words on a narrow phone. */
+  ordreCarte: { paddingVertical: spacing.sm, paddingHorizontal: spacing.md, gap: spacing.sm },
+  ordreLigne: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  ordreBoutons: { flexDirection: 'row', gap: spacing.sm },
+  ordreBoutonCase: { flex: 1 },
 
   /* K5 dashed empty/charge card (createBtn/checkbox/dangerGhost left with the
      K6 sections editor — founder order 2026-08-13) */
@@ -369,9 +367,8 @@ export const K_RAW_STYLES = {
   frStage: { alignItems: 'center', justifyContent: 'center', marginTop: 14 },
   frFrame: { overflow: 'hidden', backgroundColor: K_SANS_JETON.sable },
   frVerite: { fontFamily: TEXT_FAMILY, fontSize: 11.5, lineHeight: 17, color: sharedColour.sub, textAlign: 'center', marginTop: 10 },
-  frActions: { marginTop: 14 },
-  frGhostWide: {
-    height: 48, borderRadius: radius.buttonSecondary.min, backgroundColor: sharedColour.card, borderWidth: 1.5, borderColor: sharedColour.hairlineStrong,
-    alignItems: 'center', justifyContent: 'center', marginTop: 10,
-  },
+  frActions: { marginTop: 14, gap: spacing.sm },
+  // R29/R30 — the four move buttons, two by two.
+  frDeplacer: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  frDeplacerCase: { flexGrow: 1, flexBasis: '45%' },
 } as const;

@@ -67,18 +67,18 @@ describe('PORTS-DELAI-1 (F-15) — a stalled publish ends, and the primary actio
     const screen = await mountApp();
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
-    expect(screen.canPress('Ajouter à ma vitrine')).toBe(true);
+    expect(screen.canPress('Ajouter à ma boutique')).toBe(true);
 
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     expect(fils.calls.some((c) => c.path === '/listings' && c.method === 'POST'), 'the publish left the phone').toBe(true);
     // In flight: the honest pending state, the CTA asleep.
     expect(screen.shows('Envoi en cours…')).toBe(true);
-    expect(screen.canPress('Ajouter à ma vitrine')).toBe(false);
+    expect(screen.canPress('Ajouter à ma boutique')).toBe(false);
 
     // One tick short of the ceiling: still waiting — the ceiling is the ceiling.
     await vi.advanceTimersByTimeAsync(DELAI_LECTURE_MS - 1);
     await screen.settle();
-    expect(screen.canPress('Ajouter à ma vitrine'), 'not before the ceiling').toBe(false);
+    expect(screen.canPress('Ajouter à ma boutique'), 'not before the ceiling').toBe(false);
 
     await vi.advanceTimersByTimeAsync(1);
     // PIN EVOLVED (FILE-ATTENTE-1, F-17b): a publish the ceiling ended is the
@@ -89,11 +89,11 @@ describe('PORTS-DELAI-1 (F-15) — a stalled publish ends, and the primary actio
     // PIN EVOLVED again (redesign R18, founder card 2026-12-14): the kept add
     // leaves her on the product, which says « Ajout en attente »; « Voir dans
     // ma vitrine » reaches the waiting card and its cancel.
-    for (let i = 0; i < 8 && !screen.canPress('Voir dans ma vitrine'); i += 1) await screen.settle();
+    for (let i = 0; i < 8 && !screen.canPress('Voir dans ma boutique'); i += 1) await screen.settle();
     expect(screen.shows('Ajout en attente'), 'the product page says it waits').toBe(true);
     expect(screen.shows('Produit ajouté'), 'never claimed as added').toBe(false);
     expect(screen.shows('Envoi en cours…')).toBe(false);
-    await screen.press('Voir dans ma vitrine');
+    await screen.press('Voir dans ma boutique');
     // PIN EVOLVED (REDESIGN-R4 phase 3): the kept add is a row on Ma Vitrine that says it waits; its cancel is on its page (R23), one tap away.
     for (let i = 0; i < 8 && !screen.canPress('Ouvrir Bazin riche'); i += 1) await screen.settle();
     expect(screen.shows('En attente d’envoi'), 'the row says it waits').toBe(true);
@@ -101,8 +101,8 @@ describe('PORTS-DELAI-1 (F-15) — a stalled publish ends, and the primary actio
     expect(screen.canPress('Annuler l’ajout'), 'the way out: the kept intent, with its cancel').toBe(true);
     // …and NOTHING was recorded as added: no fabricated membership — the card
     // that landed says it WAITS.
-    expect(screen.shows('Ce produit est déjà dans votre vitrine.')).toBe(false);
-    expect(screen.shows('C’est ajouté à votre vitrine.')).toBe(false);
+    expect(screen.shows('Ce produit est déjà dans votre boutique.')).toBe(false);
+    expect(screen.shows('C’est ajouté à votre boutique.')).toBe(false);
     expect(screen.shows('En attente d’envoi')).toBe(true);
     screen.unmount();
   });
@@ -121,7 +121,7 @@ describe('PORTS-DELAI-1 (F-18) — a failed directory read is not re-asked on ev
 
     await screen.press('Opportunités');
     expect(lectures(), 'a tab without the badge does not re-ask').toBe(1);
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     expect(lectures(), 'entering Ma Vitrine is the deliberate retry').toBe(2);
     await screen.press('Gains');
     expect(lectures()).toBe(2);
@@ -135,7 +135,7 @@ describe('PORTS-DELAI-1 (F-18) — a failed directory read is not re-asked on ev
     const screen = await mountApp();
     const lectures = () => fils.calls.filter((c) => c.path === '/storefronts' && c.method === 'GET').length;
     await screen.press('Opportunités');
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.press('Gains');
     await screen.press('Profil');
     expect(lectures()).toBe(1);

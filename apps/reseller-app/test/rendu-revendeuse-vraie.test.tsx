@@ -145,7 +145,7 @@ describe('A-01 — a product she already sells always says the price the link ch
     const porte: Porte = { mode: 'ok', envois: [] };
     wire(monde(porte).routes);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     // PIN EVOLVED (REDESIGN-R4 phase 3): the card is her product's page (R23); it states the signed price and her marge with no field on it (a new amount is only ever re-signed through the sheet), and it is shared from « Partager ce produit ».
     await screen.press('Ouvrir Bazin riche');
     for (let i = 0; i < 8 && !screen.shows(formatFcfa(12_000)); i += 1) await screen.settle();
@@ -164,7 +164,7 @@ describe('A-01 — a product she already sells always says the price the link ch
     const porte: Porte = { mode: 'ok', envois: [] };
     const fils = wire(monde(porte, { curated: pids }).routes);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisser(screen, 12);
     const lus = new Set(fils.calls.filter((c) => /^\/listings\/by-pid\//.test(c.path)).map((c) => c.path.split('/')[4]));
     expect([...lus].sort()).toEqual([...pids].sort());
@@ -183,7 +183,7 @@ describe('A-03 — « Enregistré » only once the service has it', () => {
     const m = monde(porte);
     wire(m.routes);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     await screen.press('Personnaliser ma boutique');
     await laisser(screen);
@@ -229,20 +229,27 @@ describe('A-03 — « Enregistré » only once the service has it', () => {
     const porte: Porte = { mode: 'retenue', envois: [] };
     wire(monde(porte).routes);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     await screen.press('Personnaliser ma boutique');
     await laisser(screen);
-    await screen.press('Thème');
+    // PIN EVOLVED (REDESIGN-R4 R26): the row reads « Apparence ».
+    await screen.press('Apparence');
     await screen.settle();
-    // « Indigo » names a habillage and a header style; the habillage card comes first.
-    await screen.press('Indigo', 0);
+    // PIN EVOLVED (REDESIGN-R4 R34): the palettes moved into their own sheet; a
+    // tap there only chooses and « Appliquer cette palette » saves, said
+    // « Couleurs … appliquées » (the « Thème … appliqué » sentence is retired).
+    // « Indigo » names a header and a palette: the header card is drawn first,
+    // the sheet's palette card second.
+    await screen.press('Changer les couleurs');
+    await screen.press('Indigo', 1);
+    await screen.press('Appliquer cette palette');
     await screen.settle();
     expect(porte.envois.at(-1)?.['theme'], 'the habillage was asked of the service').toBe('indigo');
-    expect(screen.texts().some((t) => /Thème .* appliqué/.test(t)), 'announced before any answer').toBe(false);
+    expect(screen.texts().some((t) => /Couleurs .* appliquées/.test(t)), 'announced before any answer').toBe(false);
     porte.relacher!();
     await laisser(screen);
-    expect(screen.texts().some((t) => /Thème .* appliqué/.test(t))).toBe(true);
+    expect(screen.texts().some((t) => /Couleurs .* appliquées/.test(t))).toBe(true);
     screen.unmount();
   });
 });
@@ -253,7 +260,7 @@ describe('A-06 — an edit made with no network waits on the phone and leaves by
     const m = monde(porte);
     wire(m.routes);
     let screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     await screen.press('Personnaliser ma boutique');
     await laisser(screen);
@@ -286,7 +293,7 @@ describe('A-04 — the share screen says what her link really does', () => {
     const porte: Porte = { mode: 'ok', envois: [] };
     wire(monde(porte).routes);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     // PIN EVOLVED (REDESIGN-R4 phase 3): the share screen opens from her product's page (« Partager ce produit »), one tap from its row; same screen, same sentences.
     await screen.press('Ouvrir Bazin riche');
     for (let i = 0; i < 8 && !screen.shows(formatFcfa(12_000)); i += 1) await screen.settle();
@@ -320,7 +327,7 @@ describe('A-05 — no « Recommencer » that can only refuse', () => {
   async function surPersonnaliser() {
     const screen = await mountApp();
     await laisser(screen);
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     await screen.press('Personnaliser ma boutique');
     await laisser(screen);
@@ -356,7 +363,7 @@ describe('A-06 — a kept boutique change is never silently lost or brought back
     const etat = { v: 'ok' as 'ok' | 'reseau' | 'refus_entete' };
     wire([porteIdentite(m, porte, etat), ...m.routes]);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisser(screen);
     etat.v = 'reseau';
     await surPersonnaliser(screen);
@@ -364,9 +371,14 @@ describe('A-06 — a kept boutique change is never silently lost or brought back
     await fermerK(screen, 1);
     await surPersonnaliser(screen);
     expect(screen.shows('Phrase hors ligne'), 'reopened, Personnaliser shows her kept phrase, not the stored one').toBe(true);
-    await screen.press('Thème');
+    // PIN EVOLVED (REDESIGN-R4 R26): the row reads « Apparence ».
+    await screen.press('Apparence');
     await screen.settle();
-    await screen.press('Indigo', 0);
+    // PIN EVOLVED (REDESIGN-R4 R34): the palette is chosen in its sheet and
+    // sent by « Appliquer cette palette » (the header card « Indigo » is first).
+    await screen.press('Changer les couleurs');
+    await screen.press('Indigo', 1);
+    await screen.press('Appliquer cette palette');
     await laisser(screen);
     etat.v = 'ok';
     await fermerK(screen, 2);
@@ -383,7 +395,7 @@ describe('A-06 — a kept boutique change is never silently lost or brought back
     const etat = { v: 'ok' as 'ok' | 'reseau' | 'refus_entete' };
     wire([porteIdentite(m, porte, etat), ...m.routes]);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisser(screen);
     etat.v = 'reseau';
     await surPersonnaliser(screen);
@@ -405,15 +417,17 @@ describe('A-06 — a kept boutique change is never silently lost or brought back
     const etat = { v: 'ok' as 'ok' | 'reseau' | 'refus_entete' };
     wire([porteIdentite(m, porte, etat), ...m.routes]);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisser(screen);
     etat.v = 'reseau';
     await surPersonnaliser(screen);
-    await screen.press('Thème');
+    // PIN EVOLVED (REDESIGN-R4 R26): the row reads « Apparence ».
+    await screen.press('Apparence');
     await screen.settle();
     await screen.press('Royale', 0);
     await laisser(screen);
-    await screen.press('Appliquer cet en-tête');
+    // PIN EVOLVED (REDESIGN-R4 R33): the preview's one primary reads « Appliquer ce modèle ».
+    await screen.press('Appliquer ce modèle');
     await laisser(screen);
     await fermerK(screen, 2);
     etat.v = 'refus_entete';
@@ -439,17 +453,23 @@ describe('A-06 — a kept boutique change is never silently lost or brought back
     const etat = { v: 'ok' as 'ok' | 'reseau' | 'refus_entete' };
     wire([porteIdentite(m, porte, etat), ...m.routes]);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisser(screen);
     etat.v = 'reseau';
     await surPersonnaliser(screen);
-    await screen.press('À la une & ordre');
+    // PIN EVOLVED (REDESIGN-R4 R35/R36): the order has its own screen and is
+    // sent once, from « Enregistrer l’ordre » — no longer on each arrow tap.
+    // One more screen to leave on the way out (R36 → R35 → K1 → Ma Vitrine).
+    await screen.press('Produits à la une');
+    await screen.settle();
+    await screen.press('Organiser mes produits');
     await screen.settle();
     await screen.press('Descendre', 0);
+    await screen.press('Enregistrer l’ordre');
     await laisser(screen);
     expect(screen.shows('Pas enregistré. Réessayez dans un moment.')).toBe(true);
     expect(screen.texts().some((t) => t.includes('gardé') && t.includes('téléphone')), 'a reorder is not kept').toBe(false);
-    await fermerK(screen, 2);
+    await fermerK(screen, 3);
     expect(screen.shows('1 envoi attend sur votre téléphone')).toBe(false);
     screen.unmount();
   });
@@ -460,7 +480,7 @@ describe('A-06 — a kept boutique change is never silently lost or brought back
     const etat = { v: 'ok' as 'ok' | 'reseau' | 'refus_entete' };
     wire([porteIdentite(m, porte, etat), ...m.routes]);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisser(screen);
     etat.v = 'reseau';
     await surPersonnaliser(screen);
@@ -483,15 +503,23 @@ describe('A-06 — a kept boutique change is never silently lost or brought back
     const porte: Porte = { mode: 'retenue', envois: [] };
     wire(monde(porte).routes);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     await surPersonnaliser(screen);
-    await screen.press('Thème');
+    // PIN EVOLVED (REDESIGN-R4 R26): the row reads « Apparence ».
+    await screen.press('Apparence');
     await screen.settle();
-    await screen.press('Indigo', 0);
+    // PIN EVOLVED (REDESIGN-R4 R34): the palette leaves from « Appliquer cette
+    // palette »; while it is out the button says « Envoi en cours… » and cannot
+    // be pressed, and the palettes cannot be changed under it.
+    await screen.press('Changer les couleurs');
+    await screen.press('Indigo', 1);
+    await screen.press('Appliquer cette palette');
     await screen.settle();
-    await screen.press('Indigo', 0);
-    await screen.settle();
+    expect(screen.shows('Envoi en cours…'), 'the button says the send is out').toBe(true);
+    expect(screen.canPress('Envoi en cours…'), 'a second send cannot be pressed').toBe(false);
+    expect(screen.shows('Dan Fani'), 'the palettes are still drawn').toBe(true);
+    expect(screen.canPress('Dan Fani'), 'nor another palette chosen under it').toBe(false);
     expect(porte.envois, 'one save in flight, never two').toHaveLength(1);
     porte.relacher!();
     await laisser(screen);
@@ -518,7 +546,7 @@ describe('A-01 — the signed price reaches every card and the share screen with
     };
     wire([lent, ...m.routes]);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisser(screen, 10);
     // PIN EVOLVED (REDESIGN-R4 phase 3): rows carry no field, so « took its signed price » is read off each row's gain (signed: 3 000; unread: 1 000); the eighth product is opened from its row and its page — still unread, and saying so — shares it with « Partager ce produit ».
     expect(screen.texts().filter((t) => t === `Votre gain : ${formatFcfa(3_000)}`), 'the six read cards took their signed price at once').toHaveLength(6);

@@ -65,7 +65,7 @@ async function surPersonnaliser() {
   wire(routes);
   const screen = await mountApp();
   await screen.settle();
-  await screen.press('Ma Vitrine');
+  await screen.press('Boutique');
   await screen.settle();
   await screen.press('Personnaliser ma boutique');
   // DECOUVERTE-RETIREE-1 (verifier NOTE, closed): the K1 pill reads the wire's
@@ -100,7 +100,8 @@ describe('PERSONNALISER — one door to the cliente view, and a badge off her fa
 
   it('K3 draws her photograph AND the state badge — with the badge outside the photo frame', async () => {
     const screen = await surPersonnaliser();
-    await screen.press('Couverture & portrait');
+    // PIN EVOLVED (REDESIGN-R4 R26): the row reads « Photos de couverture et profil » (pack order and words).
+    await screen.press('Photos de couverture et profil');
     await screen.settle();
 
     // Both are still on the screen: the fix moves the badge, it does not hide it.

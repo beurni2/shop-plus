@@ -58,7 +58,7 @@ describe('her voice note, while it travels', () => {
     ];
     const fils = wire(routes);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     // PIN EVOLVED (REDESIGN-R4 phase 3): the voice block is on her product's page (R23), one tap from its row; the same sheet and send are walked.
     await screen.press('Ouvrir Bazin riche');
     await screen.press('Note vocale');
@@ -108,7 +108,7 @@ describe('her voice note, while it travels', () => {
     ];
     const fils = wire(routes);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     // PIN EVOLVED (REDESIGN-R4 phase 3): the voice block is on her product's page (R23), one tap from its row; the same sheet and send are walked.
     await screen.press('Ouvrir Bazin riche');
     await screen.press('Note vocale');

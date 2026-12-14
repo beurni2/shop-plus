@@ -167,7 +167,7 @@ afterEach(() => {
  * waiting card and the outbox live, is her one tap « Voir dans ma vitrine ».
  */
 async function versVitrine(screen: Awaited<ReturnType<typeof mountApp>>): Promise<void> {
-  await screen.press('Voir dans ma vitrine');
+  await screen.press('Voir dans ma boutique');
   await screen.settle();
 }
 
@@ -182,7 +182,7 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
 
     // ── THE SIGNAL GOES, and she taps ───────────────────────────────────────
     net.mort = true;
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await screen.settle();
     await screen.settle();
     expect(net.tentatives.filter((p) => p === '/listings'), 'the tap DID try the wire once').toHaveLength(1);
@@ -192,7 +192,7 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     expect(screen.shows('Ajout en attente')).toBe(true);
     expect(screen.shows('Cet ajout attend le réseau. Il n’est pas encore en ligne et partira tout seul.')).toBe(true);
     expect(screen.shows('En attente du réseau')).toBe(true);
-    expect(screen.canPress('Ajouter à ma vitrine'), 'a second add on a kept one').toBe(false);
+    expect(screen.canPress('Ajouter à ma boutique'), 'a second add on a kept one').toBe(false);
     expect(screen.shows('Produit ajouté'), 'no success was invented on the product').toBe(false);
     await versVitrine(screen);
     // PIN EVOLVED (REDESIGN-R4 phase 3): the waiting product is a ROW on Ma Vitrine (chip + banner there) and its acts are on its page (R23): no « Partager ce produit », no « Retirer », « Annuler l’ajout » instead; once sent, the page offers Retirer and Partager ce produit again.
@@ -203,19 +203,19 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     await screen.press('Ouvrir Bazin riche');
     expect(screen.shows('En attente d’envoi'), 'the page SAYS it waits too').toBe(true);
     expect(screen.canPress('Annuler l’ajout')).toBe(true);
-    expect(screen.canPress('Retirer de ma vitrine')).toBe(false);
-    expect(screen.shows('Retirer de ma vitrine'), 'no dead Retirer either').toBe(false);
+    expect(screen.canPress('Retirer de ma boutique')).toBe(false);
+    expect(screen.shows('Retirer de ma boutique'), 'no dead Retirer either').toBe(false);
     expect(screen.texts().join(' ')).not.toContain('Partager');
-    expect(screen.shows('C’est ajouté à votre vitrine.'), 'no success was invented').toBe(false);
+    expect(screen.shows('C’est ajouté à votre boutique.'), 'no success was invented').toBe(false);
     await screen.press('← Retour');
 
     // ── THE FICHE SAYS THE SAME TRUE THING, and offers no second add ────────
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
     expect(screen.shows('Cet ajout attend le réseau. Il n’est pas encore en ligne et partira tout seul.')).toBe(true);
-    expect(screen.canPress('Ajouter à ma vitrine')).toBe(false);
-    expect(screen.canPress('Voir dans ma vitrine')).toBe(true);
-    await screen.press('Voir dans ma vitrine');
+    expect(screen.canPress('Ajouter à ma boutique')).toBe(false);
+    expect(screen.canPress('Voir dans ma boutique')).toBe(true);
+    await screen.press('Voir dans ma boutique');
 
     // ── THE NETWORK RETURNS, she sends it herself ───────────────────────────
     net.mort = false;
@@ -235,12 +235,12 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     const lectures = w.calls.filter((c) => /^\/storefronts\/[^/]+$/.test(c.path)).length;
     expect(lectures, 'a re-read followed the delivered pass').toBeGreaterThan(lecturesAvant);
     // …and the card is the shop's word now: no chip, the real controls back
-    expect(screen.shows('Envoyé. Votre vitrine est à jour.')).toBe(true);
+    expect(screen.shows('Envoyé. Votre boutique est à jour.')).toBe(true);
     expect(screen.shows('En attente d’envoi')).toBe(false);
     expect(screen.shows('1 envoi attend sur votre téléphone.')).toBe(false);
     await screen.press('Ouvrir Bazin riche');
     expect(screen.shows('En attente d’envoi'), 'no chip on the page either').toBe(false);
-    expect(screen.canPress('Retirer de ma vitrine')).toBe(true);
+    expect(screen.canPress('Retirer de ma boutique')).toBe(true);
     expect(screen.canPress('Partager ce produit')).toBe(true);
     screen.unmount();
   }, 20_000);
@@ -253,7 +253,7 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     await premier.press('Opportunités');
     await premier.press('Bazin riche');
     net.mort = true;
-    await premier.press('Ajouter à ma vitrine');
+    await premier.press('Ajouter à ma boutique');
     await premier.settle();
     await versVitrine(premier);
     expect(premier.shows('En attente d’envoi')).toBe(true);
@@ -268,10 +268,10 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     //    empty state. The intent itself is the thing D17 protects, and it is
     //    the file that survived.
     const second = await mountApp();
-    await second.press('Ma Vitrine');
+    await second.press('Boutique');
     await second.settle();
     expect(second.shows('1 envoi attend sur votre téléphone.'), 'the kept intent survived the kill').toBe(true);
-    expect(second.shows('C’est ajouté à votre vitrine.'), 'no success invented over the reboot').toBe(false);
+    expect(second.shows('C’est ajouté à votre boutique.'), 'no success invented over the reboot').toBe(false);
     // THE LAUNCH REPLAY'S CALL SITE (verifier minor): it DID try the wire on
     // boot — the dead network ate the attempt — and nothing reached the service.
     expect(net.tentatives.filter((p) => p === '/listings').length, 'the launch replay fired').toBeGreaterThan(1);
@@ -286,13 +286,13 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     // the feed re-reads when she opens a product screen (its own law); the
     // product is then hers on Ma Vitrine, with its real control and no chip
     await second.press('Opportunités');
-    await second.press('Ma Vitrine');
+    await second.press('Boutique');
     await laisserPasser(second);
     expect(second.shows('Bazin riche')).toBe(true);
     expect(second.shows('En attente d’envoi')).toBe(false);
     // PIN EVOLVED (REDESIGN-R4 phase 3): the product's real control is on its page, one tap from its row.
     await second.press('Ouvrir Bazin riche');
-    expect(second.canPress('Retirer de ma vitrine')).toBe(true);
+    expect(second.canPress('Retirer de ma boutique')).toBe(true);
     second.unmount();
   }, 20_000);
 
@@ -304,7 +304,7 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
     net.mort = true;
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await screen.settle();
     await versVitrine(screen);
     expect(screen.shows('En attente d’envoi')).toBe(true);
@@ -332,7 +332,7 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
     net.mort = true;
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await screen.settle();
     await versVitrine(screen);
     // PIN EVOLVED (REDESIGN-R4 phase 3): « Annuler l’ajout » is on the waiting product's page; once cancelled the page closes by itself and the row is gone from Ma Vitrine.
@@ -357,7 +357,7 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
     net.mort = true;
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await screen.settle();
     await versVitrine(screen);
     net.mort = false;
@@ -393,13 +393,13 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     const screen = await mountApp();
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await laisserPasser(screen);
     await versVitrine(screen);
     // PIN EVOLVED (REDESIGN-R4 phase 3): the removal is on the product page and asks first (R24); a confirmed removal brings her back to a list without it; the final check opens the returned product's page.
     await screen.press('Ouvrir Bazin riche');
-    expect(screen.canPress('Retirer de ma vitrine')).toBe(true);
-    await screen.press('Retirer de ma vitrine');
+    expect(screen.canPress('Retirer de ma boutique')).toBe(true);
+    await screen.press('Retirer de ma boutique');
     await screen.press('Retirer ce produit');
     await laisserPasser(screen);
     expect(screen.shows('Bazin riche')).toBe(false);
@@ -411,7 +411,7 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     await screen.type('500', 'Vous ajoutez');
     await screen.press('Appliquer ce montant');
     net.mort = true;
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await laisserPasser(screen);
     await versVitrine(screen);
     expect(screen.shows('En attente d’envoi')).toBe(true);
@@ -423,10 +423,10 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     expect(pubs[1]?.body?.['commandId'], 'the SAME pinned command id — the replay the Worker will not re-sign').toBe(pubs[0]?.body?.['commandId']);
     expect(pubs[1]?.body?.['markup']).toBe(500);
     // THE TRUTH: back, at the marge signed before — and never « à jour »
-    expect(screen.shows('C’est de retour dans votre vitrine, au montant que vous aviez ajouté.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.shows('Envoyé. Votre vitrine est à jour.'), 'a marge the service did not sign is never « à jour »').toBe(false);
+    expect(screen.shows('C’est de retour dans votre boutique, au montant que vous aviez ajouté.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Envoyé. Votre boutique est à jour.'), 'a marge the service did not sign is never « à jour »').toBe(false);
     await screen.press('Ouvrir Bazin riche');
-    expect(screen.canPress('Retirer de ma vitrine')).toBe(true);
+    expect(screen.canPress('Retirer de ma boutique')).toBe(true);
     screen.unmount();
   }, 20_000);
 
@@ -435,13 +435,13 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     wire(svc.routes);
     const net = reseau();
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     expect(screen.shows('Sac en cuir'), 'the shop is HELD from this read — the shape the defect needs').toBe(true);
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
     net.mort = true;
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await laisserPasser(screen);
     await versVitrine(screen);
     expect(screen.shows('En attente d’envoi')).toBe(true);
@@ -451,12 +451,12 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     await screen.press('Envoyer maintenant');
     await laisserPasser(screen);
     expect(svc.state.curated, 'the publish DID land').toEqual([PV_B, PV_A]);
-    expect(screen.shows('Envoyé, mais votre boutique n’a pas répondu. Rouvrez Ma vitrine pour voir.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.shows('Envoyé. Votre vitrine est à jour.'), 'a shop that did not answer is never « à jour »').toBe(false);
+    expect(screen.shows('Envoyé, mais la réponse n’est pas arrivée. Rouvrez « Boutique » pour voir.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Envoyé. Votre boutique est à jour.'), 'a shop that did not answer is never « à jour »').toBe(false);
     // …and the way back: opening Ma Vitrine again reads the shop, the product is hers
     net.lectureMorte = false;
     await screen.press('Opportunités');
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisserPasser(screen);
     expect(screen.shows('Bazin riche')).toBe(true);
     expect(screen.shows('En attente d’envoi')).toBe(false);
@@ -472,7 +472,7 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     await screen.press('Bazin riche');
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     net.mort = true;
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await screen.settle();
     await versVitrine(screen);
     expect(screen.shows('En attente d’envoi')).toBe(true);
@@ -493,13 +493,13 @@ describe('FILE-ATTENTE-1 — « Retirer de ma vitrine » with no network is KEPT
     wire(svc.routes);
     const net = reseau();
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     expect(screen.shows('Bazin riche')).toBe(true);
     // PIN EVOLVED (REDESIGN-R4 phase 3): the removal starts on the product page and is confirmed (R24); the kept removal's chip and way out are on that page and on its row; « exactly one Retirer on a screen of two cards » became « the waiting product's page has none, the other product's page keeps its one ».
     await screen.press('Ouvrir Bazin riche');
     net.mort = true;
-    await screen.press('Retirer de ma vitrine');
+    await screen.press('Retirer de ma boutique');
     await screen.press('Retirer ce produit');
     await screen.settle();
     await screen.settle();
@@ -513,7 +513,7 @@ describe('FILE-ATTENTE-1 — « Retirer de ma vitrine » with no network is KEPT
     expect(screen.canPress('Annuler le retrait')).toBe(true);
     // (host nodes only: the double renders each Pressable as a component AND a host element, both carrying the props)
     const retirers = () =>
-      screen.tree.root.findAll((n) => typeof n.type === 'string' && n.props['accessibilityLabel'] === 'Retirer de ma vitrine' && typeof n.props['onPress'] === 'function');
+      screen.tree.root.findAll((n) => typeof n.type === 'string' && n.props['accessibilityLabel'] === 'Retirer de ma boutique' && typeof n.props['onPress'] === 'function');
     expect(retirers(), 'the waiting product offers no second removal').toHaveLength(0);
     expect(screen.shows('Retiré de votre boutique.'), 'no success was invented').toBe(false);
     // her list says it too, and the OTHER product keeps its real control
@@ -521,7 +521,7 @@ describe('FILE-ATTENTE-1 — « Retirer de ma vitrine » with no network is KEPT
     expect(screen.shows('Retrait en attente'), 'the row says it waits').toBe(true);
     await screen.press('Ouvrir Sac en cuir');
     expect(retirers(), 'the other product keeps its one « Retirer »').toHaveLength(1);
-    expect(screen.canPress('Retirer de ma vitrine')).toBe(true);
+    expect(screen.canPress('Retirer de ma boutique')).toBe(true);
     await screen.press('← Retour');
 
     net.mort = false;
@@ -542,7 +542,7 @@ describe('FILE-ATTENTE-1 — « Retirer de ma vitrine » with no network is KEPT
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
     net.mort = true;
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await screen.settle();
     await versVitrine(screen);
     expect(screen.shows('En attente d’envoi')).toBe(true);

@@ -479,7 +479,10 @@ describe('PERSONNALISER-REAL-1 — the demo seed can never be saved over her sho
 
   it('K5 ▲▼ PERSISTS — the order rides ONLY the save that changes it', () => {
     // it must reach the wire (the silent no-op)…
-    expect(screens).toMatch(/onMove=\{\(pid, dir\) => void enregistrer\(moveItem\(sf, pid, dir\), \{ withOrder: true \}\)\}/);
+    // PIN EVOLVED (REDESIGN-R4 R36): the order is no longer saved on each ▲▼
+    // tap — « Monter » / « Descendre » move it on the phone and « Enregistrer
+    // l’ordre » sends the WHOLE order once, still the only save carrying it.
+    expect(screens).toMatch(/apresEnvoi\(await enregistrer\(\{ \.\.\.sf, curatedItems: ordre \}, \{ withOrder: true \}\), 'k5'\)/);
     expect(screens).toMatch(/opts\?\.withOrder === true \? \{ curatedItems: next\.curatedItems \}/);
     // …but NOT on every save: a stale membership would refuse an unrelated edit
     const setSf = /const patchDe = \(next: Storefront, opts\?[\s\S]*?\n  \}\);/.exec(screens)?.[0] ?? '';

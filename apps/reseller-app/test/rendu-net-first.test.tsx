@@ -268,7 +268,7 @@ describe('her net comes first where she reads her money', () => {
     expect(gateTuile.code, gateTuile.sortie).toBe(0);
 
     await screen.press('Bazin riche');
-    await attendre(screen, () => screen.canPress('Ajouter à ma vitrine'));
+    await attendre(screen, () => screen.canPress('Ajouter à ma boutique'));
     await saisir(screen, String(M_FICHE));
     await attendre(screen, () => chiffres(screen.texts()).includes(B + M_FICHE));
     const fiche = champs(screen.texts(), CHAMPS_FICHE);
@@ -276,7 +276,7 @@ describe('her net comes first where she reads her money', () => {
     const gateFiche = porte('opportunity-card', fiche);
     expect(gateFiche.code, gateFiche.sortie).toBe(0);
     expect(dansCetOrdre(descripteur('opportunity-card'), fiche), 'the board descriptor is what the card shows').toBe(true);
-    expect(screen.canPress('Ajouter à ma vitrine'), 'her next step is there').toBe(true);
+    expect(screen.canPress('Ajouter à ma boutique'), 'her next step is there').toBe(true);
     screen.unmount();
   });
 
@@ -294,10 +294,10 @@ describe('her net comes first where she reads her money', () => {
     await screen.press('Opportunités');
     await attendre(screen, () => screen.canPress('Bazin riche'));
     await screen.press('Bazin riche');
-    await attendre(screen, () => screen.canPress('Ajouter à ma vitrine'));
+    await attendre(screen, () => screen.canPress('Ajouter à ma boutique'));
     await saisir(screen, String(M_FICHE));
     baseOffre = B_NOUVELLE;
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await attendre(screen, () => screen.shows('Ce produit a changé'));
     const fiche = champs(screen.texts(), CHAMPS_R19);
     expect(fiche, JSON.stringify(screen.texts())).toEqual([
@@ -351,8 +351,8 @@ describe('« Ma Vitrine »: her card says her net before any price', () => {
     rn.AccessibilityInfo.isReduceMotionEnabled = async () => true;
     wire([...vitrine, ...routes]);
     const screen = await mountApp();
-    await attendre(screen, () => screen.canPress('Ma Vitrine'));
-    await screen.press('Ma Vitrine');
+    await attendre(screen, () => screen.canPress('Boutique'));
+    await screen.press('Boutique');
     // PIN EVOLVED (REDESIGN-R4 phase 3): Ma Vitrine's row carries ONE figure, her gain (« Votre gain : … »), and the card is her product's page (R23), whose money card reads net → cliente price → base → what she adds (his card « Keep her gain first »); net is first on both, through the board's own gate, and her next step is « Partager ce produit ».
     await attendre(screen, () => chiffres(screen.texts()).includes(C_SIGNEE + M_SIGNEE));
     const ligne = champs(screen.texts(), CHAMPS_VITRINE);

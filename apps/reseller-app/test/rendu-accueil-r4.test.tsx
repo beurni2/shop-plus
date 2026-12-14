@@ -157,7 +157,7 @@ describe('R08 — her first day says what to do first, and invents nothing', () 
     // No shop yet: the sentence points where the card's button goes (the
     // steps), not to another tab.
     expect(lu).toContain('Votre boutique n’est pas encore créée. Suivez les étapes, une à une.');
-    expect(lu).not.toContain('Créez votre boutique dans « Ma Vitrine ».');
+    expect(lu).not.toContain('Créez votre boutique : touchez « Boutique », en bas.');
     const tout = lu.join(' | ');
     expect(tout, 'no figure on a first day').not.toContain('FCFA');
     expect(tout, 'no money card').not.toContain('Mes gains');
@@ -179,7 +179,7 @@ describe('R08 — her first day says what to do first, and invents nothing', () 
     wire(routes({ boutique: 'vide', livreDebout: true, ventes: [] }));
     const screen = await mountApp();
     await attendre(screen, () => screen.shows(`${NOM} attend ses premiers produits.`), 'her shop named on the first day');
-    expect(screen.shows('Créez votre boutique dans « Ma Vitrine ».')).toBe(false);
+    expect(screen.shows('Créez votre boutique : touchez « Boutique », en bas.')).toBe(false);
     await screen.press('Préparer ma boutique');
     await attendre(screen, () => screen.shows('Les étapes de votre boutique'), 'her first-shop list (R07)');
     expect(screen.texts().filter((x) => x === 'À vérifier'), 'only sharing is unknown here').toHaveLength(1);

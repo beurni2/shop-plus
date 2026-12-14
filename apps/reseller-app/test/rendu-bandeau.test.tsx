@@ -59,7 +59,7 @@ describe('BANDEAUX-RETIRÉS — the strip is gone from every hub, and every hub 
     wire(routes);
     const screen = await mountApp();
 
-    for (const hub of ['Accueil', 'Opportunités', 'Ma Vitrine', 'Gains'] as const) {
+    for (const hub of ['Accueil', 'Opportunités', 'Boutique', 'Gains'] as const) {
       await screen.press(hub);
       const texts = screen.texts().join(' | ');
       for (const gone of RETIRÉ) {
@@ -69,7 +69,7 @@ describe('BANDEAUX-RETIRÉS — the strip is gone from every hub, and every hub 
       // the five tab labels the bar always provides.
       const own = screen
         .texts()
-        .filter((t) => !['Accueil', 'Opportunités', 'Ma Vitrine', 'Cercle', 'Gains'].includes(t));
+        .filter((t) => !['Accueil', 'Opportunités', 'Boutique', 'Cercle', 'Gains'].includes(t));
       expect(own.length, `${hub} rendered no content of its own`).toBeGreaterThan(2);
     }
     screen.unmount();

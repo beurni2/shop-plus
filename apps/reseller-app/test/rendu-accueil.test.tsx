@@ -201,7 +201,7 @@ describe('ACCUEIL-PRO — the first screen carries real bytes or honest silence'
   it('no shop resolved → an honest sentence, NO badge, NO borrowed name — on the accueil AND on Ma Vitrine', async () => {
     const screen = await surAccueil(routesSansBoutique);
     const lu = screen.texts().join(' | ');
-    expect(lu, 'the honest no-shop sentence renders').toContain('Créez votre boutique dans « Ma Vitrine ».');
+    expect(lu, 'the honest no-shop sentence renders').toContain('Créez votre boutique : touchez « Boutique », en bas.');
     expect(lu).not.toContain(NOM);
     expect(lu).not.toContain('Aïcha');
     // An unconditional badge is a fake badge: no shop, no vérifié mark.
@@ -210,7 +210,7 @@ describe('ACCUEIL-PRO — the first screen carries real bytes or honest silence'
     expect(lu, 'no mark, no word either').not.toContain('En ligne');
     // Ma Vitrine's header holds the same law — its badge sites are SEPARATE
     // JSX from the accueil's, so this walk must stand on that screen too.
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     expect(screen.texts().join(' | ')).not.toContain('Aïcha');
     expect(
@@ -429,7 +429,7 @@ describe('ACCUEIL-PRO — the first screen carries real bytes or honest silence'
     // The failed read leaves the mark honestly absent…
     expect(screen.tree.root.findAllByType(IconCoche)).toHaveLength(0);
     // …and a later hub entry re-asks instead of staying blind until restart.
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     await screen.press('Accueil');
     await screen.settle();
@@ -487,9 +487,9 @@ describe('ACCUEIL-PRO — the first screen carries real bytes or honest silence'
     const fils = wire(monde);
     const screen = await mountApp();
     await screen.settle();
-    expect(screen.shows('Créez votre boutique dans « Ma Vitrine ».'), 'the walk must START from the honest absence').toBe(true);
+    expect(screen.shows('Créez votre boutique : touchez « Boutique », en bas.'), 'the walk must START from the honest absence').toBe(true);
 
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     await screen.press('Personnaliser ma boutique');
     await screen.settle();
@@ -505,18 +505,22 @@ describe('ACCUEIL-PRO — the first screen carries real bytes or honest silence'
     // No shop, no articles — the K5 row states the honest zero, never the
     // demo catalog's count (verifier: « 8 articles » survived the first scan).
     expect(k1, 'the first-run article count must be the honest zero').toContain('0 épinglé(s) · 0 articles');
+    // PIN EVOLVED (REDESIGN-R4 R37): the hub's button opens the review page; the
+    // empty form is said there, before any send, and its primary rests.
     await screen.press('Mettre ma boutique en ligne');
     await screen.settle();
-    expect(screen.shows('Donnez d’abord un nom et un quartier'), 'the empty form must be refused with a sentence').toBe(true);
+    expect(screen.shows('Pour publier, votre boutique a besoin d’un nom et d’un quartier.'), 'the empty form must be refused with a sentence').toBe(true);
+    expect(screen.canPress('Publier ma boutique'), 'and never sent').toBe(false);
 
     // She names her shop the way the flow intends: Identité, then publish.
-    await screen.press('Identité');
+    // PIN EVOLVED (REDESIGN-R4 R37): Identité is reached from the review page, which she comes back to.
+    await screen.press('Compléter mon identité');
     await screen.settle();
     await screen.type(NOM, 'NOM DE LA BOUTIQUE');
     await screen.type('Ouagadougou', 'QUARTIER');
     await screen.press('Enregistrer');
     await screen.settle();
-    await screen.press('Mettre ma boutique en ligne');
+    await screen.press('Publier ma boutique');
     await screen.settle();
     expect(screen.shows('En ligne : boutique-0001'), 'the publish toast must land first').toBe(true);
     /** THE PROPERTY THE FOUNDER NAMED (2026-08-18: « each time a reseller

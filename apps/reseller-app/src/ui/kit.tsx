@@ -240,9 +240,27 @@ export function SecondaryButton({ label, onPress, disabled }: { label: string; o
     </Pressable>
   );
 }
-export function GhostButton({ label, onPress }: { label: string; onPress: () => void }) {
+/* `accessibilityLabel` names WHICH one when a screen carries two ghosts with
+ * the same words (Personnaliser's two « Choisir une photo »: cover, portrait). */
+export function GhostButton({
+  label,
+  onPress,
+  disabled,
+  accessibilityLabel,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  accessibilityLabel?: string | undefined;
+}) {
   return (
-    <Pressable style={buttonStyle([styles.buttonBase, styles.buttonGhost])} onPress={onPress} accessibilityRole="button">
+    <Pressable
+      style={buttonStyle([styles.buttonBase, styles.buttonGhost, disabled === true && styles.buttonDisabled])}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+    >
       <Text style={styles.buttonGhostText}>{label}</Text>
     </Pressable>
   );

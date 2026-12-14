@@ -199,13 +199,13 @@
  },
  {
   "key": "filtres.deja",
-  "fr": "Déjà dans ma vitrine",
+  "fr": "Déjà dans ma boutique",
   "register": "neutral",
   "screenClass": "label"
  },
  {
   "key": "filtres.deja_choix",
-  "fr": "Cacher ceux de ma vitrine",
+  "fr": "Cacher ceux de ma boutique",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -223,7 +223,7 @@
  },
  {
   "key": "vitrine.title",
-  "fr": "Ma vitrine",
+  "fr": "Ma boutique",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -391,13 +391,13 @@
  },
  {
   "key": "ventes.vide_hint",
-  "fr": "Partagez votre vitrine — c'est elle qui remplit cette page.",
+  "fr": "Partagez votre boutique — c'est elle qui remplit cette page.",
   "register": "selling",
   "screenClass": "selling_surface"
  },
  {
   "key": "ventes.vide_action",
-  "fr": "PARTAGER MA VITRINE",
+  "fr": "Voir ma boutique",
   "register": "selling",
   "screenClass": "label"
  },
@@ -445,7 +445,7 @@
  },
  {
   "key": "share.qr_blurb",
-  "fr": "Votre cliente scanne — elle arrive sur votre vitrine. La vente vous revient.",
+  "fr": "Votre cliente scanne — elle arrive dans votre boutique. La vente vous revient.",
   "register": "selling",
   "screenClass": "selling_surface"
  },
@@ -475,7 +475,7 @@
  },
  {
   "key": "accueil.sans_boutique",
-  "fr": "Créez votre boutique dans « Ma Vitrine ».",
+  "fr": "Créez votre boutique : touchez « Boutique », en bas.",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -673,7 +673,7 @@
  },
  {
   "key": "fiche.identity_note",
-  "fr": "Vous vendez sous votre vitrine. Le nom du vendeur n'est jamais montré à la cliente.",
+  "fr": "Vous vendez sous le nom de votre boutique. Le nom du vendeur n'est jamais montré à la cliente.",
   "register": "selling",
   "screenClass": "selling_surface"
  },
@@ -709,7 +709,7 @@
  },
  {
   "key": "marge.incertain",
-  "fr": "Nouveau prix envoyé. Rouvrez Ma vitrine pour le voir.",
+  "fr": "Nouveau prix envoyé. Rouvrez « Boutique » pour le voir.",
   "register": "money",
   "screenClass": "status"
  },
@@ -739,25 +739,25 @@
  },
  {
   "key": "fiche.cta",
-  "fr": "Ajouter à ma vitrine",
+  "fr": "Ajouter à ma boutique",
   "register": "neutral",
   "screenClass": "label"
  },
  {
   "key": "fiche.cta_voir",
-  "fr": "Voir dans ma vitrine",
+  "fr": "Voir dans ma boutique",
   "register": "neutral",
   "screenClass": "label"
  },
  {
   "key": "fiche.deja",
-  "fr": "Ce produit est déjà dans votre vitrine.",
+  "fr": "Ce produit est déjà dans votre boutique.",
   "register": "selling",
   "screenClass": "status"
  },
  {
   "key": "vitrine.sous_titre",
-  "fr": "Les clientes voient votre vitrine, vos prix, votre nom. Jamais les vendeurs.",
+  "fr": "Les clientes voient votre boutique, vos prix, votre nom. Jamais les vendeurs.",
   "register": "selling",
   "screenClass": "selling_surface"
  },
@@ -787,7 +787,7 @@
  },
  {
   "key": "partager.message_produit",
-  "fr": "Regardez « {nom} » sur ma vitrine : {url}",
+  "fr": "Regardez « {nom} » dans ma boutique : {url}",
   "register": "selling",
   "screenClass": "label"
  },
@@ -799,7 +799,7 @@
  },
  {
   "key": "partager.indisponible",
-  "fr": "Ouvrez un produit dans « Ma Vitrine », puis touchez « Partager ».",
+  "fr": "Ouvrez un produit dans « Boutique », puis touchez « Partager ».",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -811,13 +811,13 @@
  },
  {
   "key": "partager.message",
-  "fr": "Ma vitrine Shop+ : {url}",
+  "fr": "Ma boutique sur Shop+ : {url}",
   "register": "selling",
   "screenClass": "label"
  },
  {
   "key": "nav.tab_vitrine",
-  "fr": "Ma Vitrine",
+  "fr": "Boutique",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -859,7 +859,13 @@
  },
  {
   "key": "k.apercu_legende",
-  "fr": "Aperçu en direct — c’est ce que voit une cliente.",
+  "fr": "Un aperçu simplifié de votre boutique.",
+  "register": "selling",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.apercu_vraie_page",
+  "fr": "Votre vraie page s’ouvre avec « Voir ma boutique en ligne ».",
   "register": "selling",
   "screenClass": "status"
  },
@@ -877,7 +883,7 @@
  },
  {
   "key": "k.row.cover",
-  "fr": "Couverture & portrait",
+  "fr": "Photos de couverture et profil",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -901,7 +907,7 @@
  },
  {
   "key": "k.row.theme",
-  "fr": "Thème",
+  "fr": "Apparence",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -913,13 +919,43 @@
  },
  {
   "key": "k.row.une",
-  "fr": "À la une & ordre",
+  "fr": "Produits à la une",
   "register": "neutral",
   "screenClass": "label"
  },
  {
   "key": "k.row.une_sub",
   "fr": "{n} épinglé(s) · {total} articles",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.rangee.enregistre",
+  "fr": "Enregistré",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.rangee.attente",
+  "fr": "En attente d’envoi",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.rangee.brouillon",
+  "fr": "Pas encore en ligne",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.rangee.pas_charge",
+  "fr": "Pas encore chargé",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.annuler",
+  "fr": "Annuler",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -937,7 +973,7 @@
  },
  {
   "key": "k.identite.title",
-  "fr": "Identité",
+  "fr": "Votre identité",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -1038,8 +1074,8 @@
   "screenClass": "status"
  },
  {
-  "key": "k.enregistrer",
-  "fr": "Enregistrer",
+  "key": "k.identite.enregistrer",
+  "fr": "Enregistrer l’identité",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -1051,7 +1087,7 @@
  },
  {
   "key": "k.cover.title",
-  "fr": "Couverture & portrait",
+  "fr": "Vos photos",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -1120,12 +1156,6 @@
   "fr": "Votre couverture est envoyée. Elle apparaît sur votre boutique dès qu’elle est prête ; l’ancienne reste en ligne en attendant.",
   "register": "neutral",
   "screenClass": "status"
- },
- {
-  "key": "k.cover.changer",
-  "fr": "Changer la photo",
-  "register": "neutral",
-  "screenClass": "label"
  },
  {
   "key": "k.cover.toast_en_ligne",
@@ -1218,16 +1248,118 @@
   "screenClass": "status"
  },
  {
-  "key": "k.theme.title",
-  "fr": "Thème",
+  "key": "k.photos.choisir",
+  "fr": "Choisir une photo",
   "register": "neutral",
   "screenClass": "label"
  },
  {
-  "key": "k.theme.caps",
-  "fr": "HABILLAGES FASO PREMIUM",
+  "key": "k.photos.choisir_couverture",
+  "fr": "Choisir une photo de couverture",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.photos.choisir_portrait",
+  "fr": "Choisir une photo de portrait",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.apparence.titre",
+  "fr": "Choisir une apparence",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.apparence.modeles_caps",
+  "fr": "MODÈLES D’EN-TÊTE",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.apparence.modele_actuel",
+  "fr": "Votre modèle : {nom}",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.apparence.modeles_aide",
+  "fr": "Touchez un modèle pour l’essayer. Rien ne change avant « Appliquer ce modèle ».",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "k.apparence.essayer",
+  "fr": "Essayer ce modèle",
   "register": "selling",
   "screenClass": "label"
+ },
+ {
+  "key": "k.apparence.couleurs_caps",
+  "fr": "VOS COULEURS",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.apparence.couleurs_actuelles",
+  "fr": "Vos couleurs : {nom}",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.apparence.changer_couleurs",
+  "fr": "Changer les couleurs",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.apparence.note",
+  "fr": "Le modèle et les couleurs changent l’apparence de votre boutique. Vos prix, le badge vérifié et les protections de vos clientes ne changent jamais.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.couleurs.titre",
+  "fr": "Les couleurs de ma boutique",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.couleurs.aide",
+  "fr": "Touchez une palette pour la choisir. Rien ne change avant « Appliquer cette palette ».",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "k.couleurs.actuelle",
+  "fr": "Actuelle",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.couleurs.choisie",
+  "fr": "Choisie",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.couleurs.choix",
+  "fr": "Vous avez choisi : {nom}",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.couleurs.appliquer",
+  "fr": "Appliquer cette palette",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.couleurs.toast",
+  "fr": "Couleurs {nom} appliquées.",
+  "register": "neutral",
+  "screenClass": "status"
  },
  {
   "key": "k.theme.defaut",
@@ -1236,20 +1368,8 @@
   "screenClass": "label"
  },
  {
-  "key": "k.theme.note",
-  "fr": "Aucune couleur libre. Chaque habillage est réglé pour rester lisible sur le papier Faso — contrastes vérifiés, prix toujours nets. Le badge vérifié et les protections clientes ne changent jamais d’apparence.",
-  "register": "neutral",
-  "screenClass": "status"
- },
- {
-  "key": "k.theme.toast",
-  "fr": "Thème {nom} appliqué — toujours lisible",
-  "register": "neutral",
-  "screenClass": "status"
- },
- {
   "key": "k.entete.appliquer",
-  "fr": "Appliquer cet en-tête",
+  "fr": "Appliquer ce modèle",
   "register": "selling",
   "screenClass": "label"
  },
@@ -1278,14 +1398,8 @@
   "screenClass": "instruction"
  },
  {
-  "key": "k.entete.caps",
-  "fr": "EN-TÊTE DE BOUTIQUE",
-  "register": "selling",
-  "screenClass": "label"
- },
- {
   "key": "k.entete.toast",
-  "fr": "En-tête {nom} choisi",
+  "fr": "Modèle {nom} appliqué.",
   "register": "neutral",
   "screenClass": "status"
  },
@@ -1639,7 +1753,7 @@
  },
  {
   "key": "k.une.title",
-  "fr": "À la une & ordre",
+  "fr": "Vos produits à la une",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -1668,20 +1782,14 @@
   "screenClass": "status"
  },
  {
-  "key": "k.une.pill",
-  "fr": "{n}/{cap} épinglés",
-  "register": "neutral",
-  "screenClass": "label"
- },
- {
   "key": "k.une.sous_titre",
-  "fr": "Vos clientes voient cet ordre. Deux articles au plus passent à la une.",
+  "fr": "Deux produits au plus passent à la une de votre boutique.",
   "register": "neutral",
   "screenClass": "status"
  },
  {
   "key": "k.une.pilule",
-  "fr": "À LA UNE",
+  "fr": "À la une",
   "register": "selling",
   "screenClass": "label"
  },
@@ -1714,6 +1822,78 @@
   "fr": "Les articles épuisés descendent automatiquement en fin de boutique — remettez du stock et ils remontent seuls.",
   "register": "selling",
   "screenClass": "status"
+ },
+ {
+  "key": "k.selection.caps",
+  "fr": "VOTRE SÉLECTION",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.selection.compte",
+  "fr": "Produits choisis : {n} sur {cap}",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.selection.vide",
+  "fr": "Aucun produit à la une pour l’instant.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.selection.produits_caps",
+  "fr": "VOS PRODUITS",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.selection.aide",
+  "fr": "Touchez un produit pour le choisir ou le retirer.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "k.selection.enregistrer",
+  "fr": "Enregistrer la sélection",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.selection.ordre_caps",
+  "fr": "ORDRE DES PRODUITS",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.selection.ordre_aide",
+  "fr": "Choisissez dans quel ordre vos clientes voient vos produits.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "k.ordre.title",
+  "fr": "Organiser mes produits",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.ordre.sous_titre",
+  "fr": "Vos clientes voient vos produits dans cet ordre.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.ordre.hors_ligne",
+  "fr": "Un nouvel ordre n’attend pas sur le téléphone : il faut le renvoyer.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "k.ordre.enregistrer",
+  "fr": "Enregistrer l’ordre",
+  "register": "neutral",
+  "screenClass": "label"
  },
  {
   "key": "k.voix.carte_sous",
@@ -1876,12 +2056,6 @@
   "fr": "Livraison Séra vérifiée & scellée",
   "register": "neutral",
   "screenClass": "label"
- },
- {
-  "key": "vit.epuise",
-  "fr": "ÉPUISÉ",
-  "register": "neutral",
-  "screenClass": "status"
  },
  {
   "key": "ce.hub_titre",
@@ -2785,25 +2959,25 @@
  },
  {
   "key": "fiche.publier.ajoute",
-  "fr": "C’est ajouté à votre vitrine.",
+  "fr": "C’est ajouté à votre boutique.",
   "register": "selling",
   "screenClass": "instruction"
  },
  {
   "key": "fiche.publier.deja",
-  "fr": "Ce produit était déjà dans votre vitrine. Le montant que vous ajoutez n’a pas changé.",
+  "fr": "Ce produit était déjà dans votre boutique. Le montant que vous ajoutez n’a pas changé.",
   "register": "money",
   "screenClass": "instruction"
  },
  {
   "key": "fiche.publier.retour",
-  "fr": "C’est de retour dans votre vitrine, au montant que vous aviez ajouté.",
+  "fr": "C’est de retour dans votre boutique, au montant que vous aviez ajouté.",
   "register": "money",
   "screenClass": "instruction"
  },
  {
   "key": "fiche.publier.pas_de_boutique",
-  "fr": "Créez d’abord votre boutique : ouvrez Ma Vitrine, puis « Personnaliser ma boutique ».",
+  "fr": "Créez d’abord votre boutique : ouvrez « Boutique », puis « Personnaliser ma boutique ».",
   "register": "neutral",
   "screenClass": "instruction"
  },
@@ -2818,6 +2992,162 @@
   "fr": "Votre boutique est en ligne. Son adresse n’est pas encore revenue.",
   "register": "neutral",
   "screenClass": "instruction"
+ },
+ {
+  "key": "k.publier.en_ligne_brouillon_garde",
+  "fr": "En ligne : {slug}. Les réglages préparés avant sont gardés sur votre téléphone. Ils partiront tout seuls dès que ça passe.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "k.publier.en_ligne_sans_brouillon",
+  "fr": "En ligne : {slug}. Les réglages préparés avant ne sont pas passés : refaites-les dans Personnaliser.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "k.publier.page_intro",
+  "fr": "Relisez tout, puis publiez votre boutique.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "k.publier.nom",
+  "fr": "Nom de la boutique",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.publier.quartier",
+  "fr": "Quartier",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.publier.phrase",
+  "fr": "Phrase d’accueil",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.publier.a_completer",
+  "fr": "À compléter",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.publier.sans_phrase",
+  "fr": "Pas de phrase d’accueil. Elle est facultative.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.publier.identite_manque",
+  "fr": "Pour publier, votre boutique a besoin d’un nom et d’un quartier.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "k.publier.completer",
+  "fr": "Compléter mon identité",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.publier.section_apercu",
+  "fr": "Aperçu",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.publier.section_produits",
+  "fr": "Produits disponibles",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.publier.produits_apres",
+  "fr": "Vous ajouterez vos produits une fois votre boutique en ligne.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "k.publier.produits_n",
+  "fr": "Produits dans votre boutique : {n}",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.publier.section_lien",
+  "fr": "Lien de boutique",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.publier.lien_apres",
+  "fr": "Votre lien vous sera donné une fois votre boutique en ligne.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.publier.publier",
+  "fr": "Publier ma boutique",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.publier.continuer",
+  "fr": "Continuer à modifier",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.attente.titre",
+  "fr": "Vos modifications sont en attente",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.attente.en_ligne_titre",
+  "fr": "Dernière version en ligne",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.attente.en_ligne_corps",
+  "fr": "Vos clientes voient votre boutique telle qu’elle était avant ces modifications.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.hors_ligne.titre",
+  "fr": "Votre boutique est hors ligne",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.hors_ligne.nouvelles",
+  "fr": "Nouvelles ventes indisponibles",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.hors_ligne.en_cours",
+  "fr": "Les ventes en cours continuent",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.hors_ligne.en_cours_corps",
+  "fr": "Les commandes déjà passées suivent leur route : paiement, livraison par Séra et votre gain.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.hors_ligne.ventes",
+  "fr": "Voir mes ventes",
+  "register": "neutral",
+  "screenClass": "label"
  },
  {
   "key": "fiche.prix_base",
@@ -2923,13 +3253,13 @@
  },
  {
   "key": "fiche.retour_titre",
-  "fr": "De retour dans votre vitrine",
+  "fr": "De retour dans votre boutique",
   "register": "selling",
   "screenClass": "status"
  },
  {
   "key": "fiche.deja_titre",
-  "fr": "Déjà dans votre vitrine",
+  "fr": "Déjà dans votre boutique",
   "register": "neutral",
   "screenClass": "status"
  },
@@ -3043,7 +3373,7 @@
  },
  {
   "key": "opportunites.deja",
-  "fr": "Déjà dans ma vitrine",
+  "fr": "Déjà dans ma boutique",
   "register": "neutral",
   "screenClass": "status"
  },
@@ -3114,20 +3444,20 @@
   "screenClass": "instruction"
  },
  {
-  "key": "k.cadrage.title",
-  "fr": "Placez votre photo",
+  "key": "k.cadrage.hint",
+  "fr": "Glissez la photo, ou touchez les boutons, pour bien la placer.",
   "register": "selling",
-  "screenClass": "label"
+  "screenClass": "instruction"
  },
  {
-  "key": "k.cadrage.hint",
-  "fr": "Glissez la photo pour bien la placer",
+  "key": "k.cadrage.hint_glisser",
+  "fr": "Glissez la photo pour bien la placer.",
   "register": "selling",
   "screenClass": "instruction"
  },
  {
   "key": "k.cadrage.verite",
-  "fr": "Cadre simplifié — votre vraie page est dans « Voir comme cliente ».",
+  "fr": "Cadre simplifié — votre vraie page s’ouvre avec « Voir ma boutique en ligne ».",
   "register": "selling",
   "screenClass": "general"
  },
@@ -3135,6 +3465,72 @@
   "key": "k.cadrage.ajuster",
   "fr": "Ajuster le cadrage",
   "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.cadrage.ajuster_couverture",
+  "fr": "Ajuster le cadrage de la couverture",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.cadrage.ajuster_portrait",
+  "fr": "Ajuster le cadrage du portrait",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.cadrage.titre_couverture",
+  "fr": "Cadrer la couverture",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.cadrage.titre_portrait",
+  "fr": "Cadrer votre portrait",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.cadrage.valider_couverture",
+  "fr": "Valider le cadrage",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.cadrage.valider_portrait",
+  "fr": "Valider le portrait",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.cadrage.deplacer",
+  "fr": "DÉPLACER LA PHOTO",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.cadrage.haut",
+  "fr": "Vers le haut",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.cadrage.bas",
+  "fr": "Vers le bas",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.cadrage.gauche",
+  "fr": "Vers la gauche",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.cadrage.droite",
+  "fr": "Vers la droite",
+  "register": "neutral",
   "screenClass": "label"
  },
  {
@@ -3703,7 +4099,7 @@
  },
  {
   "key": "vitrine.retirer",
-  "fr": "Retirer de ma vitrine",
+  "fr": "Retirer de ma boutique",
   "register": "selling",
   "screenClass": "label"
  },
@@ -3727,7 +4123,7 @@
  },
  {
   "key": "vitrine.retirer_incertain",
-  "fr": "Retiré, mais votre boutique n'a pas répondu. Rouvrez Ma vitrine pour voir.",
+  "fr": "Retiré, mais la réponse n'est pas arrivée. Rouvrez « Boutique » pour voir.",
   "register": "selling",
   "screenClass": "general"
  },
@@ -3931,13 +4327,13 @@
  },
  {
   "key": "attente.envoye_un",
-  "fr": "Envoyé. Votre vitrine est à jour.",
+  "fr": "Envoyé. Votre boutique est à jour.",
   "register": "selling",
   "screenClass": "status"
  },
  {
   "key": "attente.envoyes_n",
-  "fr": "{n} envois passés. Votre vitrine est à jour.",
+  "fr": "{n} envois passés. Votre boutique est à jour.",
   "register": "selling",
   "screenClass": "status"
  },
@@ -3997,7 +4393,7 @@
  },
  {
   "key": "attente.envoye_incertain",
-  "fr": "Envoyé, mais votre boutique n’a pas répondu. Rouvrez Ma vitrine pour voir.",
+  "fr": "Envoyé, mais la réponse n’est pas arrivée. Rouvrez « Boutique » pour voir.",
   "register": "selling",
   "screenClass": "status"
  },
@@ -4021,13 +4417,13 @@
  },
  {
   "key": "attente.boutique_ancienne_attend",
-  "fr": "C’est enregistré. Votre téléphone garde encore d’anciens changements : ils repartiront tout seuls et remplaceront ceux-ci. Annulez-les dans Ma vitrine si vous n’en voulez plus.",
+  "fr": "C’est enregistré. Votre téléphone garde encore d’anciens changements : ils repartiront tout seuls et remplaceront ceux-ci. Annulez-les dans « Boutique » si vous n’en voulez plus.",
   "register": "neutral",
   "screenClass": "status"
  },
  {
   "key": "attente.retrait_encore",
-  "fr": "Votre téléphone garde encore le retrait de {nom} : il repartira tout seul et l’enlèvera de votre vitrine. Touchez « Annuler le retrait » si vous voulez le garder.",
+  "fr": "Votre téléphone garde encore le retrait de {nom} : il repartira tout seul et l’enlèvera de votre boutique. Touchez « Annuler le retrait » si vous voulez le garder.",
   "register": "neutral",
   "screenClass": "status"
  },
