@@ -76,25 +76,25 @@ describe('K property pins — the Phase-0 table bytes in the runtime StyleSheet'
     expect(flat(S.defautPill).backgroundColor).toBe('#F1F5F9');
   });
 
-  it('C-K7 order row: min-h 62, art 44 r12, arrows and star at the 48 touch token (r9 / r12; pinned bg #EEF2FF), pills #EEF2FF/#312E81 + #F1F5F9/#475569, épuisé opacity .62', () => {
+  // PIN EVOLVED (REDESIGN-R4 R35/R36): K5 is two screens built from the kit —
+  // the star and ▲▼ squares, the « À LA UNE » / « ÉPUISÉ » pills and the
+  // price line left with the one-screen K5 (chips are the kit's StatusChip,
+  // moves are its GhostButton), so their pins left with them. The row and its
+  // art keep the table's bytes; a chosen row wears the shop's soft ground.
+  it('C-K7 order row: min-h 62, art 44 r12, épuisé opacity .62, chosen row on the soft ground #EEF2FF', () => {
     expect(flat(S.orderRow).minHeight).toBe(62);
     expect(flat(S.orderRow).gap).toBe(11);
     expect(flat(S.orderArt)).toMatchObject({ width: 44, height: 44, borderRadius: 12 });
-    // F-45 (verifier, handled once): the arrows sat at 30 and the star at 38 —
-    // pressables under the token; both now read `touch.minTargetPx`.
-    expect(flat(S.arrowBtn)).toMatchObject({ width: 48, height: 48, borderRadius: 9 });
-    expect(flat(S.starBtn)).toMatchObject({ width: 48, height: 48, borderRadius: 12 });
-    expect(flat(S.starBtnPinned).backgroundColor).toBe('#EEF2FF');
-    expect(flat(S.unePill).backgroundColor).toBe('#EEF2FF');
-    expect(flat(S.unePillText).color).toBe('#312E81');
-    expect(flat(S.epuisePill).backgroundColor).toBe('#F1F5F9');
     expect(flat(S.orderRowEpuise).opacity).toBe(0.62);
+    expect(flat(S.orderRowChoisi).backgroundColor).toBe('#EEF2FF');
   });
 
-  it('C-K8 CTA 54 r16 #3730A3, disabled #E2E8F0/#64748B (checkbox/danger pins left with the K6 editor, founder order 2026-08-13)', () => {
+  // PIN EVOLVED (REDESIGN-R4 R27): K2's button is the kit's PrimaryButton now,
+  // so the CTA's disabled TEXT colour left with it. The CTA and its disabled
+  // ground stay pinned — the voice and header sheets still wear them.
+  it('C-K8 CTA 54 r16 #3730A3, disabled #E2E8F0 (checkbox/danger pins left with the K6 editor, founder order 2026-08-13)', () => {
     expect(flat(S.cta)).toMatchObject({ height: 54, borderRadius: 16, backgroundColor: '#3730A3' });
     expect(flat(S.ctaDisabled).backgroundColor).toBe('#E2E8F0');
-    expect(flat(S.ctaTextDisabled).color).toBe('#64748B');
   });
 
   /**
@@ -340,6 +340,14 @@ describe('K flows — §8.5–§8.10 as assertions', () => {
     const moved = moveItem(sf, 'p2', -1);
     expect(moved.curatedItems.slice(0, 2)).toEqual(['p2', 'p1']);
     expect(moveItem(sf, 'p1', -1)).toBe(sf); // top can't rise
+  });
+
+  it('REDESIGN-R4 R36: a move skips a product she cannot see, which keeps its place', () => {
+    const s4 = { ...sf, curatedItems: ['a', 'cache', 'b', 'c'] };
+    const voit = (pid: string) => pid !== 'cache';
+    expect(moveItem(s4, 'b', -1, voit).curatedItems).toEqual(['b', 'cache', 'a', 'c']);
+    expect(moveItem(s4, 'a', 1, voit).curatedItems).toEqual(['b', 'cache', 'a', 'c']);
+    expect(moveItem({ ...sf, curatedItems: ['cache', 'a'] }, 'a', -1, voit).curatedItems, 'nothing she can see above').toEqual(['cache', 'a']);
   });
 
   it('the LOCAL mirror parses with the CANON v1.1.0 StorefrontSchema (RN bundle bans runtime imports; drift fails HERE)', () => {

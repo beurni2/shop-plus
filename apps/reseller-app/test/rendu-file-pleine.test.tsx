@@ -508,11 +508,13 @@ describe('ECRANS-REVENDEUSE-1 — what her phone could not note is told as it is
     const ecritures = async (): Promise<number> =>
       (await appareil()).journalActes.filter((a) => a.acte === 'write' && a.cle.includes('file-attente')).length;
     const avant = await ecritures();
-    await screen.press('Thème');
+    // PIN EVOLVED (REDESIGN-R4 R26): the row reads « Apparence ».
+    await screen.press('Apparence');
     await laisserPasser(screen);
     await screen.press('Royale');
     await laisserPasser(screen);
-    await screen.press('Appliquer cet en-tête');
+    // PIN EVOLVED (REDESIGN-R4 R33): the preview's one primary reads « Appliquer ce modèle ».
+    await screen.press('Appliquer ce modèle');
     await laisserPasser(screen);
 
     await aucunRejetPerdu();
@@ -520,7 +522,7 @@ describe('ECRANS-REVENDEUSE-1 — what her phone could not note is told as it is
     expect(svc.state.identites.at(-1), 'the header style landed, alone').toEqual({ headerStyle: 'royale' });
     expect(await ecritures(), 'nothing of the kept change was touched: no write').toBe(avant);
     expect(screen.shows(ANCIENS_GARDES), `on screen: ${JSON.stringify(screen.texts())}`).toBe(false);
-    expect(screen.shows('En-tête Royale choisi'), 'her save is said').toBe(true);
+    expect(screen.shows('Modèle Royale appliqué.'), 'her save is said').toBe(true);
     screen.unmount();
   }, 20_000);
 });

@@ -208,7 +208,9 @@ describe('EN-LIGNE-1 — her app tells the truth about a closed shop, and opens 
     await screen.type('Ouagadougou', 'QUARTIER');
     await screen.press('Enregistrer');
     await screen.settle();
+    // PIN EVOLVED (REDESIGN-R4 R37): the hub's button opens the review page; « Publier ma boutique » sends.
     await screen.press('Mettre ma boutique en ligne');
+    await screen.press('Publier ma boutique');
     await screen.settle();
     await screen.settle();
     expect(w.calls.filter((c) => /\/publish$/.test(c.path)), 'the publish went out').toHaveLength(1);

@@ -74,6 +74,36 @@ export function dragToPercent(startP: number, deltaPx: number, scaledSize: numbe
   return clampPercent(startP - (deltaPx * 100) / overflow);
 }
 
+/**
+ * REDESIGN-R4 R29/R30 — the move buttons, for a hand that cannot drag. One
+ * press moves the PHOTO one fixed step in the button's direction, the same
+ * sense as a drag (photo up ⇒ the crop shows more of its lower part ⇒ y
+ * grows), clamped to the stored 0–100 integers like every other focus. No
+ * zoom: the stored focus is {x, y} only.
+ *
+ * Only on an axis where the photo is larger than its frame, exactly as the
+ * drag (`dragToPercent` leaves an axis with no overflow alone): a cover-fit
+ * photo overflows on one axis at most, and an unmeasured one on none, so a
+ * button on the other axis would store a framing nobody saw move.
+ */
+export const FOCUS_PAS = 5;
+export type DirectionCadre = 'haut' | 'bas' | 'gauche' | 'droite';
+
+/** The directions a photo of `scaled` size can move inside `frame`. */
+export function directionsPossibles(scaled: Size, frame: Size): readonly DirectionCadre[] {
+  const x = overflowFor(scaled.width, frame.width) > 0;
+  const y = overflowFor(scaled.height, frame.height) > 0;
+  return [...(y ? (['haut', 'bas'] as const) : []), ...(x ? (['gauche', 'droite'] as const) : [])];
+}
+
+export function deplacerFocus(f: PhotoFocus, d: DirectionCadre, scaled: Size, frame: Size): PhotoFocus {
+  if (!directionsPossibles(scaled, frame).includes(d)) return f;
+  if (d === 'haut') return { x: f.x, y: clampPercent(f.y + FOCUS_PAS) };
+  if (d === 'bas') return { x: f.x, y: clampPercent(f.y - FOCUS_PAS) };
+  if (d === 'gauche') return { x: clampPercent(f.x + FOCUS_PAS), y: f.y };
+  return { x: clampPercent(f.x - FOCUS_PAS), y: f.y };
+}
+
 /** The CSS `object-position` value a stored pair renders as. */
 export function focusPosition(f: PhotoFocus): string {
   return `${f.x}% ${f.y}%`;

@@ -5,7 +5,10 @@ import {
   STAGE_MAX_H,
   STAGE_MAX_W,
   defaultFocusFor,
+  deplacerFocus,
+  directionsPossibles,
   dragToPercent,
+  FOCUS_PAS,
   focusPosition,
   frameSpecFor,
   offsetFor,
@@ -92,6 +95,39 @@ describe('framing-math — drag → percentage: clamped 0–100, integer, agains
   it('focusPosition renders the stored pair as the exact CSS value', () => {
     expect(focusPosition({ x: 10, y: 90 })).toBe('10% 90%');
     expect(focusPosition({ x: 0, y: 100 })).toBe('0% 100%');
+  });
+});
+
+describe('framing-math — the move buttons (REDESIGN-R4 R29/R30): one fixed step, the drag\'s own sense, clamped, only where the photo overflows', () => {
+  const FRAME = { width: 300, height: 300 };
+  const LES_DEUX = { width: 400, height: 400 }; // overflows on both axes (pure math)
+  const HAUTE = { width: 300, height: 600 }; // cover-fit portrait photo: overflows in height only
+  const LARGE = { width: 600, height: 300 }; // cover-fit landscape photo: overflows in width only
+
+  it('each direction moves the photo the way a drag in that direction would', () => {
+    // a drag to the RIGHT lowers x (above); the « droite » button does the same
+    expect(deplacerFocus({ x: 50, y: 50 }, 'droite', LES_DEUX, FRAME)).toEqual({ x: 50 - FOCUS_PAS, y: 50 });
+    expect(deplacerFocus({ x: 50, y: 50 }, 'gauche', LES_DEUX, FRAME)).toEqual({ x: 50 + FOCUS_PAS, y: 50 });
+    // a drag DOWN lowers y; « bas » the same, « haut » the opposite
+    expect(deplacerFocus({ x: 50, y: 50 }, 'bas', LES_DEUX, FRAME)).toEqual({ x: 50, y: 50 - FOCUS_PAS });
+    expect(deplacerFocus({ x: 50, y: 50 }, 'haut', LES_DEUX, FRAME)).toEqual({ x: 50, y: 50 + FOCUS_PAS });
+    expect(dragToPercent(50, 10, 400, 300) < 50).toBe(deplacerFocus({ x: 50, y: 50 }, 'droite', LES_DEUX, FRAME).x < 50);
+  });
+
+  it('never leaves the stored bounds — integers 0 to 100', () => {
+    expect(deplacerFocus({ x: 100, y: 98 }, 'gauche', LES_DEUX, FRAME)).toEqual({ x: 100, y: 98 });
+    expect(deplacerFocus({ x: 0, y: 98 }, 'haut', LES_DEUX, FRAME)).toEqual({ x: 0, y: 100 });
+    expect(deplacerFocus({ x: 2, y: 0 }, 'droite', LES_DEUX, FRAME)).toEqual({ x: 0, y: 0 });
+    expect(deplacerFocus({ x: 2, y: 0 }, 'bas', LES_DEUX, FRAME)).toEqual({ x: 2, y: 0 });
+  });
+
+  it('an axis with no overflow does not move, exactly as the drag leaves it (review MAJOR 1)', () => {
+    expect(directionsPossibles(HAUTE, FRAME)).toEqual(['haut', 'bas']);
+    expect(directionsPossibles(LARGE, FRAME)).toEqual(['gauche', 'droite']);
+    expect(directionsPossibles(FRAME, FRAME), 'unmeasured: the frame itself, nothing can move').toEqual([]);
+    expect(deplacerFocus({ x: 50, y: 50 }, 'droite', HAUTE, FRAME)).toEqual({ x: 50, y: 50 });
+    expect(deplacerFocus({ x: 50, y: 50 }, 'haut', LARGE, FRAME)).toEqual({ x: 50, y: 50 });
+    expect(dragToPercent(50, 40, HAUTE.width, FRAME.width), 'the drag agrees').toBe(50);
   });
 });
 

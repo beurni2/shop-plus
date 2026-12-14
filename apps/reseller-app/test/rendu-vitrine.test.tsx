@@ -454,8 +454,13 @@ describe('VIGNETTE — small render, small file; big render, big file', () => {
     troisPhotos([PV_A]);
     const screen = await openVitrine();
     await screen.press('Personnaliser ma boutique');
-    await screen.press('À la une & ordre');
+    // PIN EVOLVED (REDESIGN-R4 R35/R36): « À la une & ordre » became two
+    // screens; both draw the 44 px rows — the selection first, then the order.
+    await screen.press('Produits à la une');
     expect(screen.shows('Bazin riche'), 'the arrangement screen lists her article').toBe(true);
+    expect(screen.images(), 'the selection rows ask for the vignette').toContain(`${A}?v=thumb`);
+    await screen.press('Organiser mes produits');
+    expect(screen.shows('Bazin riche'), 'the order screen lists her article').toBe(true);
 
     const images = screen.images();
     expect(images, 'the 44px row art must ask for the vignette').toContain(`${A}?v=thumb`);
@@ -1496,8 +1501,10 @@ describe('PERSONNALISER — SECTIONS RETIRÉES + CADRAGE-PARITÉ, walked', () =>
      */
     boutique();
     const screen = await ouvrirPersonnaliser();
-    await screen.press('Thème');
-    expect(screen.shows('EN-TÊTE DE BOUTIQUE'), 'the en-tête grid is on this screen').toBe(true);
+    // PIN EVOLVED (REDESIGN-R4 R26): the row reads « Apparence ».
+    await screen.press('Apparence');
+    // PIN EVOLVED (REDESIGN-R4 R31/R32): the grid's caps read « MODÈLES D’EN-TÊTE ».
+    expect(screen.shows('MODÈLES D’EN-TÊTE'), 'the en-tête grid is on this screen').toBe(true);
 
     // 1. GONE — by the name the seller reads, not by the key.
     for (const nom of ['Safran', 'Chrome', 'Artisan', 'Fil d’or']) {
@@ -1520,7 +1527,9 @@ describe('PERSONNALISER — SECTIONS RETIRÉES + CADRAGE-PARITÉ, walked', () =>
     // the next step (its aperçu, with the one primary action).
     expect(screen.canPress('Bazin'), 'a surviving style must stay pressable').toBe(true);
     await screen.press('Bazin');
-    expect(screen.shows('Appliquer cet en-tête'), 'the aperçu did not open on a surviving style').toBe(true);
+    // PIN EVOLVED (REDESIGN-R4 R33): the preview's one primary reads « Appliquer ce modèle »
+    // (exact words: K4's help line quotes the button's name).
+    expect(screen.texts().includes('Appliquer ce modèle'), 'the aperçu did not open on a surviving style').toBe(true);
     expect(screen.texts().length, 'the tree did not survive the tap').toBeGreaterThan(0);
     screen.unmount();
   });
@@ -1588,7 +1597,9 @@ describe('PERSONNALISER — SECTIONS RETIRÉES + CADRAGE-PARITÉ, walked', () =>
      * committed on blur. K2's fields write live through `onChange`, so typing
      * then tapping once must still save the typed text — driven, not assumed.
      */
-    const bio = champs[3]!;
+    // PIN EVOLVED (REDESIGN-R4 R27): the pack's field order puts the quartier
+    // last, so the multiline présentation is the third field now.
+    const bio = champs[2]!;
     await screen.type('Tissus choisis un par un.', String(bio.props['placeholder'] ?? ''));
     await screen.press('Enregistrer');
     expect(screen.texts().length, 'the tree died on save').toBeGreaterThan(0);
@@ -1616,13 +1627,16 @@ describe('PERSONNALISER — SECTIONS RETIRÉES + CADRAGE-PARITÉ, walked', () =>
     await screen.press('Identité');
     expect(screen.shows('NOM DE LA BOUTIQUE'), 'K2 identité opened').toBe(true);
     await screen.press('Retour', 1);
-    await screen.press('Couverture & portrait');
+    // PIN EVOLVED (REDESIGN-R4 R26): the rows read the pack's words, in its
+    // order — « Photos de couverture et profil », « Apparence », « Produits à la une ».
+    await screen.press('Photos de couverture et profil');
     expect(screen.shows('Ajouter une couverture'), 'K3 couverture opened').toBe(true);
     await screen.press('Retour', 1);
-    await screen.press('Thème');
-    expect(screen.shows('HABILLAGES FASO PREMIUM'), 'K4 thème opened').toBe(true);
+    await screen.press('Apparence');
+    // PIN EVOLVED (REDESIGN-R4 R31): K4 is « Choisir une apparence »; the old brand caps are retired.
+    expect(screen.shows('Choisir une apparence'), 'K4 thème opened').toBe(true);
     await screen.press('Retour', 1);
-    await screen.press('À la une & ordre');
+    await screen.press('Produits à la une');
     expect(screen.shows('Bazin riche'), 'K5 à-la-une opened on her real article').toBe(true);
     await screen.press('Retour', 1);
     expect(screen.shows('Personnaliser'), 'back on K1 after the full round').toBe(true);
@@ -1649,7 +1663,8 @@ describe('PERSONNALISER — SECTIONS RETIRÉES + CADRAGE-PARITÉ, walked', () =>
     const screen = await ouvrirPersonnaliser();
     expect(screen.texts().join(' '), 'no Sections editor row, even over a shop that has sections').not.toContain('Sections');
 
-    await screen.press('À la une & ordre');
+    // PIN EVOLVED (REDESIGN-R4 R26/R35): the row reads « Produits à la une ».
+    await screen.press('Produits à la une');
     expect(screen.shows('Bazin riche'), 'her grouped article is still listed for arrangement').toBe(true);
     screen.unmount();
   });
@@ -1665,8 +1680,13 @@ describe('PERSONNALISER — SECTIONS RETIRÉES + CADRAGE-PARITÉ, walked', () =>
      */
     const w = boutique({ sections: [{ id: 'sec-tissus', name: 'Tissus', pids: [PV_A] }] });
     const screen = await ouvrirPersonnaliser();
-    await screen.press('Thème');
+    // PIN EVOLVED (REDESIGN-R4 R26): the row reads « Apparence ».
+    await screen.press('Apparence');
+    // PIN EVOLVED (REDESIGN-R4 R34): the palettes live in their own sheet; a tap
+    // there only chooses, and « Appliquer cette palette » is what saves.
+    await screen.press('Changer les couleurs');
     await screen.press('Dan Fani');
+    await screen.press('Appliquer cette palette');
     await screen.settle();
 
     const saves = w.calls.filter((c) => /\/identity$/.test(c.path) && c.method === 'POST');
@@ -1677,7 +1697,7 @@ describe('PERSONNALISER — SECTIONS RETIRÉES + CADRAGE-PARITÉ, walked', () =>
     screen.unmount();
   });
 
-  it('CADRAGE — « Ajuster le cadrage » still mounts the sheet, and « Enregistrer » reaches the service', async () => {
+  it('CADRAGE — « Ajuster le cadrage » still mounts the sheet, and « Valider le cadrage » reaches the service', async () => {
     /**
      * CADRAGE-PARITÉ is arithmetic (framing-math.test.ts pins the corrected
      * classique 165.6×280 br-26 and héritage 360×298 square to the digit); the
@@ -1689,15 +1709,18 @@ describe('PERSONNALISER — SECTIONS RETIRÉES + CADRAGE-PARITÉ, walked', () =>
      */
     const w = boutique({ cover: { status: 'live', url: COVER_URL } });
     const screen = await ouvrirPersonnaliser();
-    await screen.press('Couverture & portrait');
+    // PIN EVOLVED (REDESIGN-R4 R26/R29): the row reads « Photos de couverture
+    // et profil »; the sheet is « Cadrer la couverture » and its primary is
+    // « Valider le cadrage ».
+    await screen.press('Photos de couverture et profil');
     await screen.settle();
 
     await screen.press('Ajuster le cadrage');
     await screen.settle();
-    expect(screen.shows('Placez votre photo'), 'the framing sheet mounted').toBe(true);
-    expect(screen.canPress('Enregistrer'), 'the primary action is present and live').toBe(true);
+    expect(screen.shows('Cadrer la couverture'), 'the framing sheet mounted').toBe(true);
+    expect(screen.canPress('Valider le cadrage'), 'the primary action is present and live').toBe(true);
 
-    await screen.press('Enregistrer');
+    await screen.press('Valider le cadrage');
     await screen.settle();
     const saves = w.calls.filter((c) => /\/identity$/.test(c.path) && c.method === 'POST');
     expect(saves.length, 'the save never reached the service').toBeGreaterThanOrEqual(1);

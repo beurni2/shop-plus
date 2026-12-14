@@ -18,10 +18,16 @@
  *
  * Drag is core RN `PanResponder` — no new gesture/animation dependency.
  * Deterministic only (loi 5): her hand, no detection of any kind.
+ *
+ * REDESIGN-R4 R29/R30 — the sheet is named for what it frames (« Cadrer la
+ * couverture » / « Cadrer votre portrait »), validates with that name, and
+ * « Annuler » leaves with nothing saved. Four move buttons do what a drag
+ * does, one fixed step at a time (`deplacerFocus`), for a hand that cannot
+ * drag. There is no zoom: the stored focus is {x, y} only.
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Modal, PanResponder, Pressable, Text, View, type LayoutChangeEvent, type TextStyle, type ViewStyle } from 'react-native';
+import { Image, Modal, PanResponder, Pressable, ScrollView, Text, View, type LayoutChangeEvent, type TextStyle, type ViewStyle } from 'react-native';
 import { t } from '../../i18n';
 import { focusOf, headerStyleOf, type PhotoFocus, type Storefront } from './storefront';
 import {
@@ -29,13 +35,17 @@ import {
   STAGE_MAX_W,
   coverScaledSize,
   defaultFocusFor,
+  deplacerFocus,
+  directionsPossibles,
   dragToPercent,
   frameSpecFor,
   translateFor,
+  type DirectionCadre,
   type FrameKind,
   type Size,
 } from './framing-math';
 import { K_RAW_STYLES } from './k-styles';
+import { GhostButton, PrimaryButton } from '../../ui/kit';
 
 const S = K_RAW_STYLES as unknown as Record<keyof typeof K_RAW_STYLES, ViewStyle & TextStyle>;
 
@@ -46,10 +56,10 @@ export interface FramingSheetProps {
   readonly visible: boolean;
   readonly kind: FrameKind;
   readonly sf: Storefront;
-  /** « Enregistrer » hands the pair; « Réinitialiser » hands null (CLEAR). The
+  /** « Valider » hands the pair; « Réinitialiser » hands null (CLEAR). The
    *  caller owns the save + toast + close — one save, one thing. */
   readonly onSave: (kind: FrameKind, order: PhotoFocus | null) => void;
-  /** Cancel — backdrop press / Android back. Leaves everything untouched. */
+  /** Cancel — « Annuler », backdrop press, Android back. Leaves everything untouched. */
   readonly onClose: () => void;
 }
 
@@ -96,13 +106,21 @@ export function FramingSheet({ visible, kind, sf, onSave, onClose }: FramingShee
   const grabRef = useRef<PhotoFocus>(start);
   const geomRef = useRef<{ scaled: Size; frame: Size }>({ scaled, frame });
   geomRef.current = { scaled, frame };
+  // The sheet now scrolls (R29/R30): while her finger is on the photo the
+  // scroll stands still and the drag keeps the gesture, so it moves the photo
+  // and never the sheet.
+  const [glisse, setGlisse] = useState(false);
   const pan = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
         grabRef.current = percentRef.current;
+        setGlisse(true);
       },
+      onPanResponderRelease: () => setGlisse(false),
+      onPanResponderTerminate: () => setGlisse(false),
       onPanResponderMove: (_evt, g) => {
         const geo = geomRef.current;
         const next: PhotoFocus = {
@@ -114,6 +132,23 @@ export function FramingSheet({ visible, kind, sf, onSave, onClose }: FramingShee
       },
     }),
   ).current;
+
+  // A button moves the same live value a drag does, so a drag after a press
+  // (or a press after a drag) starts from where the photo now is.
+  const deplacer = (d: DirectionCadre): void => {
+    const next = deplacerFocus(percentRef.current, d, scaled, frame);
+    percentRef.current = next;
+    setPercent(next);
+  };
+  const CLE_DIRECTION: Record<DirectionCadre, string> = {
+    haut: 'k.cadrage.haut',
+    bas: 'k.cadrage.bas',
+    gauche: 'k.cadrage.gauche',
+    droite: 'k.cadrage.droite',
+  };
+  // Only the ways this photo can move in this frame: none while it is not
+  // measured, one axis once it is (a cover-fit photo overflows on one at most).
+  const possibles = directionsPossibles(scaled, frame);
 
   const frameStyle: ViewStyle = {
     width: frame.width,
@@ -129,51 +164,57 @@ export function FramingSheet({ visible, kind, sf, onSave, onClose }: FramingShee
       <Pressable style={S.vSheetBackdrop} onPress={onClose} accessibilityLabel={t('k.retour')}>
         <Pressable style={S.vSheetCard} onPress={() => undefined} accessibilityViewIsModal>
           <View style={S.vSheetHandle} />
-          <Text style={S.vSheetTitle}>{t('k.cadrage.title')}</Text>
-          <Text style={S.frHint}>{t('k.cadrage.hint')}</Text>
-          <View style={S.frStage}>
-            <View style={[S.frFrame, frameStyle]} {...pan.panHandlers}>
-              {url !== undefined && (
-                <Image
-                  source={{ uri: url }}
-                  style={{
-                    position: 'absolute',
-                    width: scaled.width,
-                    height: scaled.height,
-                    transform: [
-                      { translateX: translateFor(scaled.width, frame.width, percent.x) },
-                      { translateY: translateFor(scaled.height, frame.height, percent.y) },
-                    ],
-                  }}
-                  // CADRAGE-PARITÉ — `cover`, not `stretch`: identical once
-                  // the photo is measured (the scaled box has the image's own
-                  // aspect), and an honest center-crop while unmeasured or
-                  // when getSize fails — stretch would distort in exactly
-                  // those states.
-                  resizeMode="cover"
-                />
-              )}
+          {/* The move buttons made the sheet taller than a small phone; it
+              scrolls, as the voice sheet does, so « Valider » is never cut off. */}
+          <ScrollView showsVerticalScrollIndicator={false} scrollEnabled={!glisse}>
+            <Text style={S.vSheetTitle}>{t(kind === 'cover' ? 'k.cadrage.titre_couverture' : 'k.cadrage.titre_portrait')}</Text>
+            <Text style={S.frHint}>{t(possibles.length > 0 ? 'k.cadrage.hint' : 'k.cadrage.hint_glisser')}</Text>
+            <View style={S.frStage}>
+              <View style={[S.frFrame, frameStyle]} {...pan.panHandlers}>
+                {url !== undefined && (
+                  <Image
+                    source={{ uri: url }}
+                    style={{
+                      position: 'absolute',
+                      width: scaled.width,
+                      height: scaled.height,
+                      transform: [
+                        { translateX: translateFor(scaled.width, frame.width, percent.x) },
+                        { translateY: translateFor(scaled.height, frame.height, percent.y) },
+                      ],
+                    }}
+                    // CADRAGE-PARITÉ — `cover`, not `stretch`: identical once
+                    // the photo is measured (the scaled box has the image's own
+                    // aspect), and an honest center-crop while unmeasured or
+                    // when getSize fails — stretch would distort in exactly
+                    // those states.
+                    resizeMode="cover"
+                  />
+                )}
+              </View>
             </View>
-          </View>
-          <Text style={S.frVerite}>{t('k.cadrage.verite')}</Text>
-          <View style={S.frActions}>
-            <Pressable
-              style={({ pressed }) => [S.cta, pressed && S.pressed]}
-              onPress={() => onSave(kind, percentRef.current)}
-              accessibilityRole="button"
-            >
-              <Text style={S.ctaText}>{t('k.enregistrer')}</Text>
-            </Pressable>
-            {saved !== undefined && (
-              <Pressable
-                style={({ pressed }) => [S.frGhostWide, pressed && S.pressed]}
-                onPress={() => onSave(kind, null)}
-                accessibilityRole="button"
-              >
-                <Text style={S.ghostSmallText}>{t('k.cadrage.reinitialiser')}</Text>
-              </Pressable>
-            )}
-          </View>
+            {possibles.length > 0 ? (
+              <>
+                <Text style={S.caps}>{t('k.cadrage.deplacer')}</Text>
+                <View style={S.frDeplacer}>
+                  {possibles.map((d) => (
+                    <View key={d} style={S.frDeplacerCase}>
+                      <GhostButton label={t(CLE_DIRECTION[d])} onPress={() => deplacer(d)} />
+                    </View>
+                  ))}
+                </View>
+              </>
+            ) : null}
+            <Text style={S.frVerite}>{t('k.cadrage.verite')}</Text>
+            <View style={S.frActions}>
+              <PrimaryButton
+                label={t(kind === 'cover' ? 'k.cadrage.valider_couverture' : 'k.cadrage.valider_portrait')}
+                onPress={() => onSave(kind, percentRef.current)}
+              />
+              <GhostButton label={t('k.annuler')} onPress={onClose} />
+              {saved !== undefined && <GhostButton label={t('k.cadrage.reinitialiser')} onPress={() => onSave(kind, null)} />}
+            </View>
+          </ScrollView>
         </Pressable>
       </Pressable>
     </Modal>

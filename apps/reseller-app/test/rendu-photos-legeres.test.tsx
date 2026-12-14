@@ -68,7 +68,8 @@ async function surCouverturePortrait(routes: Route[] = service()) {
   await screen.settle();
   await screen.press('Personnaliser ma boutique');
   await screen.settle();
-  await screen.press('Couverture & portrait');
+  // PIN EVOLVED (REDESIGN-R4 R26): the row reads « Photos de couverture et profil » (pack order and words).
+  await screen.press('Photos de couverture et profil');
   await screen.settle();
   return { w, screen };
 }

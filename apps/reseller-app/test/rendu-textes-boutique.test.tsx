@@ -99,7 +99,9 @@ describe('TEXTES-BOUTIQUE — her texts on the mounted screen', () => {
     await screen.type('Ouagadougou', 'QUARTIER');
     await screen.press('Enregistrer');
     await screen.settle();
+    // PIN EVOLVED (REDESIGN-R4 R37): the hub's button opens the review page; « Publier ma boutique » sends.
     await screen.press('Mettre ma boutique en ligne');
+    await screen.press('Publier ma boutique');
     await screen.settle();
 
     const creates = fils.calls.filter((c) => c.path === '/storefronts' && c.method === 'POST');
@@ -168,7 +170,9 @@ describe('TEXTES-BOUTIQUE — her texts on the mounted screen', () => {
     await screen.type('Tampouy 7012 3456', 'QUARTIER');
     await screen.press('Enregistrer');
     await screen.settle();
+    // PIN EVOLVED (REDESIGN-R4 R37): the hub's button opens the review page; « Publier ma boutique » sends.
     await screen.press('Mettre ma boutique en ligne');
+    await screen.press('Publier ma boutique');
     await screen.settle();
 
     const creates = fils.calls.filter((c) => c.path === '/storefronts' && c.method === 'POST');
@@ -177,7 +181,8 @@ describe('TEXTES-BOUTIQUE — her texts on the mounted screen', () => {
     expect(fils.calls.some((c) => /\/publish$/.test(c.path)), 'a refused create must never be followed by a publish').toBe(false);
     expect(screen.shows(TEXTE_CONTACT), `on screen: ${JSON.stringify(screen.texts().slice(0, 30))}`).toBe(true);
     expect(screen.shows('En ligne :'), 'a refused create must never toast « En ligne »').toBe(false);
-    expect(screen.canPress('Mettre ma boutique en ligne'), 'the way out: she fixes the quartier and tries again').toBe(true);
+    // PIN EVOLVED (REDESIGN-R4 R37): she stays on the review page, whose send is pressable again.
+    expect(screen.canPress('Publier ma boutique'), 'the way out: she fixes the quartier and tries again').toBe(true);
     screen.unmount();
   });
 });

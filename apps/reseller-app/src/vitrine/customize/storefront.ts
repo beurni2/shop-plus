@@ -343,12 +343,17 @@ export function togglePin(sf: Storefront, pid: string, inStock: boolean): Action
   return { ok: true, next: { ...sf, featuredItems: [...sf.featuredItems, pid] } };
 }
 
-/** K5 ▲▼ — swap curatedItems[i] with its neighbour (reflected verbatim buyer-side). */
-export function moveItem(sf: Storefront, pid: string, dir: -1 | 1): Storefront {
+/** K5 ▲▼ — swap curatedItems[i] with its neighbour (reflected verbatim buyer-side).
+ *  REDESIGN-R4 R36 — the neighbour is the nearest product she can SEE in that
+ *  direction (`visible`, default: every one); a product the catalog cannot
+ *  show keeps its place, so « Monter » never swaps with something invisible. */
+export function moveItem(sf: Storefront, pid: string, dir: -1 | 1, visible: (pid: string) => boolean = () => true): Storefront {
   const items = [...sf.curatedItems];
   const i = items.indexOf(pid);
-  const j = i + dir;
-  if (i < 0 || j < 0 || j >= items.length) return sf;
+  if (i < 0) return sf;
+  let j = i + dir;
+  while (j >= 0 && j < items.length && !visible(items[j]!)) j += dir;
+  if (j < 0 || j >= items.length) return sf;
   [items[i], items[j]] = [items[j]!, items[i]!];
   return { ...sf, curatedItems: items };
 }
