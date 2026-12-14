@@ -36,8 +36,8 @@ const sf = (notes: Record<string, unknown>) => ({
 const R41 = 'Présenter ce produit';
 const R42 = 'Votre présentation vocale';
 const GARDER_PRISE = 'Garder cette présentation';
-const RESTE = 'Vos clientes entendent toujours l’ancienne, tant que vous ne gardez pas la nouvelle.';
-const QUESTION = 'Vos clientes ne l’entendront plus sur la fiche de l’article.';
+const RESTE = 'Tant que la nouvelle n’est pas en ligne, vos clientes entendent l’ancienne.';
+const QUESTION = 'Supprimer cette présentation ? Vos clientes ne l’entendront plus sur la page du produit.';
 const ECHEC = 'Note pas envoyée. Réessayez dans un moment.';
 const MICRO = 'Micro refusé. Autorisez le micro pour enregistrer une note.';
 
@@ -171,6 +171,27 @@ describe('R42 — Votre présentation vocale: the live note is kept until a new 
     await screen.press('Note vocale');
     expect(screen.shows(R42)).toBe(true);
     expect(suppressions(fils)).toEqual([]);
+    screen.unmount();
+  });
+
+  it('the phone’s Back over a STOPPED replacement take gives the live note back: her card says « en ligne » and plays what her clientes hear', async () => {
+    const { screen, fils } = await ouvrirLaNote(LIVE);
+    await screen.press('Remplacer');
+    await screen.press('Arrêter');
+    await laisser(screen);
+    expect(screen.canPress(GARDER_PRISE), 'CONTROL — a stopped take is in her hands').toBe(true);
+    const feuille = screen.tree.root.findAll((x) => (x.type as unknown) === 'Modal' && x.findAll((y) => typeof y.props['children'] === 'string' && y.props['children'] === GARDER_PRISE).length > 0)[0];
+    expect(feuille, 'the sheet is on screen').toBeDefined();
+    await act(async () => {
+      (feuille!.props['onRequestClose'] as () => void)();
+    });
+    await laisser(screen);
+    expect(screen.shows('Note vocale en ligne'), `her product page says the note is online: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Note vocale à publier'), 'no take is left behind the closed sheet').toBe(false);
+    await screen.press('Note vocale');
+    expect(screen.shows(R42)).toBe(true);
+    expect(suppressions(fils)).toEqual([]);
+    expect(envois(fils)).toEqual([]);
     screen.unmount();
   });
 

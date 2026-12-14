@@ -19,10 +19,10 @@ import { t } from '../i18n';
 const rmax = (v: number | { readonly min: number; readonly max: number }): number =>
   typeof v === 'number' ? v : v.max;
 
-export function RepliPartage({ lien }: { readonly lien: string }): React.ReactElement {
+export function RepliPartage({ lien, titre }: { readonly lien: string; readonly titre?: string }): React.ReactElement {
   return (
     <View style={S.bloc}>
-      <Text style={S.titre}>{t('partager.direct_indisponible')}</Text>
+      <Text style={S.titre}>{titre ?? t('partager.direct_indisponible')}</Text>
       <Text style={S.lien} selectable>{lien}</Text>
       <Text style={S.aide}>{t('partager.copier_appui')}</Text>
     </View>

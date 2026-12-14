@@ -906,6 +906,12 @@
   "screenClass": "status"
  },
  {
+  "key": "partager.affiche_indisponible",
+  "fr": "Le navigateur ne s’est pas ouvert",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
   "key": "partager.copier_appui",
   "fr": "Appuyez longtemps sur le lien pour le copier, puis collez-le où vous voulez.",
   "register": "neutral",
@@ -3054,8 +3060,8 @@
   "screenClass": "status"
  },
  {
-  "key": "k.recommencer.garde_lien",
-  "fr": "L’ancien lien continuera d’ouvrir l’ancienne page.",
+  "key": "k.recommencer.change_ancienne",
+  "fr": "Votre ancienne boutique ne sera plus en ligne : son ancien lien le dira.",
   "register": "neutral",
   "screenClass": "status"
  },
@@ -4417,7 +4423,7 @@
  },
  {
   "key": "k.voix.supprimer_question",
-  "fr": "Vos clientes ne l’entendront plus sur la fiche de l’article.",
+  "fr": "Supprimer cette présentation ? Vos clientes ne l’entendront plus sur la page du produit.",
   "register": "neutral",
   "screenClass": "status"
  },
@@ -4435,7 +4441,7 @@
  },
  {
   "key": "k.voix.ancienne_reste",
-  "fr": "Vos clientes entendent toujours l’ancienne, tant que vous ne gardez pas la nouvelle.",
+  "fr": "Tant que la nouvelle n’est pas en ligne, vos clientes entendent l’ancienne.",
   "register": "neutral",
   "screenClass": "status"
  },

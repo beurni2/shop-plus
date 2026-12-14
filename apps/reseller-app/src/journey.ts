@@ -114,5 +114,5 @@ export const JOURNEY: Record<Screen, readonly Screen[]> = {
   'profil-mdp': [],
   // R07 — its one primary action opens the first step she has not done:
   // Personnaliser, then a product from Opportunités, then Partager.
-  'premiere-boutique': ['personnaliser', 'opportunites', 'lien'],
+  'premiere-boutique': ['personnaliser', 'opportunites', 'boutique-partage'],
 };

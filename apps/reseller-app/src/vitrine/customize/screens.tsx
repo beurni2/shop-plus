@@ -974,8 +974,9 @@ function K1({ sf, th, onBack, go, onPublishOnline, onRecommencer, onRemettreEnLi
  * REDESIGN-R4 R40 — « Repartir avec une nouvelle adresse ? ». Says, before the
  * button, exactly what App's `recommencer` does: the new shop is created from
  * the old one's name, quartier and category only, so its address is new and
- * every other setting starts from the service's default; nothing is deleted
- * and the old link keeps opening the old page. Her sales are not named: the
+ * every other setting starts from the service's default; nothing is deleted,
+ * but the old shop is taken offline first, so its old link opens the closed
+ * card that names it (« … n’est pas en ligne »). Her sales are not named: the
  * new shop belongs to a new reseller id, so this phone cannot promise where
  * they show. « Garder mon adresse » and the phone's Back send nothing.
  */
@@ -996,11 +997,11 @@ function FeuilleRecommencer({ ouverte, nom, adresse, onConfirmer, onGarder }: { 
             <Text style={S.noteCardText}>{t('k.recommencer.change_apparence')}</Text>
             <Text style={S.noteCardText}>{t('k.recommencer.change_textes')}</Text>
             <Text style={S.noteCardText}>{t('k.recommencer.change_produits')}</Text>
+            <Text style={S.noteCardText}>{t('k.recommencer.change_ancienne')}</Text>
           </Card>
           <Card>
             <Text style={S.recommencerTitre}>{t('k.recommencer.garde_titre')}</Text>
             <Text style={S.noteCardText}>{t('k.recommencer.garde_nom')}</Text>
-            <Text style={S.noteCardText}>{t('k.recommencer.garde_lien')}</Text>
           </Card>
           <View style={S.kActions}>
             <PrimaryButton label={t('k.recommencer.confirmer')} onPress={onConfirmer} />

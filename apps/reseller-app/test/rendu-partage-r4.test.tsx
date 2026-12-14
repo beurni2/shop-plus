@@ -493,6 +493,78 @@ describe('R47 — « Mon affiche Shop+ »: the existing poster, opened to print'
   });
 });
 
+describe('Review fixes — no figure it cannot vouch for, no share into a closed shop, no silent poster', () => {
+  it('her signed price is never read on this phone (the read keeps failing): R44 shows no figure, R45 shows none and its message carries none — never the supplier’s base price', async () => {
+    const { routes, m } = monde({ offres: { [PV_A]: 5 }, curated: [PV_A] });
+    m.pannes.add(PV_A);
+    const { screen } = await surPage(routes);
+    const { Share } = await natifs();
+    await screen.press('Partager un produit');
+    await laisser(screen);
+    expect(screen.shows('Bazin riche'), 'CONTROL — the product is offered').toBe(true);
+    expect(screen.shows(formatFcfa(BASE)), 'R44: no base price on the row').toBe(false);
+    await screen.press('Choisir Bazin riche');
+    await laisser(screen);
+    expect(screen.shows('Partager le lien du produit'), 'CONTROL — on R45').toBe(true);
+    const lu = screen.texts().join(' | ');
+    expect(lu, 'R45: no base price').not.toContain(formatFcfa(BASE));
+    expect(lu, 'R45: no client price either').not.toContain(formatFcfa(BASE + 2_500));
+    await screen.press('Partager le lien du produit');
+    await laisser(screen);
+    expect(Share.shared[Share.shared.length - 1]?.message, 'the product and her link, no figure').toBe(
+      `Regardez « Bazin riche » dans ma boutique : ${lienProduit(PV_A)}`,
+    );
+    screen.unmount();
+  });
+
+  it('her shop is not online: her product’s « Partager ce produit » page says so and offers no share', async () => {
+    const { routes } = monde({ offres: { [PV_A]: 5 }, curated: [PV_A], enLigne: false });
+    const { screen } = await surVitrine(routes);
+    await screen.press('Ouvrir Bazin riche');
+    await laisser(screen);
+    expect(screen.canPress('Partager ce produit'), `CONTROL — the product page offers it: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await screen.press('Partager ce produit');
+    await laisser(screen);
+    expect(screen.shows('Votre boutique n’est pas en ligne'), JSON.stringify(screen.texts())).toBe(true);
+    expect(screen.canPress('Partager le lien du produit'), 'no share into a closed shop').toBe(false);
+    expect(screen.shows(lienProduit(PV_A))).toBe(false);
+    screen.unmount();
+  });
+
+  it('her products’ supply is not read yet: the sheet says it is reading, never « Aucun produit »', async () => {
+    const { routes } = monde({ offres: { [PV_A]: 5 }, curated: [PV_A] });
+    const enPanne: Route = (path) => (path === '/supply-projections' ? { status: 500, json: { error: 'internal' } as never } : null);
+    const { screen } = await surPage([enPanne, ...routes]);
+    await screen.press('Partager un produit');
+    await laisser(screen);
+    expect(screen.shows('Quel produit partager ?'), 'CONTROL — the sheet is open').toBe(true);
+    expect(screen.shows('Lecture en cours…'), JSON.stringify(screen.texts())).toBe(true);
+    expect(screen.shows('Aucun produit prêt à partager pour le moment.')).toBe(false);
+    screen.unmount();
+  });
+
+  it('R47 — the browser does not open: the page says so and shows the poster’s own link to press and hold', async () => {
+    const { routes } = monde({ offres: { [PV_A]: 5 }, curated: [PV_A] });
+    const { screen } = await surPage(routes);
+    const n = (await natifs()) as unknown as { Linking: { opened: string[]; openURL: (u: string) => Promise<void> } };
+    n.Linking.openURL = async () => {
+      throw new Error('No browser on this phone');
+    };
+    await screen.press('Imprimer mon affiche');
+    await laisser(screen);
+    expect(screen.shows('Le navigateur ne s’est pas ouvert'), 'nothing before she tries').toBe(false);
+    await screen.press('Imprimer l’affiche');
+    await laisser(screen);
+    expect(screen.shows('Le navigateur ne s’est pas ouvert'), JSON.stringify(screen.texts())).toBe(true);
+    const liens = screen.tree.root.findAllByType('Text' as never).filter((x) => x.props['selectable'] === true).map(texteDe);
+    expect(liens, 'the poster link, selectable').toHaveLength(1);
+    expect(liens[0]).toContain(SLUG);
+    expect(screen.texts().join(' | ')).not.toMatch(/Envoyé|copié/i);
+    expect(screen.canPress('Imprimer l’affiche'), 'she can try again').toBe(true);
+    screen.unmount();
+  });
+});
+
 describe('R48 — the sheet cannot open: the page says so and shows the same link', () => {
   /** The selectable link texts on screen — React Native's own press-and-hold copy. */
   const liensSelectionnables = (screen: Ecran): string[] =>

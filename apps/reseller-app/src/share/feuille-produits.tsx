@@ -38,12 +38,15 @@ export interface ProduitAPartager {
 export function FeuilleProduits({
   ouverte,
   produits,
+  enLecture,
   onChoisir,
   onAjouter,
   onRetour,
 }: {
   readonly ouverte: boolean;
   readonly produits: readonly ProduitAPartager[];
+  /** Some of her products' supply is not read yet: « none » would be a guess. */
+  readonly enLecture: boolean;
   readonly onChoisir: (pid: string) => void;
   /** The existing road to add a product (her products to sell). */
   readonly onAjouter: () => void;
@@ -78,6 +81,10 @@ export function FeuilleProduits({
                   </View>
                 </Pressable>
               ))}
+            </View>
+          ) : enLecture ? (
+            <View style={S.liste}>
+              <Text style={S.vide}>{t('indispo.lecture_encours')}</Text>
             </View>
           ) : (
             <View style={S.liste}>

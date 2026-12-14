@@ -217,8 +217,12 @@ describe('R40 — « Repartir avec une nouvelle adresse ? », a dialog over Pers
     expect(i(NOM)).toBeGreaterThan(-1);
     expect(i(`https://shop-plus.pages.dev/v/${OLD_SLUG}`), JSON.stringify(lu.slice(-20))).toBeGreaterThan(-1);
     // What changes, then what is kept — in that order, each line on screen.
-    const change = ['Ce qui change', 'Une nouvelle adresse, tirée du nom de votre boutique.', 'Vos photos, vos couleurs et votre en-tête repartent de zéro.', 'Votre phrase d’accueil, votre présentation, vos produits à la une et vos notes vocales aussi.', 'Vos produits seront à réajouter depuis « Opportunités ».'];
-    const garde = ['Ce qui est gardé', 'Le nom de votre boutique et son quartier.', 'L’ancien lien continuera d’ouvrir l’ancienne page.'];
+    const change = ['Ce qui change', 'Une nouvelle adresse, tirée du nom de votre boutique.', 'Vos photos, vos couleurs et votre en-tête repartent de zéro.', 'Votre phrase d’accueil, votre présentation, vos produits à la une et vos notes vocales aussi.', 'Vos produits seront à réajouter depuis « Opportunités ».',
+      // Her old shop is taken offline first: its link opens the closed card that
+      // names it (« … n’est pas en ligne »), not her old page.
+      'Votre ancienne boutique ne sera plus en ligne : son ancien lien le dira.'];
+    const garde = ['Ce qui est gardé', 'Le nom de votre boutique et son quartier.'];
+    expect(lu.some((x) => x.includes('L’ancien lien continuera')), 'never promises the old page').toBe(false);
     for (const l of [...change, ...garde]) expect(i(l), l).toBeGreaterThan(-1);
     expect(i('Ce qui change')).toBeLessThan(i('Ce qui est gardé'));
     // It never speaks of sales or orders: this phone cannot promise where they go.

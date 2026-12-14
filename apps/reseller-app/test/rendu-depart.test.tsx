@@ -312,7 +312,7 @@ describe('R06 skip · R07 « Votre première boutique »', () => {
     screen.unmount();
   });
 
-  it('shop live with a product: both « Confirmé »; the action is « Partager ma boutique » on HER product; opening the sheet reads « Partage lancé » (an intent, never a receipt), and the list ends on « Aller à l’accueil »', async () => {
+  it('shop live with a product: both « Confirmé »; the action « Partager ma boutique » opens HER shop’s sharing page; opening the sheet reads « Partage lancé » (an intent, never a receipt), and the list ends on « Aller à l’accueil »', async () => {
     await seedCompte('pending_access', ['Sacs']);
     wire(routes('avec_produit', undefined, ['Sacs']));
     const screen = await mountApp();
@@ -323,18 +323,17 @@ describe('R06 skip · R07 « Votre première boutique »', () => {
     expect(compter(screen, 'À faire')).toBe(1);
 
     await screen.press('Partager ma boutique');
-    // PIN EVOLVED (REDESIGN-R4 R45): this step still opens the share page of her product, which
-    // no longer carries her shop's link and its « Partager ma boutique » (they moved to her
-    // shop's sharing page, R43). Its one action, « Partager le lien du produit », opens the
-    // sheet — the same intent this list counts — with her product's link in her shop.
-    await attendre(screen, 'Partager le lien du produit');
-    expect(screen.shows('Sac en cuir'), `Partager opens on her product: ${JSON.stringify(screen.texts())}`).toBe(true);
+    // PIN EVOLVED (REDESIGN-R4 R43): the step « Partager ma boutique » opens her shop's own
+    // sharing page (her link, no product to pick); its « Partager ma boutique » opens the
+    // sheet — the same intent this list counts — with her shop's link.
+    await attendre(screen, 'Faites connaître votre boutique');
+    expect(screen.shows('Faites connaître votre boutique'), `Partager opens her shop's page: ${JSON.stringify(screen.texts())}`).toBe(true);
     const { Share } = await import('./doubles/react-native');
     const avant = Share.shared.length;
-    await screen.press('Partager le lien du produit');
+    await screen.press('Partager ma boutique');
     await screen.settle();
     expect(Share.shared.length, 'the OS sheet was opened').toBe(avant + 1);
-    expect((Share.shared[Share.shared.length - 1] as { message?: string }).message).toContain(`/s/${SLUG}?pid=${PV}`);
+    expect((Share.shared[Share.shared.length - 1] as { message?: string }).message).toBe(`Ma boutique sur Shop+ : https://shop-plus.pages.dev/v/${SLUG}`);
 
     await screen.press('Retour');
     await attendre(screen, 'Partage lancé');
@@ -359,12 +358,12 @@ describe('R06 skip · R07 « Votre première boutique »', () => {
     expect(compter(screen, 'À faire'), JSON.stringify(screen.texts())).toBe(1);
 
     await screen.press('Partager ma boutique');
-    await attendre(screen, 'Partager le lien du produit');
+    await attendre(screen, 'Faites connaître votre boutique');
     const { Share } = (await import('./doubles/react-native')) as unknown as { Share: { share: (c: unknown) => Promise<unknown> } };
     Share.share = async () => {
       throw new Error('Share is not available on this phone');
     };
-    await screen.press('Partager le lien du produit');
+    await screen.press('Partager ma boutique');
     await attendre(screen, 'Le partage direct n’est pas disponible');
     expect(screen.shows('Le partage direct n’est pas disponible'), JSON.stringify(screen.texts())).toBe(true);
 

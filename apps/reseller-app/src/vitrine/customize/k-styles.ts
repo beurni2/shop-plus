@@ -180,6 +180,8 @@ export const K_RAW_STYLES = {
   noteSable: { borderRadius: radius.art.max, backgroundColor: K_SANS_JETON.sable, padding: spacing.md, marginTop: spacing.md },
   noteSableText: { fontFamily: TEXT_FAMILY, fontSize: 12, lineHeight: 18, color: sharedColour.body },
   noteWarn: { borderRadius: radius.art.max, backgroundColor: sharedColour.warnBg, padding: spacing.md, marginTop: spacing.md },
+  /** REDESIGN-R4 R42 — the delete question: its line, then its two answers. */
+  vQuestion: { gap: spacing.md },
   noteWarnText: { fontFamily: TEXT_FAMILY, fontSize: 12, lineHeight: 18, color: sharedColour.warnFgAlt },
   ghostSmall: {
     height: touch.minTargetPx, borderRadius: radius.buttonSecondary.min, backgroundColor: sharedColour.card, borderWidth: 1.5, borderColor: sharedColour.hairlineStrong,

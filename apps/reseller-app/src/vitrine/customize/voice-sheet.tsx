@@ -424,8 +424,8 @@ export function VoiceNoteControls({ pid, ctl }: { pid: string; ctl: VoiceNotesCo
   const playing = ctl.playingPid === pid;
   const [demandeSuppr, setDemandeSuppr] = useState(false);
   useEffect(() => {
-    if (!kept) setDemandeSuppr(false);
-  }, [kept]);
+    if (n.status !== 'ready') setDemandeSuppr(false);
+  }, [n.status]);
   // A replacement take: the shop still serves the old note until the new one is accepted.
   const remplace = (n.status === 'recording' || n.status === 'recorded') && ctl.enLigne(pid) !== null;
   /**
@@ -545,16 +545,20 @@ export function VoiceNoteControls({ pid, ctl }: { pid: string; ctl: VoiceNotesCo
                 <Pressable style={({ pressed }) => [S.vGhost, pressed && S.pressed]} onPress={() => ctl.startRec(pid)} accessibilityRole="button">
                   <Text style={S.vGhostText}>{t(n.status === 'ready' ? 'k.voix.remplacer' : 'k.voix.refaire')}</Text>
                 </Pressable>
-                <Pressable style={({ pressed }) => [S.vGhost, S.vDanger, pressed && S.pressed]} onPress={() => setDemandeSuppr(true)} accessibilityRole="button">
-                  <Text style={[S.vGhostText, S.vDangerText]}>{t('k.voix.supprimer')}</Text>
-                </Pressable>
+                {/* Only a note her shop serves can be removed: one still on its
+                    way would come back « en ligne » when its send lands. */}
+                {n.status === 'ready' && (
+                  <Pressable style={({ pressed }) => [S.vGhost, S.vDanger, pressed && S.pressed]} onPress={() => setDemandeSuppr(true)} accessibilityRole="button">
+                    <Text style={[S.vGhostText, S.vDangerText]}>{t('k.voix.supprimer')}</Text>
+                  </Pressable>
+                )}
               </>
             )}
           </View>
           {/* Her clientes hear this note: removing it is asked here first, and
               only « Oui, supprimer » reaches the service. */}
           {demandeSuppr && (
-            <View style={[S.noteWarn, { gap: 12 }]}>
+            <View style={[S.noteWarn, S.vQuestion]}>
               <Text style={S.noteWarnText}>{t('k.voix.supprimer_question')}</Text>
               <View style={S.vSecondaires}>
                 <Pressable style={({ pressed }) => [S.vGhost, S.vDanger, pressed && S.pressed]} onPress={() => { setDemandeSuppr(false); ctl.deleteRec(pid); }} accessibilityRole="button">
@@ -590,7 +594,12 @@ export function VoiceNoteSheet({
   const close = (): void => {
     if (product) {
       // Don't strand a live recording behind a closed sheet.
-      if (noteOf(ctl.notes, product.pid).status === 'recording') ctl.cancelRec(product.pid);
+      const st = noteOf(ctl.notes, product.pid).status;
+      if (st === 'recording') ctl.cancelRec(product.pid);
+      // REDESIGN-R4 R42 — a stopped REPLACEMENT take is not kept past the
+      // sheet: her card must show the note her shop serves, not a take no
+      // cliente hears. (A first take, with nothing live under it, stays hers.)
+      if (st === 'recorded' && ctl.enLigne(product.pid) !== null) ctl.dropRec(product.pid);
       if (ctl.playingPid === product.pid) ctl.playRec(product.pid, ''); // toggles playback off
     }
     onClose();

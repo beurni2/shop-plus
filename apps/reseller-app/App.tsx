@@ -2221,10 +2221,11 @@ function AppSession({ fin, pile, onFin }: {
   }, [screen]);
   const partagerProduit = useCallback(async (): Promise<boolean> => {
     if (partageProduit === null) return false;
-    // A new price was signed but never read back: the price held here is the
-    // old one, which her link no longer charges, so the message carries the
-    // product and the link only — the link says the live price itself.
-    const prixIncertain = aRelireRef.current.has(partageProduit.offre.productVersionId);
+    // No signed price read back on this phone (never read, read failed, or a
+    // new one signed and not read back): the figure held here is not the one
+    // her link charges, so the message carries the product and the link only —
+    // the link says the live price itself.
+    const prixIncertain = !prixLu(partageProduit.offre.productVersionId);
     try {
       await Share.share({
         // SP2.2 — the price-validity hint rides the card the cliente RECEIVES,
@@ -2277,7 +2278,11 @@ function AppSession({ fin, pile, onFin }: {
     if (partage === null) return;
     // The browser prints (see `afficheQrUrl`): the poster page carries the
     // print button, and the browser's dialog also saves a PDF for a kiosk.
-    void Linking.openURL(partage.lienAffiche).catch(() => {});
+    const lien = partage.lienAffiche;
+    void Linking.openURL(lien)
+      .then(() => setPartageImpossible(null))
+      // R48 — no browser opened: the poster's own link, to open by hand.
+      .catch(() => setPartageImpossible({ ecran: 'affiche', lien }));
   }, [partage]);
   // The demo build stamp — the actual OTA update id (expo-updates), « dev » in
   // the local runtime; honest provenance in the demo footer, never a fake build.
@@ -2712,6 +2717,13 @@ function AppSession({ fin, pile, onFin }: {
   // (verifier MAJOR 3).
   const aRelireRef = useRef(new Set<string>());
   /**
+   * A client price this phone can quote: signed by the service AND read back.
+   * Before that (read in flight or failed, or a new one signed and not read
+   * back) the local view falls back to the supply's base price, which her link
+   * does not charge — so R44, R45 and the message she sends carry no figure.
+   */
+  const prixLu = (pid: string): boolean => prixSignes[pid] !== undefined && !aRelireRef.current.has(pid);
+  /**
    * A product whose signed price has not been read yet (a slow round, or the
    * round abandoned when she left Ma Vitrine) is read now: before she sends a
    * price no link charges (verifier MAJOR), and when she opens its page, whose
@@ -2748,7 +2760,7 @@ function AppSession({ fin, pile, onFin }: {
           pid: p.pid,
           nom: p.offre.productName,
           photo: p.offre.assetRefs[0],
-          prix: prixSignes[p.pid] !== undefined && !aRelireRef.current.has(p.pid) ? viewOfOffer(p.offre).client : null,
+          prix: prixLu(p.pid) ? viewOfOffer(p.offre).client : null,
         }]
       : [],
   );
@@ -4302,6 +4314,12 @@ function AppSession({ fin, pile, onFin }: {
                   <StatusChip tone="ok" label={t('share.livre_sera')} />
                 </View>
               </Card>
+            ) : partageProduit !== null && enLigne !== true ? (
+              /* R45 shares a link into her shop: offline (or not read yet), it
+                 would open on a closed page, so it says why, as R43 does. */
+              <Card>
+                <Text style={styles.message}>{t(raisonSansPartage)}</Text>
+              </Card>
             ) : partageProduit !== null ? (
               <>
                 {/* What a cliente sees of it: never the net, never a
@@ -4317,9 +4335,9 @@ function AppSession({ fin, pile, onFin }: {
                   </View>
                   <Text style={styles.cardTitle}>{partageProduit.offre.productName}</Text>
                   <Overline>{t('partager.prix_actuel')}</Overline>
-                  {aRelireRef.current.has(partageProduit.offre.productVersionId) ? (
-                    // the signed price was never read back: no figure at all
-                    // rather than one her link no longer charges.
+                  {!prixLu(partageProduit.offre.productVersionId) ? (
+                    // no signed price read back: no figure at all rather than
+                    // one her link does not charge.
                     <Text style={styles.ogValidite}>{t('marge.incertain')}</Text>
                   ) : (
                     <>
@@ -4344,7 +4362,7 @@ function AppSession({ fin, pile, onFin }: {
 
                 {/* reseller-only: her net, said as hers alone. Held back with
                     the price while the signed one is unread. */}
-                {aRelireRef.current.has(partageProduit.offre.productVersionId) ? null : (
+                {!prixLu(partageProduit.offre.productVersionId) ? null : (
                   <Text style={styles.netCarte}>{tf('partager.net_carte', { amount: formatFcfa(partageProduit.vue.net) })}</Text>
                 )}
 
@@ -4394,6 +4412,7 @@ function AppSession({ fin, pile, onFin }: {
                 <FeuilleProduits
                   ouverte={choixProduit}
                   produits={produitsAPartager}
+                  enLecture={nonLusVitrine > 0}
                   onChoisir={(pid) => { setChoixProduit(false); partagerDepuisCarte(pid); }}
                   onAjouter={() => { setChoixProduit(false); toHub('opportunites'); }}
                   onRetour={() => setChoixProduit(false)}
@@ -4460,6 +4479,7 @@ function AppSession({ fin, pile, onFin }: {
                   </View>
                 </Card>
                 <Text style={styles.noteLine}>{t('partager.affiche_navigateur')}</Text>
+                {repliPartage !== null ? <RepliPartage lien={repliPartage} titre={t('partager.affiche_indisponible')} /> : null}
                 <PrimaryButton label={t('partager.action_affiche')} onPress={imprimerQr} />
               </>
             ) : (
@@ -4787,10 +4807,9 @@ function AppSession({ fin, pile, onFin }: {
               onPress={() => {
                 if (suiteDepart === 'perso') return go('personnaliser');
                 if (suiteDepart === 'produit') return go('opportunites');
-                const premier = liveStorefront?.curatedItems[0];
-                // Partager opens on one of HER products: the share screen is
-                // built from a product and her shop's link, never from nothing.
-                if (suiteDepart === 'partage' && premier !== undefined) return partagerDepuisCarte(premier);
+                // REDESIGN-R4 R43 — « Partager ma boutique » opens her shop's own
+                // sharing page: her link, no product to pick first.
+                if (suiteDepart === 'partage') return go('boutique-partage');
                 back();
               }}
             />
