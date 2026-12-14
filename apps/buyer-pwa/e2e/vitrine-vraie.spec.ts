@@ -192,6 +192,8 @@ test.describe('issues 4, 6 and 17 — a link that is not (or no longer) an artic
     const carte = page.locator('[data-role="article-retire"]');
     await expect(carte).toBeVisible();
     // AUDIT-4 B-08 — her name stands alone: never « … chez Chez Aïcha Mode ».
+    // REDESIGN-R4 B12 — the pack's title, then her name in the sentence.
+    await expect(carte.locator('h3')).toHaveText('Ce produit n’est plus proposé.');
     await expect(carte).toContainText('Chez Aïcha Mode ne vend plus cet article.');
     await expect(carte).not.toContainText('chez Chez');
     await expect(page.locator('.vt-root[data-etat="invalid"]')).toHaveCount(0);
@@ -217,6 +219,9 @@ test.describe('issues 4, 6 and 17 — a link that is not (or no longer) an artic
     const carte = page.locator('[data-role="article-indisponible"]');
     await expect(carte).toBeVisible();
     await expect(carte.locator('[data-action="voir-boutique"]')).toBeVisible();
+    // REDESIGN-R4 B11 — her boutique is the principal act; « Réessayer » the quiet second.
+    await expect(carte.locator('.vt-primbtn')).toHaveAttribute('data-action', 'voir-boutique');
+    await expect(carte.locator('.vt-ghostbtn')).toHaveAttribute('data-action', 'reessayer');
     // « Réessayer » is wired: it asks the service for THIS article again (verifier m3).
     const avant = lus.filter((l) => l.includes('pid=p2')).length;
     await carte.locator('[data-action="reessayer"]').click();

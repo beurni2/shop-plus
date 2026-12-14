@@ -158,7 +158,8 @@ test('C1 — the price band carries the signed price with the U+202F byte (live 
   // épuisé: the price stays signed, struck, with the same bytes.
   await page.goto('/?demo-cliente=C1&stock=out');
   await expect(page.locator('.cl-epuise-stamp')).toContainText('ÉPUISÉ');
-  await expect(page.locator('.cl-cta-off')).toBeDisabled();
+  // PIN EVOLVED (REDESIGN-R4 B11): the greyed « Commander » is gone.
+  await expect(page.locator('[data-action="commander"]')).toHaveCount(0);
   const struck = await page.locator('.cl-pb-epuise .cl-pb-hero').evaluate((el) => el.textContent);
   expect(struck).toBe(`11${NNBSP}500`);
 });

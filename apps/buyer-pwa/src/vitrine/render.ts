@@ -1373,14 +1373,17 @@ export function renderVitrineIndisponible(
  */
 export function renderArticleAbsent(kind: 'retire' | 'indisponible', nom: string): string {
   const retire = kind === 'retire';
-  const voir = `<button type="button" class="${retire ? 'vt-primbtn' : 'vt-ghostbtn'}" data-action="voir-boutique">${t('vit.voir_boutique')}</button>`;
+  // REDESIGN-R4 B11 / B12 — her boutique is the one act on both cards (the
+  // boutique of ORIGIN: never another seller's, never a stand-in product);
+  // the « indisponible » card keeps a quiet « Réessayer » to ask again.
+  const voir = `<button type="button" class="vt-primbtn" data-action="voir-boutique">${t('vit.voir_boutique')}</button>`;
   return wrap(
     [
       `<div class="vt-state" data-role="${retire ? 'article-retire' : 'article-indisponible'}">`,
       `<div class="vt-picto">${iconDevanture(28, '#1C1710', 1.9)}</div>`,
-      `<h3>${retire ? tf('vit.article_retire_titre', { nom: esc(nom) }) : t('vit.article_indispo_titre')}</h3>`,
-      `<p>${t(retire ? 'vit.article_retire_corps' : 'vit.indisponible_corps')}</p>`,
-      retire ? voir : `<button type="button" class="vt-primbtn" data-action="reessayer">${t('vit.reessayer')}</button>${voir}`,
+      `<h3>${retire ? t('vit.article_retire_titre') : t('vit.article_indispo_titre')}</h3>`,
+      `<p>${retire ? tf('vit.article_retire_corps', { nom: esc(nom) }) : t('vit.indisponible_corps')}</p>`,
+      retire ? voir : `${voir}<button type="button" class="vt-ghostbtn" data-action="reessayer">${t('vit.reessayer')}</button>`,
       '</div>',
     ].join(''),
   );

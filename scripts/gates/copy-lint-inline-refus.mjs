@@ -206,11 +206,13 @@ const ECRANS = {
   'cl.c1.epuise': M('neutral', L()), 'cl.c1.voir_photos': M('neutral', L()), 'cl.c1.photo_reelle_caps': M('selling', L()),
   'cl.c1.photos_compte': M('neutral', L(['{n}'])), 'cl.c1.sans_photo': M('neutral', L()),
   'cl.c1.wa_sujet': M('selling', G(['{prenom}', '{article}', '{boutique}'])), 'cl.c1.wa_titre': M('selling', L(['{prenom}'])),
-  'cl.c1.wa_sous': M('selling', G()), 'cl.c1.page_signee': M('money', L()), 'cl.c1.prix_signe_epuise': M('money', S()),
+  'cl.c1.wa_sous': M('selling', G()), 'cl.c1.achat_impossible': M('money', S()),
   'cl.c1.livraison_a_part': M('money', S()), 'cl.c1.vendeuse_verifiee': M('selling', L()), 'cl.c1.voir_boutique': M('selling', L()),
   'cl.c1.photo_reelle': M('selling', S()), 'cl.c1.vendu_par': M('selling', L(['{boutique}'])), 'cl.c1.prix': M('money', L()),
   'cl.c1.livre_par_sera': M('selling', S()), 'cl.c1.paiement_protege': M('money', S()), 'cl.c1.epuise_carte': M('selling', V()),
   'cl.c1.commander': M('money', L()),
+  // REDESIGN-R4 B11 — an épuisé product's two acts: her boutique, and reading the offer again
+  'cl.c1.voir_la_boutique': M('selling', L()), 'cl.c1.actualiser': M('neutral', L()),
   // C3 — where to deliver
   'cl.c3.voix_titre': M('neutral', L()), 'cl.c3.voix_sous': M('neutral', S()), 'cl.c3.voix_arreter': M('neutral', L()),
   'cl.c3.voix_conseil': M('neutral', I()), 'cl.c3.voix_refaire': M('neutral', L()), 'cl.c3.voix_gardee': M('neutral', S()),
@@ -355,6 +357,10 @@ for (const e of catalog) {
 /** Not copy: brand names, the currency, an attribution, a glyph run. Anything
  *  else with a letter in a text node, a spoken attribute or a bare phrase fails. */
 const ALLOWLIST = new Set(['FCFA', 'ORANGE MONEY', 'MOOV MONEY', '© OpenStreetMap', '••• •••']);
+/** Not copy either: the DOM's own names for keyboard keys, and only where the
+ *  code COMPARES a key against them (`ev.key === 'Escape'`). The same word as a
+ *  label, a text node or any other literal still trips T4. */
+const NOMS_DE_TOUCHES = new Set(['Enter', 'Escape']);
 const TYPO = /[àâçéèêëîïôùûüÀÂÇÉÈÊËÎÏÔÙÛÜ’«»…]/u;
 
 /**
@@ -422,10 +428,10 @@ for (const file of SOURCES) {
   // Every literal as ONE text: a bare literal is a single segment; a template's
   // segments are joined by the expression marker.
   const textes = [
-    ...nus.map(({ texte, ligne }) => ({ texte, ligne, forme: 'a string literal' })),
+    ...nus.map(({ texte, ligne, avant }) => ({ texte, ligne, forme: 'a string literal', compare: /==\s?$/.test(avant) })),
     ...gabarits.map(({ segments, ligne }) => ({ texte: segments.join(EXPR), ligne, forme: 'a template literal' })),
   ];
-  for (const { texte, ligne, forme } of textes) {
+  for (const { texte, ligne, forme, compare } of textes) {
     const apercu = texte.replace(EXPR_RE, '${…}').slice(0, 60);
     // T1 — a French-typographic character anywhere in the literal.
     if (TYPO.test(texte)) { problems.push(`${where(ligne)}: T1 inline French in ${forme} → « ${apercu} »`); tripCount += 1; }
@@ -440,6 +446,7 @@ for (const file of SOURCES) {
     } else {
       // T4 on a literal with no tags at all — a bare label, or a template that is a whole phrase.
       const t = texte.replace(EXPR_RE, ' ');
+      if (compare === true && NOMS_DE_TOUCHES.has(t)) continue;
       if (!ALLOWLIST.has(t.trim()) && readsAsCopy(t)) { problems.push(`${where(ligne)}: T4 a literal that reads as copy → « ${apercu} »`); tripCount += 1; }
     }
     // T3 — the attributes a screen reader speaks or a field shows empty, either quote.

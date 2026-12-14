@@ -80,7 +80,10 @@ test('out-of-stock — the product link still resolves and lands on the épuisé
   const produit = page.locator('main.cl-root [data-screen="C1"]');
   await expect(produit).toBeVisible();
   await expect(page.locator('.cl-prodtitle')).toHaveText('Sac cuir artisanal');
-  await expect(page.locator('.cl-cta-off')).toBeDisabled();
+  // PIN EVOLVED (REDESIGN-R4 B11): no « Commander » at all on an épuisé
+  // product, not even greyed — her boutique is the one act.
+  await expect(page.locator('[data-action="commander"]')).toHaveCount(0);
+  await expect(page.locator('.cl-cta-c1[data-action="voir-boutique"]')).toHaveAttribute('data-slug', 'aicha-4821');
   await expect(page.locator('.cl-epuise-stamp')).toContainText('ÉPUISÉ');
   await expect(page.locator('.cl-voir[data-action="voir-boutique"]')).toHaveAttribute('data-slug', 'aicha-4821');
   const amount = await page.locator('.cl-pb-epuise .cl-pb-hero').evaluate((el) => el.textContent);

@@ -1,0 +1,275 @@
+import { expect, test, type Page, type Route } from '@playwright/test';
+import { commeInvitee } from './invitee';
+
+/**
+ * ═══ REDESIGN-R4 phase 6b — the product page a buyer opens from a link ═══
+ *
+ * B08 the product page · B09 the photos · B10 her voice note · B11 a product
+ * she cannot buy right now · B12 a product no longer offered (the last one is
+ * walked in vitrine-vraie.spec.ts beside the other absent-article cards).
+ *
+ * Walked on port 4175, the build made the deploy's way, so every port is the
+ * real HTTP adapter; the service is scripted at the network with the bodies
+ * the Worker answers. The walks ask the four questions — the tree survives,
+ * the primary action is present, pressable and wired, an act that fires by
+ * itself leaves a way out, she reaches the next screen — and NOTHING here
+ * claims appearance.
+ */
+
+const BASE = 'http://127.0.0.1:4175';
+test.use({ baseURL: BASE });
+
+const SLUG = 'aicha-4821';
+const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+const PHOTOS = ['https://media.example/media/p1-a', 'https://media.example/media/p1-b'];
+const NOTE = 'https://media.example/media/p1-note';
+const CLIP = 'https://media.example/media/p1-clip';
+
+/** A real recording's container: two seconds of silence, 8 kHz mono 16-bit. */
+function wav(secondes: number): Buffer {
+  const taux = 8000;
+  const donnees = taux * secondes * 2;
+  const b = Buffer.alloc(44 + donnees);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + donnees, 4); b.write('WAVE', 8);
+  b.write('fmt ', 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(taux, 24); b.writeUInt32LE(taux * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34);
+  b.write('data', 36); b.writeUInt32LE(donnees, 40);
+  return b;
+}
+
+function boutique(p1: { inStock: boolean; clip?: boolean }) {
+  return {
+    id: 'sf-e2e-r4p-1', slug: SLUG, resellerId: 'rs-e2e-r4p-1', name: 'Chez Aïcha Mode', zone: 'Rood Woko',
+    curatedItems: ['p1', 'p2'], featuredItems: [],
+    cover: { status: 'none' }, avatar: { mode: 'monogram' }, theme: 'laterite', sections: [],
+    productNotes: { p1: { status: 'ready', url: NOTE, durationMs: 2000 } },
+    headerStyle: 'classique', discoverable: true, createdAt: '2026-09-01T00:00:00.000Z', updatedAt: '2026-09-01T00:00:00.000Z',
+    products: [
+      { pid: 'p1', name: 'Sac à main caramel', priceFcfa: 11_500, inStock: p1.inStock, assetRefs: PHOTOS, ...(p1.clip === true ? { videoRef: CLIP } : {}) },
+      { pid: 'p2', name: 'Pagne wax 6 yards', priceFcfa: 8_500, inStock: true, assetRefs: [] },
+    ],
+  };
+}
+
+async function service(page: Page, reponse: () => Record<string, unknown>, lus: string[] = []): Promise<string[]> {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e.message ?? e)));
+  await commeInvitee(page);
+  await page.route('**/api/s/**', async (route: Route) => {
+    lus.push(new URL(route.request().url()).search);
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(reponse()) });
+  });
+  await page.route('**/checkout/**', (route) => route.abort('failed'));
+  await page.route('https://media.example/media/p1-note', (route) =>
+    route.fulfill({ status: 200, contentType: 'audio/wav', body: wav(2) }),
+  );
+  await page.route(/^https:\/\/media\.example\/media\/p1-[ab]$/, (route) =>
+    route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(PNG_1PX, 'base64') }),
+  );
+  // vite preview has no 404.html fallback: a tap's real `/v/…` navigation is
+  // re-addressed the way GitHub Pages does it.
+  await page.route(/^http:\/\/127\.0\.0\.1:4175\/(v|s)\//, (route) => {
+    const u = new URL(route.request().url());
+    const q = u.search ? `&${u.search.slice(1).replace(/&/g, '~and~')}` : '';
+    return route.fulfill({ status: 302, headers: { location: `${BASE}/?/${u.pathname.slice(1)}${q}` } });
+  });
+  return errors;
+}
+
+const C1 = 'main.cl-root [data-screen="C1"]';
+
+test.describe('B08 — the product page', () => {
+  test('photo, price and what it leaves out, then her note, then Séra; no signature claim; « Commander » reaches the next step', async ({ page }) => {
+    const errors = await service(page, () => boutique({ inStock: true }));
+    await page.goto(`/?/s/${SLUG}&pid=p1`);
+    const c1 = page.locator(C1);
+    await expect(c1).toBeVisible();
+    await expect(page.locator('.cl-prodtitle')).toHaveText('Sac à main caramel');
+    // « no technical signature claim before launch gate »
+    await expect(c1).not.toContainText('SIGNÉE');
+    await expect(c1).not.toContainText(/sign[ée]/i);
+    await expect(c1.locator('[data-role="price-band"] .cl-pb-pill')).toHaveCount(0);
+    // The true rows, and never « inspectez avant de payer » (a prepaid order is paid first).
+    await expect(c1.locator('[data-role="price-band"]')).toContainText('Livraison Séra en plus');
+    await expect(c1).toContainText('Livré par Séra, au repère choisi');
+    await expect(c1).toContainText('Paiement protégé jusqu’à la livraison');
+    await expect(c1).not.toContainText('inspectez');
+    // The pack's order, read from the page itself: photo → price → note → Séra.
+    const ordre = await c1.evaluate((root) => {
+      const y = (sel: string) => {
+        const el = root.querySelector(sel);
+        return el === null ? -1 : Array.from(root.querySelectorAll('*')).indexOf(el);
+      };
+      return [y('[data-action="photo-galerie"]'), y('[data-role="price-band"]'), y('[data-role="voix"]'), y('.cl-trust')];
+    });
+    expect(ordre.every((i) => i >= 0), `missing a block: ${ordre.join(',')}`).toBe(true);
+    expect([...ordre].sort((a, b) => a - b)).toEqual(ordre);
+    // The one primary act is pressable and leads on.
+    const commander = c1.locator('[data-action="commander"]');
+    await expect(commander).toBeEnabled();
+    await commander.click();
+    // One size, so she goes straight to « Où livrer ? » (C2 only asks a choice).
+    await expect(page.locator('[data-screen="C3"]')).toBeVisible();
+    await expect(page.locator(C1)).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('B09 — the photos', () => {
+  test('a tap opens them, « Fermer » holds the focus, arrows and Tab stay inside, Échap brings her back to the same place', async ({ page }) => {
+    const errors = await service(page, () => boutique({ inStock: true }));
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.goto(`/?/s/${SLUG}&pid=p1`);
+    await expect(page.locator(C1)).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 60));
+    const avant = await page.evaluate(() => window.scrollY);
+    await page.locator('[data-action="photo-galerie"]').click();
+
+    const galerie = page.locator('[data-role="galerie"]');
+    await expect(galerie).toBeVisible();
+    await expect(galerie).toHaveAttribute('aria-modal', 'true');
+    await expect(galerie.locator('[data-action="galerie-fermer"]')).toBeFocused();
+    const compteur = galerie.locator('[data-role="galerie-compteur"]');
+    await expect(compteur).toHaveText('1 sur 2');
+
+    await page.keyboard.press('ArrowRight');
+    await expect(compteur).toHaveText('2 sur 2');
+    await expect(galerie.locator('img')).toHaveAttribute('src', PHOTOS[1]!);
+    // At the last photo « Suivant » is off, and the focus did not fall out.
+    await expect(galerie.locator('[data-action="galerie-suivante"]')).toBeDisabled();
+    expect(await page.evaluate(() => document.activeElement?.closest('[data-role="galerie"]') !== null)).toBe(true);
+    await page.keyboard.press('ArrowLeft');
+    await expect(compteur).toHaveText('1 sur 2');
+
+    // Tab and Shift+Tab never leave the gallery for the page hidden behind it.
+    for (const touche of ['Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+      await page.keyboard.press(touche);
+      expect(await page.evaluate(() => document.activeElement?.closest('[data-role="galerie"]') !== null), touche).toBe(true);
+    }
+
+    await page.keyboard.press('Escape');
+    await expect(galerie).toHaveCount(0);
+    await expect(page.locator('[data-action="photo-galerie"]')).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBe(avant);
+    expect(errors).toEqual([]);
+  });
+
+  test('the keyboard opens them from the photo, and a swipe turns the page', async ({ page }) => {
+    const errors = await service(page, () => boutique({ inStock: true }));
+    await page.goto(`/?/s/${SLUG}&pid=p1`);
+    await expect(page.locator(C1)).toBeVisible();
+    await page.locator('[data-action="photo-galerie"]').focus();
+    await page.keyboard.press('Enter');
+    const galerie = page.locator('[data-role="galerie"]');
+    await expect(galerie).toBeVisible();
+    const compteur = galerie.locator('[data-role="galerie-compteur"]');
+    await expect(compteur).toHaveText('1 sur 2');
+
+    const scene = await galerie.locator('.cl-galerie-scene').boundingBox();
+    if (scene === null) throw new Error('no gallery scene');
+    const y = scene.y + scene.height / 2;
+    const glisser = async (de: number, a: number) => {
+      await page.mouse.move(de, y);
+      await page.mouse.down();
+      await page.mouse.move(a, y, { steps: 4 });
+      await page.mouse.up();
+    };
+    await glisser(scene.x + scene.width * 0.8, scene.x + scene.width * 0.2);
+    await expect(compteur).toHaveText('2 sur 2');
+    // A short wobble is a tap, not a swipe.
+    await glisser(scene.x + scene.width / 2, scene.x + scene.width / 2 + 10);
+    await expect(compteur).toHaveText('2 sur 2');
+    await glisser(scene.x + scene.width * 0.2, scene.x + scene.width * 0.8);
+    await expect(compteur).toHaveText('1 sur 2');
+
+    await galerie.locator('[data-action="galerie-fermer"]').click();
+    await expect(galerie).toHaveCount(0);
+    await expect(page.locator('[data-action="commander"]')).toBeEnabled();
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('B09 — the photos, with her clip first', () => {
+  test('a sideways drag on the clip is her finger on its timeline: the page does not turn; the buttons still do', async ({ page }) => {
+    const errors = await service(page, () => boutique({ inStock: true, clip: true }));
+    await page.route('https://media.example/media/p1-clip', (route) => route.fulfill({ status: 404, body: '' }));
+    await page.goto(`/?/s/${SLUG}&pid=p1`);
+    await expect(page.locator(C1)).toBeVisible();
+    await page.locator('[data-action="photo-galerie"]').click();
+    const galerie = page.locator('[data-role="galerie"]');
+    const compteur = galerie.locator('[data-role="galerie-compteur"]');
+    await expect(galerie.locator('video')).toBeVisible();
+    await expect(compteur).toHaveText('1 sur 3');
+    const v = await galerie.locator('video').boundingBox();
+    if (v === null) throw new Error('no clip');
+    const y = v.y + v.height / 2;
+    await page.mouse.move(v.x + v.width * 0.8, y);
+    await page.mouse.down();
+    await page.mouse.move(v.x + v.width * 0.2, y, { steps: 4 });
+    await page.mouse.up();
+    await expect(compteur).toHaveText('1 sur 3');
+    await galerie.locator('[data-action="galerie-suivante"]').click();
+    await expect(compteur).toHaveText('2 sur 3');
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('B10 — her voice note', () => {
+  test('her true duration, a real play, and the control is named « Pause » while it plays, then her label again', async ({ page }) => {
+    const errors = await service(page, () => boutique({ inStock: true }));
+    await page.goto(`/?/s/${SLUG}&pid=p1`);
+    const voix = page.locator('[data-role="voix"]');
+    await expect(voix).toBeVisible();
+    await expect(voix.locator('.cl-voix-title')).toHaveText('Note vocale');
+    await expect(voix.locator('.cl-voix-dur')).toHaveText('0:02');
+    const lire = voix.locator('[data-action="voix-lire"]');
+    await expect(lire).toHaveAttribute('aria-label', 'Écouter la note vocale');
+
+    await lire.click();
+    await expect(lire).toHaveAttribute('aria-label', 'Pause');
+    // It really plays: a refused play() puts the label back and says so.
+    await page.waitForTimeout(300);
+    await expect(lire).toHaveAttribute('aria-label', 'Pause');
+    await expect(page.locator('.cl-toast')).toHaveCount(0);
+    // The second tap PAUSES (a note that never started would restart instead,
+    // and the control would still say « Pause »).
+    await lire.click();
+    await expect(lire).toHaveAttribute('aria-label', 'Écouter la note vocale');
+    await expect(page.locator('.cl-toast')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('B11 — a product she cannot buy right now', () => {
+  test('no « Commander » at all; « Voir la boutique » opens HER boutique', async ({ page }) => {
+    const errors = await service(page, () => boutique({ inStock: false }));
+    await page.goto(`/?/s/${SLUG}&pid=p1`);
+    const c1 = page.locator(C1);
+    await expect(c1).toBeVisible();
+    await expect(c1).toContainText('Achat impossible pour le moment.');
+    await expect(c1).toContainText('Ses autres articles sont dans sa boutique.');
+    await expect(c1.locator('[data-action="commander"]')).toHaveCount(0);
+    const voir = c1.locator('.cl-cta-c1[data-action="voir-boutique"]');
+    await expect(voir).toHaveText('Voir la boutique');
+    await expect(voir).toHaveAttribute('data-slug', SLUG);
+    await voir.click();
+    await expect(page.locator('.vt-root[data-etat="ready"]')).toBeVisible();
+    await expect(page.locator('.vt-root')).toContainText('Chez Aïcha Mode');
+    expect(errors).toEqual([]);
+  });
+
+  test('« Actualiser » reads her offer again: back in stock, « Commander » returns', async ({ page }) => {
+    const lus: string[] = [];
+    let enStock = false;
+    const errors = await service(page, () => boutique({ inStock: enStock }), lus);
+    await page.goto(`/?/s/${SLUG}&pid=p1`);
+    await expect(page.locator(C1)).toContainText('Achat impossible pour le moment.');
+    const avant = lus.length;
+    enStock = true;
+    await page.locator('[data-action="actualiser-offre"]').click();
+    await expect.poll(() => lus.length).toBeGreaterThan(avant);
+    await expect(page.locator(`${C1} [data-action="commander"]`)).toBeEnabled();
+    await expect(page.locator('[data-action="actualiser-offre"]')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+});

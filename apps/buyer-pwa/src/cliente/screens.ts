@@ -701,11 +701,12 @@ export function renderC1(m: ClienteProduit, o: { epuise: boolean; sansVoix: bool
         '</a>',
       ].join('')
     : '';
-  const pbPill = out
-    ? `<span class="cl-pb-pill">${t('cl.c1.epuise')}</span>`
-    : `<span class="cl-pb-pill">${t('cl.c1.page_signee')} ${iconCheck(10, 3)}</span>`;
+  // REDESIGN-R4 B08 — « no technical signature claim before launch gate »:
+  // the price is labelled « PRIX » and nothing more; only the true épuisé
+  // state wears a pill.
+  const pbPill = out ? `<span class="cl-pb-pill">${t('cl.c1.epuise')}</span>` : '';
   const pbFoot = out
-    ? t('cl.c1.prix_signe_epuise')
+    ? t('cl.c1.achat_impossible')
     : t('cl.c1.livraison_a_part');
   const voix = !o.sansVoix && m.voiceDuree
     ? [
@@ -730,13 +731,15 @@ export function renderC1(m: ClienteProduit, o: { epuise: boolean; sansVoix: bool
     `<div class="cl-caption-row">${hero(m) !== undefined ? `<span>${t('cl.c1.photo_reelle')}</span>` : '<span></span>'}<span class="cl-vendu">${tf('cl.c1.vendu_par', { boutique: esc(m.shopName) })}</span></div>`,
     `<div class="cl-prodtitle">${esc(m.productName)}</div>`,
     `<div class="cl-chiprow">${m.variant ? `<span class="cl-variant">${esc(m.variant)}</span>` : ''}<span class="cl-prod-zone">${esc(m.zone)}</span></div>`,
-    voix,
+    // REDESIGN-R4 B08 content order: the photo, the price and what it does
+    // not include, THEN her voice note, then the delivery and protection rows.
     `<div class="cl-pb${out ? ' cl-pb-epuise' : ''}" data-role="price-band">`,
     '<div class="cl-pb-fil"></div><div class="cl-pb-tex"></div><div class="cl-pb-inner">',
     `<div class="cl-pb-top"><span class="cl-pb-overline">${t('cl.c1.prix')}</span>${pbPill}</div>`,
     `<div class="cl-pb-amount"><span class="cl-pb-hero">${groupFr(m.priceFcfa)}</span><span class="cl-pb-suffix">${NNBSP}FCFA</span></div>`,
     `<div class="cl-pb-foot">${pbFoot}</div>`,
     '</div></div>',
+    voix,
     '<div class="cl-trust">',
     `<div class="cl-trust-row"><span class="cl-trust-ic">${iconScooter(17, 1.8)}</span><span class="cl-trust-txt">${t('cl.c1.livre_par_sera')}</span></div>`,
     `<div class="cl-trust-row"><span class="cl-trust-ic">${iconShieldCheck(17, 1.8)}</span><span class="cl-trust-txt">${t('cl.c1.paiement_protege')}</span></div>`,
@@ -744,7 +747,13 @@ export function renderC1(m: ClienteProduit, o: { epuise: boolean; sansVoix: bool
     '</div>',
     waRow,
     out ? `<div class="cl-epuise-card">${t('cl.c1.epuise_carte')}</div>` : '',
-    `<button class="cl-cta cl-cta-c1${out ? ' cl-cta-off' : ''}" data-action="commander"${out ? ' disabled' : ''}>${t('cl.c1.commander')}</button>`,
+    // REDESIGN-R4 B11 — an épuisé product never offers « Commander », not even
+    // greyed: her boutique is the one act, and « Actualiser » reads the offer
+    // again (stock may be back). Same boutique, never another seller's link.
+    out
+      ? `<button class="cl-cta cl-cta-c1" data-action="voir-boutique" data-slug="${esc(m.slug)}">${t('cl.c1.voir_la_boutique')}</button>` +
+        `<button class="cl-conf-relance cl-c1-actualiser" data-action="actualiser-offre">${t('cl.c1.actualiser')}</button>`
+      : `<button class="cl-cta cl-cta-c1" data-action="commander">${t('cl.c1.commander')}</button>`,
     `<div class="cl-footnote">${t('cl.chrome.numero_prive')}</div>`,
     '</div>',
   ].join('');
@@ -3110,9 +3119,9 @@ export function renderGalerie(m: ClienteProduit, idx: number): string {
   const scene =
     slide.kind === 'clip'
       ? `<video class="cl-galerie-img" data-role="galerie-video" src="${esc(slide.src)}" controls autoplay muted playsinline loop preload="metadata"></video>`
-      : `<img class="cl-galerie-img" src="${esc(slide.src)}" alt="" decoding="async">`;
+      : `<img class="cl-galerie-img" src="${esc(slide.src)}" alt="" decoding="async" draggable="false">`;
   return [
-    `<div class="cl-galerie" data-role="galerie" role="dialog" aria-label="${t('cl.galerie.titre')}">`,
+    `<div class="cl-galerie" data-role="galerie" role="dialog" aria-modal="true" aria-label="${t('cl.galerie.titre')}">`,
     '<div class="cl-galerie-top">',
     `<span class="cl-galerie-titre">${esc(m.productName)}</span>`,
     `<button class="cl-galerie-fermer" data-action="galerie-fermer">${t('cl.galerie.fermer')}</button>`,
