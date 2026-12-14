@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { shopR4Colour } from '@platform/ui-tokens/shop-r4';
 import { qrSvg } from '../src/affiche/poster';
 import { encodeQr } from '../src/qr/encoder';
 
@@ -80,6 +81,37 @@ describe('the poster module holds the repo’s own laws', () => {
     expect(poster).toContain('.catch(() => {})');
     // The QR, the link and the spoken code are appended before any resolve lands.
     expect(poster.indexOf('host.append(page)')).toBeLessThan(poster.indexOf('resolveStorefrontPort()'));
+  });
+});
+
+describe('REDESIGN-R4 R47 — the print button wears the Shop+ R4 primary, and nothing else moved', () => {
+  const poster = read('src/affiche/poster.ts');
+  const lum = (hex: string): number => {
+    const lin = (i: number): number => {
+      const x = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * lin(1) + 0.7152 * lin(3) + 0.0722 * lin(5);
+  };
+  const ratio = (a: string, b: string): number => {
+    const [la, lb] = [lum(a), lum(b)];
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  };
+
+  it('the button background is the canon token the reseller app uses; the old magenta is gone', () => {
+    const debut = poster.indexOf('.af-imprimer {');
+    const regle = poster.slice(debut, poster.indexOf('}\n', poster.indexOf('min-height: 44px;', debut)));
+    expect(debut, 'the button rule is missing').toBeGreaterThan(-1);
+    expect(poster).toContain("import { shopR4Colour } from '@platform/ui-tokens/shop-r4';");
+    expect(regle).toContain('background: ${shopR4Colour.primary};');
+    expect(poster, 'the legacy magenta is still on the poster').not.toMatch(/#A31D4E/i);
+  });
+
+  it('its words keep their contrast on the new ground (WCAG 4.5:1 for text)', () => {
+    const debut = poster.indexOf('.af-imprimer {');
+    const texte = /color: (#[0-9A-Fa-f]{6});/.exec(poster.slice(debut))?.[1];
+    expect(texte, 'the button text colour moved').toBe('#FCF4EE');
+    expect(ratio(texte!, shopR4Colour.primary)).toBeGreaterThanOrEqual(4.5);
   });
 });
 

@@ -1,13 +1,15 @@
 import { Svg, Rect, Path } from 'react-native-svg';
-import { shopPlusTheme as theme, shopColour, dimension } from '@platform/ui-tokens/legacy';
+import { shopPlusTheme as theme, dimension } from '@platform/ui-tokens/legacy';
+import { shopColour } from '../ui/couleurs';
 import { encodeQr } from './encoder';
 
 /**
  * WO-7.2b — the on-screen QR (ruling #10: RN draws the same maths via
  * react-native-svg). Ink modules on pure paper, a 4-module quiet zone carried by
- * the component itself (ISO 18004), the terracotta corner ticks (the proof
- * grammar) OUTSIDE the quiet zone — never touching the QR, never a colour on the
- * modules, never a logo. The side is DERIVED from the canon `dimension.qr`
+ * the component itself (ISO 18004), the accent corner ticks (the proof
+ * grammar; the R4 Modern Indigo primary since REDESIGN-R4 phase 4) OUTSIDE
+ * the quiet zone — never touching the QR, never a colour on the modules,
+ * never a logo. The side is DERIVED from the canon `dimension.qr`
  * primitives (v0.9.7), never hand-picked: side = (modules + 2·quietZone)·moduleMin
  * — the version sets the module count, the tokens set the rest. Decorative to
  * the screen reader — the non-visual path is the copyable short code beside it.
@@ -54,7 +56,7 @@ export function QrCode({ url }: { url: string }) {
         <Rect key={String(i)} x={m.x} y={m.y} width={m.w} height={MOD} fill={theme.colours.ink} />
       ))}
       {[tl, tr, bl, br].map((d, i) => (
-        <Path key={`t${i}`} d={d} stroke={shopColour.primaryStrong} strokeWidth={stroke} fill="none" />
+        <Path key={`t${i}`} d={d} stroke={shopColour.primary} strokeWidth={stroke} fill="none" />
       ))}
     </Svg>
   );

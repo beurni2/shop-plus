@@ -87,8 +87,9 @@ describe('PRIX-SIGNE-1 — the card and the share preview print the SIGNED price
     await screen.press('Partager ce produit');
     await screen.settle();
     const carte = screen.texts().join(' | ');
-    expect(carte).toContain(`Prix : ${formatFcfa(12_000)}`);
-    expect(carte, 'the preview must not print the price the link does not charge').not.toContain(`Prix : ${formatFcfa(10_000)}`);
+    // PIN EVOLVED (REDESIGN-R4 R45): the share page says « Prix actuel » over the figure (the pack's words), so her price is read as the line under that label.
+    expect(carte).toContain(`Prix actuel | ${formatFcfa(12_000)}`);
+    expect(carte, 'the preview must not print the price the link does not charge').not.toContain(`Prix actuel | ${formatFcfa(10_000)}`);
     screen.unmount();
   });
 
@@ -115,7 +116,8 @@ describe('PRIX-SIGNE-1 — the card and the share preview print the SIGNED price
     expect(lu.filter((t) => t.includes(formatFcfa(12_500))).length).toBe(1);
     await screen.press('Partager ce produit');
     await screen.settle();
-    expect(screen.texts().join(' | ')).toContain(`Prix : ${formatFcfa(12_000)}`);
+    // PIN EVOLVED (REDESIGN-R4 R45): the share page says « Prix actuel » over the figure (the pack's words), so her price is read as the line under that label.
+    expect(screen.texts().join(' | ')).toContain(`Prix actuel | ${formatFcfa(12_000)}`);
     screen.unmount();
   });
 

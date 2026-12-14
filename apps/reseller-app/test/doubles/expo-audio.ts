@@ -197,8 +197,17 @@ export function useAudioRecorder(): AudioRecorderDouble {
   };
 }
 
-/** Permission is GRANTED here — the refusal branch has its own unit test, and a
- *  double that refused would block every screen behind a dialog nobody can tap. */
+/** Permission is GRANTED here — a double that refused by default would block
+ *  every screen behind a dialog nobody can tap. A walk may arm ONE refusal
+ *  (`prochainMicroRefuse`): the next ask answers `granted: false`, as the OS
+ *  does when she taps « Refuser ». Its bound: it says what the native ask
+ *  ANSWERED, nothing about any dialog's appearance. */
+let prochainRefus = false;
+export function prochainMicroRefuse(): void {
+  prochainRefus = true;
+}
 export async function requestRecordingPermissionsAsync(): Promise<{ granted: boolean }> {
-  return { granted: true };
+  const granted = !prochainRefus;
+  prochainRefus = false;
+  return { granted };
 }

@@ -155,7 +155,8 @@ describe('A-01 — a product she already sells always says the price the link ch
     await screen.press('Partager ce produit');
     await screen.settle();
     const carte = screen.texts().join(' | ');
-    expect(carte).toContain(`Prix : ${formatFcfa(12_000)}`);
+    // PIN EVOLVED (REDESIGN-R4 R45): the share page says « Prix actuel » over the figure (the pack's words), so her price is read as the line under that label.
+    expect(carte).toContain(`Prix actuel | ${formatFcfa(12_000)}`);
     screen.unmount();
   });
 
@@ -561,7 +562,8 @@ describe('A-01 — the signed price reaches every card and the share screen with
     expect(screen.shows('Article 8'), 'the share screen is the eighth card’s').toBe(true);
     tenus.forEach((r) => r());
     await laisser(screen, 10);
-    expect(screen.texts().join(' | ')).toContain(`Prix : ${formatFcfa(12_000)}`);
+    // PIN EVOLVED (REDESIGN-R4 R45): the share page says « Prix actuel » over the figure (the pack's words), so her price is read as the line under that label.
+    expect(screen.texts().join(' | ')).toContain(`Prix actuel | ${formatFcfa(12_000)}`);
     screen.unmount();
   });
 });

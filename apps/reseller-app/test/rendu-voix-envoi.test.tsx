@@ -65,7 +65,8 @@ describe('her voice note, while it travels', () => {
     await screen.press('Enregistrer une note');
     await screen.press('Arrêter');
     const lu: string[] = [];
-    await screen.press('Publier');
+    // PIN EVOLVED (REDESIGN-R4 R41): the take's principal is now « Garder cette présentation » — the same publish, pending first, live only on the service's url.
+    await screen.press('Garder cette présentation');
     for (let i = 0; i < 3; i++) await screen.settle();
     lu.push(...screen.texts());
     // While it travels: what is true, and nothing it cannot keep.
@@ -76,11 +77,11 @@ describe('her voice note, while it travels', () => {
     lu.push(...screen.texts());
     // Q3: the send failed by itself, and the way out is there.
     expect(screen.shows(ECHEC)).toBe(true);
-    expect(screen.canPress('Publier'), 'she can send it again').toBe(true);
+    expect(screen.canPress('Garder cette présentation'), 'she can send it again').toBe(true);
     expect(lu.filter((t) => PROMESSES.some((p) => t.includes(p)))).toEqual([]);
     // Q4: with the network back, her own tap sends it and it is online.
     reseau = true;
-    await screen.press('Publier');
+    await screen.press('Garder cette présentation');
     for (let i = 0; i < 6; i++) await screen.settle();
     expect(fils.calls.filter((c) => c.path === '/media/upload').length).toBe(2);
     expect(screen.shows(EN_LIGNE)).toBe(true);
@@ -119,7 +120,8 @@ describe('her voice note, while it travels', () => {
     const { PRISE_URI } = await import('./doubles/expo-audio');
     new appareil.File(PRISE_URI).delete();
     const lu: string[] = [];
-    await screen.press('Publier');
+    // PIN EVOLVED (REDESIGN-R4 R41): the take's principal is now « Garder cette présentation » — the same publish, pending first, live only on the service's url.
+    await screen.press('Garder cette présentation');
     for (let i = 0; i < 3; i++) await screen.settle();
     lu.push(...screen.texts());
     expect(fils.calls.some((c) => c.path === '/rendu-cache/prise-rendu.m4a'), 'the phone is reading her take').toBe(true);
@@ -131,10 +133,10 @@ describe('her voice note, while it travels', () => {
     expect(lu.filter((t) => t.includes(EN_COURS)), JSON.stringify(lu.filter((t) => t.includes('ote')))).toEqual([]);
     // Q3: told it was not sent, and the way out is there.
     expect(screen.shows(ECHEC)).toBe(true);
-    expect(screen.canPress('Publier'), 'she can send it again').toBe(true);
+    expect(screen.canPress('Garder cette présentation'), 'she can send it again').toBe(true);
     // Q4: her take back on the phone, her own tap sends it — and THEN the words say it is on its way.
     appareil.poserFichier(PRISE_URI, 'prise-rendu — aucun octet audio');
-    await screen.press('Publier');
+    await screen.press('Garder cette présentation');
     for (let i = 0; i < 6; i++) await screen.settle();
     expect(fils.calls.filter((c) => c.path === '/media/upload').length).toBe(1);
     expect(screen.shows(EN_LIGNE)).toBe(true);

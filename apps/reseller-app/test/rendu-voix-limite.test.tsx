@@ -114,7 +114,8 @@ describe('VOIX-LIMITE-1 (F-48) — the refusal says its name', () => {
       const screen = await ouvrirLaNote();
       await screen.press('Enregistrer une note');
       await screen.press('Arrêter');
-      await screen.press('Publier');
+      // PIN EVOLVED (REDESIGN-R4 R41): the take's principal is now « Garder cette présentation » — the same publish, pending first, live only on the service's url.
+      await screen.press('Garder cette présentation');
       await screen.settle();
       await screen.settle();
       expect(svc.uploads, 'the upload reached the service').toBe(1);
@@ -148,10 +149,11 @@ describe('VOIX-LIMITE-1 (F-48) — the take stops by itself at the minute', () =
     await screen.settle();
     expect(screen.shows('Enregistrement…'), 'the take must have stopped by itself').toBe(false);
     expect(screen.shows(LIMITE), `she must be told — on screen: ${JSON.stringify(screen.texts().slice(-12))}`).toBe(true);
-    expect(screen.canPress('Publier'), 'the take is hers to publish').toBe(true);
+    // PIN EVOLVED (REDESIGN-R4 R41): the take's principal is now « Garder cette présentation » — the same publish, pending first, live only on the service's url.
+    expect(screen.canPress('Garder cette présentation'), 'the take is hers to publish').toBe(true);
     // …and what leaves the phone is a take the service accepts: the duration
     // it carries never exceeds the minute the service refuses beyond.
-    await screen.press('Publier');
+    await screen.press('Garder cette présentation');
     await act(async () => {
       await Promise.resolve();
     });

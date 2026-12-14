@@ -16,7 +16,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle, t
 import Svg, { Path, Rect } from 'react-native-svg';
 import { t, tf } from '../../i18n';
 import { sharedColour, shopColour } from '../../ui/couleurs';
-import { DEFAULT_VOICE_NOTES, VOIX_MAX_MS, cancelRecording, deleteNote, failPublish, fmtVoiceDuration, fusionnerNotesStockees, noteOf, publishNote, readyNote, startRecording, stopRecording, voixRefusToastKey, type ProductVoiceNote, type ProductVoiceNotes } from './voice';
+import { DEFAULT_VOICE_NOTES, VOIX_MAX_MS, cancelRecording, deleteNote, dropTake, failPublish, fmtVoiceDuration, fusionnerNotesStockees, noteOf, noteStockee, publishNote, readyNote, startRecording, stopRecording, voixRefusToastKey, type ProductVoiceNote, type ProductVoiceNotes } from './voice';
 import { useVoiceCapture } from './voice-capture';
 import { K_RAW_STYLES } from './k-styles';
 
@@ -66,6 +66,11 @@ export interface VoiceNotesController {
   startRec(pid: string): void;
   stopRec(pid: string): void;
   cancelRec(pid: string): void;
+  /** REDESIGN-R4 R41 — « Annuler » on a recorded take: drops the take only,
+   *  back to the note her shop serves (or none). Never reaches the service. */
+  dropRec(pid: string): void;
+  /** The live note her shop's latest read holds for `pid`, or null. */
+  enLigne(pid: string): ProductVoiceNote | null;
   playRec(pid: string, url: string): void;
   publishRec(pid: string): void;
   deleteRec(pid: string): void;
@@ -121,6 +126,11 @@ export function useVoiceNotes(
   remove?: VoiceRemover,
 ): VoiceNotesController {
   const [notes, setNotes] = useState<ProductVoiceNotes>(DEFAULT_VOICE_NOTES);
+  // REDESIGN-R4 R41/R42 — the shop's latest read, for the roads that end a take
+  // without the service's yes: they land after awaits, so they read it here,
+  // never from a closure that may hold an older read.
+  const stockeesRef = useRef<unknown>(stockees);
+  stockeesRef.current = stockees;
   // The merge returns its input by IDENTITY when nothing moves, so this settles
   // in one pass instead of re-rendering forever.
   useEffect(() => {
@@ -168,7 +178,7 @@ export function useVoiceNotes(
         desarmerLimite();
         limite.current = setTimeout(() => { void stopRec(pid, true); }, VOIX_MAX_MS);
       } catch {
-        setNotes((cur) => cancelRecording(cur, pid));
+        setNotes((cur) => cancelRecording(cur, pid, stockeesRef.current));
         onToast(interrupted());
       }
     };
@@ -176,11 +186,11 @@ export function useVoiceNotes(
       desarmerLimite();
       try {
         const take = await recorder.stop();
-        if (!take.url) { setNotes((cur) => cancelRecording(cur, pid)); onToast(interrupted()); return; }
+        if (!take.url) { setNotes((cur) => cancelRecording(cur, pid, stockeesRef.current)); onToast(interrupted()); return; }
         setNotes((cur) => stopRecording(cur, pid, take));
         if (parLimite) onToast(t('k.voix.toast_limite'));
       } catch {
-        setNotes((cur) => cancelRecording(cur, pid)); // mid-record interruption: drop the partial
+        setNotes((cur) => cancelRecording(cur, pid, stockeesRef.current)); // mid-record interruption: drop the partial
         onToast(interrupted());
       }
     };
@@ -277,8 +287,18 @@ export function useVoiceNotes(
       cancelRec: (pid) => {
         desarmerLimite();
         void recorder.stop().catch(() => undefined);
-        setNotes((cur) => cancelRecording(cur, pid));
+        setNotes((cur) => cancelRecording(cur, pid, stockeesRef.current));
       },
+      dropRec: (pid) => {
+        if (playingPid === pid) {
+          playingPidRef.current = null;
+          void recorder.stopPlayback();
+          setPlayingPid(null);
+          setPlayingSec(0);
+        }
+        setNotes((cur) => dropTake(cur, pid, stockeesRef.current));
+      },
+      enLigne: (pid) => noteStockee(stockeesRef.current, pid),
       playRec: (pid, url) => void playRec(pid, url),
       publishRec: (pid) => void publishRec(pid),
       deleteRec: (pid) => {
@@ -393,11 +413,21 @@ export function VoiceCardRow({
 }
 
 /** The per-product controls — state machine surfaced (record → recorded →
- * publish; re-record + delete + real playback). Shared by the sheet. */
+ * publish; re-record + delete + real playback). Shared by the sheet.
+ *
+ * REDESIGN-R4 R41/R42 — a take in her hands is kept or dropped, never deleted
+ * from her shop: « Annuler » on it gives back the note her shop serves. A
+ * kept note is removed only after the sheet has asked. */
 export function VoiceNoteControls({ pid, ctl }: { pid: string; ctl: VoiceNotesController }): React.ReactElement {
   const n = noteOf(ctl.notes, pid);
   const kept = n.status === 'pending' || n.status === 'ready';
   const playing = ctl.playingPid === pid;
+  const [demandeSuppr, setDemandeSuppr] = useState(false);
+  useEffect(() => {
+    if (n.status !== 'ready') setDemandeSuppr(false);
+  }, [n.status]);
+  // A replacement take: the shop still serves the old note until the new one is accepted.
+  const remplace = (n.status === 'recording' || n.status === 'recorded') && ctl.enLigne(pid) !== null;
   /**
    * VOIX-ÉTAT-2 — WHILE IT PLAYS, the clock is the POSITION; at rest it is the
    * TOTAL she recorded. Both controls used to print the total unconditionally,
@@ -475,12 +505,15 @@ export function VoiceNoteControls({ pid, ctl }: { pid: string; ctl: VoiceNotesCo
             <Pressable style={({ pressed }) => [S.vGhost, pressed && S.pressed]} onPress={() => ctl.startRec(pid)} accessibilityRole="button">
               <Text style={S.vGhostText}>{t('k.voix.refaire')}</Text>
             </Pressable>
-            <Pressable style={({ pressed }) => [S.vGhost, S.vDanger, pressed && S.pressed]} onPress={() => ctl.deleteRec(pid)} accessibilityRole="button">
-              <Text style={[S.vGhostText, S.vDangerText]}>{t('k.voix.supprimer')}</Text>
+            {/* R41 — drops the take only; nothing leaves the phone. */}
+            <Pressable style={({ pressed }) => [S.vGhost, pressed && S.pressed]} onPress={() => ctl.dropRec(pid)} accessibilityRole="button">
+              <Text style={S.vGhostText}>{t('k.voix.annuler')}</Text>
             </Pressable>
           </View>
         </View>
       )}
+
+      {remplace && <Text style={S.noteSableText}>{t('k.voix.ancienne_reste')}</Text>}
 
       {kept && (
         <>
@@ -503,16 +536,40 @@ export function VoiceNoteControls({ pid, ctl }: { pid: string; ctl: VoiceNotesCo
               {t(n.status === 'ready' ? 'k.voix.en_ligne' : 'k.voix.en_attente')}
             </Text>
           </View>
+          {/* R42 — Écouter, then Remplacer, then Supprimer. */}
           <View style={S.vActions}>
             {n.url ? <PlayBtn playing={playing} onPress={() => ctl.playRec(pid, n.url!)} /> : null}
             <Text style={S.vDur}>{horloge}</Text>
-            <Pressable style={({ pressed }) => [S.vGhost, pressed && S.pressed]} onPress={() => ctl.startRec(pid)} accessibilityRole="button">
-              <Text style={S.vGhostText}>{t('k.voix.refaire')}</Text>
-            </Pressable>
-            <Pressable style={({ pressed }) => [S.vGhost, S.vDanger, pressed && S.pressed]} onPress={() => ctl.deleteRec(pid)} accessibilityRole="button">
-              <Text style={[S.vGhostText, S.vDangerText]}>{t('k.voix.supprimer')}</Text>
-            </Pressable>
+            {!demandeSuppr && (
+              <>
+                <Pressable style={({ pressed }) => [S.vGhost, pressed && S.pressed]} onPress={() => ctl.startRec(pid)} accessibilityRole="button">
+                  <Text style={S.vGhostText}>{t(n.status === 'ready' ? 'k.voix.remplacer' : 'k.voix.refaire')}</Text>
+                </Pressable>
+                {/* Only a note her shop serves can be removed: one still on its
+                    way would come back « en ligne » when its send lands. */}
+                {n.status === 'ready' && (
+                  <Pressable style={({ pressed }) => [S.vGhost, S.vDanger, pressed && S.pressed]} onPress={() => setDemandeSuppr(true)} accessibilityRole="button">
+                    <Text style={[S.vGhostText, S.vDangerText]}>{t('k.voix.supprimer')}</Text>
+                  </Pressable>
+                )}
+              </>
+            )}
           </View>
+          {/* Her clientes hear this note: removing it is asked here first, and
+              only « Oui, supprimer » reaches the service. */}
+          {demandeSuppr && (
+            <View style={[S.noteWarn, S.vQuestion]}>
+              <Text style={S.noteWarnText}>{t('k.voix.supprimer_question')}</Text>
+              <View style={S.vSecondaires}>
+                <Pressable style={({ pressed }) => [S.vGhost, S.vDanger, pressed && S.pressed]} onPress={() => { setDemandeSuppr(false); ctl.deleteRec(pid); }} accessibilityRole="button">
+                  <Text style={[S.vGhostText, S.vDangerText]}>{t('k.voix.supprimer_oui')}</Text>
+                </Pressable>
+                <Pressable style={({ pressed }) => [S.vGhost, pressed && S.pressed]} onPress={() => setDemandeSuppr(false)} accessibilityRole="button">
+                  <Text style={S.vGhostText}>{t('k.voix.supprimer_garder')}</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
         </>
       )}
     </View>
@@ -537,7 +594,12 @@ export function VoiceNoteSheet({
   const close = (): void => {
     if (product) {
       // Don't strand a live recording behind a closed sheet.
-      if (noteOf(ctl.notes, product.pid).status === 'recording') ctl.cancelRec(product.pid);
+      const st = noteOf(ctl.notes, product.pid).status;
+      if (st === 'recording') ctl.cancelRec(product.pid);
+      // REDESIGN-R4 R42 — a stopped REPLACEMENT take is not kept past the
+      // sheet: her card must show the note her shop serves, not a take no
+      // cliente hears. (A first take, with nothing live under it, stays hers.)
+      if (st === 'recorded' && ctl.enLigne(product.pid) !== null) ctl.dropRec(product.pid);
       if (ctl.playingPid === product.pid) ctl.playRec(product.pid, ''); // toggles playback off
     }
     onClose();
@@ -549,7 +611,7 @@ export function VoiceNoteSheet({
           <View style={S.vSheetHandle} />
           {product && (
             <ScrollView contentContainerStyle={{ gap: 14 }} showsVerticalScrollIndicator={false}>
-              <Text style={S.vSheetKicker}>{t('k.voix.note_produit')}</Text>
+              <Text style={S.vSheetKicker}>{t(noteOf(ctl.notes, product.pid).status === 'ready' ? 'k.voix.titre_presentation' : 'k.voix.titre_presenter')}</Text>
               <Text style={S.vSheetTitle} numberOfLines={2}>{product.name}</Text>
               <VoiceNoteControls pid={product.pid} ctl={ctl} />
               {/* The same split as the pill: the « nothing is sent until the

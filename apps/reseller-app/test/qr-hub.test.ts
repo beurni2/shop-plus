@@ -79,7 +79,11 @@ describe('the hub wiring — the QR card sends the canon vitrine, with a no-scan
   });
 
   it('the QR card carries its title, the scan/type legend, and the no-scan fallback', () => {
-    expect(appSource).toMatch(/t\('share\.qr_titre'\)/);
+    // PIN EVOLVED (REDESIGN-R4 R46/R47): the QR card left the product's share
+    // screen and its title « FAITES SCANNER — EN PERSONNE » left with it. Her
+    // code page (R46) leads with the scan/type legend over the spoken code,
+    // and her poster page (R47) keeps the no-scan fallback.
+    expect(appSource).not.toMatch(/share\.qr_titre/);
     expect(appSource).toMatch(/t\('share\.qr_legende'\)/);
     expect(appSource).toMatch(/tf\('share\.qr_repli', \{ code:/);
   });

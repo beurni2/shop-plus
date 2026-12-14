@@ -64,6 +64,7 @@ import { EnteteApercu } from './screens-apercu';
 import { EnteteApercuSheet } from './entete-sheet';
 import { uploadFailureCopy } from './upload-outcome';
 import { K_RAW_STYLES } from './k-styles';
+import { boutiqueShareUrl } from '../../qr/identity';
 import { Card, GhostButton, Overline, PrimaryButton, SecondaryButton, StatusChip, type ChipTone } from '../../ui/kit';
 
 // PERSONNALISER-JETONS-1 (F-44) — the chrome reads the Faso Premium tokens
@@ -803,7 +804,8 @@ const PARTS: Record<'k2' | 'k3' | 'k4' | 'k5', (sf: Storefront) => unknown[]> = 
 function K1({ sf, th, onBack, go, onPublishOnline, onRecommencer, onRemettreEnLigne, remettreEnCours, refus, onVoirVentes, onListStorefronts, serviceUnconfigured, liveSlug, onOpenBoutique, saveWired, savesPersist, shopIsLive, catalogTotal, enAttente, stocke }: { sf: Storefront; th: (typeof THEMES)[VitrineThemeKey]; onBack: () => void; go: (r: KRoute) => void; onPublishOnline?: (() => void) | undefined; onRecommencer?: (() => void) | undefined; onRemettreEnLigne?: (() => void) | undefined; remettreEnCours?: boolean; refus?: string | null | undefined; onVoirVentes?: (() => void) | undefined; onListStorefronts?: (() => void) | undefined; serviceUnconfigured?: boolean; liveSlug?: string | undefined; onOpenBoutique?: ((slug: string) => void) | undefined; saveWired?: boolean; savesPersist?: boolean; shopIsLive?: boolean; catalogTotal?: number | undefined; enAttente?: boolean; stocke?: Storefront | undefined }) {
   // RECOMMENCER — the two-step stays local to K1: a destructive-adjacent act
   // needs its consequences read before its button, and a stray tap must cost
-  // nothing (« Garder mon adresse » is the way out).
+  // nothing (« Garder mon adresse » is the way out). REDESIGN-R4 R40: the
+  // second step is a dialog over K1.
   const [confirmeRecommencer, setConfirmeRecommencer] = useState(false);
   const coverSub =
     sf.cover.status === 'live' ? t('k.row.cover_live') : sf.cover.status === 'pending' ? t('k.row.cover_pending') : t('k.row.cover_defaut');
@@ -944,18 +946,20 @@ function K1({ sf, th, onBack, go, onPublishOnline, onRecommencer, onRemettreEnLi
             opens a card that says the consequences in plain words, and only its
             own button sends. Hidden until the shop is live — before that, the
             first publish already derives the address from her name. */}
-        {onRecommencer !== undefined && liveSlug !== undefined && !confirmeRecommencer && (
+        {onRecommencer !== undefined && liveSlug !== undefined && (
           <GhostButton label={t('k.recommencer.action')} onPress={() => setConfirmeRecommencer(true)} />
         )}
-        {onRecommencer !== undefined && liveSlug !== undefined && confirmeRecommencer && (
-          <Card>
-            <Text style={S.recommencerTitre}>{t('k.recommencer.titre')}</Text>
-            <Text style={S.noteRoseText}>{t('k.recommencer.corps')}</Text>
-            <SecondaryButton label={t('k.recommencer.confirmer')} onPress={() => { setConfirmeRecommencer(false); onRecommencer(); }} />
-            <GhostButton label={t('k.recommencer.annuler')} onPress={() => setConfirmeRecommencer(false)} />
-          </Card>
-        )}
       </View>
+      {onRecommencer !== undefined && liveSlug !== undefined && (
+        <FeuilleRecommencer
+          ouverte={confirmeRecommencer}
+          // The address is made from the STORED name — the one the act copies.
+          nom={stocke?.name ?? sf.name}
+          adresse={boutiqueShareUrl(liveSlug)}
+          onConfirmer={() => { setConfirmeRecommencer(false); onRecommencer(); }}
+          onGarder={() => setConfirmeRecommencer(false)}
+        />
+      )}
       {/* bande encre — jamais modifiable */}
       <View style={S.inkBand}>
         <Text style={S.inkBandText}>
@@ -963,6 +967,49 @@ function K1({ sf, th, onBack, go, onPublishOnline, onRecommencer, onRemettreEnLi
         </Text>
       </View>
     </ScrollView>
+  );
+}
+
+/**
+ * REDESIGN-R4 R40 — « Repartir avec une nouvelle adresse ? ». Says, before the
+ * button, exactly what App's `recommencer` does: the new shop is created from
+ * the old one's name, quartier and category only, so its address is new and
+ * every other setting starts from the service's default; nothing is deleted,
+ * but the old shop is taken offline first, so its old link opens the closed
+ * card that names it (« … n’est pas en ligne »). Her sales are not named: the
+ * new shop belongs to a new reseller id, so this phone cannot promise where
+ * they show. « Garder mon adresse » and the phone's Back send nothing.
+ */
+function FeuilleRecommencer({ ouverte, nom, adresse, onConfirmer, onGarder }: { ouverte: boolean; nom: string; adresse: string; onConfirmer: () => void; onGarder: () => void }) {
+  return (
+    <Modal visible={ouverte} transparent={false} animationType="slide" onRequestClose={onGarder}>
+      <View style={S.couleursPage}>
+        <ScrollView contentContainerStyle={S.couleursCorps}>
+          <Text style={S.vSheetTitle}>{t('k.recommencer.titre')}</Text>
+          <Card>
+            <Text style={S.rowTitle}>{nom}</Text>
+            <Text style={S.rowSub}>{t('k.recommencer.adresse')}</Text>
+            <Text style={S.noteCardText}>{adresse}</Text>
+          </Card>
+          <Card>
+            <Text style={S.recommencerTitre}>{t('k.recommencer.change_titre')}</Text>
+            <Text style={S.noteCardText}>{t('k.recommencer.change_adresse')}</Text>
+            <Text style={S.noteCardText}>{t('k.recommencer.change_apparence')}</Text>
+            <Text style={S.noteCardText}>{t('k.recommencer.change_textes')}</Text>
+            <Text style={S.noteCardText}>{t('k.recommencer.change_produits')}</Text>
+            <Text style={S.noteCardText}>{t('k.recommencer.change_ancienne')}</Text>
+          </Card>
+          <Card>
+            <Text style={S.recommencerTitre}>{t('k.recommencer.garde_titre')}</Text>
+            <Text style={S.noteCardText}>{t('k.recommencer.garde_nom')}</Text>
+          </Card>
+          <View style={S.kActions}>
+            <PrimaryButton label={t('k.recommencer.confirmer')} onPress={onConfirmer} />
+            <GhostButton label={t('k.recommencer.annuler')} onPress={onGarder} />
+          </View>
+        </ScrollView>
+      </View>
+    </Modal>
   );
 }
 

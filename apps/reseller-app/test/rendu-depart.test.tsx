@@ -312,7 +312,7 @@ describe('R06 skip · R07 « Votre première boutique »', () => {
     screen.unmount();
   });
 
-  it('shop live with a product: both « Confirmé »; the action is « Partager ma boutique » on HER product; opening the sheet reads « Partage lancé » (an intent, never a receipt), and the list ends on « Aller à l’accueil »', async () => {
+  it('shop live with a product: both « Confirmé »; the action « Partager ma boutique » opens HER shop’s sharing page; opening the sheet reads « Partage lancé » (an intent, never a receipt), and the list ends on « Aller à l’accueil »', async () => {
     await seedCompte('pending_access', ['Sacs']);
     wire(routes('avec_produit', undefined, ['Sacs']));
     const screen = await mountApp();
@@ -323,14 +323,17 @@ describe('R06 skip · R07 « Votre première boutique »', () => {
     expect(compter(screen, 'À faire')).toBe(1);
 
     await screen.press('Partager ma boutique');
-    await attendre(screen, 'Partager ce produit');
-    expect(screen.shows('Sac en cuir'), `Partager opens on her product: ${JSON.stringify(screen.texts())}`).toBe(true);
+    // PIN EVOLVED (REDESIGN-R4 R43): the step « Partager ma boutique » opens her shop's own
+    // sharing page (her link, no product to pick); its « Partager ma boutique » opens the
+    // sheet — the same intent this list counts — with her shop's link.
+    await attendre(screen, 'Faites connaître votre boutique');
+    expect(screen.shows('Faites connaître votre boutique'), `Partager opens her shop's page: ${JSON.stringify(screen.texts())}`).toBe(true);
     const { Share } = await import('./doubles/react-native');
     const avant = Share.shared.length;
     await screen.press('Partager ma boutique');
     await screen.settle();
     expect(Share.shared.length, 'the OS sheet was opened').toBe(avant + 1);
-    expect((Share.shared[Share.shared.length - 1] as { message?: string }).message).toContain(`/v/${SLUG}`);
+    expect((Share.shared[Share.shared.length - 1] as { message?: string }).message).toBe(`Ma boutique sur Shop+ : https://shop-plus.pages.dev/v/${SLUG}`);
 
     await screen.press('Retour');
     await attendre(screen, 'Partage lancé');
@@ -342,6 +345,35 @@ describe('R06 skip · R07 « Votre première boutique »', () => {
     await screen.settle();
     expect(screen.canPress('Opportunités')).toBe(true);
     expect(screen.canPress('Reprendre'), 'a finished list is not offered back').toBe(false);
+    screen.unmount();
+  });
+
+  it('a share sheet that cannot open on this phone is no share: the step stays « À faire », the phone keeps partage false, and the page shows her link (R48)', async () => {
+    await seedCompte('pending_access', ['Sacs']);
+    wire(routes('avec_produit', undefined, ['Sacs']));
+    const screen = await mountApp();
+    await valider(screen);
+    await attendre(screen, 'Les étapes de votre boutique');
+    for (let i = 0; i < 8 && compter(screen, 'Confirmé') < 4; i += 1) await screen.settle();
+    expect(compter(screen, 'À faire'), JSON.stringify(screen.texts())).toBe(1);
+
+    await screen.press('Partager ma boutique');
+    await attendre(screen, 'Faites connaître votre boutique');
+    const { Share } = (await import('./doubles/react-native')) as unknown as { Share: { share: (c: unknown) => Promise<unknown> } };
+    Share.share = async () => {
+      throw new Error('Share is not available on this phone');
+    };
+    await screen.press('Partager ma boutique');
+    await attendre(screen, 'Le partage direct n’est pas disponible');
+    expect(screen.shows('Le partage direct n’est pas disponible'), JSON.stringify(screen.texts())).toBe(true);
+
+    await screen.press('Retour');
+    await attendre(screen, 'Les étapes de votre boutique');
+    for (let i = 0; i < 4; i += 1) await screen.settle();
+    expect(screen.shows('Partage lancé'), JSON.stringify(screen.texts())).toBe(false);
+    expect(compter(screen, 'À faire')).toBe(1);
+    expect(JSON.parse((await lireFichier('premiere-boutique.v1.txt')) ?? '{}')).toMatchObject({ accountId: 'rs-7777', partage: false });
+    expect(screen.canPress('Partager ma boutique'), 'she can try again').toBe(true);
     screen.unmount();
   });
 

@@ -185,10 +185,18 @@ describe('R21 — the shop\'s own acts sit at the top: share it, see it, add to 
     };
 
     expect(screen.shows('En ligne')).toBe(true);
+    // PIN EVOLVED (REDESIGN-R4 R43): her shop's « Partager ma boutique » opens its sharing page
+    // first (no sheet yet); that page's « Partager ma boutique » opens the sheet with her link.
+    // « Retour » brings her back to her shop, where « Voir ma boutique en ligne » still waits.
     const partages = Share.shared.length;
+    await screen.press('Partager ma boutique');
+    expect(Share.shared.length, 'the hub opens a page, not the sheet').toBe(partages);
+    expect(screen.shows('Faites connaître votre boutique'), 'her shop’s sharing page').toBe(true);
     await screen.press('Partager ma boutique');
     expect(Share.shared.length, 'the share sheet opened').toBe(partages + 1);
     expect(Share.shared[Share.shared.length - 1]?.message ?? '').toContain(SLUG);
+    await screen.press('Retour');
+    await laisser(screen);
 
     const ouverts = Linking.opened.length;
     await screen.press('Voir ma boutique en ligne');

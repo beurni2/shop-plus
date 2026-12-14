@@ -111,10 +111,30 @@ export function failPublish(notes: ProductVoiceNotes, pid: string): ProductVoice
   return { ...notes, [pid]: { ...n, status: 'recorded' } };
 }
 
-/** « Annuler » a live recording — back to no note (drops the in-progress take). */
-export function cancelRecording(notes: ProductVoiceNotes, pid: string): ProductVoiceNotes {
+/**
+ * REDESIGN-R4 R41/R42 — A TAKE THAT ENDS WITHOUT THE SERVICE'S YES GIVES BACK
+ * THE NOTE HER SHOP STILL SERVES. A replacement take overwrites her live note on
+ * the phone (`startRecording`), while buyers keep hearing the old one until the
+ * service accepts the new bytes. So every road that drops the take returns to
+ * what the shop's latest read holds for this pid, and to « no note » only when
+ * the shop holds none. `stockees` is required: a call site that forgot it would
+ * erase her live note from her screen again.
+ */
+function rendreNoteEnLigne(notes: ProductVoiceNotes, pid: string, stockees: unknown): ProductVoiceNotes {
+  const enLigne = noteStockee(stockees, pid);
+  return enLigne === null ? deleteNote(notes, pid) : { ...notes, [pid]: enLigne };
+}
+
+/** « Annuler » a live recording, an interrupted take, a take with no file. */
+export function cancelRecording(notes: ProductVoiceNotes, pid: string, stockees: unknown): ProductVoiceNotes {
   if (noteOf(notes, pid).status !== 'recording') return notes;
-  return deleteNote(notes, pid);
+  return rendreNoteEnLigne(notes, pid, stockees);
+}
+
+/** « Annuler » on a recorded take — drops the TAKE only; nothing is sent. */
+export function dropTake(notes: ProductVoiceNotes, pid: string, stockees: unknown): ProductVoiceNotes {
+  if (noteOf(notes, pid).status !== 'recorded') return notes;
+  return rendreNoteEnLigne(notes, pid, stockees);
 }
 
 /** « Supprimer » — remove the note entirely, from ANY state. */
@@ -236,6 +256,28 @@ export function fmtVoiceDuration(durationMs: number): string {
  */
 const EN_COURS: readonly ProductVoiceStatus[] = ['recording', 'recorded', 'pending'];
 
+/** One stored row, read WHOLE OR NOTHING. `ready` is the only status a shop can
+ *  hold — the others are in-session steps — and it is worth nothing without an
+ *  address. Shared by the merge and by {@link noteStockee}, so the two can never
+ *  disagree about what counts as a live note. */
+function rangeeValide(brut: unknown): ProductVoiceNote | null {
+  if (brut === null || typeof brut !== 'object') return null;
+  const r = brut as Record<string, unknown>;
+  const status = r['status'];
+  const url = r['url'];
+  const durationMs = r['durationMs'];
+  if (status !== 'ready' || typeof url !== 'string' || url === '') return null;
+  if (typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs < 0) return null;
+  return { status: 'ready', url, durationMs };
+}
+
+/** REDESIGN-R4 R41/R42 — the live note her shop holds for `pid` (its latest
+ *  read), or null when it holds none or the row is not playable. */
+export function noteStockee(stockees: unknown, pid: string): ProductVoiceNote | null {
+  if (pid === '' || stockees === null || typeof stockees !== 'object' || !Object.hasOwn(stockees, pid)) return null;
+  return rangeeValide((stockees as Record<string, unknown>)[pid]);
+}
+
 export function fusionnerNotesStockees(
   local: ProductVoiceNotes,
   stockees: unknown,
@@ -244,20 +286,14 @@ export function fusionnerNotesStockees(
   // Mutable inside, Readonly out — the map's own type forbids assignment.
   let suivant: Record<string, ProductVoiceNote> | null = null;
   for (const [pid, brut] of Object.entries(stockees as Record<string, unknown>)) {
-    if (pid === '' || brut === null || typeof brut !== 'object') continue;
-    const r = brut as Record<string, unknown>;
-    const status = r['status'];
-    const url = r['url'];
-    const durationMs = r['durationMs'];
-    // WHOLE OR NOTHING. `ready` is the only status a shop can hold — the others
-    // are in-session steps — and it is worth nothing without an address.
-    if (status !== 'ready' || typeof url !== 'string' || url === '') continue;
-    if (typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs < 0) continue;
+    if (pid === '') continue;
+    const stockee = rangeeValide(brut);
+    if (stockee === null) continue;
     const courant = noteOf(local, pid);
     if (EN_COURS.includes(courant.status)) continue; // her take wins, always
-    if (courant.status === 'ready' && courant.url === url && courant.durationMs === durationMs) continue;
+    if (courant.status === 'ready' && courant.url === stockee.url && courant.durationMs === stockee.durationMs) continue;
     suivant ??= { ...local };
-    suivant[pid] = { status: 'ready', url, durationMs };
+    suivant[pid] = stockee;
   }
   return suivant ?? local;
 }

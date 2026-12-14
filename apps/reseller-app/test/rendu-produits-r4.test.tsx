@@ -488,7 +488,8 @@ describe('R17 — « Produit ajouté »: she stays on the product, with her two 
     await attendre(screen, () => screen.shows(NOM) || screen.shows('Bazin riche'));
     const { Share } = (await import('react-native')) as unknown as { Share: { shared: { message?: string }[] } };
     const avant = Share.shared.length;
-    await screen.press('Partager ce produit');
+    // PIN EVOLVED (REDESIGN-R4 R45): the share page's one action reads « Partager le lien du produit » (the pack's words).
+    await screen.press('Partager le lien du produit');
     const dernier = Share.shared[Share.shared.length - 1];
     expect(Share.shared.length, 'the share sheet opened').toBe(avant + 1);
     expect(dernier?.message).toContain('Bazin riche');

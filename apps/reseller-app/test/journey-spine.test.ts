@@ -74,7 +74,10 @@ describe('reseller journey spine', () => {
     // renders the product link and the boutique link from HER storefront,
     // and neither demo byte may come back by accident.
     expect(source).not.toMatch(/DEMO_SHARE_LINK|lien\.hint/);
-    expect(source).toMatch(/\{partage\.lienProduit\}/);
+    // PIN EVOLVED (REDESIGN-R4 R45): the product's link is read from the
+    // product derivation (`partageProduit`) now that her shop's facts need no
+    // product (R43/R46/R47); same live link, new spelling.
+    expect(source).toMatch(/\{partageProduit\.lienProduit\}/);
     expect(source).toMatch(/\{partage\.lienBoutique\}/);
   });
 });
