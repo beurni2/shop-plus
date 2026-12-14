@@ -1,6 +1,14 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-14 · REDESIGN-R4 phase 0 RELEASED — main `b9cac96`, storefront and buyer site live at it · Shop+ redesign thread
+
+**Founder.** 2026-12-13 23:42 UTC: « go » (merge and release phase 0). 2026-12-14 00:30 UTC: « done » after approving the storefront run.
+
+**Release, in order.** platform-contracts PR #20 merged 23:41 UTC as a merge commit (`a88379d`; the pinned `d144375` stays in main's history). Shop+ PR #38 merged 23:43 UTC (main `b9cac96`). main ci green 00:22 UTC (run 49180430837). Reseller app published by expo-preview (run 49184599391) and buyer site by pwa-preview (run 49184599378), both green. storefront-deploy #158 (run 49185063034) from main, approved by the founder, smokes OK, `SHOP_RELEASE` `b9cac96`, `SHOP_CANON` 3.41.0. service-canon-drift (run 49185537928): storefront and buyer site both « live runs main ».
+
+**Learned.** The `production` environment refuses a deploy from this thread's branch (storefront-deploy #157 rejected by its branch rule before anything ran). From this thread, the storefront goes out from main after the merge and main ci green.
+
 ## 2026-12-13 · REDESIGN-R4 phase 0 — canon 3.41.0 pinned, and the whole reseller app in Modern Indigo from one place (`900725c`, `29c0b74`, review handling `fda5baa`) · Shop+ redesign thread · on the designated branch, NOT merged, NOT deployed
 
 **Founder.** 2026-12-13 21:07 UTC: « now i want to change the whole ui/ux of boutik+ and shop+ », with the Shop+ refinement pack R4 (129 screens). His card 21:10 UTC: « Yes, Modern Indigo ». Plan (11 phases, one PR each): https://claude.ai/artifact/3QF8MreWgmW5zpoXygGiU1. Phase 0 = the colour book, the screen inventory, the palette swap.
