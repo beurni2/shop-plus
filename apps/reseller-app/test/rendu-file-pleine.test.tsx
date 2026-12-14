@@ -162,6 +162,16 @@ afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
+/**
+ * PIN EVOLVED (REDESIGN-R4 R17/R18, founder card 2026-12-14 « Show "Produit
+ * ajouté" »): an add leaves her ON the product, whose page says what happened;
+ * Ma Vitrine — the waiting card, the outbox — is « Voir dans ma vitrine ».
+ */
+async function versVitrine(screen: Screen): Promise<void> {
+  await screen.press('Voir dans ma vitrine');
+  await screen.settle();
+}
+
 /** An add kept while the phone could still write: the waiting card on Ma Vitrine. */
 async function ajoutGarde(screen: Screen, net: ReturnType<typeof reseau>): Promise<void> {
   await screen.press('Opportunités');
@@ -169,6 +179,7 @@ async function ajoutGarde(screen: Screen, net: ReturnType<typeof reseau>): Promi
   net.mort = true;
   await screen.press('Ajouter à ma vitrine');
   await laisserPasser(screen);
+  await versVitrine(screen);
   expect(screen.shows('En attente d’envoi'), 'setup: the add is kept').toBe(true);
 }
 
@@ -519,6 +530,7 @@ describe('ECRANS-REVENDEUSE-1 — an add that landed while a removal of the same
     await refuserEcritures();
     await screen.press('Ajouter à ma vitrine');
     await laisserPasser(screen);
+    await versVitrine(screen);
 
     await aucunRejetPerdu();
     expect(svc.state.publishes, 'the add landed').toHaveLength(1);
@@ -547,7 +559,9 @@ describe('ECRANS-REVENDEUSE-1 R3 — refused on the first try, kept on the secon
 
     await screen.press('Ajouter à ma vitrine');
     await laisserPasser(screen);
-    expect(screen.shows('L’ajout de Bazin riche est gardé sur votre téléphone.')).toBe(true);
+    expect(screen.shows('Ajout en attente'), 'the product page says it is kept (R18)').toBe(true);
+
+    await versVitrine(screen);
     expect(screen.texts().filter((t) => t === 'En attente d’envoi'), 'ONE waiting card').toHaveLength(1);
     expect(screen.shows('1 envoi attend sur votre téléphone.')).toBe(true);
 

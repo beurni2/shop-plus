@@ -66,6 +66,162 @@
   "screenClass": "status"
  },
  {
+  "key": "opportunites.recherche",
+  "fr": "Rechercher un produit",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "opportunites.filtres",
+  "fr": "Filtres",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "opportunites.filtres_n",
+  "fr": "Filtres ({n})",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "opportunites.perimees",
+  "fr": "Ces produits ont été lus plus tôt. La mise à jour n’a pas marché.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "opportunites.relire",
+  "fr": "Réessayer",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "opportunites.chargement",
+  "fr": "Les produits arrivent…",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "opportunites.illisible",
+  "fr": "Les produits n’ont pas pu être lus.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "opportunites.illisible_aide",
+  "fr": "Réessayez dans un moment.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "opportunites.rayons_vides",
+  "fr": "Pas encore de produits dans vos rayons.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "opportunites.rayons_vides_aide",
+  "fr": "D’autres rayons ont déjà des produits. Vous pouvez les choisir.",
+  "register": "selling",
+  "screenClass": "status"
+ },
+ {
+  "key": "opportunites.modifier_rayons",
+  "fr": "Modifier mes rayons",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "opportunites.voir_tout",
+  "fr": "Voir tous les produits",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "opportunites.recherche_vide",
+  "fr": "Aucun produit ne correspond à « {q} ».",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "opportunites.recherche_aide",
+  "fr": "La recherche porte sur les produits de cette liste.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "opportunites.recherche_aide_filtres",
+  "fr": "La recherche porte sur cette liste, avec vos filtres.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "opportunites.recherche_effacer",
+  "fr": "Effacer la recherche",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "opportunites.filtres_vides",
+  "fr": "Aucun produit avec ces filtres.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "opportunites.attente",
+  "fr": "Ajout en attente",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "filtres.titre",
+  "fr": "Filtrer les produits",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "filtres.rayons",
+  "fr": "Rayons",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "filtres.dispo",
+  "fr": "Disponibilité",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "filtres.dispo_choix",
+  "fr": "Disponibles aujourd’hui",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "filtres.deja",
+  "fr": "Déjà dans ma vitrine",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "filtres.deja_choix",
+  "fr": "Cacher ceux de ma vitrine",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "filtres.appliquer",
+  "fr": "Appliquer les filtres",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "filtres.reinitialiser",
+  "fr": "Réinitialiser",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
   "key": "vitrine.title",
   "fr": "Ma vitrine",
   "register": "neutral",
@@ -2712,6 +2868,186 @@
   "screenClass": "label"
  },
  {
+  "key": "fiche.prix_cliente_hl",
+  "fr": "Prix cliente hors livraison",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "fiche.offre_titre",
+  "fr": "Votre offre",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "fiche.commission",
+  "fr": "Commission incluse",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "fiche.modifier_marge",
+  "fr": "Changer le montant ajouté",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "fiche.gain_note",
+  "fr": "Gain estimé avec les conditions d’aujourd’hui. Ce n’est pas un paiement reçu.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "fiche.change_titre",
+  "fr": "Ce produit a changé",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "fiche.change_base",
+  "fr": "Prix de base : {avant} avant, {apres} maintenant.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "fiche.change_commission",
+  "fr": "Votre commission : {avant} avant, {apres} maintenant.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "fiche.change_epuise",
+  "fr": "Il est épuisé pour le moment.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "fiche.change_choix",
+  "fr": "Vous ajoutez toujours {amount}. Lisez les nouveaux chiffres, puis ajoutez le produit.",
+  "register": "money",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "fiche.change_plafond",
+  "fr": "Ce montant dépasse la nouvelle limite. Changez-le d’abord.",
+  "register": "money",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "fiche.retour_produits",
+  "fr": "Retour aux produits",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "fiche.retire",
+  "fr": "Ce produit n’est plus proposé.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "fiche.retire_aide",
+  "fr": "Il a quitté la liste des produits. Choisissez-en un autre.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "fiche.ajoute_titre",
+  "fr": "Produit ajouté",
+  "register": "selling",
+  "screenClass": "status"
+ },
+ {
+  "key": "fiche.retour_titre",
+  "fr": "De retour dans votre vitrine",
+  "register": "selling",
+  "screenClass": "status"
+ },
+ {
+  "key": "fiche.deja_titre",
+  "fr": "Déjà dans votre vitrine",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "fiche.partager_produit",
+  "fr": "Partager ce produit",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "fiche.attente_titre",
+  "fr": "Ajout en attente",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "fiche.ligne_produit",
+  "fr": "Produit",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "fiche.ligne_etat",
+  "fr": "État",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "fiche.etat_attente",
+  "fr": "En attente du réseau",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "fiche.ligne_boutique",
+  "fr": "Boutique",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "fiche.continuer",
+  "fr": "Continuer mes choix",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "marge.titre",
+  "fr": "Ce que vous ajoutez",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "marge.commission_incluse",
+  "fr": "La commission est déjà incluse dans le prix de base.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "marge.champ",
+  "fr": "Vous ajoutez, en FCFA",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "marge.trop",
+  "fr": "C’est au-dessus de la limite. Baissez le montant.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "marge.apercu",
+  "fr": "Aperçu de votre choix",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "marge.appliquer",
+  "fr": "Appliquer ce montant",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
   "key": "galerie.ouvrir",
   "fr": "Voir les photos",
   "register": "neutral",
@@ -2719,13 +3055,19 @@
  },
  {
   "key": "galerie.fermer",
-  "fr": "Fermer",
+  "fr": "Fermer les photos",
   "register": "neutral",
   "screenClass": "label"
  },
  {
   "key": "galerie.compteur",
   "fr": "{n} sur {total}",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "galerie.suivante",
+  "fr": "Photo suivante",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -3570,12 +3912,6 @@
   "screenClass": "label"
  },
  {
-  "key": "attente.ajout_garde",
-  "fr": "L’envoi n’est pas passé. L’ajout de {nom} est gardé sur votre téléphone. Il repartira tout seul dès que ça passe.",
-  "register": "neutral",
-  "screenClass": "status"
- },
- {
   "key": "attente.retrait_garde",
   "fr": "L’envoi n’est pas passé. Le retrait de {nom} est gardé sur votre téléphone. Il repartira tout seul dès que ça passe.",
   "register": "neutral",
@@ -3691,7 +4027,7 @@
  },
  {
   "key": "fiche.attente",
-  "fr": "Cet ajout attend le réseau. Vous le verrez dans Ma vitrine.",
+  "fr": "Cet ajout attend le réseau. Il n’est pas encore en ligne et partira tout seul.",
   "register": "selling",
   "screenClass": "status"
  },

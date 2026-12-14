@@ -160,6 +160,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/**
+ * PIN EVOLVED (REDESIGN-R4 R17/R18, founder card 2026-12-14 « Show "Produit
+ * ajouté" »): an add leaves her ON the product, whose page says what happened
+ * — « Ajout en attente » for one kept on her phone. Ma Vitrine, where the
+ * waiting card and the outbox live, is her one tap « Voir dans ma vitrine ».
+ */
+async function versVitrine(screen: Awaited<ReturnType<typeof mountApp>>): Promise<void> {
+  await screen.press('Voir dans ma vitrine');
+  await screen.settle();
+}
+
 describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT, shown as waiting, and lands when the network returns', () => {
   it('kept on the tap, waiting on Ma Vitrine and on the fiche, sent by her own tap once the network is back — through the same port, the shop re-read', async () => {
     const svc = service({ offers: [PV_A, PV_B], curated: [] });
@@ -176,8 +187,14 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     await screen.settle();
     expect(net.tentatives.filter((p) => p === '/listings'), 'the tap DID try the wire once').toHaveLength(1);
     expect(svc.state.publishes, 'nothing reached the service').toEqual([]);
-    // the tree survived, she was told the truth, and she is on Ma Vitrine
-    expect(screen.shows('L’ajout de Bazin riche est gardé sur votre téléphone.')).toBe(true);
+    // the tree survived, and the product page says the truth: waiting, not
+    // in her shop yet, leaving by itself (R18)
+    expect(screen.shows('Ajout en attente')).toBe(true);
+    expect(screen.shows('Cet ajout attend le réseau. Il n’est pas encore en ligne et partira tout seul.')).toBe(true);
+    expect(screen.shows('En attente du réseau')).toBe(true);
+    expect(screen.canPress('Ajouter à ma vitrine'), 'a second add on a kept one').toBe(false);
+    expect(screen.shows('Produit ajouté'), 'no success was invented on the product').toBe(false);
+    await versVitrine(screen);
     expect(screen.shows('Bazin riche'), 'the waiting card is on her vitrine').toBe(true);
     expect(screen.shows('En attente d’envoi'), 'and it SAYS it waits').toBe(true);
     expect(screen.shows('1 envoi attend sur votre téléphone.'), 'the banner counts it').toBe(true);
@@ -190,7 +207,7 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     // ── THE FICHE SAYS THE SAME TRUE THING, and offers no second add ────────
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
-    expect(screen.shows('Cet ajout attend le réseau. Vous le verrez dans Ma vitrine.')).toBe(true);
+    expect(screen.shows('Cet ajout attend le réseau. Il n’est pas encore en ligne et partira tout seul.')).toBe(true);
     expect(screen.canPress('Ajouter à ma vitrine')).toBe(false);
     expect(screen.canPress('Voir dans ma vitrine')).toBe(true);
     await screen.press('Voir dans ma vitrine');
@@ -231,6 +248,7 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     net.mort = true;
     await premier.press('Ajouter à ma vitrine');
     await premier.settle();
+    await versVitrine(premier);
     expect(premier.shows('En attente d’envoi')).toBe(true);
     // ── THE OS KILLS THE APP. Only the file on the phone survives. ─────────
     premier.unmount();
@@ -279,6 +297,7 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     net.mort = true;
     await screen.press('Ajouter à ma vitrine');
     await screen.settle();
+    await versVitrine(screen);
     expect(screen.shows('En attente d’envoi')).toBe(true);
     // ONE waiting card ⇒ ONE markup field on screen; she moves it
     await screen.type('500');
@@ -302,6 +321,7 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     net.mort = true;
     await screen.press('Ajouter à ma vitrine');
     await screen.settle();
+    await versVitrine(screen);
     await screen.press('Annuler l’ajout');
     await screen.settle();
     expect(screen.shows('Annulé. Rien n’a été envoyé.')).toBe(true);
@@ -323,6 +343,7 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     net.mort = true;
     await screen.press('Ajouter à ma vitrine');
     await screen.settle();
+    await versVitrine(screen);
     net.mort = false;
     await screen.press('Envoyer maintenant');
     await laisserPasser(screen);
@@ -357,6 +378,7 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     await screen.press('Bazin riche');
     await screen.press('Ajouter à ma vitrine');
     await laisserPasser(screen);
+    await versVitrine(screen);
     expect(screen.canPress('Retirer de ma vitrine')).toBe(true);
     await screen.press('Retirer de ma vitrine');
     await laisserPasser(screen);
@@ -364,10 +386,14 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     // ── offline: she re-adds with a marge of 500 typed on the fiche ────────
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
-    await screen.type('500');
+    // PIN EVOLVED (REDESIGN-R4 R16): typed in the product page's sheet.
+    await screen.press('Changer le montant ajouté');
+    await screen.type('500', 'Vous ajoutez');
+    await screen.press('Appliquer ce montant');
     net.mort = true;
     await screen.press('Ajouter à ma vitrine');
     await laisserPasser(screen);
+    await versVitrine(screen);
     expect(screen.shows('En attente d’envoi')).toBe(true);
     net.mort = false;
     await screen.press('Envoyer maintenant');
@@ -396,6 +422,7 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     net.mort = true;
     await screen.press('Ajouter à ma vitrine');
     await laisserPasser(screen);
+    await versVitrine(screen);
     expect(screen.shows('En attente d’envoi')).toBe(true);
     // the POST lands, the GET that follows does not
     net.mort = false;
@@ -426,6 +453,7 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     net.mort = true;
     await screen.press('Ajouter à ma vitrine');
     await screen.settle();
+    await versVitrine(screen);
     expect(screen.shows('En attente d’envoi')).toBe(true);
     net.mort = false;
     await act(async () => {
@@ -486,6 +514,7 @@ describe('FILE-ATTENTE-1 — « Retirer de ma vitrine » with no network is KEPT
     net.mort = true;
     await screen.press('Ajouter à ma vitrine');
     await screen.settle();
+    await versVitrine(screen);
     expect(screen.shows('En attente d’envoi')).toBe(true);
     // she changes her mind: the waiting add is cancelled (the one act the card offers)
     await screen.press('Annuler l’ajout');

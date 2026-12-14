@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FlatList, Image, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { type as t2, radius } from '@platform/ui-tokens';
 import { sharedColour } from './couleurs';
@@ -19,6 +19,13 @@ import { t, tf } from '../i18n';
  * the « {n} sur {total} » counter so she always knows where she is, and one
  * « Fermer » action. Opens ONLY when at least one photo exists: the sans-photo
  * glyph tile stays a non-affordance, never an empty viewer.
+ *
+ * REDESIGN-R4 R15 — « Fermer les photos » is the one way out, and « Photo
+ * suivante » walks the strip for a thumb that does not swipe; it goes away on
+ * the last photo, where the counter already says so. Only the photographs the
+ * supplier sent are shown, and the strip renders the page on screen and its
+ * two neighbours only (one photo first), never the whole set at full size on
+ * opening: a metered phone pays for the photos she looks at.
  *
  * TOKENS ONLY — colour/spacing/type resolve to Faso Premium v2 (+legacy groups),
  * matching the signature-module discipline. Page width is `useWindowDimensions`,
@@ -54,8 +61,15 @@ export function PhotoGallery({
     setPage(product?.startAt ?? 0);
   }, [product]);
   const { width } = useWindowDimensions();
+  const liste = useRef<FlatList<string>>(null);
   const refs = product?.refs ?? [];
   const shown = Math.min(page, Math.max(0, refs.length - 1));
+  const suivante = () => {
+    const n = shown + 1;
+    if (n >= refs.length) return;
+    liste.current?.scrollToIndex?.({ index: n, animated: true });
+    setPage(n);
+  };
   return (
     <Modal visible={product !== null} transparent={false} animationType="fade" onRequestClose={onClose}>
       <View style={S.field}>
@@ -73,11 +87,15 @@ export function PhotoGallery({
           </Pressable>
         </View>
         <FlatList
+          ref={liste}
           data={refs as string[]}
           keyExtractor={(uri, i) => `${i}-${uri}`}
           horizontal
           pagingEnabled
           showsHorizontalScrollIndicator={false}
+          initialNumToRender={1}
+          maxToRenderPerBatch={1}
+          windowSize={3}
           // land ON the tapped thumbnail's photo (getItemLayout: every page is
           // exactly one screen-width, so the index maths is exact, no measure).
           initialScrollIndex={Math.min(product?.startAt ?? 0, Math.max(0, refs.length - 1))}
@@ -90,6 +108,15 @@ export function PhotoGallery({
           )}
         />
         <Text style={S.counter}>{tf('galerie.compteur', { n: String(shown + 1), total: String(refs.length) })}</Text>
+        {shown + 1 < refs.length ? (
+          <Pressable
+            style={({ pressed }) => [S.close, S.suivante, pressed && S.pressed]}
+            onPress={suivante}
+            accessibilityRole="button"
+          >
+            <Text style={S.closeText}>{t('galerie.suivante')}</Text>
+          </Pressable>
+        ) : null}
       </View>
     </Modal>
   );
@@ -123,6 +150,7 @@ const S = StyleSheet.create({
   },
   closeText: { color: sharedColour.paper, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.pill.size), fontWeight: '700' },
   pressed: { opacity: interaction.pressedOpacity },
+  suivante: { alignSelf: 'center', alignItems: 'center', marginBottom: spacing.xl },
   page: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   photo: { width: '100%', height: '100%' },
   counter: {

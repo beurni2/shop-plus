@@ -58,13 +58,20 @@ const CHAMPS_VENTE: Record<number, string> = {
 /** The markup she types on the opened card: every figure there then differs. */
 const M_FICHE = 1_200;
 const CHAMPS_TUILE: Record<number, string> = { [C]: 'resellerNet', [B]: 'basePrice' };
+// PIN EVOLVED (redesign R14, founder card 2026-12-14 « Keep her gain first »):
+// the opened card now lists the pack's labelled lines UNDER her gain — base,
+// commission, what she adds, cliente price; the limit lives in the sheet where
+// she types the amount (R16), no longer on the card.
 const CHAMPS_FICHE: Record<number, string> = {
   [C + M_FICHE]: 'resellerNet',
   [B]: 'basePrice',
-  2_500: 'plafondMarge',
+  [C]: 'resellerCommission',
+  [M_FICHE]: 'resellerMarkup',
   [B + M_FICHE]: 'customerPrice',
 };
 
+/** The base the supply read answers — moved by the R19 walk between her opening the page and her tap. */
+let baseOffre = B;
 const routes: Route[] = [
   (path) =>
     path === '/supply-projections'
@@ -72,7 +79,7 @@ const routes: Route[] = [
           status: 200,
           json: {
             offers: [
-              { productVersionId: PV, offerVersion: 'ov-1', basePrice: B, resellerCommission: C, available: 5, productName: 'Bazin riche', assetRefs: [] as string[], category: 'mode' },
+              { productVersionId: PV, offerVersion: 'ov-1', basePrice: baseOffre, resellerCommission: C, available: 5, productName: 'Bazin riche', assetRefs: [] as string[], category: 'mode' },
             ],
             diagnostic: { status: 'ok', refusals: [] },
           },
@@ -156,24 +163,25 @@ async function attendre(screen: Screen, ok: () => boolean, n = 40): Promise<void
   for (let i = 0; i < n && !ok(); i += 1) await screen.settle();
 }
 
-/** Type the markup and commit it the way her keyboard does (« go »). */
+/**
+ * Type the markup and apply it. PIN EVOLVED (redesign R16): on the opened card
+ * the amount is typed in its own sheet and applied with « Appliquer ce
+ * montant », no longer committed by the keyboard's « go » on the card.
+ */
 async function saisir(screen: Screen, montant: string): Promise<void> {
+  await screen.press('Changer le montant ajouté');
   await screen.type(montant, 'Vous ajoutez');
   const champ = screen.tree.root
     .findAllByType('TextInput' as never)
     .filter((i) => String(i.props['accessibilityLabel'] ?? '').includes('Vous ajoutez'));
   expect(champ, 'exactly one markup field on screen').toHaveLength(1);
-  const submit = champ[0]!.props['onSubmitEditing'] as (() => void) | undefined;
-  expect(typeof submit, 'the field commits nothing on « go »').toBe('function');
-  const { act } = await import('react-test-renderer');
-  await act(async () => {
-    submit!();
-  });
+  await screen.press('Appliquer ce montant');
   await screen.settle();
 }
 
 let desinstaller: () => void = () => {};
 beforeEach(() => {
+  baseOffre = B;
   vi.resetModules();
   wiredEnv();
   resetFiles();
@@ -264,11 +272,41 @@ describe('her net comes first where she reads her money', () => {
     await saisir(screen, String(M_FICHE));
     await attendre(screen, () => chiffres(screen.texts()).includes(B + M_FICHE));
     const fiche = champs(screen.texts(), CHAMPS_FICHE);
-    expect(fiche, JSON.stringify(screen.texts())).toEqual(['resellerNet', 'basePrice', 'plafondMarge', 'customerPrice']);
+    expect(fiche, JSON.stringify(screen.texts())).toEqual(['resellerNet', 'basePrice', 'resellerCommission', 'resellerMarkup', 'customerPrice']);
     const gateFiche = porte('opportunity-card', fiche);
     expect(gateFiche.code, gateFiche.sortie).toBe(0);
     expect(dansCetOrdre(descripteur('opportunity-card'), fiche), 'the board descriptor is what the card shows').toBe(true);
     expect(screen.canPress('Ajouter à ma vitrine'), 'her next step is there').toBe(true);
+    screen.unmount();
+  });
+
+  it('« Opportunités »: the product changed under her tap (R19) — her net still comes before every figure, the before/now included', async () => {
+    const B_NOUVELLE = 12_000;
+    const CHAMPS_R19: Record<number, string> = {
+      [C + M_FICHE]: 'resellerNet',
+      [B]: 'basePrice',
+      [B_NOUVELLE]: 'basePrice',
+      [C]: 'resellerCommission',
+      [M_FICHE]: 'resellerMarkup',
+      [B_NOUVELLE + M_FICHE]: 'customerPrice',
+    };
+    const screen = await ouvrir();
+    await screen.press('Opportunités');
+    await attendre(screen, () => screen.canPress('Bazin riche'));
+    await screen.press('Bazin riche');
+    await attendre(screen, () => screen.canPress('Ajouter à ma vitrine'));
+    await saisir(screen, String(M_FICHE));
+    baseOffre = B_NOUVELLE;
+    await screen.press('Ajouter à ma vitrine');
+    await attendre(screen, () => screen.shows('Ce produit a changé'));
+    const fiche = champs(screen.texts(), CHAMPS_R19);
+    expect(fiche, JSON.stringify(screen.texts())).toEqual([
+      'resellerNet', // her gain, first
+      'basePrice', 'basePrice', 'resellerMarkup', // the notice: before, now, what she still adds
+      'basePrice', 'resellerCommission', 'resellerMarkup', 'customerPrice', // « Votre offre » on the new base
+    ]);
+    const gate = porte('opportunity-card', fiche);
+    expect(gate.code, gate.sortie).toBe(0);
     screen.unmount();
   });
 });

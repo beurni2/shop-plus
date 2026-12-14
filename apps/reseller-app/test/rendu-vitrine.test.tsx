@@ -282,6 +282,9 @@ describe('THE TWO BLOCKERS THE VERIFIER FOUND — each walked', () => {
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
     await screen.press('Ajouter à ma vitrine');
+    // PIN EVOLVED (REDESIGN-R4 R17, founder card 2026-12-14): the add leaves
+    // her on the product with its receipt; Ma Vitrine is one tap away.
+    await screen.press('Voir dans ma vitrine');
 
     // …and Ma Vitrine must NOT claim it is in a shop that does not exist.
     expect(screen.shows('Ma vitrine') || screen.shows('Ma Vitrine')).toBe(true);
@@ -1098,7 +1101,10 @@ describe("DÉJÀ-DANS-MA-VITRINE — the founder's own sequence, in one session"
     expect(w.calls.some((c) => c.path === '/listings'), 'the add never reached the service').toBe(true);
 
     // …and back on Opportunités, the product she just added says so.
-    await screen.press('Opportunités');
+    // PIN EVOLVED (REDESIGN-R4 R17): she stays on the product after the add,
+    // so « Retour » is how she returns to the list — the same list, re-marked
+    // by the shop re-read the confirmed add asks for.
+    await screen.press('← Retour');
     await screen.settle();
     expect(
       screen.shows('Déjà dans ma vitrine'),
@@ -1208,10 +1214,15 @@ describe("RE-AJOUT — a removed product can RETURN to Ma Vitrine (founder, 2026
     ]);
     const screen = await mountApp();
 
-    // ── ADD — and the add lands her ON the vitrine, product visible ─────────
+    // ── ADD — then her vitrine, product visible ─────────────────────────────
+    // PIN EVOLVED (REDESIGN-R4 R17): the add leaves her on the product's
+    // receipt; « Voir dans ma vitrine » is the one tap to the vitrine.
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
     await screen.press('Ajouter à ma vitrine');
+    await screen.settle();
+    expect(screen.shows('Produit ajouté'), 'a confirmed add says so on the product').toBe(true);
+    await screen.press('Voir dans ma vitrine');
     await screen.settle();
     expect(screen.canPress('Retirer de ma vitrine'), 'the first add never reached her vitrine').toBe(true);
 
@@ -1233,18 +1244,23 @@ describe("RE-AJOUT — a removed product can RETURN to Ma Vitrine (founder, 2026
     expect(pubs).toHaveLength(2);
     expect(pubs[1]?.body?.['commandId']).toBe(pubs[0]?.body?.['commandId']);
 
-    // ── THE VITRINE SHOWS THE PRODUCT AGAIN — his exact complaint ───────────
-    expect(screen.canPress('Retirer de ma vitrine'), 'the removed product could never return').toBe(true);
-    expect(screen.shows('Bazin riche'), 'the vitrine is the screen the add lands on, and it must hold the product').toBe(true);
-    // …and the toast tells the truth: back, at the marge she signed before.
+    // …and the receipt tells the truth: back, at the marge she signed before.
+    // PIN EVOLVED (REDESIGN-R4 R17): said on the product's receipt, no toast.
     expect(
       screen.shows('C’est de retour dans votre vitrine, au montant que vous aviez ajouté.'),
       'she must be told it CAME BACK, not that it « existed already »',
     ).toBe(true);
+    expect(screen.shows('De retour dans votre vitrine')).toBe(true);
     expect(
-      screen.shows('Ce produit était déjà dans votre vitrine. Votre marge n’a pas changé.'),
+      screen.shows('Ce produit était déjà dans votre vitrine. Le montant que vous ajoutez n’a pas changé.'),
       'the « déjà » sentence over a product that just returned is his bug, verbatim',
     ).toBe(false);
+
+    // ── THE VITRINE SHOWS THE PRODUCT AGAIN — his exact complaint ───────────
+    await screen.press('Voir dans ma vitrine');
+    await screen.settle();
+    expect(screen.canPress('Retirer de ma vitrine'), 'the removed product could never return').toBe(true);
+    expect(screen.shows('Bazin riche'), 'her vitrine must hold the product again').toBe(true);
     screen.unmount();
   });
 });

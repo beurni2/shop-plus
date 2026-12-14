@@ -340,14 +340,22 @@ describe('OPPORTUNITÉS — her rayons narrow the whole screen', () => {
     wire(routes());
     const screen = await mountApp();
     await screen.press('Opportunités');
-    expect(screen.shows('Aucun produit à afficher'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    // PIN EVOLVED (redesign R13): nothing in her rayons while the feed HAS
+    // products elsewhere is now said as such, with her way out — « Modifier
+    // mes rayons » — instead of the bare « Aucun produit à afficher ».
+    expect(screen.shows('Pas encore de produits dans vos rayons.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.canPress('Modifier mes rayons'), 'her way out').toBe(true);
     // Her one rayon is a chip although the feed has nothing in it (the
     // pre-slice row hid it: a chip only for a category PRESENT on the feed).
     expect(screen.canPress('Bavoir')).toBe(true);
     expect(screen.canPress('Tout')).toBe(true);
     await screen.press('Bavoir');
     // Nothing of hers at all ⇒ the whole-screen sentence, whichever chip.
-    expect(screen.shows('Aucun produit à afficher')).toBe(true);
+    expect(screen.shows('Pas encore de produits dans vos rayons.')).toBe(true);
+    await screen.press('Modifier mes rayons');
+    await screen.settle();
+    expect(screen.shows('Mes rayons'), `the way out reaches her rayons: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Pas encore de produits dans vos rayons.'), 'she left the list').toBe(false);
     screen.unmount();
   });
 

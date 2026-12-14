@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { AppState, FlatList, Image, KeyboardAvoidingView, Linking, Platform, Pressable, SafeAreaView, ScrollView, Share, StyleSheet, Text, TextInput, View, findNodeHandle, type ScrollViewInstance, type TextInputInstance } from 'react-native';
+import { AppState, FlatList, Image, KeyboardAvoidingView, Linking, Platform, Pressable, SafeAreaView, ScrollView, Share, StyleSheet, Text, TextInput, View, findNodeHandle, type TextInputInstance } from 'react-native';
 import { File } from 'expo-file-system';
 import { type as t2, radius } from '@platform/ui-tokens';
 import { sharedColour, shopColour } from './src/ui/couleurs';
@@ -20,6 +20,10 @@ import { FONTS_TO_LOAD } from './src/ui/fonts-load';
 import { foldVitrine, type VitrineEvent } from './src/vitrine/collection';
 import { marginBreakdown, markupCap, defaultMarkup, snapMarkup } from './src/vitrine/margin';
 import { PhotoGallery } from './src/ui/photo-gallery';
+import { FeuilleMarge } from './src/ui/feuille-marge';
+import { FeuilleFiltres } from './src/ui/feuille-filtres';
+import { affinerOffres, nombreFiltres, FILTRES_AUCUNS, type FiltresOpp } from './src/vitrine/recherche';
+import { changementOffre, type ChangementOffre } from './src/vitrine/offre-changee';
 import { ProductClip, ProductPhoto } from './src/ui/product-clip';
 import { vignetteSaufHero } from './src/vitrine/vignette';
 import { cadreRatio, CADRE_DEFAUT } from './src/ui/cadre';
@@ -336,6 +340,8 @@ export interface OppTileProps {
   /** Her net at the markup the fiche opens on — computed by the parent, a number. */
   readonly net: number;
   readonly deja: boolean;
+  /** REDESIGN-R4 R11 — in her vitrine only as an add WAITING for the network. */
+  readonly attente: boolean;
   /** The ONE tile whose clip plays: the one in view (the first clip tile until a layout is known). */
   readonly actif: boolean;
   readonly onOuvrir: (pid: string) => void;
@@ -343,7 +349,7 @@ export interface OppTileProps {
   readonly onMesure: (pid: string, y: number, height: number) => void;
 }
 
-export const OppTile = memo(function OppTile({ item, net, deja, actif, onOuvrir, onMesure }: OppTileProps) {
+export const OppTile = memo(function OppTile({ item, net, deja, attente, actif, onOuvrir, onMesure }: OppTileProps) {
   // CADRE — the photograph's own shape, measured once when it loads. Local to
   // the tile: a second load of the same bytes reports the same ratio and
   // writes nothing, and no other tile hears about it.
@@ -435,8 +441,11 @@ export const OppTile = memo(function OppTile({ item, net, deja, actif, onOuvrir,
             a tap on a fiche that can only tell her the same thing.
             Same chip family as « épuisé »: a fact about this product,
             stated rather than styled. */}
+        {/* REDESIGN-R4 R11 — the listing state is the true one: live in her
+            vitrine, or an add still waiting for the network (not yet in her
+            shop, so never told as « déjà »). */}
         {deja && (
-          <StatusChip tone="ok" label={t('opportunites.deja')} />
+          <StatusChip tone={attente ? 'muted' : 'ok'} label={t(attente ? 'opportunites.attente' : 'opportunites.deja')} />
         )}
       </View>
     </Pressable>
@@ -1008,6 +1017,16 @@ function AppSession({ fin, pile, onFin }: {
   // markups the reseller sets on Ma Vitrine, the share-card format, and the toast.
   const [vitrineLog, setVitrineLog] = useState<VitrineEvent[]>([]);
   const [ficheId, setFicheId] = useState<string | null>(null);
+  /**
+   * REDESIGN-R4 R16/R17/R19 — the product page's own moments, each for the
+   * product it was opened on: the marge sheet open, the outcome of an add the
+   * service CONFIRMED (founder card 2026-12-14 « Show "Produit ajouté" »: she
+   * stays on the product and reads it), and terms that moved under her tap.
+   * Opening a product clears all three.
+   */
+  const [margeOuverte, setMargeOuverte] = useState(false);
+  const [issueAjout, setIssueAjout] = useState<{ readonly pid: string; readonly titre: string; readonly phrase: string } | null>(null);
+  const [ficheChangee, setFicheChangee] = useState<{ readonly pid: string; readonly c: ChangementOffre } | null>(null);
   const [shareId, setShareId] = useState<string | null>(null);
   const [markups, setMarkups] = useState<Record<string, number>>({});
   /**
@@ -1183,6 +1202,19 @@ function AppSession({ fin, pile, onFin }: {
   // notice. `undefined` = still loading.
   const offerSource = useMemo(() => resolveOfferSource(() => accessCodeStore.read()), []);
   const [feed, setFeed] = useState<OfferFeed | undefined>(undefined);
+  /**
+   * REDESIGN-R4 R11/R13 — « Réessayer » asks the products again (a press, not
+   * a poll), and a refresh that failed over a list she already has keeps the
+   * list AND says it is the older one: kept is honest only when it is told.
+   */
+  const [lectureOffres, setLectureOffres] = useState(0);
+  const [offresPerimees, setOffresPerimees] = useState(false);
+  const feedRef = useRef(feed);
+  feedRef.current = feed;
+  const relireOffres = useCallback(() => {
+    setFeed((f) => (f?.status === 'ok' ? f : undefined));
+    setLectureOffres((n) => n + 1);
+  }, []);
   useEffect(() => {
     let live = true;
     if (offerSource === null) {
@@ -1206,6 +1238,7 @@ function AppSession({ fin, pile, onFin }: {
       // now the card that WAITS. A refresh that could not be read keeps the
       // last list she had; the first read (no list yet) still lands as it is.
       setFeed((prev) => (f.status !== 'ok' && prev?.status === 'ok' ? prev : f));
+      setOffresPerimees(f.status !== 'ok' && feedRef.current?.status === 'ok');
     });
     return () => {
       live = false;
@@ -1231,7 +1264,7 @@ function AppSession({ fin, pile, onFin }: {
      * only when an answer arrives, so a failed refresh leaves what she was
      * already reading on screen instead of emptying her shop over a hiccup.
      */
-  }, [offerSource, surOpportunites, surVitrine]);
+  }, [offerSource, surOpportunites, surVitrine, lectureOffres]);
   const offers: readonly Offer[] = feed?.status === 'ok' ? feed.offers : [];
   /**
    * CATEGORIES-OPPORTUNITES-1 — her category choice on the browse screen.
@@ -1242,6 +1275,10 @@ function AppSession({ fin, pile, onFin }: {
    * stranded empty grid under a stuck chip. Pure derivation, no effect.
    */
   const [catFiltre, setCatFiltre] = useState<string | null>(null);
+  /** REDESIGN-R4 R11/R12 — her search over the products read, and the filters sheet's two choices. */
+  const [rechercheOpp, setRechercheOpp] = useState('');
+  const [filtresOpp, setFiltresOpp] = useState<FiltresOpp>(FILTRES_AUCUNS);
+  const [filtresOuverts, setFiltresOuverts] = useState(false);
   // RESELLER-IDENTITY-1 — the identity is now DEVICE-STORED and minted ONCE from the
   // OS CSPRNG, replacing a `Math.random` mint that was stable only per SESSION. That
   // regenerated `resellerId` on every restart and every preview republish, so the
@@ -1886,6 +1923,35 @@ function AppSession({ fin, pile, onFin }: {
       // action for the rest of the session (measured on the mounted App).
       let res: Awaited<ReturnType<typeof service.publishListing>>;
       try {
+        /**
+         * REDESIGN-R4 R14/R19 — THE TERMS SHE READ ARE READ AGAIN BEFORE THE ONE
+         * ADD. The add carries her marge only and the service signs the cliente
+         * price on the LIVE base, so a base that moved since she opened this
+         * page would be signed unseen. A move in her money (base, commission)
+         * or in stock stops the add here: the page now shows the new terms with
+         * what changed, her marge kept, and her next tap is her consent to them.
+         * A product gone from the list leaves the page for its own sentence.
+         * When the read itself fails the add goes on as before (and a network
+         * failure is kept on her phone): this narrows the window, it cannot
+         * close it — only the service comparing versions could, which is a
+         * change of shape and not this slice's. An add kept for the network
+         * is replayed later on her amount alone, unchecked, as before. The
+         * re-read is one supply read per add, inside the read ceiling.
+         */
+        if (offerSource !== null) {
+          const frais = await offerSource.list();
+          if (frais.status === 'ok') {
+            setFeed(frais);
+            setOffresPerimees(false);
+            const change = changementOffre(o, frais.offers.find((x) => x.productVersionId === o.productVersionId));
+            if (change !== null) {
+              setToast(null);
+              if (change.retire !== true) setFicheChangee({ pid: o.productVersionId, c: change });
+              return;
+            }
+          }
+        }
+        setFicheChangee(null);
         res = await service.publishListing({
           storefrontId: identity.storefrontId,
           resellerId: identity.resellerId,
@@ -1899,8 +1965,9 @@ function AppSession({ fin, pile, onFin }: {
       if (!res.ok) {
         /**
          * FILE-ATTENTE-1 (F-17b) — THE NETWORK REFUSED, NOT THE SERVICE: the
-         * intent is KEPT on the phone, she is told exactly that, and the add
-         * lands her on Ma Vitrine where the waiting card is. It goes out by
+         * intent is KEPT on the phone, she is told exactly that, and the
+         * product page says « Ajout en attente » (R18; the waiting card is on
+         * Ma Vitrine, one tap away). It goes out by
          * itself when the network returns (`rejouer`). ONLY the network road
          * queues — a named refusal below is a decision, and a decision is
          * told, never retried behind her back. The markup kept is the one
@@ -1921,8 +1988,10 @@ function AppSession({ fin, pile, onFin }: {
             return setToast(t('k.publier.reseau'));
           }
           rafraichirAttentes();
-          setToast(tf('attente.ajout_garde', { nom: o.productName }));
-          toHub('vitrine');
+          // REDESIGN-R4 R18 (founder card 2026-12-14) — she stays on this
+          // product, whose page now reads « Ajout en attente »: kept on her
+          // phone, not yet in her shop, leaving by itself.
+          setToast(null);
           return;
         }
         // The service's NAMED refusal decides what she is told. « Supply unavailable »
@@ -2010,17 +2079,28 @@ function AppSession({ fin, pile, onFin }: {
        */
       if (res.value.status === 'idempotent' && res.value.remise === true) {
         if (res.value.storefront !== undefined) adopterStorefront(res.value.storefront);
-        setToast(t('fiche.publier.retour'));
-      } else {
-        setToast(res.value.status === 'idempotent' ? t('fiche.publier.deja') : t('fiche.publier.ajoute'));
       }
-      // RESELLER-UX-1 item 4 (founder walk: « I am still in that screen ») — the
-      // add lands her ON the vitrine so the product she just added is the first
-      // thing she sees. Cause and effect on one screen; toHub resets the stack so
-      // « Retour » from here does not replay the fiche.
-      toHub('vitrine');
+      const issue =
+        res.value.status !== 'idempotent'
+          ? { titre: 'fiche.ajoute_titre', phrase: 'fiche.publier.ajoute' }
+          : res.value.remise === true
+            ? { titre: 'fiche.retour_titre', phrase: 'fiche.publier.retour' }
+            : { titre: 'fiche.deja_titre', phrase: 'fiche.publier.deja' };
+      // REDESIGN-R4 R17 — founder card 2026-12-14 « Show "Produit ajouté" »
+      // (replacing RESELLER-UX-1 item 4's landing on Ma Vitrine): she stays on
+      // the product and the page SAYS the confirmed outcome, with the way to
+      // her vitrine one tap away and sharing beside it. Only a write the
+      // service confirmed reaches here; the sentences are the three it can mean.
+      setToast(null);
+      setIssueAjout({ pid: o.productVersionId, ...issue });
+      // Her shop is read again so every screen counts the product as hers —
+      // the re-read used to come from landing on Ma Vitrine. Until it answers
+      // the page already shows the receipt: the confirmed write is the truth.
+      void service.getById(identity.storefrontId).then((lu) => {
+        if (lu.ok && lu.value !== undefined) adopterStorefront(lu.value);
+      });
     },
-    [service, identity, markups, vitrineCol, toHub, adopterStorefront, rafraichirAttentes],
+    [service, identity, markups, vitrineCol, offerSource, adopterStorefront, rafraichirAttentes],
   );
   /**
    * VITRINE-RETRAIT — « Retirer de ma vitrine », the act that was missing.
@@ -2229,6 +2309,12 @@ function AppSession({ fin, pile, onFin }: {
   );
   const catActive = catFiltre !== null && categoriesOpp.includes(catFiltre) ? catFiltre : null;
   const offresFiltrees = useMemo(() => filtrerOffres(offresPourElle, catActive), [offresPourElle, catActive]);
+  // R11/R12 — then her two filters and her search, in the service's order.
+  const offresAffichees = useMemo(
+    () => affinerOffres(offresFiltrees, filtresOpp, rechercheOpp, (pid) => vitrineLive.includes(pid) || ajoutsEnAttente.has(pid)),
+    [offresFiltrees, filtresOpp, rechercheOpp, vitrineLive, ajoutsEnAttente],
+  );
+  const nFiltres = nombreFiltres(filtresOpp);
   /**
    * OPPORTUNITES-LEGER-1 (F-49) — WHICH CLIP PLAYS: the tile in view.
    *
@@ -2244,13 +2330,13 @@ function AppSession({ fin, pile, onFin }: {
   const tuilesMesurees = useRef(new Map<string, { y: number; h: number }>());
   const grilleY = useRef(0);
   const fenetreOpp = useRef({ y: 0, h: 0 });
-  const offresFiltreesRef = useRef(offresFiltrees);
-  offresFiltreesRef.current = offresFiltrees;
+  const offresAfficheesRef = useRef(offresAffichees);
+  offresAfficheesRef.current = offresAffichees;
   const recalculerClipActif = useCallback(() => {
-    const choix = choisirClipActif(offresFiltreesRef.current, tuilesMesurees.current, grilleY.current, fenetreOpp.current);
+    const choix = choisirClipActif(offresAfficheesRef.current, tuilesMesurees.current, grilleY.current, fenetreOpp.current);
     setClipActif((cur) => (cur === choix ? cur : choix));
   }, []);
-  useEffect(() => { recalculerClipActif(); }, [offresFiltrees, recalculerClipActif]);
+  useEffect(() => { recalculerClipActif(); }, [offresAffichees, recalculerClipActif]);
   const mesurerTuile = useCallback((pid: string, y: number, h: number) => {
     tuilesMesurees.current.set(pid, { y, h });
     recalculerClipActif();
@@ -2571,8 +2657,10 @@ function AppSession({ fin, pile, onFin }: {
   const headerTitle = IN_CONTENT_TITLE.includes(screen) ? '' : t(SCREEN_TITLE_KEY[screen]);
 
   /**
-   * CLAVIER-MARGE — the two surfaces that carry the markup field, so the field
-   * can ask to be lifted CLEAR OF THE KEYPAD when it takes focus.
+   * CLAVIER-MARGE — the surface that carries the markup field (Ma Vitrine; the
+   * product page's marge lives in its own sheet since REDESIGN-R4 R16, whose
+   * scroll adjusts for the keypad itself), so the field can ask to be lifted
+   * CLEAR OF THE KEYPAD when it takes focus.
    *
    * `automaticallyAdjustKeyboardInsets` alone is not enough and that is a fact
    * about what it does, not a preference: it scrolls the CARET to the keyboard's
@@ -2585,14 +2673,9 @@ function AppSession({ fin, pile, onFin }: {
    * an `additionalOffset`, i.e. slack BELOW the target. The offset is the height
    * of what follows the field inside the money card.
    */
-  const ficheScroll = useRef<ScrollViewInstance>(null);
   const vitrineListe = useRef<FlatList<(typeof vitrineOffers)[number]>>(null);
   /** Enough for the ceiling note + the « Prix cliente » row + the card's foot. */
   const SOUS_LE_CHAMP = 120;
-  const leverFiche = useCallback((handle: number | null) => {
-    if (handle === null) return;
-    ficheScroll.current?.scrollResponderScrollNativeHandleToKeyboard?.(handle, SOUS_LE_CHAMP, true);
-  }, []);
   const leverVitrine = useCallback((handle: number | null) => {
     if (handle === null) return;
     // RN types `getScrollResponder()` as `Element`, which does not carry the
@@ -2607,7 +2690,7 @@ function AppSession({ fin, pile, onFin }: {
   // callbacks (setters are stable; `go` moves only on navigation, which
   // unmounts the list anyway), so a keystroke or a photograph re-renders one
   // tile, not the screen.
-  const ouvrirFiche = useCallback((pid: string) => { setFicheId(pid); setFicheHeroIdx(0); go('fiche'); }, [go]);
+  const ouvrirFiche = useCallback((pid: string) => { setFicheId(pid); setFicheHeroIdx(0); go('fiche'); setMargeOuverte(false); setIssueAjout(null); setFicheChangee(null); }, [go]);
   const ouvrirGalerie = useCallback((name: string, refs: readonly string[], startAt?: number) => {
     setGallery(startAt === undefined ? { name, refs } : { name, refs, startAt });
   }, []);
@@ -3339,6 +3422,9 @@ function AppSession({ fin, pile, onFin }: {
             // all to serve this order would be a change he did not ask for.
             contentContainerStyle={styles.oppGrid}
             showsVerticalScrollIndicator={false}
+            // R11 — with her search keypad up, a tap on a tile or « Filtres »
+            // acts at once instead of only closing the keypad (CLAVIER family).
+            keyboardShouldPersistTaps="handled"
             // OPPORTUNITES-LEGER-1 — the viewport, so the grid knows which clip is in view.
             onLayout={(e) => { fenetreOpp.current = { ...fenetreOpp.current, h: e.nativeEvent.layout.height }; recalculerClipActif(); }}
             onScroll={(e) => { fenetreOpp.current = { ...fenetreOpp.current, y: e.nativeEvent.contentOffset.y }; recalculerClipActif(); }}
@@ -3350,6 +3436,39 @@ function AppSession({ fin, pile, onFin }: {
               <Text style={styles.screenTitle}>{t('opportunites.title')}</Text>
               <Text style={styles.oppSub}>{t('opportunites.sous_titre')}</Text>
             </View>
+            {/* REDESIGN-R4 R11 — her search and the « Filtres » sheet. The
+                search looks only inside the products already read (the empty
+                answer says so); nothing is asked of the service and nothing is
+                ranked. Shown once there is something to search. */}
+            {offresPourElle.length > 0 && (
+              <View style={styles.oppOutils}>
+                <TextInput
+                  style={[styles.champInput, styles.oppRecherche]}
+                  value={rechercheOpp}
+                  onChangeText={setRechercheOpp}
+                  placeholder={t('opportunites.recherche')}
+                  accessibilityLabel={t('opportunites.recherche')}
+                  returnKeyType="search"
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setFiltresOuverts(true)}
+                  style={({ pressed }) => [styles.oppChip, nFiltres > 0 && styles.oppChipOn, pressed && styles.pressed]}
+                >
+                  <Text style={[styles.oppChipText, nFiltres > 0 && styles.oppChipTextOn]}>
+                    {nFiltres > 0 ? tf('opportunites.filtres_n', { n: String(nFiltres) }) : t('opportunites.filtres')}
+                  </Text>
+                </Pressable>
+              </View>
+            )}
+            {/* R11 — a refresh that failed over a list she has: the list stays,
+                and it says it is the one read earlier. */}
+            {offresPerimees && offresPourElle.length > 0 && (
+              <Card style={styles.accueilCarte}>
+                <Text style={styles.message}>{t('opportunites.perimees')}</Text>
+                <GhostButton label={t('opportunites.relire')} onPress={relireOffres} />
+              </Card>
+            )}
             {/* CATEGORIES-OPPORTUNITES-1 (founder, 2026-08-23) → RAYONS-CHIPS-
                 CHOISIS-1 (2026-09-16) — the rayons row: « Tout » + one chip per
                 rayon SHE chose (her book's order), or, with no choice made, per
@@ -3384,14 +3503,36 @@ function AppSession({ fin, pile, onFin }: {
                 ))}
               </ScrollView>
             )}
-            {/* THE HONEST EMPTY STATE — shown while loading resolves to nothing,
-                when nothing is published, and when the wire is unconfigured or
-                unreachable. Deliberately ONE state for all of them: the reseller
-                gets an honest screen, never a diagnosis. The WHY is operator-
-                facing and lives on the service's `diagnostic`, which this app
-                never reads. */}
-            {offresPourElle.length === 0 ? (
-              feed === undefined ? null : (
+            {/* REDESIGN-R4 R13 — THE EMPTY STATES SAY WHICH EMPTY THIS IS, each
+                with the one act that helps: still reading; could not read (and
+                « Réessayer »); nothing published for anyone; nothing in HER
+                rayons (« Modifier mes rayons »); nothing in the chosen rayon
+                (« Voir tous les produits »); nothing with her filters, or for her
+                search (each with its own way back). A failed read is never told
+                as « no products » — the R10 rule. The WHY of a failure stays
+                operator-facing on the service's diagnostic. */}
+            {feed === undefined ? (
+              <Text style={styles.noteLine}>{t('opportunites.chargement')}</Text>
+            ) : offresPourElle.length === 0 ? (
+              feed.status === 'unavailable' ? (
+                <>
+                  <EmptyState
+                    glyph={<IconProduits size={dimension.iconSizePx.emptyState} color={sharedColour.sub} />}
+                    title={t('opportunites.illisible')}
+                    hint={t('opportunites.illisible_aide')}
+                  />
+                  <SecondaryButton label={t('opportunites.relire')} onPress={relireOffres} />
+                </>
+              ) : offers.length > 0 ? (
+                <>
+                  <EmptyState
+                    glyph={<IconProduits size={dimension.iconSizePx.emptyState} color={sharedColour.sub} />}
+                    title={t('opportunites.rayons_vides')}
+                    hint={t('opportunites.rayons_vides_aide')}
+                  />
+                  <SecondaryButton label={t('opportunites.modifier_rayons')} onPress={() => go('profil-rayons')} />
+                </>
+              ) : (
                 <EmptyState
                   glyph={<IconProduits size={dimension.iconSizePx.emptyState} color={sharedColour.sub} />}
                   title={t('opportunites.vide')}
@@ -3402,21 +3543,48 @@ function AppSession({ fin, pile, onFin }: {
               /* RAYONS-CHIPS-CHOISIS-1 — a chosen rayon with no product on the
                  feed today: its chip stays, and the grid says so by name,
                  never a blank under a chip she can press. */
-              <EmptyState
-                glyph={<IconProduits size={dimension.iconSizePx.emptyState} color={sharedColour.sub} />}
-                title={tf('opportunites.rayon_vide', { rayon: labelCategorie(catActive) })}
-                hint={t('opportunites.rayon_vide_aide')}
-              />
+              <>
+                <EmptyState
+                  glyph={<IconProduits size={dimension.iconSizePx.emptyState} color={sharedColour.sub} />}
+                  title={tf('opportunites.rayon_vide', { rayon: labelCategorie(catActive) })}
+                  hint={t('opportunites.rayon_vide_aide')}
+                />
+                <SecondaryButton label={t('opportunites.voir_tout')} onPress={() => setCatFiltre(null)} />
+                <GhostButton label={t('opportunites.modifier_rayons')} onPress={() => go('profil-rayons')} />
+              </>
+            ) : offresAffichees.length === 0 ? (
+              rechercheOpp.trim() !== '' ? (
+                <>
+                  <EmptyState
+                    glyph={<IconProduits size={dimension.iconSizePx.emptyState} color={sharedColour.sub} />}
+                    title={tf('opportunites.recherche_vide', { q: rechercheOpp.trim() })}
+                    hint={t(nFiltres > 0 ? 'opportunites.recherche_aide_filtres' : 'opportunites.recherche_aide')}
+                  />
+                  <SecondaryButton label={t('opportunites.recherche_effacer')} onPress={() => setRechercheOpp('')} />
+                  {/* A filter can be what hides the match: its own way back too (verifier minor). */}
+                  {nFiltres > 0 && <GhostButton label={t('filtres.reinitialiser')} onPress={() => setFiltresOpp(FILTRES_AUCUNS)} />}
+                </>
+              ) : (
+                <>
+                  <EmptyState
+                    glyph={<IconProduits size={dimension.iconSizePx.emptyState} color={sharedColour.sub} />}
+                    title={t('opportunites.filtres_vides')}
+                    hint=""
+                  />
+                  <SecondaryButton label={t('filtres.reinitialiser')} onPress={() => setFiltresOpp(FILTRES_AUCUNS)} />
+                </>
+              )
             ) : (
               <View style={styles.oppColumns} onLayout={(e) => { grilleY.current = e.nativeEvent.layout.y; recalculerClipActif(); }}>
                 {([0, 1] as const).map((col) => (
                   <View key={col} style={styles.oppColumn}>
-                    {offresFiltrees.filter((_, i) => i % 2 === col).map((item) => (
+                    {offresAffichees.filter((_, i) => i % 2 === col).map((item) => (
                       <OppTile
                         key={item.productVersionId}
                         item={item}
                         net={viewOfOffer(item).net}
                         deja={dejaDansVitrine(item.productVersionId)}
+                        attente={ajoutsEnAttente.has(item.productVersionId)}
                         actif={clipActif === item.productVersionId}
                         onOuvrir={ouvrirFiche}
                         onMesure={mesurerTuile}
@@ -3431,11 +3599,11 @@ function AppSession({ fin, pile, onFin }: {
 
         {/* FICHE (frame 03 / HANDOFF §4 L72, RE-SCOPED add-only per founder redirect):
             art héro 170 · titre 24 · identity note · protections chips · sticky CTA
-            « Ajouter à ma vitrine ». The marge CARD + slider + waterfall lines are
-            REMOVED — the markup now lives on Ma Vitrine (per product). Money here is
-            ONE display-only line « Gagnez ≈ {net} net » at the default markup, same
-            as the Opportunités row (net-first; gross never shown). Diaspora/PackLab
-            special cards are gated (Law #8) — omitted pending an explicit override. */}
+            « Ajouter à ma vitrine ». REDESIGN-R4 R14 (founder card « Keep her
+            gain first »): her net first, « Gagnez ≈ {net} net », then the labelled
+            lines under it and the R16 sheet for the amount she adds (net-first;
+            gross never shown). Diaspora/PackLab special cards are gated (Law #8) —
+            omitted pending an explicit override. */}
         {/* BROWSE-SUPPLY-1 — the fiche now opens from a LIVE offer, because
             Opportunités is live and a tap that led nowhere would be a dead end. The
             layout is unchanged; only its source is. `ficheId` is now a
@@ -3451,19 +3619,16 @@ function AppSession({ fin, pile, onFin }: {
             // added » flag nobody read, inside the very block whose subject is
             // now already-added. `dejaDansVitrine` answers that question for
             // real; a dead one beside it would only mislead. Verifier minor.)
+            // REDESIGN-R4 R17 — an add the service just CONFIRMED counts as in
+            // her vitrine at once, before her shop's re-read lands.
+            const ajouteIci =
+              issueAjout !== null && issueAjout.pid === opp.productVersionId && !ajoutsEnAttente.has(opp.productVersionId);
+            const dansVitrine = ajouteIci || dejaDansVitrine(opp.productVersionId);
             return (
               <ScrollView
-              ref={ficheScroll}
               style={styles.screenScroll}
               contentContainerStyle={styles.scrollBody}
               showsVerticalScrollIndicator={false}
-              // CLAVIER-MARGE — iOS insets this scroll by the keypad and brings the
-              // FOCUSED field into view; the money card sits mid-scroll, so scrolling
-              // to the end would not have found it.
-              automaticallyAdjustKeyboardInsets
-              // …and her NEXT tap lands on « Ajouter à ma vitrine » instead of being
-              // spent dismissing the keypad.
-              keyboardShouldPersistTaps="handled"
             >
                 {/* the vérifié badge language (§4 L72 tier pill) */}
                 <View style={styles.ficheTierRow}>
@@ -3542,13 +3707,21 @@ function AppSession({ fin, pile, onFin }: {
                 {/* titre 24 + identity note — the vendor stays hidden */}
                 <Text style={styles.ficheTitle}>{opp.productName}</Text>
                 <Text style={styles.ficheIdentity}>{t('fiche.identity_note')}</Text>
+                {/* REDESIGN-R4 R15 — the photographs, named as an action beside
+                    the cover tap (a tap on a picture is not a door everyone sees). */}
+                {opp.assetRefs.length > 0 && (
+                  <GhostButton
+                    label={t('galerie.ouvrir')}
+                    onPress={() => setGallery({ name: opp.productName, refs: opp.assetRefs, startAt: ficheHeroIdx })}
+                  />
+                )}
                 {/* RESELLER-UX-1 item 2 — THE MONEY, STRUCTURED (founder walk: base
                     price visible, less confusing). NET FIRST — her gain stays the
                     loudest figure on the screen (SP-I04/I12; gross never shown) —
-                    then ONE card with the three lines she reasons over, each named:
-                    what it costs (Prix de base), what she adds (the typable control),
-                    what the cliente pays (Prix cliente, live). Cause and effect in
-                    three labelled rows instead of one floating estimate. */}
+                    then REDESIGN-R4 R14's card « Votre offre » with the four lines
+                    she reasons over, each named: Prix de base, Commission incluse,
+                    Vous ajoutez, Prix cliente hors livraison. The amount she adds
+                    is changed in its own sheet (R16), not typed on this page. */}
                 {/* THE ESTIMATE AND THE MARGE ROWS ARE A QUOTE FOR ADDING — they
                     belong to a product she has NOT added yet, and on a product she
                     HAS they would be a claim about a live listing this app cannot
@@ -3578,25 +3751,75 @@ function AppSession({ fin, pile, onFin }: {
                     precede « prix cliente ». Putting the déjà card first moved a
                     `prix_base` above `gagnez` and turned that pin red. The pin was
                     right and the layout was wrong way round; net stays first. */}
-                {!dejaDansVitrine(opp.productVersionId) ? (
+                {/* REDESIGN-R4 R14 — « Votre offre »: her gain stays the first and
+                    loudest figure (founder card 2026-12-14 « Keep her gain first »),
+                    then every line of the price NAMED — the base, the commission
+                    already inside it, her marge, the price the cliente pays before
+                    delivery — and the plain word that the gain is an estimate, not
+                    money received. Her marge changes in its own sheet (R16), so no
+                    half-typed figure can ride an add. */}
+                {!dansVitrine ? (
                   <>
                     <Text style={styles.ficheGagnez}>{tf('opportunity.gagnez', { amount: formatFcfa(viewOfOffer(opp).net) })}</Text>
+                    {/* R19 — terms that moved under her tap, said under her gain
+                        (her card « Keep her gain first »: no figure above it,
+                        before/now included) and above the new lines, with the
+                        amount she adds kept and the way back. */}
+                    {ficheChangee !== null && ficheChangee.pid === opp.productVersionId && (
+                      <Card style={styles.accueilCarte}>
+                        <Text style={styles.cardTitle}>{t('fiche.change_titre')}</Text>
+                        {ficheChangee.c.base !== undefined && (
+                          <Text style={styles.message}>
+                            {tf('fiche.change_base', { avant: formatFcfa(ficheChangee.c.base.avant), apres: formatFcfa(ficheChangee.c.base.apres) })}
+                          </Text>
+                        )}
+                        {ficheChangee.c.commission !== undefined && (
+                          <Text style={styles.message}>
+                            {tf('fiche.change_commission', { avant: formatFcfa(ficheChangee.c.commission.avant), apres: formatFcfa(ficheChangee.c.commission.apres) })}
+                          </Text>
+                        )}
+                        {ficheChangee.c.epuise === true && <Text style={styles.message}>{t('fiche.change_epuise')}</Text>}
+                        <Text style={styles.noteLine}>{tf('fiche.change_choix', { amount: formatFcfa(viewOfOffer(opp).markup) })}</Text>
+                        {viewOfOffer(opp).markup > viewOfOffer(opp).cap && (
+                          <Text style={styles.noteLine}>{t('fiche.change_plafond')}</Text>
+                        )}
+                        <GhostButton label={t('fiche.retour_produits')} onPress={back} />
+                      </Card>
+                    )}
                     <Card style={styles.ficheMoneyCard}>
-                      <View style={styles.margeHeadRow}>
-                        <Overline>{t('fiche.prix_base')}</Overline>
-                        <Text style={styles.margeAmount}>{formatFcfa(opp.basePrice)}</Text>
+                      <Text style={styles.cardTitle}>{t('fiche.offre_titre')}</Text>
+                      <View style={styles.ficheLigne}>
+                        <Text style={styles.ficheLigneLibelle}>{t('fiche.prix_base')}</Text>
+                        <Text style={styles.ficheLigneMontant}>{formatFcfa(opp.basePrice)}</Text>
                       </View>
-                      <MarkupControl
-                        onFocusField={leverFiche}
-                        value={viewOfOffer(opp).markup}
-                        cap={viewOfOffer(opp).cap}
-                        onChange={(m) => setMarkups((prev) => ({ ...prev, [opp.productVersionId]: m }))}
-                      />
-                      <View style={styles.margeHeadRow}>
-                        <Overline>{t('fiche.prix_cliente')}</Overline>
-                        <Text style={styles.margeAmount}>{formatFcfa(viewOfOffer(opp).client)}</Text>
+                      <View style={styles.ficheLigne}>
+                        <Text style={styles.ficheLigneLibelle}>{t('fiche.commission')}</Text>
+                        <Text style={styles.ficheLigneMontant}>{formatFcfa(opp.resellerCommission)}</Text>
                       </View>
+                      <View style={styles.ficheLigne}>
+                        <Text style={styles.ficheLigneLibelle}>{t('fiche.marge_titre')}</Text>
+                        <Text style={styles.ficheLigneMontant}>{formatFcfa(viewOfOffer(opp).markup)}</Text>
+                      </View>
+                      <View style={styles.ficheLigne}>
+                        <Text style={styles.ficheLigneLibelle}>{t('fiche.prix_cliente_hl')}</Text>
+                        <Text style={styles.ficheLigneMontant}>{formatFcfa(viewOfOffer(opp).client)}</Text>
+                      </View>
+                      {/* Asleep while an add is on its way: the amount that add
+                          carries is the one on screen now, and a change typed
+                          meanwhile would not ride it (verifier minor). */}
+                      <SecondaryButton label={t('fiche.modifier_marge')} disabled={publishing} onPress={() => setMargeOuverte(true)} />
                     </Card>
+                    <Text style={styles.noteLine}>{t('fiche.gain_note')}</Text>
+                    {/* R16 — the marge sheet, for THIS product. Applying writes
+                        the same per-product marge the vitrine card writes. */}
+                    <FeuilleMarge
+                      ouverte={margeOuverte ? { nom: opp.productName, base: opp.basePrice, commission: opp.resellerCommission, marge: viewOfOffer(opp).markup } : null}
+                      onAppliquer={(m) => {
+                        setMarkups((prev) => ({ ...prev, [opp.productVersionId]: m }));
+                        setMargeOuverte(false);
+                      }}
+                      onAnnuler={() => setMargeOuverte(false)}
+                    />
                   </>
                 ) : (
                   <Card style={styles.ficheMoneyCard}>
@@ -3612,15 +3835,53 @@ function AppSession({ fin, pile, onFin }: {
                   <StatusChip tone="muted" label={t('fiche.chip_refus')} />
                 </View>
                 {/* DÉJÀ-DANS-MA-VITRINE — the fiche of a product she already has
-                    offers the way IN, never a second add. The state is said first
-                    (« c'est déjà à vous »), then the one action that is true here:
-                    go and see it. Same rule as everywhere on this app — one primary
-                    action per screen, and it must be one that can succeed. */}
-                {dejaDansVitrine(opp.productVersionId) ? (
-                  <>
-                    <Text style={styles.noteLine}>{t(ajoutsEnAttente.has(opp.productVersionId) ? 'fiche.attente' : 'fiche.deja')}</Text>
-                    <PrimaryButton label={t('fiche.cta_voir')} onPress={() => toHub('vitrine')} />
-                  </>
+                    offers the way IN, never a second add. REDESIGN-R4 R17/R18
+                    (founder card 2026-12-14) — and right after her add it says
+                    what happened, on this page: « Produit ajouté » for a write
+                    the service confirmed (her vitrine, or share it now), or
+                    « Ajout en attente » for one kept on her phone (not in her
+                    shop yet, leaving by itself). One primary action each, and
+                    one that can succeed. */}
+                {dansVitrine ? (
+                  ajouteIci && issueAjout !== null ? (
+                    <Card style={styles.accueilCarte}>
+                      <View style={styles.ficheIssueTete}>
+                        <IconCoche size={dimension.iconSizePx.badge} color={sharedColour.okFg} />
+                        <Text style={styles.cardTitle}>{t(issueAjout.titre)}</Text>
+                      </View>
+                      <Text style={styles.message}>{t(issueAjout.phrase)}</Text>
+                      <PrimaryButton label={t('fiche.cta_voir')} onPress={() => toHub('vitrine')} />
+                      <SecondaryButton label={t('fiche.partager_produit')} onPress={() => partagerDepuisCarte(opp.productVersionId)} />
+                    </Card>
+                  ) : ajoutsEnAttente.has(opp.productVersionId) ? (
+                    <Card style={styles.accueilCarte}>
+                      <Text style={styles.cardTitle}>{t('fiche.attente_titre')}</Text>
+                      <View style={styles.ficheEncart}>
+                        <Text style={styles.ficheEncartTexte}>{t('fiche.attente')}</Text>
+                      </View>
+                      <View style={styles.ficheLigne}>
+                        <Text style={styles.ficheLigneLibelle}>{t('fiche.ligne_produit')}</Text>
+                        <Text style={styles.ficheLigneMontant} numberOfLines={2}>{opp.productName}</Text>
+                      </View>
+                      <View style={styles.ficheLigne}>
+                        <Text style={styles.ficheLigneLibelle}>{t('fiche.ligne_etat')}</Text>
+                        <Text style={styles.ficheLigneMontant}>{t('fiche.etat_attente')}</Text>
+                      </View>
+                      {liveStorefront !== null && liveStorefront !== undefined && liveStorefront.name.trim() !== '' && (
+                        <View style={styles.ficheLigne}>
+                          <Text style={styles.ficheLigneLibelle}>{t('fiche.ligne_boutique')}</Text>
+                          <Text style={styles.ficheLigneMontant} numberOfLines={2}>{liveStorefront.name}</Text>
+                        </View>
+                      )}
+                      <PrimaryButton label={t('fiche.cta_voir')} onPress={() => toHub('vitrine')} />
+                      <GhostButton label={t('fiche.continuer')} onPress={back} />
+                    </Card>
+                  ) : (
+                    <>
+                      <Text style={styles.noteLine}>{t('fiche.deja')}</Text>
+                      <PrimaryButton label={t('fiche.cta_voir')} onPress={() => toHub('vitrine')} />
+                    </>
+                  )
                 ) : (
                   <>
                     <PrimaryButton
@@ -3652,6 +3913,20 @@ function AppSession({ fin, pile, onFin }: {
               </ScrollView>
             );
           })(ficheOffer)}
+
+        {/* REDESIGN-R4 R19 — the product left the list (the read before her
+            add, or any re-read, no longer carries it): the page says so and
+            offers the way back, never a blank screen. */}
+        {screen === 'fiche' && ficheOffer === undefined && (
+          <ScrollView style={styles.screenScroll} contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+            <EmptyState
+              glyph={<IconProduits size={dimension.iconSizePx.emptyState} color={sharedColour.sub} />}
+              title={t('fiche.retire')}
+              hint={t('fiche.retire_aide')}
+            />
+            <SecondaryButton label={t('fiche.retour_produits')} onPress={back} />
+          </ScrollView>
+        )}
 
         {/* MA VITRINE (frame L239–267): title « Ma vitrine » 28/800 + name + vérifié,
             the œil → aperçu-cliente, the Privée/Publique toggle (the seam's
@@ -4274,6 +4549,19 @@ function AppSession({ fin, pile, onFin }: {
       {/* RESELLER-UX-2 — every product photo's full gallery (fiche héro + Ma
           Vitrine card both open it; refs carry the hero AND the proof shot). */}
       <PhotoGallery product={gallery} onClose={() => setGallery(null)} />
+      {/* REDESIGN-R4 R12 — the filters sheet over Opportunités; the list
+          behind keeps its place whatever she does here. */}
+      <FeuilleFiltres
+        ouverte={filtresOuverts ? { rayon: catActive, filtres: filtresOpp } : null}
+        rayons={categoriesOpp}
+        libelle={labelCategorie}
+        onAppliquer={(choix) => {
+          setCatFiltre(choix.rayon);
+          setFiltresOpp(choix.filtres);
+          setFiltresOuverts(false);
+        }}
+        onAnnuler={() => setFiltresOuverts(false)}
+      />
 
       {/**
         * BANDEAUX-RETIRÉS (founder order 2026-08-14): « On Shop+ remove the
@@ -4406,6 +4694,14 @@ const styles = StyleSheet.create({
   },
   // RESELLER-UX-1 item 2 — the one money card on the fiche: three named rows.
   ficheMoneyCard: { gap: spacing.sm },
+  // REDESIGN-R4 R14/R18 — a named line of « Votre offre » (label left, figure
+  // right), the waiting card's calm notice, and the receipt's check + title.
+  ficheLigne: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, minHeight: touch.minTargetPx, borderBottomWidth: interaction.hairline.medium, borderBottomColor: sharedColour.hairline },
+  ficheLigneLibelle: { flex: 1, color: sharedColour.body, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size) },
+  ficheLigneMontant: { flexShrink: 1, textAlign: 'right', color: sharedColour.ink, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.body.size), fontWeight: w(t2.scale.row.wght), fontVariant: ['tabular-nums'] },
+  ficheEncart: { backgroundColor: sharedColour.warnBg, borderRadius: rmax(radius.buttonSecondary), padding: spacing.md },
+  ficheEncartTexte: { color: sharedColour.warnFg, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.body.size), fontWeight: w(t2.scale.row.wght) },
+  ficheIssueTete: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   tileName: { color: sharedColour.ink, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.row.size), fontWeight: w(t2.scale.row.wght) },
   tilePrice: {
     color: shopColour.deep,
@@ -4529,6 +4825,9 @@ const styles = StyleSheet.create({
   // Shared in-content screen heading (Bricolage 800/28) — the display type lands.
   screenTitle: { color: sharedColour.ink, fontFamily: DISPLAY_FAMILY, fontSize: t2.scale.screen.size, fontWeight: w(t2.scale.screen.wght) },
   oppHead: { gap: spacing.xs, paddingBottom: spacing.md },
+  // REDESIGN-R4 R11 — the search field and the « Filtres » chip on one row.
+  oppOutils: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginBottom: spacing.sm },
+  oppRecherche: { flex: 1 },
   oppSub: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size) },
   // The compact row — STILL the ventes/detail row idiom (those screens list
   // transactions, not photography; their small art goes through `artTile`).

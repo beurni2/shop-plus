@@ -124,7 +124,12 @@ describe('« Ajouter à ma vitrine » meets the ceiling: kept, waiting, and sent
     await laisserPasser(screen);
     expect(p.refus, 'the tap reached the door and met the ceiling').toEqual(['/listings']);
     expect(screen.shows('Ce n’est pas enregistré. Rien n’a changé.'), 'a ceiling is not a refusal').toBe(false);
-    expect(screen.shows('L’ajout de Bazin riche est gardé sur votre téléphone.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    // PIN EVOLVED (redesign R18, founder card 2026-12-14 « Show "Produit
+    // ajouté" »): the kept add is said on the product page itself; the
+    // waiting card is one tap away, on Ma Vitrine.
+    expect(screen.shows('Ajout en attente'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await screen.press('Voir dans ma vitrine');
+    await laisserPasser(screen);
     expect(screen.shows('En attente d’envoi')).toBe(true);
     expect(screen.canPress('Envoyer maintenant')).toBe(true);
     expect(svc.curated, 'nothing was written behind the ceiling').toEqual([]);
@@ -159,6 +164,8 @@ describe('« Ajouter à ma vitrine » meets the ceiling: kept, waiting, and sent
     await screen.press('Bazin riche');
     reseau.mort = true;
     await screen.press('Ajouter à ma vitrine');
+    await laisserPasser(screen);
+    await screen.press('Voir dans ma vitrine'); // R18: she stays on the product
     await laisserPasser(screen);
     expect(screen.shows('En attente d’envoi')).toBe(true);
 

@@ -95,6 +95,12 @@ describe('P6 — her waiting list could not be read', () => {
     await screen.press('Ajouter à ma vitrine');
     await screen.settle();
     await screen.settle();
+    // PIN EVOLVED (redesign R18, founder card 2026-12-14 « Show "Produit
+    // ajouté" »): a kept add leaves her on the product, which says it waits;
+    // « Voir dans ma vitrine » takes her to the waiting card.
+    expect(screen.shows('Ajout en attente'), 'the product page says it waits').toBe(true);
+    await screen.press('Voir dans ma vitrine');
+    await screen.settle();
     expect(screen.shows('En attente d’envoi'), 'the add waits').toBe(true);
     expect(screen.shows(PERDUE), 'and the sentence does not come back').toBe(false);
     screen.unmount();
