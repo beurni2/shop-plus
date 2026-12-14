@@ -74,7 +74,7 @@ describe('DECOUVERTE-RETIREE-1 — Ma Vitrine has no privée/publique toggle; th
       const svc = service(discoverable);
       const fils = wire(svc.routes);
       const screen = await mountApp();
-      await screen.press('Ma Vitrine');
+      await screen.press('Boutique');
 
       expect(screen.shows('Bazin riche'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
       expect(screen.shows('Publique'), 'the toggle label must be gone').toBe(false);

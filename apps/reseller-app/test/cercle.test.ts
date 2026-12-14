@@ -370,7 +370,7 @@ describe('REACHABILITY — a screen nobody mounts fails here (the C-ENT lesson)'
     expect(order).toEqual(['accueil', 'opportunites', 'vitrine', 'gains', 'profil']);
     // The tab is RETIRED, not renamed — neither the row nor its catalog key survive.
     expect(dock).not.toContain('nav.tab_cercle');
-    expect(catalog.find((e) => e.key === 'nav.tab_vitrine')!.fr).toBe('Ma Vitrine');
+    expect(catalog.find((e) => e.key === 'nav.tab_vitrine')!.fr).toBe('Boutique');
     expect(catalog.find((e) => e.key === 'nav.tab_cercle')).toBeUndefined();
     // …and the Profil row that replaced it is closed too (CERCLE-FERME-1).
     expect(app).not.toMatch(/onCercle/);

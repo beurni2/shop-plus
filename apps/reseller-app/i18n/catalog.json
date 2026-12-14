@@ -199,13 +199,13 @@
  },
  {
   "key": "filtres.deja",
-  "fr": "Déjà dans ma vitrine",
+  "fr": "Déjà dans ma boutique",
   "register": "neutral",
   "screenClass": "label"
  },
  {
   "key": "filtres.deja_choix",
-  "fr": "Cacher ceux de ma vitrine",
+  "fr": "Cacher ceux de ma boutique",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -223,7 +223,7 @@
  },
  {
   "key": "vitrine.title",
-  "fr": "Ma vitrine",
+  "fr": "Ma boutique",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -391,13 +391,13 @@
  },
  {
   "key": "ventes.vide_hint",
-  "fr": "Partagez votre vitrine — c'est elle qui remplit cette page.",
+  "fr": "Partagez votre boutique — c'est elle qui remplit cette page.",
   "register": "selling",
   "screenClass": "selling_surface"
  },
  {
   "key": "ventes.vide_action",
-  "fr": "PARTAGER MA VITRINE",
+  "fr": "Voir ma boutique",
   "register": "selling",
   "screenClass": "label"
  },
@@ -445,7 +445,7 @@
  },
  {
   "key": "share.qr_blurb",
-  "fr": "Votre cliente scanne — elle arrive sur votre vitrine. La vente vous revient.",
+  "fr": "Votre cliente scanne — elle arrive dans votre boutique. La vente vous revient.",
   "register": "selling",
   "screenClass": "selling_surface"
  },
@@ -475,7 +475,7 @@
  },
  {
   "key": "accueil.sans_boutique",
-  "fr": "Créez votre boutique dans « Ma Vitrine ».",
+  "fr": "Créez votre boutique : touchez « Boutique », en bas.",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -673,7 +673,7 @@
  },
  {
   "key": "fiche.identity_note",
-  "fr": "Vous vendez sous votre vitrine. Le nom du vendeur n'est jamais montré à la cliente.",
+  "fr": "Vous vendez sous le nom de votre boutique. Le nom du vendeur n'est jamais montré à la cliente.",
   "register": "selling",
   "screenClass": "selling_surface"
  },
@@ -709,7 +709,7 @@
  },
  {
   "key": "marge.incertain",
-  "fr": "Nouveau prix envoyé. Rouvrez Ma vitrine pour le voir.",
+  "fr": "Nouveau prix envoyé. Rouvrez « Boutique » pour le voir.",
   "register": "money",
   "screenClass": "status"
  },
@@ -739,25 +739,25 @@
  },
  {
   "key": "fiche.cta",
-  "fr": "Ajouter à ma vitrine",
+  "fr": "Ajouter à ma boutique",
   "register": "neutral",
   "screenClass": "label"
  },
  {
   "key": "fiche.cta_voir",
-  "fr": "Voir dans ma vitrine",
+  "fr": "Voir dans ma boutique",
   "register": "neutral",
   "screenClass": "label"
  },
  {
   "key": "fiche.deja",
-  "fr": "Ce produit est déjà dans votre vitrine.",
+  "fr": "Ce produit est déjà dans votre boutique.",
   "register": "selling",
   "screenClass": "status"
  },
  {
   "key": "vitrine.sous_titre",
-  "fr": "Les clientes voient votre vitrine, vos prix, votre nom. Jamais les vendeurs.",
+  "fr": "Les clientes voient votre boutique, vos prix, votre nom. Jamais les vendeurs.",
   "register": "selling",
   "screenClass": "selling_surface"
  },
@@ -787,7 +787,7 @@
  },
  {
   "key": "partager.message_produit",
-  "fr": "Regardez « {nom} » sur ma vitrine : {url}",
+  "fr": "Regardez « {nom} » dans ma boutique : {url}",
   "register": "selling",
   "screenClass": "label"
  },
@@ -799,7 +799,7 @@
  },
  {
   "key": "partager.indisponible",
-  "fr": "Ouvrez un produit dans « Ma Vitrine », puis touchez « Partager ».",
+  "fr": "Ouvrez un produit dans « Boutique », puis touchez « Partager ».",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -811,13 +811,13 @@
  },
  {
   "key": "partager.message",
-  "fr": "Ma vitrine Shop+ : {url}",
+  "fr": "Ma boutique sur Shop+ : {url}",
   "register": "selling",
   "screenClass": "label"
  },
  {
   "key": "nav.tab_vitrine",
-  "fr": "Ma Vitrine",
+  "fr": "Boutique",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -2959,25 +2959,25 @@
  },
  {
   "key": "fiche.publier.ajoute",
-  "fr": "C’est ajouté à votre vitrine.",
+  "fr": "C’est ajouté à votre boutique.",
   "register": "selling",
   "screenClass": "instruction"
  },
  {
   "key": "fiche.publier.deja",
-  "fr": "Ce produit était déjà dans votre vitrine. Le montant que vous ajoutez n’a pas changé.",
+  "fr": "Ce produit était déjà dans votre boutique. Le montant que vous ajoutez n’a pas changé.",
   "register": "money",
   "screenClass": "instruction"
  },
  {
   "key": "fiche.publier.retour",
-  "fr": "C’est de retour dans votre vitrine, au montant que vous aviez ajouté.",
+  "fr": "C’est de retour dans votre boutique, au montant que vous aviez ajouté.",
   "register": "money",
   "screenClass": "instruction"
  },
  {
   "key": "fiche.publier.pas_de_boutique",
-  "fr": "Créez d’abord votre boutique : ouvrez Ma Vitrine, puis « Personnaliser ma boutique ».",
+  "fr": "Créez d’abord votre boutique : ouvrez « Boutique », puis « Personnaliser ma boutique ».",
   "register": "neutral",
   "screenClass": "instruction"
  },
@@ -3253,13 +3253,13 @@
  },
  {
   "key": "fiche.retour_titre",
-  "fr": "De retour dans votre vitrine",
+  "fr": "De retour dans votre boutique",
   "register": "selling",
   "screenClass": "status"
  },
  {
   "key": "fiche.deja_titre",
-  "fr": "Déjà dans votre vitrine",
+  "fr": "Déjà dans votre boutique",
   "register": "neutral",
   "screenClass": "status"
  },
@@ -3373,7 +3373,7 @@
  },
  {
   "key": "opportunites.deja",
-  "fr": "Déjà dans ma vitrine",
+  "fr": "Déjà dans ma boutique",
   "register": "neutral",
   "screenClass": "status"
  },
@@ -4099,7 +4099,7 @@
  },
  {
   "key": "vitrine.retirer",
-  "fr": "Retirer de ma vitrine",
+  "fr": "Retirer de ma boutique",
   "register": "selling",
   "screenClass": "label"
  },
@@ -4123,7 +4123,7 @@
  },
  {
   "key": "vitrine.retirer_incertain",
-  "fr": "Retiré, mais votre boutique n'a pas répondu. Rouvrez Ma vitrine pour voir.",
+  "fr": "Retiré, mais la réponse n'est pas arrivée. Rouvrez « Boutique » pour voir.",
   "register": "selling",
   "screenClass": "general"
  },
@@ -4327,13 +4327,13 @@
  },
  {
   "key": "attente.envoye_un",
-  "fr": "Envoyé. Votre vitrine est à jour.",
+  "fr": "Envoyé. Votre boutique est à jour.",
   "register": "selling",
   "screenClass": "status"
  },
  {
   "key": "attente.envoyes_n",
-  "fr": "{n} envois passés. Votre vitrine est à jour.",
+  "fr": "{n} envois passés. Votre boutique est à jour.",
   "register": "selling",
   "screenClass": "status"
  },
@@ -4393,7 +4393,7 @@
  },
  {
   "key": "attente.envoye_incertain",
-  "fr": "Envoyé, mais votre boutique n’a pas répondu. Rouvrez Ma vitrine pour voir.",
+  "fr": "Envoyé, mais la réponse n’est pas arrivée. Rouvrez « Boutique » pour voir.",
   "register": "selling",
   "screenClass": "status"
  },
@@ -4417,13 +4417,13 @@
  },
  {
   "key": "attente.boutique_ancienne_attend",
-  "fr": "C’est enregistré. Votre téléphone garde encore d’anciens changements : ils repartiront tout seuls et remplaceront ceux-ci. Annulez-les dans Ma vitrine si vous n’en voulez plus.",
+  "fr": "C’est enregistré. Votre téléphone garde encore d’anciens changements : ils repartiront tout seuls et remplaceront ceux-ci. Annulez-les dans « Boutique » si vous n’en voulez plus.",
   "register": "neutral",
   "screenClass": "status"
  },
  {
   "key": "attente.retrait_encore",
-  "fr": "Votre téléphone garde encore le retrait de {nom} : il repartira tout seul et l’enlèvera de votre vitrine. Touchez « Annuler le retrait » si vous voulez le garder.",
+  "fr": "Votre téléphone garde encore le retrait de {nom} : il repartira tout seul et l’enlèvera de votre boutique. Touchez « Annuler le retrait » si vous voulez le garder.",
   "register": "neutral",
   "screenClass": "status"
  },

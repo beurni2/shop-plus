@@ -106,7 +106,7 @@ describe('EN-LIGNE-1 — her app tells the truth about a closed shop, and opens 
     const { IconCoche } = await import('../src/ui/icons');
     expect(screen.tree.root.findAllByType(IconCoche), 'no mark icon either').toHaveLength(0);
 
-    await screen.press('Ma Vitrine', 0);
+    await screen.press('Boutique', 0);
     await screen.settle();
     const vitrine = screen.texts().join(' | ');
     expect(vitrine, 'Ma Vitrine names her shop').toContain(NOM);
@@ -153,7 +153,7 @@ describe('EN-LIGNE-1 — her app tells the truth about a closed shop, and opens 
     const w = wire(monde(false));
     const screen = await mountApp();
     await screen.settle();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     await screen.press('Personnaliser ma boutique');
     await screen.settle();
@@ -198,7 +198,7 @@ describe('EN-LIGNE-1 — her app tells the truth about a closed shop, and opens 
     ]);
     const screen = await mountApp();
     await screen.settle();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     await screen.press('Personnaliser ma boutique');
     await screen.settle();
@@ -233,7 +233,7 @@ describe('EN-LIGNE-1 — her app tells the truth about a closed shop, and opens 
     await screen.settle();
     expect(screen.texts().join(' | ')).toContain('En ligne');
     ouverte = false; // unpublished elsewhere, mid-session
-    await screen.press('Ma Vitrine', 0);
+    await screen.press('Boutique', 0);
     await screen.settle();
     await screen.settle();
     expect(screen.texts().join(' | '), 'Ma Vitrine re-read her shop: no mark').not.toContain('En ligne');

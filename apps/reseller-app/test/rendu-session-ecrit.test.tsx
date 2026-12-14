@@ -73,8 +73,8 @@ async function ajouterAuVitrine(fils: ReturnType<typeof wire>) {
   await screen.press('Opportunités');
   expect(screen.shows('Bazin riche'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
   await screen.press('Bazin riche');
-  expect(screen.canPress('Ajouter à ma vitrine')).toBe(true);
-  await screen.press('Ajouter à ma vitrine');
+  expect(screen.canPress('Ajouter à ma boutique')).toBe(true);
+  await screen.press('Ajouter à ma boutique');
   await screen.settle();
   const publie = fils.calls.find((c) => c.path === '/listings' && c.method === 'POST');
   expect(publie, `the publish never left the phone; calls: ${JSON.stringify(fils.calls.map((c) => c.path))}`).toBeDefined();

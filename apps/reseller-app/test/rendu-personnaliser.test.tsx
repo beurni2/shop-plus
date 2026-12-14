@@ -65,7 +65,7 @@ async function surPersonnaliser() {
   wire(routes);
   const screen = await mountApp();
   await screen.settle();
-  await screen.press('Ma Vitrine');
+  await screen.press('Boutique');
   await screen.settle();
   await screen.press('Personnaliser ma boutique');
   // DECOUVERTE-RETIREE-1 (verifier NOTE, closed): the K1 pill reads the wire's

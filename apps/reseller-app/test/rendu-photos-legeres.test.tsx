@@ -64,7 +64,7 @@ async function surCouverturePortrait(routes: Route[] = service()) {
   const w = wire(routes);
   const screen = await mountApp();
   await screen.settle();
-  await screen.press('Ma Vitrine');
+  await screen.press('Boutique');
   await screen.settle();
   await screen.press('Personnaliser ma boutique');
   await screen.settle();

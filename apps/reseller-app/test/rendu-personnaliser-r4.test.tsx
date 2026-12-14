@@ -108,7 +108,7 @@ async function surPersonnaliser(porte: Porte, extra: Record<string, unknown> = {
   const m = monde(porte, extra);
   wire(m.routes);
   const screen = await mountApp();
-  await screen.press('Ma Vitrine');
+  await screen.press('Boutique');
   await laisser(screen);
   await screen.press('Personnaliser ma boutique');
   await laisser(screen);
@@ -212,7 +212,7 @@ describe('R26 — the two states before her shop is read (review MINOR)', () => 
   async function surLeHub(routes: Route[]): Promise<Ecran> {
     wire(routes);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisser(screen);
     await screen.press('Personnaliser ma boutique');
     await laisser(screen);

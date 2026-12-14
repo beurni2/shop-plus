@@ -145,7 +145,7 @@ describe('A-01 — a product she already sells always says the price the link ch
     const porte: Porte = { mode: 'ok', envois: [] };
     wire(monde(porte).routes);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     // PIN EVOLVED (REDESIGN-R4 phase 3): the card is her product's page (R23); it states the signed price and her marge with no field on it (a new amount is only ever re-signed through the sheet), and it is shared from « Partager ce produit ».
     await screen.press('Ouvrir Bazin riche');
     for (let i = 0; i < 8 && !screen.shows(formatFcfa(12_000)); i += 1) await screen.settle();
@@ -164,7 +164,7 @@ describe('A-01 — a product she already sells always says the price the link ch
     const porte: Porte = { mode: 'ok', envois: [] };
     const fils = wire(monde(porte, { curated: pids }).routes);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisser(screen, 12);
     const lus = new Set(fils.calls.filter((c) => /^\/listings\/by-pid\//.test(c.path)).map((c) => c.path.split('/')[4]));
     expect([...lus].sort()).toEqual([...pids].sort());
@@ -183,7 +183,7 @@ describe('A-03 — « Enregistré » only once the service has it', () => {
     const m = monde(porte);
     wire(m.routes);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     await screen.press('Personnaliser ma boutique');
     await laisser(screen);
@@ -229,7 +229,7 @@ describe('A-03 — « Enregistré » only once the service has it', () => {
     const porte: Porte = { mode: 'retenue', envois: [] };
     wire(monde(porte).routes);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     await screen.press('Personnaliser ma boutique');
     await laisser(screen);
@@ -260,7 +260,7 @@ describe('A-06 — an edit made with no network waits on the phone and leaves by
     const m = monde(porte);
     wire(m.routes);
     let screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     await screen.press('Personnaliser ma boutique');
     await laisser(screen);
@@ -293,7 +293,7 @@ describe('A-04 — the share screen says what her link really does', () => {
     const porte: Porte = { mode: 'ok', envois: [] };
     wire(monde(porte).routes);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     // PIN EVOLVED (REDESIGN-R4 phase 3): the share screen opens from her product's page (« Partager ce produit »), one tap from its row; same screen, same sentences.
     await screen.press('Ouvrir Bazin riche');
     for (let i = 0; i < 8 && !screen.shows(formatFcfa(12_000)); i += 1) await screen.settle();
@@ -327,7 +327,7 @@ describe('A-05 — no « Recommencer » that can only refuse', () => {
   async function surPersonnaliser() {
     const screen = await mountApp();
     await laisser(screen);
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     await screen.press('Personnaliser ma boutique');
     await laisser(screen);
@@ -363,7 +363,7 @@ describe('A-06 — a kept boutique change is never silently lost or brought back
     const etat = { v: 'ok' as 'ok' | 'reseau' | 'refus_entete' };
     wire([porteIdentite(m, porte, etat), ...m.routes]);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisser(screen);
     etat.v = 'reseau';
     await surPersonnaliser(screen);
@@ -395,7 +395,7 @@ describe('A-06 — a kept boutique change is never silently lost or brought back
     const etat = { v: 'ok' as 'ok' | 'reseau' | 'refus_entete' };
     wire([porteIdentite(m, porte, etat), ...m.routes]);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisser(screen);
     etat.v = 'reseau';
     await surPersonnaliser(screen);
@@ -417,7 +417,7 @@ describe('A-06 — a kept boutique change is never silently lost or brought back
     const etat = { v: 'ok' as 'ok' | 'reseau' | 'refus_entete' };
     wire([porteIdentite(m, porte, etat), ...m.routes]);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisser(screen);
     etat.v = 'reseau';
     await surPersonnaliser(screen);
@@ -453,7 +453,7 @@ describe('A-06 — a kept boutique change is never silently lost or brought back
     const etat = { v: 'ok' as 'ok' | 'reseau' | 'refus_entete' };
     wire([porteIdentite(m, porte, etat), ...m.routes]);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisser(screen);
     etat.v = 'reseau';
     await surPersonnaliser(screen);
@@ -480,7 +480,7 @@ describe('A-06 — a kept boutique change is never silently lost or brought back
     const etat = { v: 'ok' as 'ok' | 'reseau' | 'refus_entete' };
     wire([porteIdentite(m, porte, etat), ...m.routes]);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisser(screen);
     etat.v = 'reseau';
     await surPersonnaliser(screen);
@@ -503,7 +503,7 @@ describe('A-06 — a kept boutique change is never silently lost or brought back
     const porte: Porte = { mode: 'retenue', envois: [] };
     wire(monde(porte).routes);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     await surPersonnaliser(screen);
     // PIN EVOLVED (REDESIGN-R4 R26): the row reads « Apparence ».
@@ -546,7 +546,7 @@ describe('A-01 — the signed price reaches every card and the share screen with
     };
     wire([lent, ...m.routes]);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisser(screen, 10);
     // PIN EVOLVED (REDESIGN-R4 phase 3): rows carry no field, so « took its signed price » is read off each row's gain (signed: 3 000; unread: 1 000); the eighth product is opened from its row and its page — still unread, and saying so — shares it with « Partager ce produit ».
     expect(screen.texts().filter((t) => t === `Votre gain : ${formatFcfa(3_000)}`), 'the six read cards took their signed price at once').toHaveLength(6);

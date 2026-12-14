@@ -229,7 +229,7 @@ describe('MARGE-EXACTE — the Opportunité fiche', () => {
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
     await saisirFiche(screen, '750');
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
 
     const publie = w.calls.filter((c) => c.method !== 'GET' && c.body !== null && 'markup' in (c.body ?? {}));
     expect(publie.length, `no publish carried a markup. Calls: ${JSON.stringify(w.calls.map((c) => c.path))}`)
@@ -266,7 +266,7 @@ describe('MARGE-EXACTE — Ma Vitrine', () => {
   async function surSonProduit(routes: Route[]) {
     wire(routes);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     expect(screen.shows('Bazin riche'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     await screen.press('Ouvrir Bazin riche');
     for (let i = 0; i < 4; i += 1) await screen.settle();
@@ -413,7 +413,7 @@ describe('CLAVIER-MARGE — the field is inside the keyboard-aware shell, on bot
     // PIN EVOLVED (REDESIGN-R4 phase 3): the card's inline field (and the list's keypad lift for it) is gone; Ma Vitrine's product page sets the amount ONLY in the sheet, so the walk asks the fiche's question there — the field inside the sheet's own keyboard-aware view, on a scroll that yields to the keypad and lets the next tap through.
     wire(serviceSigne().routes);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     expect(
       screen.tree.root.findAllByType('TextInput' as never).filter((i) => String(i.props['accessibilityLabel'] ?? '').includes('Vous ajoutez')),
       'no amount field on Ma Vitrine itself',
@@ -495,7 +495,7 @@ describe('CLAVIER-MARGE — the field is inside the keyboard-aware shell, on bot
     await screen.press('Changer le montant ajouté');
     await screen.type('750', 'Vous ajoutez');
     await screen.press('Appliquer ce montant');
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
 
     const publie = w.calls.filter((c) => c.method !== 'GET' && c.body !== null && 'markup' in (c.body ?? {}));
     expect(publie.length, 'nothing was published').toBeGreaterThan(0);
@@ -519,8 +519,8 @@ describe('CLAVIER-MARGE — the field is inside the keyboard-aware shell, on bot
     await saisirFiche(screen, '750');
 
     expect(screen.texts().length, 'the tree died under the keyboard-aware shell').toBeGreaterThan(0);
-    expect(screen.canPress('Ajouter à ma vitrine'), 'the primary action is not reachable after typing').toBe(true);
-    await screen.press('Ajouter à ma vitrine');
+    expect(screen.canPress('Ajouter à ma boutique'), 'the primary action is not reachable after typing').toBe(true);
+    await screen.press('Ajouter à ma boutique');
 
     const publie = w.calls.filter((c) => c.method !== 'GET' && c.body !== null && 'markup' in (c.body ?? {}));
     expect(publie.length, 'nothing was published after typing under the keypad').toBeGreaterThan(0);
@@ -574,7 +574,7 @@ describe('MARGE-EFFACÉE — removing the figure removes it from the money', () 
     const svc = serviceSigne();
     wire(svc.routes);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     expect(screen.shows('Bazin riche'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     await screen.press('Ouvrir Bazin riche');
     for (let i = 0; i < 4; i += 1) await screen.settle();

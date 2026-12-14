@@ -170,7 +170,7 @@ describe('OPPORTUNITÉS-BLANC — the white ground did not cost her the screen',
     // Asserted on the hub's OWN subtitle (double-check verifier: « Ma
     // vitrine » is ALSO the accueil header's exact string, so a toHub
     // regression resetting to accueil would have passed the old line).
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     // PIN EVOLVED (REDESIGN-R4 phase 3): Ma Vitrine's empty state now reads « Aucun produit ajouté » (R20) — still a sentence only this hub renders, so a reset to accueil still fails here.
     expect(screen.shows('Aucun produit ajouté'), `vitrine: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Choisissez des produits à vendre. Ils apparaîtront ici.')).toBe(true);
@@ -180,7 +180,7 @@ describe('OPPORTUNITÉS-BLANC — the white ground did not cost her the screen',
     // rendu-profil). Same law as the others: asserted on content the tab bar
     // cannot provide.
     await screen.press('Profil');
-    const profilTexts = screen.texts().filter((t) => !['Accueil','Opportunités','Ma Vitrine','Gains','Profil'].includes(t));
+    const profilTexts = screen.texts().filter((t) => !['Accueil','Opportunités','Boutique','Gains','Profil'].includes(t));
     expect(profilTexts.length, `profil must render its OWN content: ${JSON.stringify(screen.texts())}`).toBeGreaterThan(2);
 
     // GAINS — asserted on its OWN heading, not on `texts().length > 0`, which

@@ -71,7 +71,7 @@ describe('PRIX-SIGNE-1 — the card and the share preview print the SIGNED price
     await expoAccessCodeStore().write('SPS-AAAA-BBBB-CCCC-DDDD');
     const fils = wire(routes(12_000));
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     // PIN EVOLVED (REDESIGN-R4 phase 3): the card's money rows are on her product's page (R23), one tap from its row; the read, the figures and the share quote are the same assertions, shared from the page's « Partager ce produit ».
     await screen.press('Ouvrir Bazin riche');
     for (let i = 0; i < 8 && !screen.shows(formatFcfa(12_000)); i += 1) await screen.settle();
@@ -104,7 +104,7 @@ describe('PRIX-SIGNE-1 — the card and the share preview print the SIGNED price
       ...routes(12_000).slice(1),
     ]);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     // PIN EVOLVED (REDESIGN-R4 phase 3): read on her product's page and shared from its « Partager ce produit »; same figures.
     await screen.press('Ouvrir Bazin riche');
     for (let i = 0; i < 8 && !screen.shows(formatFcfa(12_000)); i += 1) await screen.settle();
@@ -143,13 +143,13 @@ describe('PRIX-SIGNE-1 — the card and the share preview print the SIGNED price
       },
     ]);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     // PIN EVOLVED (REDESIGN-R4 phase 3): the signed price is read on her product's page; « Retirer » there asks first (R24) and a confirmed removal returns her to the list, where the tabs lead to the fiche.
     await screen.press('Ouvrir Bazin riche');
     for (let i = 0; i < 8 && !screen.shows(formatFcfa(12_000)); i += 1) await screen.settle();
     expect(screen.shows(formatFcfa(12_000)), 'the card shows the signed price before the removal').toBe(true);
 
-    await screen.press('Retirer de ma vitrine');
+    await screen.press('Retirer de ma boutique');
     await screen.press('Retirer ce produit');
     for (let i = 0; i < 6 && !screen.shows('Retiré de votre boutique.'); i += 1) await screen.settle();
     expect(fils.calls.some((c) => /\/items\/remove$/.test(c.path))).toBe(true);
@@ -166,7 +166,7 @@ describe('PRIX-SIGNE-1 — the card and the share preview print the SIGNED price
   it('CONTROL — no signed listing for the pid (404): the default arithmetic stands, nothing invented, no crash', async () => {
     const fils = wire(routes(null));
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     await screen.settle();
     expect(fils.calls.some((c) => /^\/listings\/by-pid\//.test(c.path)), 'asked, and honestly answered absent').toBe(true);

@@ -95,7 +95,7 @@ async function surApparence(porte: Porte, extra: Record<string, unknown> = {}) {
   const m = monde(porte, extra);
   wire(m.routes);
   const screen = await mountApp();
-  await screen.press('Ma Vitrine');
+  await screen.press('Boutique');
   await laisser(screen);
   await screen.press('Personnaliser ma boutique');
   await laisser(screen);
@@ -203,7 +203,7 @@ describe('R31 — Choisir une apparence', () => {
       },
     ]);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisser(screen);
     await screen.press('Personnaliser ma boutique');
     await laisser(screen);

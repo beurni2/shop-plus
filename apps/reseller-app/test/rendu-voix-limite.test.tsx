@@ -89,7 +89,7 @@ function serviceQuiAccepte(): Route[] {
  */
 async function ouvrirLaNote(): Promise<Awaited<ReturnType<typeof mountApp>>> {
   const screen = await mountApp();
-  await screen.press('Ma Vitrine');
+  await screen.press('Boutique');
   await screen.press('Ouvrir Bazin riche');
   await screen.press('Note vocale');
   return screen;

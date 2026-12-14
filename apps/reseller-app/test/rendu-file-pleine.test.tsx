@@ -36,10 +36,10 @@ const CHOIX_PAS_GARDE = 'Votre téléphone n’a pas pu garder ce choix. La list
 const MARGE_PAS_GARDEE = 'Votre téléphone n’a pas pu garder ce montant. L’ajout attend toujours avec le montant d’avant.';
 const ENVOYE_PAS_NOTE = 'C’est parti. Votre téléphone n’a pas pu le noter, alors il le renverra : rien ne sera fait deux fois.';
 const ANCIENS_GARDES =
-  'C’est enregistré. Votre téléphone garde encore d’anciens changements : ils repartiront tout seuls et remplaceront ceux-ci. Annulez-les dans Ma vitrine si vous n’en voulez plus.';
+  'C’est enregistré. Votre téléphone garde encore d’anciens changements : ils repartiront tout seuls et remplaceront ceux-ci. Annulez-les dans « Boutique » si vous n’en voulez plus.';
 const ANNULE_DEJA_PARTI = 'Retiré de la liste. Mais l’envoi était déjà arrivé : ce changement est fait.';
 const RETRAIT_ENCORE =
-  'Votre téléphone garde encore le retrait de Bazin riche : il repartira tout seul et l’enlèvera de votre vitrine. Touchez « Annuler le retrait » si vous voulez le garder.';
+  'Votre téléphone garde encore le retrait de Bazin riche : il repartira tout seul et l’enlèvera de votre boutique. Touchez « Annuler le retrait » si vous voulez le garder.';
 
 const offer = (pv: string) => ({
   productVersionId: pv, offerVersion: 'ov-1', basePrice: 10_000, resellerCommission: 1_000, available: 5,
@@ -169,7 +169,7 @@ afterEach(() => {
  * Ma Vitrine — the waiting card, the outbox — is « Voir dans ma vitrine ».
  */
 async function versVitrine(screen: Screen): Promise<void> {
-  await screen.press('Voir dans ma vitrine');
+  await screen.press('Voir dans ma boutique');
   await screen.settle();
 }
 
@@ -178,7 +178,7 @@ async function ajoutGarde(screen: Screen, net: ReturnType<typeof reseau>): Promi
   await screen.press('Opportunités');
   await screen.press('Bazin riche');
   net.mort = true;
-  await screen.press('Ajouter à ma vitrine');
+  await screen.press('Ajouter à ma boutique');
   await laisserPasser(screen);
   await versVitrine(screen);
   expect(screen.shows('En attente d’envoi'), 'setup: the add is kept').toBe(true);
@@ -194,17 +194,17 @@ describe('ECRANS-REVENDEUSE-1 R2 — no network AND a phone that cannot write: t
     await screen.press('Bazin riche');
     net.mort = true;
     await refuserEcritures();
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await laisserPasser(screen);
 
     await aucunRejetPerdu();
     expect(screen.shows(PAS_GARDE_AJOUT), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Envoi en cours…'), 'the sending sentence never stays').toBe(false);
     expect(screen.shows('gardé sur votre téléphone'), 'never « kept »').toBe(false);
-    expect(screen.canPress('Ajouter à ma vitrine'), 'the next step: she can try again').toBe(true);
+    expect(screen.canPress('Ajouter à ma boutique'), 'the next step: she can try again').toBe(true);
 
     await screen.press('← Retour');
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisserPasser(screen);
     expect(screen.shows('En attente d’envoi'), 'no waiting card').toBe(false);
     expect(screen.shows('envoi attend sur votre téléphone'), 'no banner').toBe(false);
@@ -222,13 +222,13 @@ describe('ECRANS-REVENDEUSE-1 R2 — no network AND a phone that cannot write: t
     wire(svc.routes);
     const net = reseau();
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisserPasser(screen);
     // PIN EVOLVED (REDESIGN-R4 phase 3): the removal is on the product page and confirmed in the question (R24); the same refusal is said, nothing is kept, the product stays and « Retirer » is pressable again.
     await screen.press('Ouvrir Bazin riche');
     net.mort = true;
     await refuserEcritures();
-    await screen.press('Retirer de ma vitrine');
+    await screen.press('Retirer de ma boutique');
     await screen.press('Retirer ce produit');
     await laisserPasser(screen);
 
@@ -237,7 +237,7 @@ describe('ECRANS-REVENDEUSE-1 R2 — no network AND a phone that cannot write: t
     expect(screen.shows('Retrait en attente')).toBe(false);
     expect(screen.shows('gardé sur votre téléphone')).toBe(false);
     expect(screen.shows('Bazin riche')).toBe(true);
-    expect(screen.canPress('Retirer de ma vitrine'), 'she can try again').toBe(true);
+    expect(screen.canPress('Retirer de ma boutique'), 'she can try again').toBe(true);
 
     net.mort = false;
     await refuserEcritures(0);
@@ -252,7 +252,7 @@ describe('ECRANS-REVENDEUSE-1 R2 — no network AND a phone that cannot write: t
     wire(svc.routes);
     const net = reseau();
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisserPasser(screen);
     await screen.press('Personnaliser ma boutique');
     await laisserPasser(screen);
@@ -382,7 +382,7 @@ describe('ECRANS-REVENDEUSE-1 R2 — no network AND a phone that cannot write: t
     expect(w.calls.filter((c) => c.path === '/listings'), 'the send left').toHaveLength(1);
     expect(screen.shows(ENVOYE_PAS_NOTE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('En attente d’envoi'), 'as the phone holds it').toBe(true);
-    expect(screen.shows('Envoyé. Votre vitrine est à jour.')).toBe(false);
+    expect(screen.shows('Envoyé. Votre boutique est à jour.')).toBe(false);
 
     // the sentence clears; a second pass on the same full phone does not say it again
     await new Promise((r) => setTimeout(r, 2_800));
@@ -409,7 +409,7 @@ describe('ECRANS-REVENDEUSE-1 R2 — no network AND a phone that cannot write: t
     wire(svc.routes);
     const net = reseau();
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisserPasser(screen);
     await screen.press('Personnaliser ma boutique');
     await laisserPasser(screen);
@@ -491,7 +491,7 @@ describe('ECRANS-REVENDEUSE-1 — what her phone could not note is told as it is
     wire(svc.routes);
     const net = reseau();
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisserPasser(screen);
     await screen.press('Personnaliser ma boutique');
     await laisserPasser(screen);
@@ -533,12 +533,12 @@ describe('ECRANS-REVENDEUSE-1 — an add that landed while a removal of the same
     wire(svc.routes);
     const net = reseau();
     const premier = await mountApp();
-    await premier.press('Ma Vitrine');
+    await premier.press('Boutique');
     await laisserPasser(premier);
     // PIN EVOLVED (REDESIGN-R4 phase 3): the removal is kept from the product page after the question (R24); on the second boot the waiting removal is on her row, and its way out on the product page.
     await premier.press('Ouvrir Bazin riche');
     net.mort = true;
-    await premier.press('Retirer de ma vitrine');
+    await premier.press('Retirer de ma boutique');
     await premier.press('Retirer ce produit');
     await laisserPasser(premier);
     expect(premier.shows('Retrait en attente'), 'setup: the removal is kept').toBe(true);
@@ -555,9 +555,9 @@ describe('ECRANS-REVENDEUSE-1 — an add that landed while a removal of the same
     await laisserPasser(screen);
     await screen.press('Bazin riche');
     await laisserPasser(screen);
-    expect(screen.canPress('Ajouter à ma vitrine'), 'setup: the fiche offers the add (the shop read is unknown)').toBe(true);
+    expect(screen.canPress('Ajouter à ma boutique'), 'setup: the fiche offers the add (the shop read is unknown)').toBe(true);
     await refuserEcritures();
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await laisserPasser(screen);
     await versVitrine(screen);
 
@@ -582,13 +582,13 @@ describe('ECRANS-REVENDEUSE-1 R3 — refused on the first try, kept on the secon
     await screen.press('Bazin riche');
     net.mort = true;
     await refuserEcritures(1);
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await laisserPasser(screen);
     await aucunRejetPerdu();
     expect(screen.shows(PAS_GARDE_AJOUT), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.canPress('Ajouter à ma vitrine')).toBe(true);
+    expect(screen.canPress('Ajouter à ma boutique')).toBe(true);
 
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await laisserPasser(screen);
     expect(screen.shows('Ajout en attente'), 'the product page says it is kept (R18)').toBe(true);
 

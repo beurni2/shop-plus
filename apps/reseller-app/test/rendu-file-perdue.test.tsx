@@ -77,7 +77,7 @@ describe('P6 — her waiting list could not be read', () => {
     wire(routes);
     const net = reseau();
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     expect(screen.shows(PERDUE), 'the loss is said on Ma Vitrine').toBe(true);
     expect(screen.canPress('Compris'), 'with its one act').toBe(true);
     // the damaged bytes were kept, never deleted
@@ -92,14 +92,14 @@ describe('P6 — her waiting list could not be read', () => {
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
     net.mort = true;
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await screen.settle();
     await screen.settle();
     // PIN EVOLVED (redesign R18, founder card 2026-12-14 « Show "Produit
     // ajouté" »): a kept add leaves her on the product, which says it waits;
     // « Voir dans ma vitrine » takes her to the waiting card.
     expect(screen.shows('Ajout en attente'), 'the product page says it waits').toBe(true);
-    await screen.press('Voir dans ma vitrine');
+    await screen.press('Voir dans ma boutique');
     await screen.settle();
     expect(screen.shows('En attente d’envoi'), 'the add waits').toBe(true);
     expect(screen.shows(PERDUE), 'and the sentence does not come back').toBe(false);
@@ -109,7 +109,7 @@ describe('P6 — her waiting list could not be read', () => {
     // nothing is said, and her kept add is counted (the feed is not on the
     // phone, so the banner carries it — the bound rendu-file-attente states).
     const second = await mountApp();
-    await second.press('Ma Vitrine');
+    await second.press('Boutique');
     await second.settle();
     expect(second.shows(PERDUE)).toBe(false);
     expect(second.shows('1 envoi attend sur votre téléphone.'), 'her waiting add survived the reboot').toBe(true);
@@ -123,21 +123,21 @@ describe('P6 — her waiting list could not be read', () => {
     wire(routes);
     const net = reseau();
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     expect(screen.shows(PERDUE)).toBe(true);
     expect(fichierBrut(LISTE), 'the damaged file is left as it was').toBe(MOITIE);
 
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
     net.mort = true;
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await screen.settle();
     await screen.settle();
     // today's road with no list: nothing is claimed as kept, and she is told it did not go
     expect(screen.shows(PAS_GARDE), 'the sentence she is shown: it did not go, try again').toBe(true);
     expect(screen.shows('L’ajout de Bazin riche est gardé sur votre téléphone.'), 'never claimed as kept').toBe(false);
     expect(screen.shows('En attente d’envoi')).toBe(false);
-    expect(screen.canPress('Ajouter à ma vitrine'), 'the tree survived and she can try again').toBe(true);
+    expect(screen.canPress('Ajouter à ma boutique'), 'the tree survived and she can try again').toBe(true);
     expect(fichierBrut(LISTE)).toBe(MOITIE);
   }, 20_000);
 
@@ -146,7 +146,7 @@ describe('P6 — her waiting list could not be read', () => {
     poserFichier(LISTE, MOITIE);
     wire(routesAvec([PV]));
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     expect(screen.shows('Bazin riche'), 'the branch with her products').toBe(true);
     expect(screen.shows(PERDUE), 'the loss is said there too').toBe(true);

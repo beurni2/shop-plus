@@ -66,7 +66,7 @@ describe('RAISON-NOMMEE-1 (F-17a) — a refused publication is told in her words
     const screen = await mountApp();
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     // PIN EVOLVED again (redesign R18, founder card 2026-12-14 « Show "Produit
     // ajouté" »): the kept intent is said on the product page itself, in her
     // words; the waiting card with its cancel is one tap away.
@@ -75,7 +75,7 @@ describe('RAISON-NOMMEE-1 (F-17a) — a refused publication is told in her words
     expect(fils.calls.some((c) => c.path === '/listings' && c.method === 'POST')).toBe(true);
     expect(screen.shows('Cet ajout attend le réseau. Il n’est pas encore en ligne et partira tout seul.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.texts().join(' '), 'a wire token is not a sentence (Law 6)').not.toMatch(/offline|http_\d{3}/);
-    await screen.press('Voir dans ma vitrine');
+    await screen.press('Voir dans ma boutique');
     await screen.settle();
     expect(screen.texts().join(' '), 'nor on Ma Vitrine').not.toMatch(/offline|http_\d{3}/);
     // PIN EVOLVED (REDESIGN-R4 phase 3): the waiting product is a row on Ma Vitrine; its « Annuler l’ajout » is on its page (R23), one tap away, and no token is there either.
@@ -102,21 +102,21 @@ describe('RAISON-NOMMEE-1 (F-17a) — a refused publication is told in her words
     const screen = await mountApp();
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     for (let i = 0; i < 6 && !screen.shows('Ce n’est pas enregistré. Rien n’a changé.'); i += 1) await screen.settle();
     expect(screen.shows('Ce n’est pas enregistré. Rien n’a changé.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.texts().join(' ')).not.toContain('markup_invalid');
-    expect(screen.canPress('Ajouter à ma vitrine'), 'a told refusal leaves the CTA — nothing was kept').toBe(true);
+    expect(screen.canPress('Ajouter à ma boutique'), 'a told refusal leaves the CTA — nothing was kept').toBe(true);
     expect(screen.shows('En attente d’envoi'), 'a named refusal is never « waiting »').toBe(false);
 
     reponses.status = 500;
     reponses.json = {};
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     // R18: kept, and said on the product page; then the waiting card.
     for (let i = 0; i < 8 && !screen.shows('Ajout en attente'); i += 1) await screen.settle();
     expect(screen.shows('Cet ajout attend le réseau. Il n’est pas encore en ligne et partira tout seul.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.texts().join(' ')).not.toMatch(/http_\d{3}/);
-    await screen.press('Voir dans ma vitrine');
+    await screen.press('Voir dans ma boutique');
     await screen.settle();
     expect(screen.texts().join(' ')).not.toMatch(/http_\d{3}/);
     expect(screen.shows('En attente d’envoi')).toBe(true);

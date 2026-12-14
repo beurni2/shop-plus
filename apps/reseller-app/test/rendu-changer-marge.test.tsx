@@ -122,7 +122,7 @@ async function laisser(screen: Awaited<ReturnType<typeof mountApp>>, n = 8): Pro
 async function surVitrine(routes: Route[]) {
   wire(routes);
   const screen = await mountApp();
-  await screen.press('Ma Vitrine');
+  await screen.press('Boutique');
   await laisser(screen, 10);
   return screen;
 }
@@ -341,7 +341,7 @@ describe('CHANGER-MARGE-1 — the verifier’s findings, walked', () => {
     await ouvrirLaFeuille(screen, '2400');
     await screen.press('Appliquer ce montant');
     await laisser(screen);
-    expect(screen.shows('Nouveau prix envoyé. Rouvrez Ma vitrine pour le voir.')).toBe(true);
+    expect(screen.shows('Nouveau prix envoyé. Rouvrez « Boutique » pour le voir.')).toBe(true);
     expect(screen.texts().includes(formatFcfa(12_400)), 'no price the service has not been read for').toBe(false);
     await screen.press('Partager ce produit');
     await laisser(screen);
@@ -357,10 +357,10 @@ describe('CHANGER-MARGE-1 — the verifier’s findings, walked', () => {
     await screen.press('Appliquer ce montant');
     await screen.settle();
     expect(screen.shows('Envoi en cours…'), 'the signing is in flight').toBe(true);
-    expect(screen.canPress('Retirer de ma vitrine')).toBe(false);
+    expect(screen.canPress('Retirer de ma boutique')).toBe(false);
     porte.relacher!();
     await laisser(screen);
-    expect(screen.canPress('Retirer de ma vitrine')).toBe(true);
+    expect(screen.canPress('Retirer de ma boutique')).toBe(true);
     screen.unmount();
   });
 
@@ -373,7 +373,7 @@ describe('CHANGER-MARGE-1 — the verifier’s findings, walked', () => {
     // PIN EVOLVED (REDESIGN-R4 phase 3): the sheet is modal, so the door to a new amount is the page's « Changer le montant ajouté »; it sleeps while a confirmed removal (« Retirer ce produit ») is in flight and wakes when it answers.
     const screen = await surMonProduit([retrait, ...monde({ mode: 'ok', envois: [] }).routes]);
     expect(screen.canPress('Changer le montant ajouté')).toBe(true);
-    await screen.press('Retirer de ma vitrine');
+    await screen.press('Retirer de ma boutique');
     await screen.press('Retirer ce produit');
     await screen.settle();
     expect(screen.shows('Retrait…'), 'the removal is in flight').toBe(true);
@@ -389,7 +389,7 @@ describe('CHANGER-MARGE-1 — the verifier’s findings, walked', () => {
     wire(monde(porte).routes);
     const fils = wire(monde(porte).routes);
     const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisser(screen, 10);
     // PIN EVOLVED (REDESIGN-R4 phase 3): the re-sign starts from her product page's sheet; the refused write still takes the session road.
     await screen.press('Ouvrir Bazin riche');
@@ -436,12 +436,12 @@ describe('a price she signed but could not read back is never quoted', () => {
     const apercu = screen.texts().join(' | ');
     expect(apercu, 'no price the link no longer charges').not.toContain(formatFcfa(12_000));
     expect(apercu, 'no price at all while it is unread').not.toMatch(/Prix\s:/);
-    expect(screen.shows('Nouveau prix envoyé. Rouvrez Ma vitrine pour le voir.')).toBe(true);
+    expect(screen.shows('Nouveau prix envoyé. Rouvrez « Boutique » pour le voir.')).toBe(true);
     expect(screen.canPress('Partager ce produit'), 'she can still share the product').toBe(true);
     await screen.press('Partager ce produit');
     await laisser(screen);
     expect(rn.Share.shared, 'the message left').toHaveLength(1);
-    expect(String(rn.Share.shared[0]?.message ?? '')).toMatch(/^Regardez « Bazin riche » sur ma vitrine : \S+\/s\/boutique-0001\?pid=pv-bazin$/);
+    expect(String(rn.Share.shared[0]?.message ?? '')).toMatch(/^Regardez « Bazin riche » dans ma boutique : \S+\/s\/boutique-0001\?pid=pv-bazin$/);
     screen.unmount();
   });
 });

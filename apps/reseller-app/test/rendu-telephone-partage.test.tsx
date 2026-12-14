@@ -205,7 +205,7 @@ describe('one phone, two resellers — an account change is a fresh phone', () =
     expect(avant.has(AUTRE_FICHIER)).toBe(true);
     expect((await enAttente()).map((e) => e.pid).sort(), 'her two changes are kept through the sign-out').toEqual(['__boutique__', 'pv-pagne']);
     await seConnecter(s, 'bintou@example.bf');
-    await s.press('Ma Vitrine');
+    await s.press('Boutique');
     await passer(s);
     // Q4: Bintou reaches her own shop.
     expect(s.shows('Bintou Mode'), JSON.stringify(s.texts().slice(0, 20))).toBe(true);
@@ -252,12 +252,12 @@ describe('one phone, two resellers — an account change is a fresh phone', () =
     const m = livre();
     const s = await mountApp();
     await passer(s);
-    await s.press('Ma Vitrine');
+    await s.press('Boutique');
     await passer(s);
     expect(s.shows('Chez Awa')).toBe(true);
     await seDeconnecter(s);
     await seConnecter(s, 'bintou@example.bf');
-    await s.press('Ma Vitrine');
+    await s.press('Boutique');
     await passer(s);
     const lu = s.texts();
     expect(lu.some((t) => t.includes('Chez Awa')), JSON.stringify(lu.slice(0, 20))).toBe(false);
@@ -279,12 +279,12 @@ describe('one phone, two resellers — an account change is a fresh phone', () =
     livre({ sansBoutiqueB: true });
     const s = await mountApp();
     await passer(s);
-    await s.press('Ma Vitrine');
+    await s.press('Boutique');
     await passer(s);
     await seDeconnecter(s);
     await seConnecter(s, 'bintou@example.bf');
     // The dock tab (the R4 home has no header naming « Ma Vitrine » since REDESIGN-R4 phase 2).
-    await s.press('Ma Vitrine');
+    await s.press('Boutique');
     await passer(s);
     await s.press('Personnaliser ma boutique');
     await passer(s);
@@ -439,7 +439,7 @@ describe('one phone, two resellers — an account change is a fresh phone', () =
     expect(surLeTelephone, 'Bintou\'s session and account stay on the phone').toEqual({ session: SB, compte: B.accountId });
     expect(s.shows('Votre session est finie'), JSON.stringify(s.texts().slice(0, 12))).toBe(false);
     // Q4: Bintou reaches her own shop.
-    await s.press('Ma Vitrine');
+    await s.press('Boutique');
     await passer(s);
     expect(s.shows('Bintou Mode'), JSON.stringify(s.texts().slice(0, 20))).toBe(true);
     expect(s.shows('Chez Awa')).toBe(false);

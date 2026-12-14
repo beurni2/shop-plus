@@ -201,7 +201,7 @@ describe('ACCUEIL-PRO — the first screen carries real bytes or honest silence'
   it('no shop resolved → an honest sentence, NO badge, NO borrowed name — on the accueil AND on Ma Vitrine', async () => {
     const screen = await surAccueil(routesSansBoutique);
     const lu = screen.texts().join(' | ');
-    expect(lu, 'the honest no-shop sentence renders').toContain('Créez votre boutique dans « Ma Vitrine ».');
+    expect(lu, 'the honest no-shop sentence renders').toContain('Créez votre boutique : touchez « Boutique », en bas.');
     expect(lu).not.toContain(NOM);
     expect(lu).not.toContain('Aïcha');
     // An unconditional badge is a fake badge: no shop, no vérifié mark.
@@ -210,7 +210,7 @@ describe('ACCUEIL-PRO — the first screen carries real bytes or honest silence'
     expect(lu, 'no mark, no word either').not.toContain('En ligne');
     // Ma Vitrine's header holds the same law — its badge sites are SEPARATE
     // JSX from the accueil's, so this walk must stand on that screen too.
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     expect(screen.texts().join(' | ')).not.toContain('Aïcha');
     expect(
@@ -429,7 +429,7 @@ describe('ACCUEIL-PRO — the first screen carries real bytes or honest silence'
     // The failed read leaves the mark honestly absent…
     expect(screen.tree.root.findAllByType(IconCoche)).toHaveLength(0);
     // …and a later hub entry re-asks instead of staying blind until restart.
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     await screen.press('Accueil');
     await screen.settle();
@@ -487,9 +487,9 @@ describe('ACCUEIL-PRO — the first screen carries real bytes or honest silence'
     const fils = wire(monde);
     const screen = await mountApp();
     await screen.settle();
-    expect(screen.shows('Créez votre boutique dans « Ma Vitrine ».'), 'the walk must START from the honest absence').toBe(true);
+    expect(screen.shows('Créez votre boutique : touchez « Boutique », en bas.'), 'the walk must START from the honest absence').toBe(true);
 
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await screen.settle();
     await screen.press('Personnaliser ma boutique');
     await screen.settle();

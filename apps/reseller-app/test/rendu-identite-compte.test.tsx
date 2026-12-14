@@ -71,7 +71,7 @@ describe('IDENTITE-COMPTE-1 (F-47) — the phone whose identity write was lost',
     expect(screen.canPress('Opportunités'), 'an admitted phone opens the app').toBe(true);
     // the dock tab (the R4 home has no header road to her profile since
     // REDESIGN-R4 phase 2, so the label is no longer said twice)
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisserLire(screen);
 
     const parId = fils.calls.filter((c) => /^\/storefronts\/sf-\d{4}$/.test(c.path)).map((c) => c.path);
@@ -93,7 +93,7 @@ describe('IDENTITE-COMPTE-1 (F-47) — the phone whose identity write was lost',
     await laisserLire(screen);
     // the dock tab (the R4 home has no header road to her profile since
     // REDESIGN-R4 phase 2, so the label is no longer said twice)
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     await laisserLire(screen);
     const parId = fils.calls.filter((c) => /^\/storefronts\/sf-\d{4}$/.test(c.path)).map((c) => c.path);
     expect(parId.length).toBeGreaterThan(0);

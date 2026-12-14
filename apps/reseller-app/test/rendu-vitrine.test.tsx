@@ -115,7 +115,7 @@ async function openVitrine(): Promise<Awaited<ReturnType<typeof mountApp>>> {
   // THE TAB LABEL, capital V (« Ma Vitrine ») — « Ma vitrine » lowercase is
   // the screen TITLE, an inert <Text>, and pressing it would have proved
   // nothing. The harness told us so by name rather than passing.
-  await screen.press('Ma Vitrine');
+  await screen.press('Boutique');
   return screen;
 }
 
@@ -194,8 +194,8 @@ describe('VITRINE-RETRAIT — « Retirer de ma vitrine » reaches the service', 
 
     // PIN EVOLVED (REDESIGN-R4 phase 3): « Retirer » lives on the product's own page (R23) and asks first (R24); the same port must still be called once and the row must still leave her list.
     await screen.press('Ouvrir Bazin riche');
-    expect(screen.canPress('Retirer de ma vitrine')).toBe(true);
-    await screen.press('Retirer de ma vitrine');
+    expect(screen.canPress('Retirer de ma boutique')).toBe(true);
+    await screen.press('Retirer de ma boutique');
     expect(screen.shows('Retirer ce produit ?'), 'the tap asks before it removes').toBe(true);
     expect(w.calls.filter((c) => c.path.endsWith('/items/remove')), 'nothing is removed before her answer').toHaveLength(0);
     await screen.press('Retirer ce produit');
@@ -225,7 +225,7 @@ describe('VITRINE-RETRAIT — « Retirer de ma vitrine » reaches the service', 
 
     // PIN EVOLVED (REDESIGN-R4 phase 3): the removal is reached from the product page and confirmed in the question; a refusal must still keep the product and say so.
     await screen.press('Ouvrir Bazin riche');
-    await screen.press('Retirer de ma vitrine');
+    await screen.press('Retirer de ma boutique');
     await screen.press('Retirer ce produit');
     expect(w.calls.some((c) => c.path.endsWith('/items/remove'))).toBe(true);
     // The product is STILL THERE — a card that vanished on a failed write would
@@ -233,7 +233,7 @@ describe('VITRINE-RETRAIT — « Retirer de ma vitrine » reaches the service', 
     expect(screen.shows('Bazin riche')).toBe(true);
     expect(screen.shows("Ce produit n'a pas été retiré. Réessayez."), 'she must be told').toBe(true);
     // …and she can try again: the control is not left disabled.
-    expect(screen.canPress('Retirer de ma vitrine')).toBe(true);
+    expect(screen.canPress('Retirer de ma boutique')).toBe(true);
     screen.unmount();
   });
 });
@@ -261,7 +261,7 @@ describe('OPPORTUNITÉS — the browse list RE-READS', () => {
     // THE TAB LABEL, capital V (« Ma Vitrine ») — « Ma vitrine » lowercase is
   // the screen TITLE, an inert <Text>, and pressing it would have proved
   // nothing. The harness told us so by name rather than passing.
-  await screen.press('Ma Vitrine');
+  await screen.press('Boutique');
     await screen.press('Opportunités');
 
     expect(
@@ -299,13 +299,13 @@ describe('THE TWO BLOCKERS THE VERIFIER FOUND — each walked', () => {
     // She publishes a product without ever having gone online.
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     // PIN EVOLVED (REDESIGN-R4 R17, founder card 2026-12-14): the add leaves
     // her on the product with its receipt; Ma Vitrine is one tap away.
-    await screen.press('Voir dans ma vitrine');
+    await screen.press('Voir dans ma boutique');
 
     // …and Ma Vitrine must NOT claim it is in a shop that does not exist.
-    expect(screen.shows('Ma vitrine') || screen.shows('Ma Vitrine')).toBe(true);
+    expect(screen.shows('Ma boutique') || screen.shows('Boutique')).toBe(true);
     expect(
       screen.texts().join(' '),
       'no product may be claimed for a shop the service has never heard of',
@@ -337,12 +337,12 @@ describe('THE TWO BLOCKERS THE VERIFIER FOUND — each walked', () => {
     const screen = await openVitrine();
     // PIN EVOLVED (REDESIGN-R4 phase 3): the removal starts on the product page and is confirmed in the question; the outcome sentence is the same law.
     await screen.press('Ouvrir Bazin riche');
-    await screen.press('Retirer de ma vitrine');
+    await screen.press('Retirer de ma boutique');
     await screen.press('Retirer ce produit');
 
     // It must NOT claim the shop changed when it could not read the shop.
     expect(screen.shows('Retiré de votre boutique.'), 'no success it cannot see').toBe(false);
-    expect(screen.shows("Retiré, mais votre boutique n'a pas répondu. Rouvrez Ma vitrine pour voir.")).toBe(true);
+    expect(screen.shows("Retiré, mais la réponse n'est pas arrivée. Rouvrez « Boutique » pour voir.")).toBe(true);
     screen.unmount();
   });
 });
@@ -1046,18 +1046,18 @@ describe('DÉJÀ-DANS-MA-VITRINE — Opportunités knows what is already hers', 
 
     // ── ON THE GRID: the tile says so, before she spends a tap ────────────
     expect(
-      screen.shows('Déjà dans ma vitrine'),
+      screen.shows('Déjà dans ma boutique'),
       'the grid offers a product she already has with no mark on it',
     ).toBe(true);
 
     // ── ON THE FICHE: no second « Ajouter », and a way forward ────────────
     await screen.press('Bazin riche');
     expect(
-      screen.shows('Ce produit est déjà dans votre vitrine.'),
+      screen.shows('Ce produit est déjà dans votre boutique.'),
       'the fiche must say what is true before it offers anything',
     ).toBe(true);
     expect(
-      screen.canPress('Ajouter à ma vitrine'),
+      screen.canPress('Ajouter à ma boutique'),
       'a second « Ajouter » is a button whose only outcome is a no-op the service answers idempotent',
     ).toBe(false);
 
@@ -1073,8 +1073,8 @@ describe('DÉJÀ-DANS-MA-VITRINE — Opportunités knows what is already hers', 
     expect(screen.shows('Prix de base')).toBe(true);
 
     // …and she can REACH THE NEXT STEP — the four questions, this one.
-    expect(screen.canPress('Voir dans ma vitrine')).toBe(true);
-    await screen.press('Voir dans ma vitrine');
+    expect(screen.canPress('Voir dans ma boutique')).toBe(true);
+    await screen.press('Voir dans ma boutique');
     /**
      * ASSERT SOMETHING ONLY MA VITRINE RENDERS. This used to check the product
      * name, which is already on the fiche she is standing on — so it survived
@@ -1103,8 +1103,8 @@ describe('DÉJÀ-DANS-MA-VITRINE — Opportunités knows what is already hers', 
     await screen.press('Opportunités');
     await screen.press('Sac en cuir');
 
-    expect(screen.canPress('Ajouter à ma vitrine'), 'the product she does not have must still be addable').toBe(true);
-    await screen.press('Ajouter à ma vitrine');
+    expect(screen.canPress('Ajouter à ma boutique'), 'the product she does not have must still be addable').toBe(true);
+    await screen.press('Ajouter à ma boutique');
 
     const published = w.calls.filter((c) => c.path === '/listings');
     expect(published, 'the tap never reached the service').toHaveLength(1);
@@ -1141,9 +1141,9 @@ describe("DÉJÀ-DANS-MA-VITRINE — the founder's own sequence, in one session"
     const screen = await mountApp();
 
     await screen.press('Opportunités');
-    expect(screen.shows('Déjà dans ma vitrine'), 'nothing is hers yet').toBe(false);
+    expect(screen.shows('Déjà dans ma boutique'), 'nothing is hers yet').toBe(false);
     await screen.press('Bazin riche');
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await screen.settle();
 
     expect(w.calls.some((c) => c.path === '/listings'), 'the add never reached the service').toBe(true);
@@ -1155,14 +1155,14 @@ describe("DÉJÀ-DANS-MA-VITRINE — the founder's own sequence, in one session"
     await screen.press('← Retour');
     await screen.settle();
     expect(
-      screen.shows('Déjà dans ma vitrine'),
+      screen.shows('Déjà dans ma boutique'),
       'the product she added THIS SESSION still offers to be added again',
     ).toBe(true);
 
     // Her fiche agrees — this is the tap he actually makes twice.
     await screen.press('Bazin riche');
-    expect(screen.canPress('Ajouter à ma vitrine'), 'a second add is still on offer').toBe(false);
-    expect(screen.shows('Ce produit est déjà dans votre vitrine.')).toBe(true);
+    expect(screen.canPress('Ajouter à ma boutique'), 'a second add is still on offer').toBe(false);
+    expect(screen.shows('Ce produit est déjà dans votre boutique.')).toBe(true);
     screen.unmount();
   });
 });
@@ -1196,17 +1196,17 @@ describe('DÉJÀ-DANS-MA-VITRINE — the answer the SERVICE gives, when the scre
     await screen.press('Bazin riche');
 
     // The guard is blind here, and the walk says so rather than pretending.
-    expect(screen.canPress('Ajouter à ma vitrine'), 'the unreadable shop leaves the button — that is the state under test').toBe(true);
-    await screen.press('Ajouter à ma vitrine');
+    expect(screen.canPress('Ajouter à ma boutique'), 'the unreadable shop leaves the button — that is the state under test').toBe(true);
+    await screen.press('Ajouter à ma boutique');
     await screen.settle();
 
     expect(w.calls.some((c) => c.path === '/listings'), 'the tap never reached the service').toBe(true);
     expect(
-      screen.shows("C'est ajouté à votre vitrine.") || screen.shows('C’est ajouté à votre vitrine.'),
+      screen.shows("C'est ajouté à votre boutique.") || screen.shows('C’est ajouté à votre boutique.'),
       'a write that changed NOTHING was reported as an add',
     ).toBe(false);
     expect(
-      screen.shows('Ce produit était déjà dans votre vitrine. Le montant que vous ajoutez n’a pas changé.'),
+      screen.shows('Ce produit était déjà dans votre boutique. Le montant que vous ajoutez n’a pas changé.'),
       'she must be told what actually happened, including that her figure did not move',
     ).toBe(true);
     screen.unmount();
@@ -1267,17 +1267,17 @@ describe("RE-AJOUT — a removed product can RETURN to Ma Vitrine (founder, 2026
     // receipt; « Voir dans ma vitrine » is the one tap to the vitrine.
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await screen.settle();
     expect(screen.shows('Produit ajouté'), 'a confirmed add says so on the product').toBe(true);
-    await screen.press('Voir dans ma vitrine');
+    await screen.press('Voir dans ma boutique');
     await screen.settle();
     // PIN EVOLVED (REDESIGN-R4 phase 3): her vitrine shows the product as a row (R22); « Retirer » is on its page and asks first (R24); a confirmed removal brings her back to the list without it.
     expect(screen.canPress('Ouvrir Bazin riche'), 'the first add never reached her vitrine').toBe(true);
 
     // ── RETIRER — the card goes when the shop says so ───────────────────────
     await screen.press('Ouvrir Bazin riche');
-    await screen.press('Retirer de ma vitrine');
+    await screen.press('Retirer de ma boutique');
     await screen.press('Retirer ce produit');
     await screen.settle();
     expect(screen.shows('Bazin riche'), 'the removed card stayed on screen').toBe(false);
@@ -1285,8 +1285,8 @@ describe("RE-AJOUT — a removed product can RETURN to Ma Vitrine (founder, 2026
     // ── RE-ADD — the déjà guard is off (the shop no longer holds it) ────────
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
-    expect(screen.canPress('Ajouter à ma vitrine'), 'a removed product must be addable again').toBe(true);
-    await screen.press('Ajouter à ma vitrine');
+    expect(screen.canPress('Ajouter à ma boutique'), 'a removed product must be addable again').toBe(true);
+    await screen.press('Ajouter à ma boutique');
     await screen.settle();
 
     // THE ROOT CAUSE RODE THE WIRE: both publishes carried the SAME pinned
@@ -1298,17 +1298,17 @@ describe("RE-AJOUT — a removed product can RETURN to Ma Vitrine (founder, 2026
     // …and the receipt tells the truth: back, at the marge she signed before.
     // PIN EVOLVED (REDESIGN-R4 R17): said on the product's receipt, no toast.
     expect(
-      screen.shows('C’est de retour dans votre vitrine, au montant que vous aviez ajouté.'),
+      screen.shows('C’est de retour dans votre boutique, au montant que vous aviez ajouté.'),
       'she must be told it CAME BACK, not that it « existed already »',
     ).toBe(true);
-    expect(screen.shows('De retour dans votre vitrine')).toBe(true);
+    expect(screen.shows('De retour dans votre boutique')).toBe(true);
     expect(
-      screen.shows('Ce produit était déjà dans votre vitrine. Le montant que vous ajoutez n’a pas changé.'),
+      screen.shows('Ce produit était déjà dans votre boutique. Le montant que vous ajoutez n’a pas changé.'),
       'the « déjà » sentence over a product that just returned is his bug, verbatim',
     ).toBe(false);
 
     // ── THE VITRINE SHOWS THE PRODUCT AGAIN — his exact complaint ───────────
-    await screen.press('Voir dans ma vitrine');
+    await screen.press('Voir dans ma boutique');
     await screen.settle();
     expect(screen.canPress('Ouvrir Bazin riche'), 'the removed product could never return').toBe(true);
     expect(screen.shows('Bazin riche'), 'her vitrine must hold the product again').toBe(true);
@@ -1377,7 +1377,7 @@ describe('PAS-DE-BOUTIQUE — « Ajouter » refused storefront_absent must not d
     for (let i = 0; i < 12; i += 1) await screen.settle();
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
-    await screen.press('Ajouter à ma vitrine');
+    await screen.press('Ajouter à ma boutique');
     await screen.settle();
 
     const publie = w.calls.filter((c) => c.path === '/listings');
@@ -1392,7 +1392,7 @@ describe('PAS-DE-BOUTIQUE — « Ajouter » refused storefront_absent must not d
       'she is told to retry the one thing that cannot work until her boutique exists',
     ).toBe(false);
     expect(
-      screen.shows('Créez d’abord votre boutique : ouvrez Ma Vitrine, puis « Personnaliser ma boutique ».'),
+      screen.shows('Créez d’abord votre boutique : ouvrez « Boutique », puis « Personnaliser ma boutique ».'),
       'the refusal must name HER next step',
     ).toBe(true);
     /**
@@ -1406,7 +1406,7 @@ describe('PAS-DE-BOUTIQUE — « Ajouter » refused storefront_absent must not d
     await new Promise((r) => setTimeout(r, 2_700));
     await screen.settle();
     expect(
-      screen.shows('Créez d’abord votre boutique : ouvrez Ma Vitrine, puis « Personnaliser ma boutique ».'),
+      screen.shows('Créez d’abord votre boutique : ouvrez « Boutique », puis « Personnaliser ma boutique ».'),
       'the recovery sentence died with a toast — she was mid-read',
     ).toBe(true);
 
@@ -1415,7 +1415,7 @@ describe('PAS-DE-BOUTIQUE — « Ajouter » refused storefront_absent must not d
     // on it is the toast's own sentence — an inert Text the harness rightly
     // refuses to press.)
     await screen.press('Retour');
-    await screen.press('Ma Vitrine');
+    await screen.press('Boutique');
     expect(
       screen.canPress('Personnaliser ma boutique'),
       'the empty vitrine offered no way to the mise-en-ligne screen — the instruction pointed at a door that was not there',

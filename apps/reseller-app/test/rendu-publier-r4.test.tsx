@@ -106,7 +106,7 @@ async function laisser(screen: Ecran, n = 8): Promise<void> {
 async function surPersonnaliser(routes: Route[]) {
   const w = wire(routes);
   const screen = await mountApp();
-  await screen.press('Ma Vitrine');
+  await screen.press('Boutique');
   await laisser(screen);
   await screen.press('Personnaliser ma boutique');
   await laisser(screen);

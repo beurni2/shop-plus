@@ -93,10 +93,10 @@ describe('FOUNDER REPORT — « I no longer see the product with the video » on
 
     // the clip-only product's tile is PRESSABLE and reaches its fiche
     await screen.press('Boubou brodé');
-    expect(screen.canPress('Ajouter à ma vitrine'), 'the clip-only product opens its fiche').toBe(true);
+    expect(screen.canPress('Ajouter à ma boutique'), 'the clip-only product opens its fiche').toBe(true);
     await screen.press('← Retour');
     await screen.press('Bazin riche');
-    expect(screen.canPress('Ajouter à ma vitrine'), 'the clip + photo product opens its fiche').toBe(true);
+    expect(screen.canPress('Ajouter à ma boutique'), 'the clip + photo product opens its fiche').toBe(true);
     screen.unmount();
   }, 20_000);
 });

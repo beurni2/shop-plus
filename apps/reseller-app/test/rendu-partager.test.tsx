@@ -110,7 +110,7 @@ const LIEN_BOUTIQUE = `https://shop-plus.pages.dev/v/${SLUG}`;
 async function surPartager() {
   wire(routes);
   const screen = await mountApp();
-  await screen.press('Ma Vitrine');
+  await screen.press('Boutique');
   expect(screen.shows('Bazin riche'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
   await screen.press('Ouvrir Bazin riche');
   await screen.press('Partager ce produit');
