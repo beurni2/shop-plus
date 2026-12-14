@@ -4,6 +4,7 @@ import { resetFiles } from './doubles/expo-file-system';
 import { installAnimationFrame } from './doubles/animation-frame';
 import { curseur, pagesDuWorker, ventes } from './ventes-du-worker';
 
+// PIN EVOLVED (REDESIGN-R4 phase 5a, R49/R53): the « Gains » tab is « Ventes »; « Mes gains » is the switch on its screen.
 /**
  * ═══ RENDU-RÉEL — every sale reaches « Mes ventes » and « Mes gains », a page at a time ═══
  *
@@ -85,8 +86,8 @@ const combien = (lu: string, mot: string): number => lu.split(mot).length - 1;
 
 /** « Mes gains », its hero figure painted. */
 async function surMesGains(screen: Screen, total: number): Promise<string> {
-  for (let i = 0; i < 20 && !screen.canPress('Gains'); i += 1) await screen.settle();
-  await screen.press('Gains');
+  for (let i = 0; i < 20 && !screen.canPress('Ventes'); i += 1) await screen.settle();
+  await screen.press('Ventes'); await screen.press('Mes gains');
   await attendre(screen, 'Gain réservé pour vous');
   for (let i = 0; i < 60 && !montant(total).test(screen.texts().join(' | ')); i += 1) await screen.settle();
   const lu = screen.texts().join(' | ');
@@ -178,11 +179,14 @@ describe('her sales, a page at a time — every one reaches both screens', () =>
     const liste = await surMesVentes(screen, (lu) => lu.includes(plafondVentes(1000)));
     expect(liste).toContain(plafondVentes(1000));
     expect(liste, 'a ceiling is not a read failure').not.toContain(VENTES_INCOMPLET);
+    // REDESIGN-R4 phase 5a (R49): a list stopped at its ceiling is not whole, so no filter says a count.
+    expect(liste, 'no count from a list stopped at its ceiling').not.toMatch(/(Toutes|En cours|Livrées|Incidents) \(\d+\)/);
+    expect(screen.canPress('Toutes'), 'the filters are still there').toBe(true);
 
     expect(screen.canPress('Retour'), 'the next step is still reachable').toBe(true);
     await screen.press('Retour');
-    for (let i = 0; i < 20 && !screen.canPress('Gains'); i += 1) await screen.settle();
-    expect(screen.canPress('Gains')).toBe(true);
+    for (let i = 0; i < 20 && !screen.canPress('Ventes'); i += 1) await screen.settle();
+    expect(screen.canPress('Ventes')).toBe(true);
     screen.unmount();
   });
 

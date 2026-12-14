@@ -121,9 +121,11 @@ describe('WO-4.2R visual layer (reseller-app)', () => {
     expect(app).toMatch(/<AppHeader/);
     // PROFIL-REVENDEUR-1 (2026-08-25) added Profil; CERCLE-PROFIL-1 (same
     // day) retired the Cercle tab — the hub now opens from the Profil row.
-    expect(app).toMatch(/HUBS: readonly Screen\[\] = \['accueil', 'opportunites', 'vitrine', 'gains', 'profil'\]/);
+    // PIN EVOLVED (REDESIGN-R4 phase 5a, R49/R53): « Mes ventes » is a hub too —
+    // the « Ventes » tab opens it, and its switch jumps to « Mes gains ».
+    expect(app).toMatch(/HUBS: readonly Screen\[\] = \['accueil', 'opportunites', 'vitrine', 'ventes', 'gains', 'profil'\]/);
     expect(app).toMatch(/setStack\(hub === START \? \[START\] : \[START, hub\]\)/);
-    for (const key of ['nav.tab_accueil', 'nav.tab_opportunites', 'nav.tab_vitrine', 'nav.tab_gains', 'nav.tab_profil']) {
+    for (const key of ['nav.tab_accueil', 'nav.tab_opportunites', 'nav.tab_vitrine', 'nav.tab_ventes', 'nav.tab_profil']) {
       expect(app).toContain(`t('${key}')`);
     }
     // go() is byte-identical to WO-4.1 (the spine test pins it too)

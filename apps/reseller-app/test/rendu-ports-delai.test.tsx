@@ -3,6 +3,7 @@ import { mountApp, wire, wiredEnv, type Route } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
 import { DELAI_LECTURE_MS } from '../src/vitrine/fetch-borne';
 
+// PIN EVOLVED (REDESIGN-R4 phase 5a, R49/R53): the « Gains » tab is « Ventes »; « Mes gains » is the switch on its screen.
 /**
  * ═══ RENDU-RÉEL — PORTS-DELAI-1 (AUDIT-SHOP-2 F-15, F-18) on the mounted App ═══
  *
@@ -123,7 +124,7 @@ describe('PORTS-DELAI-1 (F-18) — a failed directory read is not re-asked on ev
     expect(lectures(), 'a tab without the badge does not re-ask').toBe(1);
     await screen.press('Boutique');
     expect(lectures(), 'entering Ma Vitrine is the deliberate retry').toBe(2);
-    await screen.press('Gains');
+    await screen.press('Ventes'); await screen.press('Mes gains');
     expect(lectures()).toBe(2);
     await screen.press('Profil');
     expect(lectures()).toBe(2);
@@ -136,7 +137,7 @@ describe('PORTS-DELAI-1 (F-18) — a failed directory read is not re-asked on ev
     const lectures = () => fils.calls.filter((c) => c.path === '/storefronts' && c.method === 'GET').length;
     await screen.press('Opportunités');
     await screen.press('Boutique');
-    await screen.press('Gains');
+    await screen.press('Ventes'); await screen.press('Mes gains');
     await screen.press('Profil');
     expect(lectures()).toBe(1);
     screen.unmount();

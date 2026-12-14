@@ -84,6 +84,9 @@ capture net-first-display-positive pass node scripts/gates/net-first-display.mjs
 log "gate: net-first-display — the REAL ventes row surface (pinned to feed-screen.ts by test; must pass)"
 capture net-first-display-ventes-row pass node scripts/gates/net-first-display.mjs gates/fixtures/surfaces/ventes-row.json
 
+log "gate: net-first-display — the REAL R49 sales row (pinned to ventes-r4.ts by test; must pass)"
+capture net-first-display-ventes-r4-row pass node scripts/gates/net-first-display.mjs gates/fixtures/surfaces/ventes-r4-row.json
+
 log "gate: net-first-display — SP6.1 gains ladder (pinned to gains-model.ts by unit test; must pass)"
 capture net-first-display-gains pass node scripts/gates/net-first-display.mjs gates/fixtures/surfaces/gains-echelle.json
 

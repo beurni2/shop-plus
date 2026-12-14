@@ -367,7 +367,9 @@ describe('REACHABILITY — a screen nobody mounts fails here (the C-ENT lesson)'
     expect(debut, 'the dock must exist').toBeGreaterThan(-1);
     expect(dock.length, 'the slice must actually contain the dock').toBeGreaterThan(0);
     const order = [...dock.matchAll(/key: '(\w+)'/g)].map((m) => m[1]);
-    expect(order).toEqual(['accueil', 'opportunites', 'vitrine', 'gains', 'profil']);
+    // PIN EVOLVED (REDESIGN-R4 phase 5a, R49): the fourth tab is « Ventes », whose
+    // two views are her sales and her gains (the switch on top of each).
+    expect(order).toEqual(['accueil', 'opportunites', 'vitrine', 'ventes', 'profil']);
     // The tab is RETIRED, not renamed — neither the row nor its catalog key survive.
     expect(dock).not.toContain('nav.tab_cercle');
     expect(catalog.find((e) => e.key === 'nav.tab_vitrine')!.fr).toBe('Boutique');

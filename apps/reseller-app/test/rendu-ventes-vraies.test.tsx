@@ -3,6 +3,7 @@ import { mountApp, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
 import { installAnimationFrame } from './doubles/animation-frame';
 
+// PIN EVOLVED (REDESIGN-R4 phase 5a, R49/R53): the « Gains » tab is « Ventes »; « Mes gains » is the switch on its screen.
 /**
  * ═══ RENDU-RÉEL — « Mes ventes » tells each sale as it stands ═══
  *
@@ -14,8 +15,9 @@ import { installAnimationFrame } from './doubles/animation-frame';
  *     the rest of the road comes with Séra;
  *   · delivered and validated by Séra → « LIVRÉE PAR SÉRA » with her net;
  *   · delivered, with its commission held (§6.5: the buyer's number is hers)
- *     → no « PAYÉE » row and no net: one line says it is set aside and points
- *     to « Mes gains », where « Contester » waits;
+ *     → no « PAYÉE » and no net: since redesign R4 phase 5a (R49) it is a row
+ *     of its own, « EN VÉRIFICATION », whose page leads to « Contester »
+ *     (R50 → R54), as « Mes gains » does;
  *   · delivered sales only → the « arrive avec Séra » line is gone.
  * Home previews the same rows. WHAT IT MAY NEVER CLAIM: appearance — see
  * `test/doubles/react-native.tsx`.
@@ -43,7 +45,11 @@ const LIVREE_2 = { ...BASE, orderId: 'ord-vv-0004', createdAt: '2026-11-26T08:00
 
 const PAYEE = 'PAYÉE';
 const LIVREE_PAR_SERA = 'LIVRÉE PAR SÉRA';
-const LIGNE_RETENUE = '1 vente liée à une vérification : son gain n\'est pas compté ici. Voyez « Mes gains ».';
+/** PIN EVOLVED (redesign R4 phase 5a, R49): the held sale is a row with words where her net would be. */
+const GAIN_DE_COTE = 'Gain mis de côté pour une vérification';
+const EN_VERIFICATION = 'EN VÉRIFICATION';
+/** R52: shown only when she truly has no sale at all. */
+const PREMIERE = 'Pas encore de vente';
 const SUITE_SERA = 'La suite (route, livraison) arrive avec Séra.';
 
 const routesCommunes: Route[] = [
@@ -144,7 +150,7 @@ afterEach(() => {
 });
 
 describe('« Mes ventes » — paid, delivered and held sales, each told as it stands', () => {
-  it('the held sale is no « PAYÉE » row and no net — one line sets it aside and points to « Mes gains »; the delivered one reads « LIVRÉE PAR SÉRA »', async () => {
+  it('the held sale is no « PAYÉE » and no net — its own row says its gain is set aside; the delivered one reads « LIVRÉE PAR SÉRA »', async () => {
     await seedAdmise();
     await moinsDeMouvement();
     wire(monde([ORDINAIRE, LIVREE, RETENUE]));
@@ -157,7 +163,7 @@ describe('« Mes ventes » — paid, delivered and held sales, each told as it s
     expect(liste).toMatch(netDeVente(3_000));
     expect(liste).toMatch(netDeVente(4_000));
     expect(liste, 'the held net is not shown as hers').not.toMatch(netDeVente(2_500));
-    expect(liste, 'the held sale, said on its own line').toContain(LIGNE_RETENUE);
+    expect(liste, 'the held sale, a row that says its gain is set aside').toMatch(new RegExp(`${GAIN_DE_COTE} \\| Bazin riche \\| Commande du [^|]+ \\| ${EN_VERIFICATION}`));
     for (const somme of [5_500, 6_500, 9_500]) expect(liste, `no figure adds the held net (${somme})`).not.toMatch(montant(somme));
     expect(liste, 'a sale is still on its way: the Séra line stands').toContain(SUITE_SERA);
     screen.unmount();
@@ -192,43 +198,62 @@ describe('« Mes ventes » — paid, delivered and held sales, each told as it s
     screen.unmount();
   });
 
-  it('from the held line she reaches « Mes gains », where the held sale waits with « Contester »', async () => {
+  it('from the held row she reaches « Contester », by its page and by « Mes gains »', async () => {
     await seedAdmise();
     await moinsDeMouvement();
     wire(monde([ORDINAIRE, LIVREE, RETENUE]));
     const screen = await mountApp();
     await surAccueil(screen, netDeVente(4_000));
     await surMesVentes(screen, netDeVente(3_000));
-    await attendre(screen, LIGNE_RETENUE);
+    await attendre(screen, GAIN_DE_COTE);
 
-    expect(screen.canPress('Retour'), 'the way back is on screen').toBe(true);
-    await screen.press('Retour');
-    await surAccueil(screen, netDeVente(4_000));
-    expect(screen.canPress('Gains'), '« Mes gains » is one tap from home').toBe(true);
-    await screen.press('Gains');
-    await attendre(screen, 'Gain réservé pour vous');
+    // PIN EVOLVED (redesign R4 phase 5a, R50/R54): the row opens the sale; its
+    // attention card leads to the held-gain page, where « Contester » waits.
+    await screen.press('Ouvrir la vente', 0);
+    await attendre(screen, 'Ce gain est en vérification');
+    expect(screen.texts().join(' | '), 'her held net is not shown as hers on its page').not.toMatch(netDeVente(2_500));
+    expect(screen.shows('Votre gain sur cette vente'), 'nor headed as her gain').toBe(false);
+    await screen.press('Voir pourquoi');
+    await attendre(screen, 'Vente concernée');
     for (let i = 0; i < 25 && !screen.canPress('Contester'); i += 1) await screen.settle();
     expect(screen.canPress('Contester'), 'the held sale, with her way to contest it').toBe(true);
+
+    // The other road: back to the list, the switch to « Mes gains », the held step.
+    await screen.press('Retour');
+    await screen.press('Retour');
+    await attendre(screen, GAIN_DE_COTE);
+    await screen.press('Mes gains');
+    await attendre(screen, 'Gain réservé pour vous');
+    await screen.press('Voir pourquoi');
+    await attendre(screen, 'Vente concernée');
+    for (let i = 0; i < 25 && !screen.canPress('Contester'); i += 1) await screen.settle();
+    expect(screen.canPress('Contester'), 'the same held sale, reached from « Mes gains »').toBe(true);
     screen.unmount();
   });
 
-  it('her only sale is held → the honest empty list with the held line, no « PAYÉE », and the way to « Mes gains » still open', async () => {
+  it('her only sale is held → home has no sale in progress; the list shows the held row, never « Pas encore de vente », and « Contester » is still reachable', async () => {
     await seedAdmise();
     await moinsDeMouvement();
     wire(monde([RETENUE]));
     const screen = await mountApp();
     const vide = /Aucune vente en cours\./;
     await surAccueil(screen, vide);
-    const liste = await surMesVentes(screen, vide);
+    // PIN EVOLVED (redesign R4 phase 5a, R49/R52): the held sale is a row under
+    // « Incidents »; the first-sale page is for a phone with no sale at all.
+    const liste = await surMesVentes(screen, new RegExp(GAIN_DE_COTE));
 
-    expect(liste, 'the held sale, said on its own line').toContain(LIGNE_RETENUE);
+    expect(liste, 'the held sale, its own row').toContain(EN_VERIFICATION);
+    expect(liste, 'she has a sale: not her first-sale page').not.toContain(PREMIERE);
     expect(combien(liste, PAYEE)).toBe(0);
     expect(liste).not.toMatch(netDeVente(2_500));
-    expect(liste, 'no list, so no line under it').not.toContain(SUITE_SERA);
+    expect(liste, 'nothing on its way, so no line about Séra').not.toContain(SUITE_SERA);
 
     await screen.press('Retour');
     await surAccueil(screen, vide);
-    await screen.press('Gains');
+    await screen.press('Ventes'); await screen.press('Mes gains');
+    await attendre(screen, 'Gain réservé pour vous');
+    await screen.press('Voir pourquoi');
+    await attendre(screen, 'Vente concernée');
     for (let i = 0; i < 25 && !screen.canPress('Contester'); i += 1) await screen.settle();
     expect(screen.canPress('Contester'), 'the held sale, with her way to contest it').toBe(true);
     screen.unmount();

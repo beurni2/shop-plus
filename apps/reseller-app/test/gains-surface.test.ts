@@ -54,7 +54,8 @@ describe('GAINS-OPP-1 — the gains screen keeps its own subject', () => {
     // if this ever fails, the slice is wrong and the assertions above are
     // vacuously passing over the wrong region of the file
     expect(block).toContain('ventesReelles.gains.titreKey');
-    expect(block).toContain('ventesReelles.gains.paliers.map');
+    // PIN EVOLVED (REDESIGN-R4 R53): the hero and the other steps are two filters of the same ladder.
+    expect(block).toContain('ventesReelles.gains.paliers.filter');
     expect(block).toContain('CountUpAmount'); // the one hero, §5
     // and the METRIC is able to see a route at all — the same navigation
     // spelling IS present elsewhere in App.tsx (the accueil entry), so a

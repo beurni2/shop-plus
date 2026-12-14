@@ -4,6 +4,7 @@ import { resetFiles } from './doubles/expo-file-system';
 import { installAnimationFrame } from './doubles/animation-frame';
 import { formatFcfa } from '../src/earnings';
 
+// PIN EVOLVED (REDESIGN-R4 phase 5a, R49/R53): the « Gains » tab is « Ventes »; « Mes gains » is the switch on its screen.
 /**
  * ═══ RENDU-RÉEL — a confirmed gain waiting for the delivery is « réservé » ═══
  *
@@ -100,14 +101,14 @@ describe('a confirmed gain waiting for its delivery reads « Gain réservé pour
     const screen = await mountApp();
 
     // Home: her gains card names the waiting gain.
-    await attendre(screen, () => screen.canPress('Gains') && screen.shows(TITRE));
-    expect(screen.canPress('Gains'), `home, with the way to « Mes gains »; on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await attendre(screen, () => screen.canPress('Ventes') && screen.shows(TITRE));
+    expect(screen.canPress('Ventes'), `home, with the way to « Mes gains »; on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     const accueil = screen.texts().join(' | ');
     expect(accueil, 'the home card titles the waiting gain').toContain(TITRE);
     expect(accueil, 'the old title is gone').not.toContain(ANCIEN);
 
     // « Mes gains »: the big card, and what happens next under it.
-    await screen.press('Gains');
+    await screen.press('Ventes'); await screen.press('Mes gains');
     await attendre(screen, () => screen.shows(SOUS_TITRE));
     const gains = screen.texts().join(' | ');
     expect(gains, `« Mes gains » is on screen: ${gains.slice(0, 600)}`).toContain(SOUS_TITRE);
@@ -129,13 +130,14 @@ describe('a pay-at-door sale whose article is still to be paid at the door is no
       ...routes,
     ]);
     const screen = await mountApp();
-    await attendre(screen, () => screen.canPress('Gains'));
-    await screen.press('Gains');
+    await attendre(screen, () => screen.canPress('Ventes'));
+    await screen.press('Ventes'); await screen.press('Mes gains');
     await attendre(screen, () => screen.shows('En attente de paiement'));
     const gains = screen.texts();
     const attente = gains.indexOf('En attente de paiement');
     expect(attente, `« Mes gains »: ${gains.join(' | ').slice(0, 600)}`).toBeGreaterThan(-1);
-    expect(gains.slice(attente, attente + 3).join(' | '), 'her net, under the waiting title').toContain(formatFcfa(3_000));
+    // PIN EVOLVED (REDESIGN-R4 R53): the step's row is its name, count, meaning, then her net.
+    expect(gains.slice(attente, attente + 4).join(' | '), 'her net, on the waiting row').toContain(formatFcfa(3_000));
     const reserve = gains.indexOf(TITRE);
     expect(reserve, 'the « réservé » rung is still on her ladder').toBeGreaterThan(-1);
     expect(gains.slice(reserve, reserve + 3).join(' | '), 'nothing is « réservé » while the article is unpaid').not.toMatch(/3[\s\u202f\u00a0]000/);

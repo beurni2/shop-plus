@@ -3,6 +3,7 @@ import { mountApp, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
 import { installAnimationFrame } from './doubles/animation-frame';
 
+// PIN EVOLVED (REDESIGN-R4 phase 5a, R49/R53): the « Gains » tab is « Ventes »; « Mes gains » is the switch on its screen.
 /**
  * ═══ RENDU-RÉEL — RELATED-PARTY-1 on « Mes gains » (Build Spec §6.5) ═══
  *
@@ -104,9 +105,15 @@ async function attendreMontant(screen: Screen, n: number): Promise<string> {
 }
 
 async function surMesGains(screen: Screen): Promise<void> {
-  for (let i = 0; i < 10 && !screen.canPress('Gains'); i += 1) await screen.settle();
-  await screen.press('Gains');
+  for (let i = 0; i < 10 && !screen.canPress('Ventes'); i += 1) await screen.settle();
+  await screen.press('Ventes'); await screen.press('Mes gains');
   await attendre(screen, 'Gain réservé pour vous');
+}
+
+/** PIN EVOLVED (REDESIGN-R4 R54): a held sale's reason and « Contester » live on its own page, opened from its row on « Mes gains ». */
+async function surSaRetenue(screen: Screen, n = 0): Promise<void> {
+  await screen.press('Voir pourquoi', n);
+  await attendre(screen, 'Vente concernée');
 }
 
 /** A franc figure as the screen prints it — `formatFcfa` in one text, or the hero's number and « FCFA » as two — whatever space it groups with. */
@@ -151,9 +158,12 @@ describe('RELATED-PARTY-1 — « Mes gains » when the order held her commission
     expect(lu, 'one sale on that rung').toContain('1 vente');
     expect(lu, 'the locked hero carries the ORDINARY sale only').toMatch(montant(3_000));
     expect(lu, 'the held net is never added to the locked figure').not.toMatch(montant(5_500));
-    expect(lu, 'the basis, in plain words').toContain(BASE_PHRASE);
-    expect(lu).toContain('Ce gain est mis de côté le temps d’une vérification.');
-    expect(lu, 'no accusation on her screen').not.toMatch(/fraude|triche|interdit/i);
+    await surSaRetenue(screen);
+    const page = screen.texts().join(' | ');
+    expect(page, 'its page names the amount set aside').toMatch(montant(2_500));
+    expect(page, 'the basis, in plain words').toContain(BASE_PHRASE);
+    expect(page).toContain('Ce gain est mis de côté le temps d’une vérification.');
+    expect(page, 'no accusation on her screen').not.toMatch(/fraude|triche|interdit/i);
     expect(screen.canPress('Contester'), 'the appeal path is on screen').toBe(true);
     screen.unmount();
   });
@@ -173,6 +183,7 @@ describe('RELATED-PARTY-1 — « Mes gains » when the order held her commission
     );
     const screen = await mountApp();
     await surMesGains(screen);
+    await surSaRetenue(screen);
     await screen.press('Contester');
     await screen.settle();
     expect(screen.canPress('Envoyer'), 'the field opened with its one action (the placeholder is not a text node; the action is the proof)').toBe(true);
@@ -195,6 +206,7 @@ describe('RELATED-PARTY-1 — « Mes gains » when the order held her commission
     const fils = wire(monde(() => [RETENUE], () => ({ status: 200, json: { ok: true } })));
     const screen = await mountApp();
     await surMesGains(screen);
+    await surSaRetenue(screen);
     await screen.press('Contester');
     await screen.settle();
     expect(screen.canPress('Envoyer'), 'the field opened with its one action (the placeholder is not a text node; the action is the proof)').toBe(true);
@@ -223,6 +235,7 @@ describe('RELATED-PARTY-1 — « Mes gains » when the order held her commission
     );
     const screen = await mountApp();
     await surMesGains(screen);
+    await surSaRetenue(screen);
     await screen.press('Contester');
     await screen.settle();
     expect(screen.canPress('Envoyer'), 'the field opened with its one action (the placeholder is not a text node; the action is the proof)').toBe(true);
@@ -250,13 +263,22 @@ describe('RELATED-PARTY-1 — « Mes gains » when the order held her commission
     expect(lu, 'the cleared sale is locked money again').toMatch(montant(4_000));
     expect(lu, 'the two still-held sales on the control rung, summed').toMatch(montant(7_000));
     expect(lu, 'two sales on that rung').toContain('2 ventes');
-    expect(lu, 'her earlier contestation stands').toContain(NOTEE);
-    expect(lu, 'the confirmed violation is said plainly').toContain(REFUSEE);
+    // Each held sale on its own page (R54): the contested one, then the ruled one.
+    await surSaRetenue(screen, 0);
+    const premiere = screen.texts().join(' | ');
+    expect(premiere, 'her earlier contestation stands').toContain(NOTEE);
+    expect(premiere, 'the hold sentence on the sale still under review').toContain('mis de côté');
+    expect(screen.canPress('Contester'), 'no control on a contested sale').toBe(false);
+    await screen.press('Retour');
+    await attendre(screen, '2 ventes');
+    await surSaRetenue(screen, 1);
+    const seconde = screen.texts().join(' | ');
+    expect(seconde, 'the confirmed violation is said plainly').toContain(REFUSEE);
     // The « set aside for a check » sentence belongs to the contested sale ONLY:
     // on the ruled one it would contradict the ruling on the same card (verifier).
-    expect(lu.split('mis de côté').length - 1, 'the hold sentence once, on the sale still under review').toBe(1);
-    expect(lu, 'the basis stays readable on the ruled sale too').toContain(BASE_PHRASE);
-    expect(screen.canPress('Contester'), 'no control on a contested or ruled sale').toBe(false);
+    expect(seconde, 'no hold sentence on the ruled sale').not.toContain('mis de côté');
+    expect(seconde, 'the basis stays readable on the ruled sale too').toContain(BASE_PHRASE);
+    expect(screen.canPress('Contester'), 'no control on a ruled sale').toBe(false);
     screen.unmount();
   });
 
@@ -270,7 +292,9 @@ describe('RELATED-PARTY-1 — « Mes gains » when the order held her commission
     expect(lu).not.toContain(BASE_PHRASE);
     expect(screen.canPress('Contester')).toBe(false);
     // Dormant: the rung's own next line is « Pas encore », not a franc figure.
-    expect(lu, 'the rung is dormant: it says so, prints no figure').toMatch(/En attente d'un contrôle \| Pas encore \| /);
+    // PIN EVOLVED (R53): one row per step — its name, « not wired yet », what would put a sale there, then « Pas encore » where a figure would stand.
+    expect(lu, 'the rung is dormant: it says so, prints no figure').toMatch(/En attente d'un contrôle \| Cette étape n'est pas encore branchée\. \| [^|]+ \| Pas encore/);
+    expect(screen.canPress('Voir pourquoi'), 'no held sale, no page to open').toBe(false);
     screen.unmount();
   });
 });

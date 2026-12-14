@@ -5,6 +5,7 @@ import { resetFiles } from './doubles/expo-file-system';
 import { installAnimationFrame } from './doubles/animation-frame';
 import { porteContester, porteVentes, type Livre } from './contestation-du-worker';
 
+// PIN EVOLVED (REDESIGN-R4 phase 5a, R49/R53): the « Gains » tab is « Ventes »; « Mes gains » is the switch on its screen.
 /**
  * ═══ RENDU-RÉEL — REDESIGN-R4 phase 2a: her home, three ways ═══
  *
@@ -347,8 +348,11 @@ describe('R10 — her refresh keeps what she knows', () => {
       await attendre(screen, () => screen.shows(MANQUE), 'the « missing » note');
 
       monde.livreDebout = true;
-      await screen.press('Gains');
-      await attendre(screen, () => screen.canPress('Contester'), 'her held sale on « Gains »');
+      await screen.press('Ventes'); await screen.press('Mes gains');
+      // PIN EVOLVED (redesign R4 phase 5a, R54): « Contester » lives on the held sale's own page.
+      await attendre(screen, () => screen.canPress('Voir pourquoi'), 'her held sale on « Mes gains »');
+      await screen.press('Voir pourquoi');
+      await attendre(screen, () => screen.canPress('Contester'), 'her held sale, its page');
       await screen.press('Contester');
       await screen.settle();
       await screen.type('Ma cliente a commandé avec mon téléphone.', 'Dites-nous en une phrase pourquoi cette vente est normale.');
@@ -356,6 +360,8 @@ describe('R10 — her refresh keeps what she knows', () => {
       await attendre(screen, () => screen.shows('Contestation notée.'), 'her contest noted');
       expect(livre.appels).toHaveLength(1);
 
+      // PIN EVOLVED (redesign R4 phase 5a, R54): the held sale's page has no dock; « Retour » leads back to « Mes gains ».
+      await screen.press('Retour');
       await screen.press('Accueil');
       await attendre(screen, () => montre(screen, LU_A), 'the « updated » line is back');
       expect(screen.shows(MANQUE), 'fresh figures from any road end the note').toBe(false);
@@ -404,15 +410,23 @@ describe('R10 — her refresh keeps what she knows', () => {
       ]);
       const screen = await mountApp();
       await attendre(screen, () => montre(screen, LU_A), 'her figures with their time');
-      await screen.press('Gains');
-      await attendre(screen, () => screen.canPress('Contester'), 'her held sale on « Gains »');
+      await screen.press('Ventes'); await screen.press('Mes gains');
+      // PIN EVOLVED (redesign R4 phase 5a, R54): « Contester » lives on the held sale's own page.
+      await attendre(screen, () => screen.canPress('Voir pourquoi'), 'her held sale on « Mes gains »');
+      await screen.press('Voir pourquoi');
+      await attendre(screen, () => screen.canPress('Contester'), 'her held sale, its page');
       await screen.press('Contester');
       await screen.settle();
       await screen.type('Ma cliente a commandé avec mon téléphone.', 'Dites-nous en une phrase pourquoi cette vente est normale.');
       await screen.press('Envoyer');
       for (let i = 0; i < 10; i += 1) await screen.settle();
       expect(livre.appels).toHaveLength(1);
+      // PIN EVOLVED (redesign R4 phase 5a, R54): the failed re-read leaves the held sale's page with the sentence and a reload, never an old figure.
+      expect(screen.shows("Vos ventes n'ont pas pu être lues."), 'the page says the read failed').toBe(true);
+      expect(screen.canPress('Lecture de vos ventes'), 'and offers the reload').toBe(true);
+      expect(screen.shows(formatFcfa(2_500)), 'no held figure stands over a failed read').toBe(false);
 
+      await screen.press('Retour');
       await screen.press('Accueil');
       await attendre(screen, () => screen.shows("Vos ventes n'ont pas pu être lues."), 'the cards say the read failed');
       expect(montre(screen, LU_A), 'no time beside a sentence').toBe(false);

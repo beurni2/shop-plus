@@ -4,6 +4,7 @@ import { resetFiles } from './doubles/expo-file-system';
 import { installAnimationFrame } from './doubles/animation-frame';
 import { porteContester, porteVentes, type Livre, type Monde } from './contestation-du-worker';
 
+// PIN EVOLVED (REDESIGN-R4 phase 5a, R49/R53): the « Gains » tab is « Ventes »; « Mes gains » is the switch on its screen.
 /**
  * ═══ RENDU-RÉEL — ECRANS-REVENDEUSE-1: her appeal on « Mes gains » reads what the ORDER holds ═══
  *
@@ -133,8 +134,11 @@ async function ouvrirSaContestation(livre: Livre, monde: Monde = {}): Promise<{ 
   wire([...routesCommunes, porteVentes(livre), porteContester(livre, monde)]);
   const net = reseau();
   const screen = await mountApp();
-  for (let i = 0; i < 10 && !screen.canPress('Gains'); i += 1) await screen.settle();
-  await screen.press('Gains');
+  for (let i = 0; i < 10 && !screen.canPress('Ventes'); i += 1) await screen.settle();
+  await screen.press('Ventes'); await screen.press('Mes gains');
+  // PIN EVOLVED (REDESIGN-R4 R54): the held sale's reason and « Contester » are on its own page.
+  await attendre(screen, 'Voir pourquoi');
+  await screen.press('Voir pourquoi');
   await attendre(screen, BASE_PHRASE);
   await screen.press('Contester');
   await screen.settle();
@@ -234,11 +238,15 @@ describe('ECRANS-REVENDEUSE-1 — « Contester » says what the order holds, wha
     await laisserPasser(screen);
 
     expect(lectures(net)).toBe(avant + 1);
-    for (let i = 0; i < 40 && !montant(2_500).test(screen.texts().join(' | ')); i += 1) await screen.settle();
-    expect(screen.texts().join(' | '), 'her net is locked money again').toMatch(montant(2_500));
+    // PIN EVOLVED (R54): its page says the sale is no longer under a check, and « Mes gains » carries it as locked money.
+    await attendre(screen, 'n’est plus en vérification');
     expect(screen.shows(BASE_PHRASE), 'no longer on the held rung').toBe(false);
     expect(screen.shows(PAS_PARTIE)).toBe(false);
     expect(screen.canPress('Contester')).toBe(false);
+    await screen.press('Retour');
+    for (let i = 0; i < 40 && !montant(2_500).test(screen.texts().join(' | ')); i += 1) await screen.settle();
+    expect(screen.texts().join(' | '), 'her net is locked money again').toMatch(montant(2_500));
+    expect(screen.canPress('Voir pourquoi'), 'no held sale left to open').toBe(false);
     screen.unmount();
   }, 20_000);
 
@@ -284,8 +292,10 @@ describe('ECRANS-REVENDEUSE-1 — « Contester » says what the order holds, wha
     wire([...routesCommunes, porteVentes(livre), puisCoupe]);
     net = reseau();
     const screen = await mountApp();
-    for (let i = 0; i < 10 && !screen.canPress('Gains'); i += 1) await screen.settle();
-    await screen.press('Gains');
+    for (let i = 0; i < 10 && !screen.canPress('Ventes'); i += 1) await screen.settle();
+    await screen.press('Ventes'); await screen.press('Mes gains');
+    await attendre(screen, 'Voir pourquoi');
+    await screen.press('Voir pourquoi');
     await attendre(screen, BASE_PHRASE);
     await screen.press('Contester');
     await screen.settle();

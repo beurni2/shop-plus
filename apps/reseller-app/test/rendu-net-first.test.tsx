@@ -7,6 +7,7 @@ import { mountApp, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
 import { installAnimationFrame } from './doubles/animation-frame';
 
+// PIN EVOLVED (REDESIGN-R4 phase 5a, R49/R53): the « Gains » tab is « Ventes »; « Mes gains » is the switch on its screen.
 /**
  * ═══ RENDU-RÉEL — her net comes first on the screens themselves ═══
  *
@@ -246,7 +247,7 @@ describe('her net comes first where she reads her money', () => {
 
   it('« Mes gains »: every figure is her net', async () => {
     const screen = await ouvrir();
-    await screen.press('Gains');
+    await screen.press('Ventes'); await screen.press('Mes gains');
     await attendre(screen, () => chiffres(screen.texts()).includes(C + M - FRAIS));
     const ordre = champs(screen.texts(), CHAMPS_VENTE);
     expect(chiffres(screen.texts()), JSON.stringify(screen.texts())).toContain(C + M - FRAIS);

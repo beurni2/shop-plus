@@ -50,7 +50,14 @@ export type Screen =
   // R46 — her shop's spoken code, its QR and its public link.
   | 'code-boutique'
   // R47 — her printable poster, opened in the browser.
-  | 'affiche';
+  | 'affiche'
+  // REDESIGN-R4 phase 5a (R50/R51) — one of her sales, from the row the feed
+  // sent and nothing else: her gain, the facts the row proves, and why it
+  // needs her attention when it does.
+  | 'vente'
+  // R54 — one held gain: the sale, the reason the order gave, where the check
+  // stands, and her one sentence to contest it.
+  | 'gain-retenu';
 
 export const START: Screen = 'accueil';
 
@@ -90,11 +97,17 @@ export const JOURNEY: Record<Screen, readonly Screen[]> = {
   // button gone nothing declares it, and the rule three lines above cuts both
   // ways — an edge no UI walks is the same lie as a screen nobody reaches. The
   // dock's own `toHub` does not travel this map.
-  gains: [],
+  // REDESIGN-R4 R53 → R54 — a held sale's row opens its own page.
+  gains: ['gain-retenu'],
   // WO-7.2a — S7: « Mes ventes » (the sales list). VENTE-DETAIL-RETIRÉ
-  // (AUDIT-SHOP-2 F-42): the edge to a sale's detail is gone — no control ever
-  // walked it, and the screen behind it rendered a demo sale on every mount.
-  ventes: [],
+  // (AUDIT-SHOP-2 F-42) removed a detail that rendered a demo sale on every
+  // mount. REDESIGN-R4 R50 brings one back built from her real row only, and
+  // each row walks to it. R52 — an empty list offers « Partager ma boutique ».
+  ventes: ['vente', 'boutique-partage'],
+  // R50 — « Voir mes gains »; R51 — a held sale's « Voir pourquoi ».
+  vente: ['gains', 'gain-retenu'],
+  // R54 — « Voir la vente concernée ».
+  'gain-retenu': ['vente'],
   // CERCLE (HANDOFF §4): hub → wizard / campaign / funding / reputation /
   // members / share; the wizard and the campaign both exit into Partager
   // (« Pack de partage », campaign badge riding).
