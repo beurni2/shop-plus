@@ -144,6 +144,8 @@ describe('« Ajouter à ma vitrine » meets the ceiling: kept, waiting, and sent
     expect(svc.curated).toEqual([PV_A]);
     expect(screen.shows('Envoyé. Votre vitrine est à jour.')).toBe(true);
     expect(screen.shows('En attente d’envoi')).toBe(false);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): her product is a row on Ma Vitrine and its real control is on its page (R23), one tap away.
+    await screen.press('Ouvrir Bazin riche');
     expect(screen.canPress('Retirer de ma vitrine'), 'the product is on her shop, with its real control').toBe(true);
     screen.unmount();
   }, 20_000);

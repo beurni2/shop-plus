@@ -148,69 +148,43 @@ describe('OppTile — the photograph’s shape is the tile’s own state', () =>
   });
 });
 
-describe('VitrineCard — a digit typed into card A renders A and no other card', () => {
-  it('two cards under a parent holding the markups map, as App does', async () => {
-    const { VitrineCard } = await import('../App');
-    const A = offre('pv-a', 'Bazin riche');
-    const B = offre('pv-b', 'Sac en cuir');
-    // a voice controller with no note in hand, STABLE — as App's memoized one is
-    const ctl = {
-      notes: {}, micDenied: false, playingPid: null, playingSec: 0, anyRecording: false,
-      startRec: () => {}, stopRec: () => {}, cancelRec: () => {}, playRec: () => {}, publishRec: () => {}, deleteRec: () => {}, retryPermission: () => {},
-    };
-    const noop = (): void => {};
-    const sansSigne = async (): Promise<boolean> => false;
+// PIN EVOLVED (REDESIGN-R4 phase 3): Ma Vitrine's cards carried an amount
+// field typed in place, and this pinned that a digit in card A redrew A alone.
+// The field is gone (the amount sheet, R16, is the one place she sets it) and
+// Ma Vitrine is a list of rows (R22). The property moves with it: a change to
+// row A's figures redraws row A and no other row.
+describe('LigneProduit — a change on row A renders A and no other row', () => {
+  it('two rows under a parent holding the nets map, as App does', async () => {
+    const { LigneProduit } = await import('../src/ui/ligne-produit');
     let rendusParent = 0;
+    let poserNet: (pid: string, net: number) => void = () => {};
+    const ouvrir = (): void => {};
     function Parent(): React.ReactElement {
-      const [markups, setMarkups] = useState<Record<string, number>>({});
+      const [nets, setNets] = useState<Record<string, number>>({ 'pv-a': 1_000, 'pv-b': 2_000 });
       rendusParent += 1;
-      const onMarge = useCallback((pid: string, m: number) => setMarkups((prev) => ({ ...prev, [pid]: m })), []);
+      poserNet = useCallback((pid: string, net: number) => setNets((prev) => ({ ...prev, [pid]: net })), []);
       return (
         <>
-          {[A, B].map((o) => (
-            <VitrineCard
-              key={o.productVersionId}
-              item={o}
-              markup={markups[o.productVersionId] ?? 0}
-              cap={5_000}
-              net={1_000 + (markups[o.productVersionId] ?? 0)}
-              client={10_000 + (markups[o.productVersionId] ?? 0)}
-              ctl={ctl as never}
-              retiring={null}
-              onGalerie={noop}
-              onVoix={noop}
-              onPartager={noop}
-              onRetirer={noop}
-              onMarge={onMarge}
-              onFocusField={noop}
-              attente={null}
-              onAnnulerAttente={noop}
-              rejeu={false}
-              signe={false}
-              onChangerMarge={sansSigne}
-            />
+          {(['pv-a', 'pv-b'] as const).map((pid) => (
+            <LigneProduit key={pid} pid={pid} nom={pid} photo={undefined} net={nets[pid] ?? null} dispo="disponible" attente={null} onOuvrir={ouvrir} />
           ))}
         </>
       );
     }
     const tree = await monter(<Parent />);
     expect(rendusParent).toBe(1);
-    // the cards render in order: the first markup field is A's, the second B's
-    const champs = (): ReactTestInstance[] => tree.root.findAllByType('TextInput' as never);
-    expect(champs()).toHaveLength(2);
-    const saisieA0 = champs()[0]!.props['onChangeText'] as (v: string) => void;
-    const saisieB0 = champs()[1]!.props['onChangeText'];
-    expect(typeof saisieB0).toBe('function');
-
-    // she types a digit into A's markup field: the commit-as-she-types write
-    // reaches the parent (its map changed) and card A — and stops there
+    const lignes = (): ReactTestInstance[] =>
+      tree.root.findAll((n) => typeof n.type === 'string' && typeof n.props['onPress'] === 'function');
+    expect(lignes()).toHaveLength(2);
+    const pressA0 = lignes()[0]!.props['onPress'];
+    const pressB0 = lignes()[1]!.props['onPress'];
     await act(async () => {
-      saisieA0('5');
+      poserNet('pv-a', 1_500);
       await Promise.resolve();
     });
     expect(rendusParent, 'the parent holds the map, so it re-rendered').toBe(2);
-    expect(champs()[0]!.props['onChangeText'], 'her card rendered again with the new markup').not.toBe(saisieA0);
-    expect(champs()[1]!.props['onChangeText'], 'the other card did not').toBe(saisieB0);
+    expect(lignes()[0]!.props['onPress'], 'row A rendered again with its new figure').not.toBe(pressA0);
+    expect(lignes()[1]!.props['onPress'], 'row B did not').toBe(pressB0);
     tree.unmount();
   });
 });

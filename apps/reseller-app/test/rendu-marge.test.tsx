@@ -78,6 +78,42 @@ function service(curated: readonly string[]): Route[] {
 }
 
 /**
+ * REDESIGN-R4 phase 3 — HER SHOP HOLDS THE PRODUCT AND THE SERVICE SIGNED ITS
+ * PRICE. On her product's page (R23) the amount moves only on a price the
+ * service signed: « Appliquer ce montant » re-signs it (CHANGER-MARGE-1) and
+ * the page reads back what was signed. CONTRACT-CERTIFIED to the same Worker
+ * answers `rendu-changer-marge` walks: `GET /listings/by-pid/{sf}/{pid}/economics`
+ * → the stored listing; `POST /listings` → `{ status: 'published' }`, a new
+ * version at the markup sent, priced base + markup.
+ */
+function serviceSigne(): { routes: Route[]; signes: number[] } {
+  const etat = { markup: 0, version: 1 };
+  const signes: number[] = [];
+  const routes: Route[] = [
+    (path) => {
+      if (!/^\/listings\/by-pid\/[^/]+\/[^/]+\/economics$/.test(path)) return null;
+      return {
+        status: 200,
+        json: {
+          listing: { id: `lst-SF-${PV}`, resellerId: 'RS', productVersionId: PV, offerVersion: 'ov-1', markup: etat.markup, version: etat.version, variants: [], status: 'published' },
+          storefrontId: 'SF', publishCommandId: 'publish-x', customerPriceFcfa: BASE + etat.markup, resellerCommission: 1_000,
+        } as never,
+      };
+    },
+    (path, body) => {
+      if (path !== '/listings') return null;
+      const m = Number(body?.['markup']);
+      signes.push(m);
+      etat.markup = m;
+      etat.version += 1;
+      return { status: 200, json: { status: 'published' } };
+    },
+    ...service([PV]),
+  ];
+  return { routes, signes };
+}
+
+/**
  * THE MONEY SEPARATOR IS U+202F, NOT A SPACE. `formatFcfa` groups with the
  * canon narrow no-break space, so an expectation written with an ASCII space
  * matches NOTHING — and its `not.toContain` twin would pass vacuously, which is
@@ -87,31 +123,12 @@ function service(curated: readonly string[]): Route[] {
 const F = (n: string): string => n.replace(/ /g, '\u202f') + '\u202fFCFA';
 
 /**
- * Type into the markup field and COMMIT it the way her keyboard does. The
- * harness's `type()` only fires `onChangeText`; the value commits on blur or on
- * « go », which is a real React semantic this walk has to drive itself —
- * otherwise it would assert over a field that never committed anything.
- */
-async function saisir(screen: Awaited<ReturnType<typeof mountApp>>, montant: string): Promise<void> {
-  await screen.type(montant, 'Vous ajoutez');
-  const champs = screen.tree.root
-    .findAllByType('TextInput' as never)
-    .filter((i) => String(i.props['accessibilityLabel'] ?? '').includes('Vous ajoutez'));
-  expect(champs, 'exactly one markup field on screen').toHaveLength(1);
-  const submit = champs[0]!.props['onSubmitEditing'] as (() => void) | undefined;
-  expect(typeof submit, 'the field commits nothing on « go »').toBe('function');
-  const { act } = await import('react-test-renderer');
-  await act(async () => {
-    submit!();
-  });
-  await screen.settle();
-}
-
-/**
  * REDESIGN-R4 R16 — ON THE PRODUCT PAGE the figure is typed in its own sheet
  * and applied: open « Changer le montant ajouté », type the way a thumb does
  * (`onChangeText` only — no blur, no submit), press « Appliquer ce montant ».
- * Ma Vitrine keeps the live field and `saisir()` above.
+ * Since phase 3 the same sheet is the one place Ma Vitrine's product page sets
+ * it too: the inline field — and `saisir()`, which committed it on « go » —
+ * left with the card that carried it.
  */
 async function saisirFiche(screen: Awaited<ReturnType<typeof mountApp>>, montant: string): Promise<void> {
   await screen.press('Changer le montant ajouté');
@@ -241,17 +258,30 @@ describe('MARGE-EXACTE — the Opportunité fiche', () => {
 });
 
 describe('MARGE-EXACTE — Ma Vitrine', () => {
-  /** Her shop already holds the product, so the vitrine card renders its money rows. */
-  const dansLaVitrine = () => service([PV]);
-
-  it('the markup is TYPABLE here too, and 750 stays 750', async () => {
-    wire(dansLaVitrine());
+  /**
+   * Her shop already holds the product and the service signed its price, so
+   * her product's page (one tap from its row) renders its money rows and its
+   * amount sheet — the one place Ma Vitrine sets the figure since phase 3.
+   */
+  async function surSonProduit(routes: Route[]) {
+    wire(routes);
     const screen = await mountApp();
     await screen.press('Ma Vitrine');
     expect(screen.shows('Bazin riche'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await screen.press('Ouvrir Bazin riche');
+    for (let i = 0; i < 4; i += 1) await screen.settle();
+    return screen;
+  }
 
-    await saisir(screen, '750');
+  it('the markup is TYPABLE here too, and 750 stays 750', async () => {
+    // PIN EVOLVED (REDESIGN-R4 phase 3): Ma Vitrine's inline field is gone; on her product page she types 750 in the sheet and applies it — the re-sign carries 750 and the price read back is 10 750, never 10 800.
+    const svc = serviceSigne();
+    const screen = await surSonProduit(svc.routes);
 
+    await saisirFiche(screen, '750');
+    for (let i = 0; i < 4; i += 1) await screen.settle();
+
+    expect(svc.signes, 'the wire carried a rounded markup').toEqual([750]);
     expect(
       screen.shows(F('10 750')),
       `750 was rounded on Ma Vitrine — on screen: ${JSON.stringify(screen.texts())}`,
@@ -261,14 +291,20 @@ describe('MARGE-EXACTE — Ma Vitrine', () => {
   });
 
   it('the slider is gone from Ma Vitrine, and the word « marge » with it', async () => {
-    wire(dansLaVitrine());
-    const screen = await mountApp();
-    await screen.press('Ma Vitrine');
-
+    // PIN EVOLVED (REDESIGN-R4 phase 3): Ma Vitrine's list carries no amount at all now; the figure lives on her product page and its sheet, so both are read: no adjustable node, « Vous ajoutez », never « marge ».
+    const screen = await surSonProduit(serviceSigne().routes);
+    await screen.press('← Retour');
     expect(curseurs(screen), 'a slider is still on Ma Vitrine').toBe(0);
+    expect(screen.texts().join(' | ').toLowerCase()).not.toContain('marge');
+
+    await screen.press('Ouvrir Bazin riche');
+    expect(curseurs(screen), 'a slider is on her product page').toBe(0);
     const lu = screen.texts().join(' | ');
     expect(lu).toContain('Vous ajoutez');
     expect(lu.toLowerCase()).not.toContain('marge');
+    await screen.press('Changer le montant ajouté');
+    expect(curseurs(screen), 'a slider is in the sheet').toBe(0);
+    expect(screen.texts().join(' | ').toLowerCase(), 'the sheet brought « marge » back').not.toContain('marge');
     screen.unmount();
   });
 
@@ -278,14 +314,21 @@ describe('MARGE-EXACTE — Ma Vitrine', () => {
      * vitrine ») and Ma Vitrine's card is its own render site — a bound proven
      * only on the fiche would be a bound assumed here. Base 10 000 → cap 2 500.
      */
-    wire(dansLaVitrine());
-    const screen = await mountApp();
-    await screen.press('Ma Vitrine');
+    // PIN EVOLVED (REDESIGN-R4 phase 3): set in the sheet on her product page, an over-cap figure is SAID and cannot be applied (the fiche's R16 rule); the ceiling is named, nothing over it is shown or signed, and at the ceiling it lands — 12 500.
+    const svc = serviceSigne();
+    const screen = await surSonProduit(svc.routes);
 
-    await saisir(screen, '99999');
-    expect(screen.shows(F('12 500')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.shows(F('109 999'))).toBe(false);
+    await screen.press('Changer le montant ajouté');
+    await screen.type('99999', 'Vous ajoutez');
+    expect(screen.shows('C’est au-dessus de la limite. Baissez le montant.')).toBe(true);
     expect(screen.shows(`Vous pouvez ajouter jusqu'à ${F('2 500')}`)).toBe(true);
+    expect(screen.shows(F('109 999'))).toBe(false);
+    expect(screen.canPress('Appliquer ce montant'), 'an over-cap figure can still be applied').toBe(false);
+    await screen.type('2500', 'Vous ajoutez');
+    await screen.press('Appliquer ce montant');
+    for (let i = 0; i < 4; i += 1) await screen.settle();
+    expect(svc.signes, 'only the ceiling was ever signed').toEqual([2_500]);
+    expect(screen.shows(F('12 500')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   });
 });
@@ -367,18 +410,27 @@ describe('CLAVIER-MARGE — the field is inside the keyboard-aware shell, on bot
   });
 
   it('Ma Vitrine: the same, on the card that carries the same control', async () => {
-    wire(service([PV]));
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the card's inline field (and the list's keypad lift for it) is gone; Ma Vitrine's product page sets the amount ONLY in the sheet, so the walk asks the fiche's question there — the field inside the sheet's own keyboard-aware view, on a scroll that yields to the keypad and lets the next tap through.
+    wire(serviceSigne().routes);
     const screen = await mountApp();
     await screen.press('Ma Vitrine');
+    expect(
+      screen.tree.root.findAllByType('TextInput' as never).filter((i) => String(i.props['accessibilityLabel'] ?? '').includes('Vous ajoutez')),
+      'no amount field on Ma Vitrine itself',
+    ).toHaveLength(0);
+    await screen.press('Ouvrir Bazin riche');
+    for (let i = 0; i < 4; i += 1) await screen.settle();
+    await screen.press('Changer le montant ajouté');
 
-    const { contient } = await conteneurs(screen);
-    expect(contient('KeyboardAvoidingView').length, 'the vitrine card is OUTSIDE any keyboard-aware container')
-      .toBeGreaterThan(0);
-    // Ma Vitrine's cards are a FlatList, not the sibling ScrollView — the SAME
-    // two props, forwarded by FlatList to its own scroll surface. A walk that
-    // only looked for a ScrollView would report « no scroll surface » on a
-    // screen that plainly scrolls.
-    const scrolls = [...contient('ScrollView'), ...contient('FlatList')];
+    const { champ, contient } = await conteneurs(screen);
+    const feuille = contient('Modal').at(-1);
+    expect(feuille, 'the field is not in the sheet').toBeDefined();
+    const kavDansFeuille = feuille!.findAll(
+      (n) => String(n.type) === 'KeyboardAvoidingView' && n.findAll((x) => x === champ).length > 0,
+      { deep: true },
+    );
+    expect(kavDansFeuille.length, 'the sheet has no keyboard-aware view of its own around the field').toBeGreaterThan(0);
+    const scrolls = contient('ScrollView');
     expect(scrolls.length, 'the field is not on a scroll surface').toBeGreaterThan(0);
     const scroll = scrolls[scrolls.length - 1]!;
     expect(scroll.props['automaticallyAdjustKeyboardInsets'], 'the scroll does not yield to the keypad').toBe(true);
@@ -518,15 +570,22 @@ describe('MARGE-EFFACÉE — removing the figure removes it from the money', () 
   });
 
   it('Ma Vitrine: the same gesture on the card — erased means erased', async () => {
-    wire(service([PV]));
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the gesture is made in the sheet on her product page; the erase applies as zero, is what the service re-signs, and the money read back drops the 5.
+    const svc = serviceSigne();
+    wire(svc.routes);
     const screen = await mountApp();
     await screen.press('Ma Vitrine');
     expect(screen.shows('Bazin riche'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await screen.press('Ouvrir Bazin riche');
+    for (let i = 0; i < 4; i += 1) await screen.settle();
 
-    await saisir(screen, '5');
+    await saisirFiche(screen, '5');
+    for (let i = 0; i < 4; i += 1) await screen.settle();
     expect(screen.shows(F('10 005')), `the 5 never landed — on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
 
-    await saisir(screen, '');
+    await saisirFiche(screen, '');
+    for (let i = 0; i < 4; i += 1) await screen.settle();
+    expect(svc.signes, 'the erase was signed as zero').toEqual([5, 0]);
     expect(
       screen.shows(F('10 005')),
       `the erased 5 is still in the cliente price — on screen: ${JSON.stringify(screen.texts())}`,

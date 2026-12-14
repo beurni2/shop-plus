@@ -22,7 +22,9 @@ const feedScreen = readFileSync(join(appDir, 'src/sales/feed-screen.ts'), 'utf8'
 describe('WO-FP-SHOP states-law — every existing rendered state survives the reskin', () => {
   it('EMPTY — the vitrine empty state (kit EmptyState + canon glyph + catalog copy)', () => {
     expect(app).toMatch(/<EmptyState\s+glyph=\{<IconVitrine/);
-    expect(app).toMatch(/title=\{t\('vitrine\.vide'\)\}/);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the empty vitrine says « Aucun produit ajouté » with its hint (R20) — same kit state, same catalog discipline.
+    expect(app).toMatch(/title=\{t\('vitrine\.aucun_produit'\)\}/);
+    expect(app).toMatch(/hint=\{t\('vitrine\.aucun_produit_aide'\)\}/);
   });
 
   /**
@@ -121,12 +123,14 @@ describe('WO-FP-SHOP states-law — every existing rendered state survives the r
     // WO-VITRINE-FLOW (founder redirect): the ≤3 multi-select is dropped; the
     // designed interactive state is the per-product markup on Ma Vitrine.
     // MARGE-EXACTE (2026-08-15) — that state is a TYPABLE FIELD now, not a slider.
-    expect(app).toMatch(/<MarkupControl/);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the field is the amount sheet on her product's page (R23/R16), not an inline MarkupControl; the empty list is the FlatList's own ListEmptyComponent over every product her shop holds (R21/R22).
+    const monProduit = app.slice(app.indexOf("{screen === 'mon-produit'"), app.indexOf("{screen === 'lien'"));
+    expect(monProduit.length, 'the mon-produit block must be found').toBeGreaterThan(1_000);
+    expect(monProduit).toMatch(/<FeuilleMarge/);
     expect(app).toMatch(/setMarkups\(\(prev\) =>/);
-    // the empty vitrine surface is honest too — an EmptyState when the seam's
-    // live listings are empty, never a blank screen. PUBLISH-PRICE-1: the grid now
-    // reads the LIVE offer feed filtered by membership, so the name changed with it.
-    expect(app).toMatch(/vitrineOffers\.length === 0 \? \(/);
+    // the empty vitrine surface is honest too — an EmptyState when her shop
+    // holds nothing, never a blank screen.
+    expect(app).toMatch(/ListEmptyComponent=\{\s+produitsVitrine\.length === 0 \? \(/);
   });
 
   // The S7 detail timeline pin (done · now · later) stood here. VENTE-DETAIL-RETIRÉ

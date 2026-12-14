@@ -353,12 +353,19 @@ describe('« Ma Vitrine »: her card says her net before any price', () => {
     const screen = await mountApp();
     await attendre(screen, () => screen.canPress('Ma Vitrine'));
     await screen.press('Ma Vitrine');
+    // PIN EVOLVED (REDESIGN-R4 phase 3): Ma Vitrine's row carries ONE figure, her gain (« Votre gain : … »), and the card is her product's page (R23), whose money card reads net → cliente price → base → what she adds (his card « Keep her gain first »); net is first on both, through the board's own gate, and her next step is « Partager ce produit ».
+    await attendre(screen, () => chiffres(screen.texts()).includes(C_SIGNEE + M_SIGNEE));
+    const ligne = champs(screen.texts(), CHAMPS_VITRINE);
+    expect(ligne, JSON.stringify(screen.texts())).toEqual(['resellerNet']);
+    const gateLigne = porte('vitrine-row', ligne);
+    expect(gateLigne.code, gateLigne.sortie).toBe(0);
+    await screen.press('Ouvrir Bazin riche');
     await attendre(screen, () => chiffres(screen.texts()).includes(B + M_SIGNEE));
     const carte = champs(screen.texts(), CHAMPS_VITRINE);
-    expect(carte, JSON.stringify(screen.texts())).toEqual(['resellerNet', 'basePrice', 'resellerMarkup', 'customerPrice']);
+    expect(carte, JSON.stringify(screen.texts())).toEqual(['resellerNet', 'customerPrice', 'basePrice', 'resellerMarkup']);
     const gate = porte('vitrine-card', carte);
     expect(gate.code, gate.sortie).toBe(0);
-    expect(screen.canPress('Partager'), 'her next step is there').toBe(true);
+    expect(screen.canPress('Partager ce produit'), 'her next step is there').toBe(true);
     screen.unmount();
   });
 });

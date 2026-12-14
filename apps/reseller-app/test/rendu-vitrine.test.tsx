@@ -119,6 +119,18 @@ async function openVitrine(): Promise<Awaited<ReturnType<typeof mountApp>>> {
   return screen;
 }
 
+/**
+ * REDESIGN-R4 phase 3 (R22 → R23) — Ma Vitrine lists her products as rows; the
+ * card that carried the voice block, the money and « Retirer » is the page a
+ * row opens. Her row is a button named « Ouvrir {nom} ».
+ */
+async function openProduit(nom = 'Bazin riche'): Promise<Awaited<ReturnType<typeof mountApp>>> {
+  const screen = await openVitrine();
+  await screen.press(`Ouvrir ${nom}`);
+  return screen;
+}
+
+
 beforeEach(() => {
   // EACH WALK GETS A FRESH MODULE GRAPH. Without this the App's module-level
   // state carried between mounts, and the fourth walk in this file opened on an
@@ -180,10 +192,13 @@ describe('VITRINE-RETRAIT — « Retirer de ma vitrine » reaches the service', 
     const w: Wire = wire(svc.routes);
     const screen = await openVitrine();
 
-    // Two cards ⇒ two controls with the same label. The harness REFUSES an
-    // ambiguous press, so the index is the card she means (render order).
+    // PIN EVOLVED (REDESIGN-R4 phase 3): « Retirer » lives on the product's own page (R23) and asks first (R24); the same port must still be called once and the row must still leave her list.
+    await screen.press('Ouvrir Bazin riche');
     expect(screen.canPress('Retirer de ma vitrine')).toBe(true);
-    await screen.press('Retirer de ma vitrine', 0);
+    await screen.press('Retirer de ma vitrine');
+    expect(screen.shows('Retirer ce produit ?'), 'the tap asks before it removes').toBe(true);
+    expect(w.calls.filter((c) => c.path.endsWith('/items/remove')), 'nothing is removed before her answer').toHaveLength(0);
+    await screen.press('Retirer ce produit');
 
     // THE PORT WAS CALLED — not merely present in the file.
     const calls = w.calls.filter((c) => c.path.endsWith('/items/remove'));
@@ -208,7 +223,10 @@ describe('VITRINE-RETRAIT — « Retirer de ma vitrine » reaches the service', 
     ]);
     const screen = await openVitrine();
 
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the removal is reached from the product page and confirmed in the question; a refusal must still keep the product and say so.
+    await screen.press('Ouvrir Bazin riche');
     await screen.press('Retirer de ma vitrine');
+    await screen.press('Retirer ce produit');
     expect(w.calls.some((c) => c.path.endsWith('/items/remove'))).toBe(true);
     // The product is STILL THERE — a card that vanished on a failed write would
     // be the fabricated-success shape this project refuses.
@@ -317,7 +335,10 @@ describe('THE TWO BLOCKERS THE VERIFIER FOUND — each walked', () => {
       ...svc.routes,
     ]);
     const screen = await openVitrine();
-    await screen.press('Retirer de ma vitrine', 0);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the removal starts on the product page and is confirmed in the question; the outcome sentence is the same law.
+    await screen.press('Ouvrir Bazin riche');
+    await screen.press('Retirer de ma vitrine');
+    await screen.press('Retirer ce produit');
 
     // It must NOT claim the shop changed when it could not read the shop.
     expect(screen.shows('Retiré de votre boutique.'), 'no success it cannot see').toBe(false);
@@ -378,6 +399,11 @@ describe('VIGNETTE — small render, small file; big render, big file', () => {
     troisPhotos([PV_A]);
     const screen = await openVitrine();
     await screen.settle();
+
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the hero + strip moved from the Ma Vitrine card to the product page (R23); the list row is a 64 px render and asks small.
+    expect(screen.images(), 'the 64px row asks for the vignette').toContain(`${A}?v=thumb`);
+    expect(screen.images(), 'and never the full photograph').not.toContain(A);
+    await screen.press('Ouvrir Bazin riche');
 
     const images = screen.images();
     // THE HERO — full, unchanged. The half that stops « all of them » from
@@ -492,7 +518,8 @@ describe('VOIX-PRODUIT — the note the shop holds', () => {
 
   it('a STORED note shows on the card — never « Ajouter » over a note that exists', async () => {
     avecNote({ status: 'ready', url: NOTE_URL, durationMs: 8_000 });
-    const screen = await openVitrine();
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the voice block and its player left the Ma Vitrine card for the product page (R23), one tap from her row; the same controls are walked there.
+    const screen = await openProduit();
     await screen.settle();
 
     expect(
@@ -505,7 +532,8 @@ describe('VOIX-PRODUIT — the note the shop holds', () => {
 
   it('a product with NO note still offers to add one — the narrowness', async () => {
     avecNote(null);
-    const screen = await openVitrine();
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the voice block and its player left the Ma Vitrine card for the product page (R23), one tap from her row; the same controls are walked there.
+    const screen = await openProduit();
     await screen.settle();
     expect(screen.shows('Ajouter une note vocale'), 'nothing stored ⇒ the invitation stands').toBe(true);
     expect(screen.shows('Note vocale en ligne')).toBe(false);
@@ -530,7 +558,8 @@ describe('VOIX-PRODUIT — the note the shop holds', () => {
      * Écouter must reach the player, asserted in the journal, never inferred.
      */
     avecNote({ status: 'ready', url: NOTE_URL, durationMs: 8_000 });
-    const screen = await openVitrine();
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the voice block and its player left the Ma Vitrine card for the product page (R23), one tap from her row; the same controls are walked there.
+    const screen = await openProduit();
     await screen.settle();
     expect(screen.shows('0:08'), 'the take’s real length came from the shop, onto the card').toBe(true);
     expect(screen.canPress('Écouter'), 'a stored note with a url must be playable from the card').toBe(true);
@@ -552,7 +581,8 @@ describe('VOIX-PRODUIT — the note the shop holds', () => {
      * contradicted itself about the state of her own shop.
      */
     avecNote({ status: 'ready', url: NOTE_URL, durationMs: 8_000 });
-    const screen = await openVitrine();
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the voice block and its player left the Ma Vitrine card for the product page (R23), one tap from her row; the same controls are walked there.
+    const screen = await openProduit();
     await screen.press('Note vocale');
     await screen.settle();
     expect(screen.shows('En ligne'), 'a stored note is LIVE and must say so').toBe(true);
@@ -587,7 +617,8 @@ describe('VOIX-PRODUIT — the note the shop holds', () => {
      * because « the port exists » was true the whole time it was never called.
      */
     const w = avecNote({ status: 'ready', url: NOTE_URL, durationMs: 8_000 });
-    const screen = await openVitrine();
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the voice block and its player left the Ma Vitrine card for the product page (R23), one tap from her row; the same controls are walked there.
+    const screen = await openProduit();
     await screen.press('Note vocale');
     await screen.settle();
     expect(screen.canPress('Supprimer'), 'the remove control must be there and live').toBe(true);
@@ -615,7 +646,8 @@ describe('VOIX-PRODUIT — the note the shop holds', () => {
      * is one tap on the product now, and this drives exactly that tap.
      */
     avecNote({ status: 'ready', url: NOTE_URL, durationMs: 8_000 });
-    const screen = await openVitrine();
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the voice block and its player left the Ma Vitrine card for the product page (R23), one tap from her row; the same controls are walked there.
+    const screen = await openProduit();
     await screen.settle();
 
     await screen.press('Écouter');
@@ -651,7 +683,8 @@ describe('VOIX-PRODUIT — the note the shop holds', () => {
      * where `pending` is genuinely reachable; it is not a shop-side fact.)
      */
     avecNote({ status: 'pending', url: NOTE_URL, durationMs: 8_000 });
-    const screen = await openVitrine();
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the voice block and its player left the Ma Vitrine card for the product page (R23), one tap from her row; the same controls are walked there.
+    const screen = await openProduit();
     await screen.settle();
     expect(
       screen.shows('Note vocale en ligne'),
@@ -722,7 +755,8 @@ describe('VOIX-PRODUIT — record → stop → Publier, on the real screen', () 
   it('the take goes through the FILE port to the service, and the card reads « en ligne » THIS session', async () => {
     const svc = serviceVoixPublie();
     const w = wire(svc.routes);
-    const screen = await openVitrine();
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the voice block and its player left the Ma Vitrine card for the product page (R23), one tap from her row; the same controls are walked there.
+    const screen = await openProduit();
     await screen.press('Note vocale');
     await screen.press('Enregistrer une note');
     expect(screen.shows('Enregistrement…'), 'the take is running').toBe(true);
@@ -829,7 +863,8 @@ describe('VOIX-CARTE — the player on the product card', () => {
     const audio = await import('./doubles/expo-audio');
     audio.prochainePriseMuette();
     avecNotesCarte({ [PV_A]: { status: 'ready', url: NOTE_URL, durationMs: 8_000 } });
-    const screen = await openVitrine();
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the voice block and its player left the Ma Vitrine card for the product page (R23), one tap from her row; the same controls are walked there.
+    const screen = await openProduit();
     await screen.settle();
 
     vi.useFakeTimers();
@@ -857,7 +892,8 @@ describe('VOIX-CARTE — the player on the product card', () => {
 
   it('CARTE — Pause rend la main : the second press reaches stopPlayback and « Écouter » returns', async () => {
     avecNotesCarte({ [PV_A]: { status: 'ready', url: NOTE_URL, durationMs: 8_000 } });
-    const screen = await openVitrine();
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the voice block and its player left the Ma Vitrine card for the product page (R23), one tap from her row; the same controls are walked there.
+    const screen = await openProduit();
     await screen.settle();
 
     await screen.press('Écouter');
@@ -884,17 +920,20 @@ describe('VOIX-CARTE — the player on the product card', () => {
       [PV_A]: { status: 'ready', url: NOTE_URL, durationMs: 8_000 },
       [PV_B]: { status: 'ready', url: NOTE_URL_B, durationMs: 5_000 },
     });
-    const screen = await openVitrine();
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the voice block and its player left the Ma Vitrine card for the product page (R23), one tap from her row; the same controls are walked there; « the other card's Refaire sits disabled » became « no Refaire is offered while the take runs » (the other product is on its own page).
+    const screen = await openProduit();
     await screen.settle();
 
-    // Two cards, two Refaire — the index names the card (render order).
-    await screen.press('Refaire', 0);
+    // One product per page now: its own Refaire.
+    await screen.press('Refaire');
 
     expect(screen.shows('Enregistrement…'), 'the sheet opened IN the recording state').toBe(true);
     expect(screen.canPress('Annuler'), 'her way out of the take is live').toBe(true);
-    // …and while she records, every other card's Refaire is disabled — one
-    // microphone, one take at a time (the anyRecording guard).
-    expect(screen.canPress('Refaire'), "the other product's Refaire must sit disabled").toBe(false);
+    // …and while she records, nothing on the screen offers a second take — one
+    // microphone, one take at a time. The OTHER product's Refaire this used to
+    // check lives on that product's own page now, which she cannot reach with
+    // the sheet open; what she can reach is this page, and it offers none.
+    expect(screen.canPress('Refaire'), 'no Refaire may start a second take while one runs').toBe(false);
     screen.unmount();
   });
 
@@ -911,7 +950,8 @@ describe('VOIX-CARTE — the player on the product card', () => {
     const audio = await import('./doubles/expo-audio');
     audio.prochainePriseMuette();
     avecNotesCarte({ [PV_A]: { status: 'ready', url: NOTE_URL, durationMs: 8_000 } });
-    const screen = await openVitrine();
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the voice block and its player left the Ma Vitrine card for the product page (R23), one tap from her row; the same controls are walked there.
+    const screen = await openProduit();
     await screen.settle();
 
     vi.useFakeTimers();
@@ -944,7 +984,8 @@ describe('VOIX-CARTE — the player on the product card', () => {
     const audio = await import('./doubles/expo-audio');
     audio.prochainePriseMuette();
     avecNotesCarte({ [PV_A]: { status: 'ready', url: NOTE_URL, durationMs: 8_000 } });
-    const screen = await openVitrine();
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the voice block and its player left the Ma Vitrine card for the product page (R23), one tap from her row; the same controls are walked there.
+    const screen = await openProduit();
     await screen.settle();
 
     vi.useFakeTimers();
@@ -1034,8 +1075,10 @@ describe('DÉJÀ-DANS-MA-VITRINE — Opportunités knows what is already hers', 
      * name, which is already on the fiche she is standing on — so it survived
      * the button being DEAD (the verifier emptied the handler and all 20 walks
      * stayed green). « Retirer de ma vitrine » exists on no other screen.
+     *
+     * PIN EVOLVED (REDESIGN-R4 phase 3): Ma Vitrine is a list of rows now and « Retirer » lives one tap deeper; her product's row (« Ouvrir {nom} ») is the control only Ma Vitrine renders, so the dead-button mutation still fails here.
      */
-    expect(screen.canPress('Retirer de ma vitrine'), 'the way in never left the fiche').toBe(true);
+    expect(screen.canPress('Ouvrir Bazin riche'), 'the way in never left the fiche').toBe(true);
     expect(screen.shows('Bazin riche'), 'and it landed on the product she asked for').toBe(true);
 
     // NOTHING WAS PUBLISHED by any of that.
@@ -1224,10 +1267,13 @@ describe("RE-AJOUT — a removed product can RETURN to Ma Vitrine (founder, 2026
     expect(screen.shows('Produit ajouté'), 'a confirmed add says so on the product').toBe(true);
     await screen.press('Voir dans ma vitrine');
     await screen.settle();
-    expect(screen.canPress('Retirer de ma vitrine'), 'the first add never reached her vitrine').toBe(true);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): her vitrine shows the product as a row (R22); « Retirer » is on its page and asks first (R24); a confirmed removal brings her back to the list without it.
+    expect(screen.canPress('Ouvrir Bazin riche'), 'the first add never reached her vitrine').toBe(true);
 
     // ── RETIRER — the card goes when the shop says so ───────────────────────
+    await screen.press('Ouvrir Bazin riche');
     await screen.press('Retirer de ma vitrine');
+    await screen.press('Retirer ce produit');
     await screen.settle();
     expect(screen.shows('Bazin riche'), 'the removed card stayed on screen').toBe(false);
 
@@ -1259,7 +1305,7 @@ describe("RE-AJOUT — a removed product can RETURN to Ma Vitrine (founder, 2026
     // ── THE VITRINE SHOWS THE PRODUCT AGAIN — his exact complaint ───────────
     await screen.press('Voir dans ma vitrine');
     await screen.settle();
-    expect(screen.canPress('Retirer de ma vitrine'), 'the removed product could never return').toBe(true);
+    expect(screen.canPress('Ouvrir Bazin riche'), 'the removed product could never return').toBe(true);
     expect(screen.shows('Bazin riche'), 'her vitrine must hold the product again').toBe(true);
     screen.unmount();
   });

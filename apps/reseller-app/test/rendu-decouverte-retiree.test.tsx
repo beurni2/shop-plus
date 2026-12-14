@@ -85,7 +85,11 @@ describe('DECOUVERTE-RETIREE-1 — Ma Vitrine has no privée/publique toggle; th
       expect(fils.calls.some((c) => /\/(publish|unpublish)$/.test(c.path)), 'no publish/unpublish may leave Ma Vitrine').toBe(false);
       expect(svc.state.writes).toBe(0);
       // The next step is still there.
-      expect(screen.canPress('Partager'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+      // PIN EVOLVED (REDESIGN-R4 phase 3): the card's « Partager » moved to her product's page (R23) as « Partager ce produit », one tap from its row; the page carries no toggle either and still writes nothing.
+      await screen.press('Ouvrir Bazin riche');
+      expect(screen.shows('Publique') || screen.shows('Privée'), 'no toggle on her product page').toBe(false);
+      expect(screen.canPress('Partager ce produit'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+      expect(svc.state.writes, 'opening her product wrote nothing').toBe(0);
       screen.unmount();
     });
   }

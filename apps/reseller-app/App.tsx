@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { AppState, FlatList, Image, KeyboardAvoidingView, Linking, Platform, Pressable, SafeAreaView, ScrollView, Share, StyleSheet, Text, TextInput, View, findNodeHandle, type TextInputInstance } from 'react-native';
+import { AppState, FlatList, Image, KeyboardAvoidingView, Linking, Platform, Pressable, SafeAreaView, ScrollView, Share, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
 import { File } from 'expo-file-system';
 import { type as t2, radius } from '@platform/ui-tokens';
 import { sharedColour, shopColour } from './src/ui/couleurs';
@@ -18,10 +18,13 @@ import { QrCode } from './src/qr/QrCode';
 import { afficheQrUrl, boutiqueShareUrl, productShareUrl } from './src/qr/identity';
 import { FONTS_TO_LOAD } from './src/ui/fonts-load';
 import { foldVitrine, type VitrineEvent } from './src/vitrine/collection';
-import { marginBreakdown, markupCap, defaultMarkup, snapMarkup } from './src/vitrine/margin';
+import { marginBreakdown, markupCap, defaultMarkup } from './src/vitrine/margin';
 import { PhotoGallery } from './src/ui/photo-gallery';
 import { FeuilleMarge } from './src/ui/feuille-marge';
 import { FeuilleFiltres } from './src/ui/feuille-filtres';
+import { FiltresVitrine, LigneProduit } from './src/ui/ligne-produit';
+import { CarteIndisponible, ConfirmRetrait } from './src/ui/produit-indisponible';
+import { compterFiltres, dansFiltre, estIndisponible, etatProduit, type Dispo, type FiltreVitrine } from './src/vitrine/etat-produit';
 import { affinerOffres, nombreFiltres, FILTRES_AUCUNS, type FiltresOpp } from './src/vitrine/recherche';
 import { changementOffre, type ChangementOffre } from './src/vitrine/offre-changee';
 import { ProductClip, ProductPhoto } from './src/ui/product-clip';
@@ -177,6 +180,7 @@ const SCREEN_TITLE_KEY: Record<Screen, string> = {
   'profil-rayons': 'profil.rayons_titre',
   'profil-mdp': 'profil.mdp_titre',
   'premiere-boutique': 'depart.titre',
+  'mon-produit': 'mon_produit.titre',
 };
 
 // BANDEAUX-RETIRÉS (2026-08-14) — SEAM-ERROR-VISIBILITY-1 and SEAM-PRESENCE-1
@@ -187,99 +191,11 @@ const SCREEN_TITLE_KEY: Record<Screen, string> = {
 // with it, and that loss is recorded in JOURNAL.md rather than left implicit.
 
 /**
- * MARGE-EXACTE (founder, 2026-08-15) — SHE TYPES THE FIGURE, AND IT STAYS.
- *
- * « remove the slide where resellers use to add their margin and just let it be
- * typable, make sure i can type any number without rounding it up, cause right
- * now if i type 750, the system rounds it to 800 ».
- *
- * THE ROUNDING WAS A MONEY BUG IN A UI COSTUME. This committed through
- * `snapMarkup(parsed, cap)`, whose DEFAULT step is 100 — so 750 became 800 on
- * blur, silently, and her cliente was quoted a price she never chose. The step
- * was never canon: it came from the planche's `<input step=100>`, and
- * `signPrice` in storefront-service — the thing that actually BOUNDS a published
- * markup — accepts any safe non-negative integer up to the cap and knows nothing
- * of hundreds. So the step existed only to match a slider that no longer exists.
- *
- * AND THE CLAMP IS STILL THE SHARED RULE, not a local one. `snapMarkup` takes
- * its step as a parameter; passing 1 rounds to the franc — which is identity on
- * an integer — and keeps the SAME [0, cap] clamp the money tests pin. A local
- * `Math.min(cap, …)` here would be a second copy of a pricing bound, which is
- * exactly what `vitrine/margin.ts` exists to prevent.
- *
- * MARGE-EFFACÉE (founder 2026-08-26, overruling the fallback below): « when I
- * add a mark up amount like 5 fcfa and remove it, on the gain net it still
- * show the 5 fcfa added ». An EMPTIED field now commits ZERO — erasing a
- * figure is a decision, not a lapse to recover from. This is the law Boutik+'s
- * money boxes already carry (« an EMPTY box is zero, not NaN »), and it must
- * commit LIVE, not on blur: keyboardShouldPersistTaps lets « Ajouter » fire
- * while the field is still first responder, so a blur-only erase would publish
- * the 5 she just deleted. NaN remains unrepresentable — the digits strip
- * leaves '' or an integer, nothing else.
+ * MARGE-EXACTE (founder, 2026-08-15) and MARGE-EFFACÉE (2026-08-26) — she types
+ * the figure, and an emptied field is zero. Both laws now live in the amount
+ * sheet (`src/ui/feuille-marge.tsx`, R16), the one place she sets what she adds:
+ * REDESIGN-R4 phase 3 retired the inline field Ma Vitrine's cards carried.
  */
-function MarkupControl({
-  value,
-  cap,
-  onChange,
-  onFocusField,
-}: {
-  value: number;
-  cap: number;
-  onChange: (m: number) => void;
-  /** CLAVIER-MARGE — the caller owns the scroll surface and is the only thing
-   *  that can lift this card clear of the keypad. It gets the field's native
-   *  handle so it can scroll to THIS row rather than to the end of the list. */
-  onFocusField?: ((handle: number | null) => void) | undefined;
-}) {
-  const [text, setText] = useState<string | null>(null); // null = not editing; show the value
-  const champ = useRef<TextInputInstance>(null);
-  /**
-   * COMMIT AS SHE TYPES, and this is a correction rather than a preference.
-   *
-   * It used to commit ONLY on blur/submit, and `keyboardShouldPersistTaps`
-   * ("handled") is precisely what stops her first tap from dismissing the
-   * keypad — which is what used to blur the field. So the button began firing
-   * while the field was still first responder, and the app published markup 0:
-   * she types 750, taps once, her cliente is quoted the base price. On iOS a
-   * `number-pad` has NO return key, so `onSubmitEditing` could not save it.
-   *
-   * Committing live is safe NOW in a way it was not before: MARGE-EXACTE took
-   * the step-100 snap out, so nothing rewrites her digits under her thumb. The
-   * only transformation left is the clamp, which bites at the ceiling alone.
-   * `text` is deliberately NOT cleared here — it holds exactly what she typed
-   * until she leaves the field, so a leading zero or a paste never jumps.
-   */
-  const pousser = (raw: string) => {
-    const digits = raw.replace(/[^0-9]/g, '');
-    onChange(snapMarkup(digits === '' ? 0 : Number.parseInt(digits, 10), cap, 1));
-  };
-  const commit = (raw: string) => {
-    setText(null); // leave editing: the field falls back to the canonical value
-    pousser(raw);
-  };
-  return (
-    <View>
-      <View style={styles.margeHeadRow}>
-        <Overline>{t('fiche.marge_titre')}</Overline>
-        <TextInput
-          ref={champ}
-          style={styles.margeInput}
-          value={text ?? String(value)}
-          onChangeText={(v) => {
-            setText(v);
-            pousser(v);
-          }}
-          onFocus={() => onFocusField?.(findNodeHandle(champ.current) ?? null)}
-          onBlur={() => commit(text ?? String(value))}
-          onSubmitEditing={() => commit(text ?? String(value))}
-          keyboardType="number-pad"
-          accessibilityLabel={t('fiche.marge_titre')}
-        />
-      </View>
-      <Text style={styles.noteLine}>{tf('fiche.plafond', { amount: formatFcfa(cap) })}</Text>
-    </View>
-  );
-}
 
 /** RF-1c — module scope on purpose: a store recreated each render would
  *  restart the hook's mount effect on every keystroke. */
@@ -453,15 +369,15 @@ export const OppTile = memo(function OppTile({ item, net, deja, attente, actif, 
 });
 
 /**
- * ═══ OPPORTUNITES-LEGER-1 (F-49) — HER CARD ON MA VITRINE, MEMOIZED ═══
+ * ═══ REDESIGN-R4 phase 3 (R23) — HER PRODUCT'S OWN PAGE ═══
  *
- * The markup field commits AS SHE TYPES (a founder correction that stays), and
- * every keystroke is an App-level state write: with the card inline in the
- * list's `renderItem`, that redrew every card on screen per digit. The card is
- * a component now, with primitive props and stable callbacks, so a keystroke
- * re-renders HER card and no other. `ctl` (the voice controller) is already
- * memoized on its own state, so it changes only when a note or a playback
- * clock does — and then every card that shows a note must redraw, and does.
+ * Ma Vitrine lists her products as rows (R22); each row opens this page. It
+ * was the card Ma Vitrine drew for every product, with an amount field typed
+ * in place; the field is gone (the amount sheet, R16, is the one place she
+ * sets what she adds), so a keystroke no longer redraws anything here. Her
+ * gain leads (his card « Keep her gain first »), the price the cliente pays
+ * follows, then what the gain is made of. A product she cannot sell today
+ * (R25) shows why instead of figures, and nothing to share.
  */
 /** CHANGER-MARGE-1 — what the service signed for one of her products. */
 interface PrixSigne {
@@ -482,70 +398,68 @@ function prixSigneDe(l: SignedListing): PrixSigne {
 export interface VitrineCardProps {
   readonly item: Offer;
   readonly markup: number;
-  readonly cap: number;
   readonly net: number;
   readonly client: number;
+  /** What the supply says of it today (src/vitrine/etat-produit.ts): never
+   *  « retire » or « inconnu » here, because both mean there is no offer to draw.
+   *  What waits on her phone is `attente`, a separate fact. */
+  readonly etat: Dispo;
   readonly ctl: VoiceNotesController;
-  /** Which product a removal is in flight for (every « Retirer » is disabled meanwhile), or null. */
+  /** Which product a removal is in flight for, or null. */
   readonly retiring: string | null;
   readonly onGalerie: (name: string, refs: readonly string[], startAt?: number) => void;
   readonly onVoix: (pid: string, name: string) => void;
   readonly onPartager: (pid: string) => void;
+  /** Opens the R24 question; nothing is removed by this tap alone. */
   readonly onRetirer: (pid: string) => void;
-  readonly onMarge: (pid: string, markup: number) => void;
-  readonly onFocusField: (handle: number | null) => void;
-  /** FILE-ATTENTE-1 — the intent this card is waiting to send (kept on the
-   *  phone, not yet on the service), or null when the card is the shop's word. */
+  /** R25 — « Actualiser la disponibilité »: the supply is asked again. */
+  readonly onActualiser: () => void;
+  /** Opens the amount sheet (R16) for this product. */
+  readonly onModifier: (pid: string) => void;
+  /** FILE-ATTENTE-1 — the intent this product is waiting to send (kept on the
+   *  phone, not yet on the service), or null when the page is the shop's word. */
   readonly attente: 'ajout' | 'retrait' | null;
   readonly onAnnulerAttente: (pid: string) => void;
   /** A replay pass is in flight: « Annuler » sleeps meanwhile (a send that
    *  lands after a cancel would make « Rien n'a été envoyé » false). */
   readonly rejeu: boolean;
   /** REVENDEUSE-VRAIE-1 (AUDIT-3 A-01) — the service SIGNED this product's
-   *  price: her marge is stated, never an editor of a price nothing re-signs. */
+   *  price, and the price here is the one it signed. */
   readonly signe: boolean;
-  /** CHANGER-MARGE-1 — re-sign a signed product at a new marge; `true` once the
-   *  service signed it (the card then closes its editor). */
-  readonly onChangerMarge: (pid: string, marge: number) => Promise<boolean>;
+  /** CHANGER-MARGE-1 — a new amount for this product is being signed. */
+  readonly signature: boolean;
+  /** R25 — her « Actualiser » is being answered / did not reach the supply. */
+  readonly enLecture: boolean;
+  readonly perime: boolean;
 }
 
 export const VitrineCard = memo(function VitrineCard({
-  item, markup, cap, net, client, ctl, retiring, onGalerie, onVoix, onPartager, onRetirer, onMarge, onFocusField, attente, onAnnulerAttente, rejeu, signe, onChangerMarge,
+  item, markup, net, client, etat, ctl, retiring, onGalerie, onVoix, onPartager, onRetirer, onActualiser, onModifier, attente, onAnnulerAttente, rejeu, signe, signature, enLecture, perime,
 }: VitrineCardProps) {
-  // CHANGER-MARGE-1 — the marge she is choosing (null = editor closed), and
-  // whether the service is signing it; nothing is sent while she types.
-  const [nouvelleMarge, setNouvelleMarge] = useState<number | null>(null);
-  const [signature, setSignature] = useState(false);
-  const signer = (): void => {
-    if (nouvelleMarge === null || signature) return;
-    setSignature(true);
-    void onChangerMarge(item.productVersionId, nouvelleMarge).then((ok) => {
-      setSignature(false);
-      if (ok) setNouvelleMarge(null);
-    });
-  };
-  // Per-product card (founder recomposition of the planche read-only
-  // grid): art 110 · client price (deep) ↔ net (small, live) · the
-  // marge SLIDER (0→cap, pas 100 → live net/client via marginBreakdown,
-  // reseller-margin only) · a per-product « Partager ». Net-first: the
-  // reseller sees her net beside the client price; gross is never shown.
-  // PUBLISH-PRICE-1 — the card now reads the LIVE offer under the SAME
-  // key the fiche and the signed price use. `item.id`/`item.name` were
-  // demo-world fields, and keying the slider on `item.id` is exactly why
-  // the control never reached a live offer.
-  // VOIX-CARTE — which state the card's voice block draws. A note
-  // in hand (recorded | pending | ready) gets the player row; the
-  // no-note states keep the plain invitation strip unchanged.
-  const noteVocale = noteOf(ctl.notes, item.productVersionId);
+  const pid = item.productVersionId;
+  const indisponible = estIndisponible(etat);
+  // VOIX-CARTE — which state the voice block draws. A note in hand
+  // (recorded | pending | ready) gets the player row; the no-note states keep
+  // the plain invitation strip unchanged.
+  const noteVocale = noteOf(ctl.notes, pid);
   const noteEnMain =
     noteVocale.status === 'recorded' || noteVocale.status === 'pending' || noteVocale.status === 'ready';
+  // CHANGER-MARGE-1 — her amount moves only where it can land: on a price the
+  // service signed (it signs the next version), or on an add still waiting on
+  // the phone (the kept intent carries the new amount). A price not read back
+  // yet has nothing to re-sign, so the button sleeps and says why; a removal
+  // on its way, or waiting, leaves the amount alone.
+  const peutModifier = attente === 'ajout' || (attente === null && signe);
+  // Her gain and the cliente's price are figures this phone can vouch for only
+  // once the service signed them, or while the add with her amount waits on
+  // the phone; before that the page says « Pas encore lu » (SP-I04: no figure
+  // recomputed here). Her opening the page asks for the signed price.
+  const connu = signe || attente === 'ajout';
   return (
-    <Card style={styles.vitrineCard}>
-      {/* RESELLER-UX-3 — the PRODUCT-PAGE treatment on HER card
-          (founder reference): a SQUARE cover photograph, and the
-          thumbnail strip under it — each capture visible, each a
-          tap into the gallery ON that photo. Sans photo, the
-          duotone tile and no affordance. */}
+    <View style={styles.monProduit}>
+      {/* RESELLER-UX-3 — a SQUARE cover photograph and the thumbnail strip
+          under it — each capture a tap into the gallery ON that photo. Sans
+          photo, the duotone tile and no affordance. */}
       {item.assetRefs.length > 0 ? (
         <>
           <Pressable
@@ -566,10 +480,8 @@ export const VitrineCard = memo(function VitrineCard({
                   accessibilityRole="button"
                   accessibilityLabel={t('galerie.ouvrir')}
                 >
-                  {/* VIGNETTE — same rule as the fiche strip: small
-                      render, small file; the card hero stays full. Here
-                      the hero is always capture 0 (this strip does not
-                      switch it), so index 0 re-uses the hero's file. */}
+                  {/* VIGNETTE — small render, small file; the hero is always
+                      capture 0 here, so index 0 re-uses the hero's file. */}
                   <Image
                     source={{ uri: vignetteSaufHero(ref, i, 0) }}
                     style={styles.artPhoto}
@@ -586,121 +498,96 @@ export const VitrineCard = memo(function VitrineCard({
           <Text style={styles.vitrineCardGlyph}>{item.productName.slice(0, 1)}</Text>
         </View>
       )}
-      <Text style={styles.tileName} numberOfLines={2}>{item.productName}</Text>
+      <Text style={styles.monProduitNom} numberOfLines={3}>{item.productName}</Text>
       {/* FILE-ATTENTE-1 (F-17b) — QUEUED IS PENDING, NEVER DONE (Law 7): a
-          card whose intent is still on the phone SAYS so, first, before any
-          figure. An add that waits is not « dans votre vitrine »; a removal
-          that waits has not removed anything yet. */}
+          product whose intent is still on the phone SAYS so, first, before
+          any figure. */}
       {attente !== null && (
         <View style={styles.attenteChipRow}>
           <StatusChip tone="warn" label={t(attente === 'ajout' ? 'attente.chip_ajout' : 'attente.chip_retrait')} />
         </View>
       )}
-      {/* NET-FIRST hero — her gain is the biggest, deepest figure on
-          HER vitrine (SP-I04/I12). RESELLER-UX-2 item 3 (founder walk:
-          « the base amount, the gain and everything else »): under it,
-          the SAME three named money rows the fiche reasons over —
-          Prix de base · Marge · Prix cliente — so the two screens
-          speak one vocabulary and neither leaves her guessing. */}
-      <Overline>{t('opportunity.net_label')}</Overline>
-      <Text style={styles.vitrineNetHero}>{formatFcfa(net)}</Text>
-      <View style={styles.margeHeadRow}>
-        <Overline>{t('fiche.prix_base')}</Overline>
-        <Text style={styles.margeAmount}>{formatFcfa(item.basePrice)}</Text>
-      </View>
-      {/* MARGE-EXACTE — the SAME control as the fiche, not a
-          read-only row plus a slider underneath it. She sets the
-          figure where she reads it, and « Prix cliente » below is
-          the arithmetic answering her in place. */}
-      {signe && nouvelleMarge === null ? (
+      {indisponible ? (
+        // R25 — why it cannot sell, its last price as one that can change
+        // (only a price the service signed is « known »), and her two acts.
+        <CarteIndisponible
+          raison={etat === 'epuise' ? 'epuise' : 'retire'}
+          dernierGain={signe ? net : null}
+          dernierPrix={signe ? client : null}
+          enLecture={enLecture}
+          perime={perime}
+          dansBoutique={attente !== 'ajout'}
+          onActualiser={onActualiser}
+          onRetirer={() => onRetirer(pid)}
+          retraitPossible={attente === null && retiring === null}
+        />
+      ) : (
         <>
-          <View style={styles.margeHeadRow}>
-            <Overline>{t('fiche.marge_titre')}</Overline>
-            <Text style={styles.margeAmount}>{formatFcfa(markup)}</Text>
-          </View>
-          <Text style={styles.noteLine}>{t('vitrine.prix_fixe')}</Text>
-          {/* Not while an intent on this card still waits on the phone (its
-              replay would sign the marge it carries over the new one), nor
-              while a removal is in flight (verifier MAJOR 1). */}
-          {attente === null && retiring === null && (
-            <Pressable
-              style={({ pressed }) => [styles.vitrineRetirer, pressed && styles.pressed]}
-              onPress={() => setNouvelleMarge(markup)}
-              accessibilityRole="button"
-              accessibilityLabel={t('marge.changer')}
-            >
-              <Text style={styles.vitrineRetirerLabel}>{t('marge.changer')}</Text>
-            </Pressable>
+          {/* NET-FIRST hero — her gain is the biggest, deepest figure on her
+              product (SP-I04/I12; his card « Keep her gain first »). Then the
+              price the cliente pays, then what the gain is made of, in the
+              product page's own words (RESELLER-UX-2 item 3). */}
+          <Overline>{t('opportunity.net_label')}</Overline>
+          {connu ? (
+            <Text style={styles.vitrineNetHero}>{formatFcfa(net)}</Text>
+          ) : (
+            <Text style={styles.message}>{t('vitrine.etat_inconnu')}</Text>
           )}
-        </>
-      ) : signe && nouvelleMarge !== null ? (
-        // CHANGER-MARGE-1 (SP-I19: « markup changes expire old cards … the
-        // signed page remains the live price ») — the new price is the
-        // service's to sign: the preview is today's base plus her marge, and
-        // what lands is read back from the service before her card moves.
-        <>
-          <MarkupControl onFocusField={onFocusField} value={nouvelleMarge} cap={cap} onChange={setNouvelleMarge} />
-          <Text style={styles.noteLine}>{t('marge.changer_note')}</Text>
-          {/* Net first (SP-I04): her new gain on TODAY's commission — the one
-              the service freezes with the new version — then the new price.
-              Nothing is « new » until she moves the marge (verifier MAJOR 2,
-              MINOR 4). */}
-          {nouvelleMarge !== markup && (
+          <Card style={styles.ficheMoneyCard}>
+            {connu && (
+              <View style={styles.ficheLigne}>
+                <Text style={styles.ficheLigneLibelle}>{t('fiche.prix_cliente')}</Text>
+                <Text style={styles.ficheLigneMontant}>{formatFcfa(client)}</Text>
+              </View>
+            )}
+            {signe && <Text style={styles.noteLine}>{t('vitrine.prix_fixe')}</Text>}
+            <View style={styles.ficheLigne}>
+              <Text style={styles.ficheLigneLibelle}>{t('fiche.prix_base')}</Text>
+              <Text style={styles.ficheLigneMontant}>{formatFcfa(item.basePrice)}</Text>
+            </View>
+            {connu && (
+              <View style={styles.ficheLigne}>
+                <Text style={styles.ficheLigneLibelle}>{t('fiche.marge_titre')}</Text>
+                <Text style={styles.ficheLigneMontant}>{formatFcfa(markup)}</Text>
+              </View>
+            )}
+            {etat === 'disponible' && (
+              <View style={styles.ficheLigne}>
+                <Text style={styles.ficheLigneLibelle}>{t('mon_produit.disponibilite')}</Text>
+                <StatusChip tone="ok" label={t('vitrine.etat_disponible')} />
+              </View>
+            )}
+          </Card>
+          {/* The one loud act: only a product that can sell today, whose page
+              is the shop's word (an add that has not landed has no link a
+              cliente could open; a product about to leave is not shared). */}
+          {etat === 'disponible' && attente === null && (
+            <PrimaryButton label={t('fiche.partager_produit')} onPress={() => onPartager(pid)} />
+          )}
+          {attente !== 'retrait' && (
             <>
-              <View style={styles.margeHeadRow}>
-                <Overline>{tf('marge.nouveau_gain', { amount: formatFcfa(marginBreakdown(item.basePrice, item.resellerCommission, nouvelleMarge).net) })}</Overline>
-              </View>
-              <View style={styles.margeHeadRow}>
-                <Overline>{tf('marge.nouveau_prix', { amount: formatFcfa(item.basePrice + nouvelleMarge) })}</Overline>
-              </View>
+              <SecondaryButton
+                label={signature ? t('k.publier.envoi') : t('fiche.modifier_marge')}
+                onPress={() => onModifier(pid)}
+                disabled={!peutModifier || signature || retiring !== null}
+              />
+              <Text style={styles.noteLine}>
+                {t(peutModifier ? (attente === 'ajout' ? 'fiche.gain_note' : 'marge.changer_note') : 'mon_produit.prix_lecture')}
+              </Text>
             </>
           )}
-          <PrimaryButton
-            label={signature ? t('k.publier.envoi') : t('marge.signer')}
-            onPress={signer}
-            disabled={signature || retiring !== null || nouvelleMarge === markup}
-          />
-          {!signature && <GhostButton label={t('marge.annuler')} onPress={() => setNouvelleMarge(null)} />}
         </>
-      ) : (
-        <MarkupControl
-          onFocusField={onFocusField}
-          value={markup}
-          cap={cap}
-          onChange={(m) => onMarge(item.productVersionId, m)}
-        />
       )}
-      <View style={styles.margeHeadRow}>
-        <Overline>{t('fiche.prix_cliente')}</Overline>
-        <Text style={styles.margeAmount}>{formatFcfa(client)}</Text>
-      </View>
-      {/* Note vocale — the mic lives WITH the product (founder Option A);
-          tapping opens the record sheet for THIS article. */}
-      {/* VOIX-VISIBLE (founder 2026-08-04: « I was talking about
-          the "ajouter une note vocale" on the product card … make
-          it be more visible, nice and professional on both sides »).
-
-          IT WAS A BARE TEXT LINK — a small magenta line with a mic
-          beside it, sitting under the price rows with no surface of
-          its own. Next to a full-width « Partager » button it read
-          as fine print, which is the wrong weight for the one act
-          that makes her shop sound like a person.
-
-          It is a real card now: tinted panel, the mic in a filled
-          disc, the state sentence on top and a second line saying
-          what it is for. The STATE SENTENCE IS UNCHANGED —
-          `voiceCardLabel` still decides between « ajouter »,
-          « à publier » and « en attente », so the card never
-          claims more than the note actually is. */}
-      {/* FILE-ATTENTE-1 — no voice block on a card whose ADD still waits: the
-          product is not on her shop yet, so the note's upload could only be
-          refused — a control whose only outcome is failure is the dead
-          control this app refuses. A pending REMOVAL keeps it (the product is
-          still hers on the service). */}
+      {/* VOIX-VISIBLE (founder 2026-08-04) — the voice note is a real card:
+          tinted panel, the mic in a filled disc, the state sentence on top
+          (`voiceCardLabel` decides between « ajouter », « à publier » and
+          « en attente », so it never claims more than the note is).
+          FILE-ATTENTE-1 — none while the ADD still waits: the product is not
+          on her shop yet, so the note's upload could only be refused. */}
       {attente !== 'ajout' && (
       <Pressable
         style={({ pressed }) => [styles.vitrineVoiceBtn, pressed && styles.pressed]}
-        onPress={() => onVoix(item.productVersionId, item.productName)}
+        onPress={() => onVoix(pid, item.productName)}
         accessibilityRole="button"
         accessibilityLabel={t('k.voix.note_produit')}
       >
@@ -708,40 +595,32 @@ export const VitrineCard = memo(function VitrineCard({
           <IconVoix size={dimension.iconSizePx.badge} color={shopColour.onPrimary} />
         </View>
         <View style={styles.vitrineVoiceTexte}>
-          <Text style={styles.vitrineVoiceLabel}>{voiceCardLabel(ctl.notes[item.productVersionId])}</Text>
-          {/* VOIX-CARTE — « Parlez de ce produit à vos clientes »
-              is the INVITATION to add a note; under a note that
-              already exists it is a wrong invitation, and the
-              player row below carries the real acts instead. */}
+          <Text style={styles.vitrineVoiceLabel}>{voiceCardLabel(ctl.notes[pid])}</Text>
           {!noteEnMain && <Text style={styles.vitrineVoiceSous}>{t('k.voix.carte_sous')}</Text>}
         </View>
       </Pressable>
       )}
-      {/* VOIX-CARTE (founder 2026-08-13) — play/pause + the clock
-          + « Refaire » at the row's end, ON the product. Refaire
-          opens the sheet AND starts the take — the sheet owns the
-          mic-permission banner, Annuler and the recording UI, so
-          a Refaire that only opened it would be a two-tap lie. */}
+      {/* VOIX-CARTE (founder 2026-08-13) — play/pause + the clock + « Refaire »
+          ON the product. Refaire opens the sheet AND starts the take. */}
       {noteEnMain && attente !== 'ajout' && (
         <VoiceCardRow
-          pid={item.productVersionId}
+          pid={pid}
           ctl={ctl}
           onRefaire={() => {
-            onVoix(item.productVersionId, item.productName);
-            ctl.startRec(item.productVersionId);
+            onVoix(pid, item.productName);
+            ctl.startRec(pid);
           }}
         />
       )}
-      {/* FILE-ATTENTE-1 — a card that WAITS offers one act: take the intent
-          back. « Partager » is withheld (an add that has not landed has no
-          product link for a cliente to open; a product about to leave should
-          not be shared), and « Retirer » gives way to « Annuler » — the way
-          OUT of an act that will otherwise fire by itself when the network
-          returns, which is the one thing an automatic act must always have. */}
+      {/* FILE-ATTENTE-1 — a product that WAITS offers one act: take the intent
+          back, the way OUT of an act that would otherwise fire by itself when
+          the network returns. Otherwise « Retirer de ma vitrine » WHISPERS
+          (§5: one primary action per screen) and opens the R24 question;
+          an unavailable product carries it in its own card above. */}
       {attente !== null ? (
         <Pressable
           style={({ pressed }) => [styles.vitrineRetirer, pressed && styles.pressed]}
-          onPress={() => onAnnulerAttente(item.productVersionId)}
+          onPress={() => onAnnulerAttente(pid)}
           disabled={rejeu}
           accessibilityRole="button"
           accessibilityState={{ disabled: rejeu }}
@@ -749,35 +628,21 @@ export const VitrineCard = memo(function VitrineCard({
         >
           <Text style={styles.vitrineRetirerLabel}>{t(attente === 'ajout' ? 'attente.annuler_ajout' : 'attente.annuler_retrait')}</Text>
         </Pressable>
-      ) : (
-      <>
-      <SecondaryButton
-        label={t('vitrine.partager')}
-        onPress={() => onPartager(item.productVersionId)}
-      />
-      {/* VITRINE-RETRAIT — « Retirer de ma vitrine ». It WHISPERS
-          (§5: one primary action per screen; Partager is the loud
-          one on this card) and it is disabled while the service is
-          answering, so a second tap cannot fire a second removal.
-          It carries no confirmation step on purpose: putting the
-          product back is one tap from Opportunités, so a mistap
-          costs her a tap — not a confirmation dialog on every
-          card she ever tidies. */}
-      <Pressable
-        style={({ pressed }) => [styles.vitrineRetirer, pressed && styles.pressed]}
-        onPress={() => onRetirer(item.productVersionId)}
-        disabled={retiring !== null || signature}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: retiring !== null || signature }}
-        accessibilityLabel={t('vitrine.retirer')}
-      >
-        <Text style={styles.vitrineRetirerLabel}>
-          {retiring === item.productVersionId ? t('vitrine.retirer_encours') : t('vitrine.retirer')}
-        </Text>
-      </Pressable>
-      </>
-      )}
-    </Card>
+      ) : !indisponible ? (
+        <Pressable
+          style={({ pressed }) => [styles.vitrineRetirer, pressed && styles.pressed]}
+          onPress={() => onRetirer(pid)}
+          disabled={retiring !== null || signature}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: retiring !== null || signature }}
+          accessibilityLabel={t('vitrine.retirer')}
+        >
+          <Text style={styles.vitrineRetirerLabel}>
+            {retiring === pid ? t('vitrine.retirer_encours') : t('vitrine.retirer')}
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
   );
 });
 
@@ -1025,6 +890,16 @@ function AppSession({ fin, pile, onFin }: {
    * Opening a product clears all three.
    */
   const [margeOuverte, setMargeOuverte] = useState(false);
+  // REDESIGN-R4 phase 3 — which of HER products has its page open (R23), the
+  // filter on her list (R22), the product she is being asked to remove (R24),
+  // the product whose amount sheet is open, and the one whose new amount the
+  // service is signing.
+  const [monProduitId, setMonProduitId] = useState<string | null>(null);
+  const [filtreVitrine, setFiltreVitrine] = useState<FiltreVitrine>('tous');
+  const [retraitDemande, setRetraitDemande] = useState<string | null>(null);
+  const [margeProduit, setMargeProduit] = useState<string | null>(null);
+  const [signatureEnCours, setSignatureEnCours] = useState<string | null>(null);
+  const [erreurMarge, setErreurMarge] = useState<string | null>(null);
   const [issueAjout, setIssueAjout] = useState<{ readonly pid: string; readonly titre: string; readonly phrase: string } | null>(null);
   const [ficheChangee, setFicheChangee] = useState<{ readonly pid: string; readonly c: ChangementOffre } | null>(null);
   const [shareId, setShareId] = useState<string | null>(null);
@@ -1209,8 +1084,11 @@ function AppSession({ fin, pile, onFin }: {
    */
   const [lectureOffres, setLectureOffres] = useState(0);
   const [offresPerimees, setOffresPerimees] = useState(false);
+  // R25 — a read of the products is on its way (her « Actualiser » says so).
+  const [offresEnLecture, setOffresEnLecture] = useState(false);
   const feedRef = useRef(feed);
   feedRef.current = feed;
+  const lectureFaite = useRef(0);
   const relireOffres = useCallback(() => {
     setFeed((f) => (f?.status === 'ok' ? f : undefined));
     setLectureOffres((n) => n + 1);
@@ -1227,9 +1105,15 @@ function AppSession({ fin, pile, onFin }: {
     // connection. The first read still happens whatever screen she starts on
     // (`feed === undefined`); after that, only being on one of the two screens
     // asks again.
-    if (feed !== undefined && !surOpportunites && !surVitrine) return;
+    // REDESIGN-R4 R25 — « Actualiser la disponibilité » on her product's page
+    // is a press, and a press asks again wherever she is.
+    const demandee = lectureOffres !== lectureFaite.current;
+    lectureFaite.current = lectureOffres;
+    if (feed !== undefined && !surOpportunites && !surVitrine && !demandee) return;
+    setOffresEnLecture(true);
     void offerSource.list().then((f) => {
       if (!live) return;
+      setOffresEnLecture(false);
       // FILE-ATTENTE-1 (F-17b) — THE READ IS ADDITIVE, FOR REAL. The comment
       // below promised « a failed refresh leaves what she was already reading
       // on screen », and the code did the opposite: `setFeed(f)` replaced an
@@ -1242,6 +1126,7 @@ function AppSession({ fin, pile, onFin }: {
     });
     return () => {
       live = false;
+      setOffresEnLecture(false);
     };
     /**
      * ═══ OPPORTUNITÉS RE-READS (founder, 2026-08-11) ═══
@@ -1814,7 +1699,43 @@ function AppSession({ fin, pile, onFin }: {
   // FILE-ATTENTE-1 — a product whose ADD waits on the phone is on Ma Vitrine
   // too, as a WAITING card (the chip says so); the shop's own membership is
   // untouched until the service answers.
-  const vitrineOffers = offers.filter((o) => vitrineLive.includes(o.productVersionId) || ajoutsEnAttente.has(o.productVersionId));
+  /**
+   * REDESIGN-R4 phase 3 (R21, R22, R25) — EVERY product her shop holds is a
+   * row, and so is every add still waiting on the phone. The rows used to be
+   * « the supply's offers that are on her shop », so a product the supplier
+   * withdrew left her list without a word while her shop still held it, and
+   * with it the only way to take it off. Now such a product stays, says it is
+   * not offered right now, and keeps « Retirer ». A product the supply could
+   * not be asked about is counted and said, never guessed (« inconnu »).
+   *
+   * The names of products she saw this session are kept for the rows, so a
+   * product taken off the supply while the app is open keeps its name; one taken off
+   * before the app opened has no name this phone could know.
+   */
+  const nomsConnus = useRef<Record<string, { readonly nom: string; readonly photo?: string }>>({});
+  const listeLue = feed?.status === 'ok';
+  const pidsVitrine = [...vitrineLive, ...[...ajoutsEnAttente].filter((pid) => !vitrineLive.includes(pid))];
+  const produitsVitrine = pidsVitrine.map((pid) => {
+    const offre = offers.find((o) => o.productVersionId === pid);
+    if (offre !== undefined) {
+      nomsConnus.current[pid] = { nom: offre.productName, ...(offre.assetRefs[0] !== undefined ? { photo: offre.assetRefs[0] } : {}) };
+    }
+    return { pid, offre, etat: etatProduit({ offre, attente: attenteDe(pid), listeLue }) };
+  });
+  const comptesVitrine = compterFiltres(produitsVitrine.map((p) => p.etat));
+  const nonLusVitrine = produitsVitrine.filter((p) => p.etat.dispo === 'inconnu').length;
+  const lignesVitrine = produitsVitrine.filter((p) => dansFiltre(p.etat, filtreVitrine));
+  const nomProduit = (pid: string): string => {
+    const connu = offers.find((o) => o.productVersionId === pid)?.productName ?? nomsConnus.current[pid]?.nom;
+    if (connu !== undefined) return connu;
+    const garde = attentes.find((e) => e.pid === pid)?.payload['nom'];
+    return typeof garde === 'string' ? garde : t('vitrine.produit_sans_nom');
+  };
+  const monProduit = produitsVitrine.find((p) => p.pid === monProduitId);
+  // A product that left her shop (a removal the service confirmed, or a kept
+  // add she cancelled) closes its page: she is back on her list, where the
+  // toast says what happened.
+  const monProduitParti = screen === 'mon-produit' && monProduitId !== null && !pidsVitrine.includes(monProduitId);
   /**
    * ═══ DÉJÀ-DANS-MA-VITRINE (founder, 2026-08-12) — ONE MEMBERSHIP, BOTH SCREENS ═══
    *
@@ -2131,7 +2052,7 @@ function AppSession({ fin, pile, onFin }: {
           // service says it is gone); the service's own refusal is told.
           const file = fileAttente.current;
           if (raisonReseau(res.reason) && file !== null) {
-            const nom = offers.find((o) => o.productVersionId === pid)?.productName ?? t('attente.produit');
+            const nom = offers.find((o) => o.productVersionId === pid)?.productName ?? nomsConnus.current[pid]?.nom ?? t('attente.produit');
             try {
               await file.deposer('listing.remove', pid, { nom });
             } catch {
@@ -2656,41 +2577,15 @@ function AppSession({ fin, pile, onFin }: {
   // the net-first block-slice bounds in ui-kit.test stay intact.)
   const headerTitle = IN_CONTENT_TITLE.includes(screen) ? '' : t(SCREEN_TITLE_KEY[screen]);
 
-  /**
-   * CLAVIER-MARGE — the surface that carries the markup field (Ma Vitrine; the
-   * product page's marge lives in its own sheet since REDESIGN-R4 R16, whose
-   * scroll adjusts for the keypad itself), so the field can ask to be lifted
-   * CLEAR OF THE KEYPAD when it takes focus.
-   *
-   * `automaticallyAdjustKeyboardInsets` alone is not enough and that is a fact
-   * about what it does, not a preference: it scrolls the CARET to the keyboard's
-   * top edge (RN insets from `firstResponderFocus`, the selection rect + 15pt),
-   * so everything BELOW the caret inside the card — the ceiling note and « Prix
-   * cliente », the figure she is typing this number FOR — stays underneath. And
-   * when the field already sits above the keypad it scrolls nothing at all.
-   *
-   * `scrollResponderScrollNativeHandleToKeyboard` is the one RN path that takes
-   * an `additionalOffset`, i.e. slack BELOW the target. The offset is the height
-   * of what follows the field inside the money card.
-   */
-  const vitrineListe = useRef<FlatList<(typeof vitrineOffers)[number]>>(null);
-  /** Enough for the ceiling note + the « Prix cliente » row + the card's foot. */
-  const SOUS_LE_CHAMP = 120;
-  const leverVitrine = useCallback((handle: number | null) => {
-    if (handle === null) return;
-    // RN types `getScrollResponder()` as `Element`, which does not carry the
-    // scroll-responder methods it actually returns; the cast names the ONE
-    // method used and nothing more.
-    const responder = vitrineListe.current?.getScrollResponder?.() as
-      | { scrollResponderScrollNativeHandleToKeyboard?: (h: number, offset: number, prevent: boolean) => void }
-      | undefined;
-    responder?.scrollResponderScrollNativeHandleToKeyboard?.(handle, SOUS_LE_CHAMP, true);
-  }, []);
   // OPPORTUNITES-LEGER-1 (F-49) — the memoized tile and card take STABLE
   // callbacks (setters are stable; `go` moves only on navigation, which
   // unmounts the list anyway), so a keystroke or a photograph re-renders one
   // tile, not the screen.
   const ouvrirFiche = useCallback((pid: string) => { setFicheId(pid); setFicheHeroIdx(0); go('fiche'); setMargeOuverte(false); setIssueAjout(null); setFicheChangee(null); }, [go]);
+  // REDESIGN-R4 R22 → R23 — a row opens its product's page.
+  useEffect(() => {
+    if (monProduitParti) back();
+  }, [monProduitParti, back]);
   const ouvrirGalerie = useCallback((name: string, refs: readonly string[], startAt?: number) => {
     setGallery(startAt === undefined ? { name, refs } : { name, refs, startAt });
   }, []);
@@ -2701,13 +2596,13 @@ function AppSession({ fin, pile, onFin }: {
   // the price held for them is the OLD one, so Partager reads before quoting
   // (verifier MAJOR 3).
   const aRelireRef = useRef(new Set<string>());
-  const partagerDepuisCarte = useCallback((pid: string) => {
-    setShareCampBadge(false);
-    setShareId(pid);
-    go('lien');
-    // A card whose signed price has not been read yet (a slow round, or the
-    // round abandoned when she left Ma Vitrine) is read now, before she sends
-    // a price no link charges (verifier MAJOR).
+  /**
+   * A product whose signed price has not been read yet (a slow round, or the
+   * round abandoned when she left Ma Vitrine) is read now: before she sends a
+   * price no link charges (verifier MAJOR), and when she opens its page, whose
+   * first figure is her gain (REDESIGN-R4 phase 3).
+   */
+  const lirePrixSigne = useCallback((pid: string) => {
     const aLire = prixSignesRef.current[pid] === undefined || aRelireRef.current.has(pid);
     if (aLire && service !== null && identity !== null && identity !== undefined) {
       void service.readListing(identity.storefrontId, pid).then((lu) => {
@@ -2718,7 +2613,20 @@ function AppSession({ fin, pile, onFin }: {
         }
       });
     }
-  }, [go, service, identity]);
+  }, [service, identity]);
+  const partagerDepuisCarte = useCallback((pid: string) => {
+    setShareCampBadge(false);
+    setShareId(pid);
+    go('lien');
+    lirePrixSigne(pid);
+  }, [go, lirePrixSigne]);
+  const ouvrirMonProduit = useCallback((pid: string) => {
+    setMonProduitId(pid);
+    setMargeProduit(null);
+    setRetraitDemande(null);
+    go('mon-produit');
+    lirePrixSigne(pid);
+  }, [go, lirePrixSigne]);
   /**
    * CHANGER-MARGE-1 (founder « go », 2026-10-01; canon SP-I19 « markup changes
    * expire old cards (never silent edits) … the signed page remains the live
@@ -2728,10 +2636,13 @@ function AppSession({ fin, pile, onFin }: {
    * so with no network it is said and nothing waits to fire later. Her card
    * moves only on the price READ BACK from the service.
    */
-  const resignerMarge = useCallback(async (pid: string, marge: number): Promise<boolean> => {
-    if (service === null || identity === null || identity === undefined) return false;
+  // REDESIGN-R4 phase 3 — it answers with the sentence of a refusal (null
+  // once the service signed), so the amount sheet can say it beside what she
+  // typed instead of closing over it.
+  const resignerMarge = useCallback(async (pid: string, marge: number): Promise<string | null> => {
+    if (service === null || identity === null || identity === undefined) return t('mon_produit.prix_lecture');
     const actuel = prixSignesRef.current[pid];
-    if (actuel === undefined) return false;
+    if (actuel === undefined) return t('mon_produit.prix_lecture');
     const res = await service.changerMarge({
       storefrontId: identity.storefrontId,
       resellerId: identity.resellerId,
@@ -2743,8 +2654,9 @@ function AppSession({ fin, pile, onFin }: {
     if (!res.ok) {
       // A 401 is the book's word: the session road is asked (verifier MINOR 3).
       if (estSessionRefusee(res.reason)) void verifierSessionRef.current();
-      setToast(raisonReseau(res.reason) ? t('marge.reseau') : t(publierRefusalToastKey(res.reason)));
-      return false;
+      const phrase = raisonReseau(res.reason) ? t('marge.reseau') : t(publierRefusalToastKey(res.reason));
+      setToast(phrase);
+      return phrase;
     }
     const lu = await service.readListing(identity.storefrontId, pid);
     if (lu.ok && lu.value !== undefined) {
@@ -2756,10 +2668,18 @@ function AppSession({ fin, pile, onFin }: {
       aRelireRef.current.add(pid);
       setToast(t('marge.incertain'));
     }
-    return true;
+    return null;
   }, [service, identity]);
-  const retirerProduit = useCallback((pid: string) => { void retirerDeVitrine(pid); }, [retirerDeVitrine]);
-  const changerMarge = useCallback((pid: string, m: number) => {
+  // REDESIGN-R4 R24 — « Retirer » asks first (« Retirer ce produit ? »), and
+  // only her answer sends the removal. The question stays open, its button
+  // asleep, until the service answers; then it closes on the outcome.
+  const demanderRetrait = useCallback((pid: string) => setRetraitDemande(pid), []);
+  const confirmerRetrait = (): void => {
+    const pid = retraitDemande;
+    if (pid === null || retiring !== null) return;
+    void retirerDeVitrine(pid).finally(() => setRetraitDemande(null));
+  };
+  const changerMarge = useCallback((pid: string, m: number): Promise<boolean> => {
     // FILE-ATTENTE-1 — a WAITING add carries her marge: when she moves the
     // control on that card, the kept intent follows, so the replay signs
     // what her card reads and never a figure she has since changed.
@@ -2768,17 +2688,59 @@ function AppSession({ fin, pile, onFin }: {
     const file = fileAttente.current;
     const attente = file?.enAttente().find((e) => e.name === 'listing.publish' && e.pid === pid);
     if (file !== null && file !== undefined && attente !== undefined) {
-      void file.deposer('listing.publish', pid, { ...attente.payload, markup: m }).then(
+      // REDESIGN-R4 phase 3 — it answers whether the phone kept it, so the
+      // amount sheet closes on « kept » and otherwise keeps what she typed.
+      return file.deposer('listing.publish', pid, { ...attente.payload, markup: m }).then(
         () => {
           setMarkups((prev) => ({ ...prev, [pid]: m }));
           rafraichirAttentes();
+          return true;
         },
-        () => setToast(t('attente.marge_pas_gardee')),
+        () => false,
       );
-      return;
     }
     setMarkups((prev) => ({ ...prev, [pid]: m }));
+    return Promise.resolve(true);
   }, [rafraichirAttentes]);
+  /**
+   * REDESIGN-R4 R23 — her new amount from the sheet, on her product's page. A
+   * kept add takes it into the waiting intent (`changerMarge`); a signed price
+   * is re-signed by the service (`resignerMarge`, CHANGER-MARGE-1), and the
+   * sheet says « Envoi en cours… » until it answers. The same amount again
+   * sends nothing.
+   */
+  const appliquerMargeProduit = (m: number): void => {
+    const pid = margeProduit;
+    if (pid === null || signatureEnCours !== null) return;
+    // A waiting add carries the amount in its kept intent: nothing to sign.
+    // The sheet stays open until the phone kept it, and keeps her figure with
+    // the reason when it could not.
+    if (attenteDe(pid) === 'ajout') {
+      setErreurMarge(null);
+      setSignatureEnCours(pid);
+      void changerMarge(pid, m)
+        .then((garde) => (garde ? setMargeProduit(null) : setErreurMarge(t('attente.marge_pas_gardee'))))
+        .finally(() => setSignatureEnCours(null));
+      return;
+    }
+    // The same amount sends nothing (no second signed version for no change).
+    const signe = prixSignes[pid];
+    if (signe === undefined || signe.marge === m) {
+      setMargeProduit(null);
+      return;
+    }
+    // The sheet stays open while the service signs (its button asleep), closes
+    // on the signature, and on a refusal keeps what she typed with the reason.
+    setErreurMarge(null);
+    setSignatureEnCours(pid);
+    void resignerMarge(pid, m)
+      .then((refus) => (refus === null ? setMargeProduit(null) : setErreurMarge(refus)))
+      .finally(() => setSignatureEnCours(null));
+  };
+  const ouvrirMarge = useCallback((pid: string) => {
+    setErreurMarge(null);
+    setMargeProduit(pid);
+  }, []);
   /** FILE-ATTENTE-1 — her way out of an intent that would otherwise fire by
    *  itself: the entry leaves the file, nothing was ever sent, and she is told. */
   const annulerAttente = useCallback((pid: string) => {
@@ -3928,164 +3890,244 @@ function AppSession({ fin, pile, onFin }: {
           </ScrollView>
         )}
 
-        {/* MA VITRINE (frame L239–267): title « Ma vitrine » 28/800 + name + vérifié,
-            the œil → aperçu-cliente, the Privée/Publique toggle (the seam's
-            the toggle — now the service's flag, VITRINE-VISIBLE-1), and the product grid read from
-            the seam's live listings (`vitrineCol.listings()`). Each tile carries the
-            client price (deep) and her net (small) — never a vendor. Empty is a
-            designed state: the vitrine waits, with a way back to the opportunities. */}
+        {/* MA VITRINE — REDESIGN-R4 phase 3 (R20, R21, R22). Her shop first:
+            its name and whether it is online; then what still waits on her
+            phone (a separate fact, R21); then her acts (add a product, share
+            or see her shop, personalise it); then EVERY product her shop
+            holds, as rows she can filter, each opening its own page (R23).
+            With no product it says so and offers the step that helps (R20).
+            The list is virtual: a large shop draws only what is on screen. */}
         {screen === 'vitrine' && (
-          vitrineOffers.length === 0 ? (
-            <ScrollView style={styles.screenScroll} contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-              <View style={styles.vitrineHead}>
-                <Text style={styles.screenTitle}>{t('vitrine.title')}</Text>
-                {/* ACCUEIL-PRO — HER shop name (never the demo's), the vérifié
-                    mark only when the shop is live. No shop resolved: no row. */}
-                {liveStorefront !== null && liveStorefront !== undefined ? (
-                  <View style={styles.homeSubRow}>
-                    <Text style={styles.homeSubName} numberOfLines={1}>{liveStorefront.name}</Text>
-                    {enLigne === true ? <MarqueEnLigne /> : null}
+          <FlatList
+            style={styles.screenScroll}
+            data={lignesVitrine}
+            keyExtractor={(p) => p.pid}
+            initialNumToRender={8}
+            windowSize={5}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scrollList}
+            ListHeaderComponent={
+              <View style={styles.scrollHead}>
+                <View style={styles.vitrineHead}>
+                  <Text style={styles.screenTitle}>{t('vitrine.title')}</Text>
+                  {/* ACCUEIL-PRO — HER shop name (never the demo's), the
+                      vérifié mark only when the shop is live. No shop
+                      resolved: no row. */}
+                  {liveStorefront !== null && liveStorefront !== undefined ? (
+                    <View style={styles.homeSubRow}>
+                      <Text style={styles.homeSubName} numberOfLines={1}>{liveStorefront.name}</Text>
+                      {enLigne === true ? <MarqueEnLigne /> : enLigne === false ? <StatusChip tone="muted" label={t('k.etat_privee')} /> : null}
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={styles.noteLine}>{t('vitrine.sous_titre')}</Text>
+                {/* FILE-ATTENTE-1 — what waits on HER PHONE, apart from what
+                    the shop says (R21: status and sync separate). */}
+                {listePerdue ? <ListePerdue onFermer={() => setListePerdue(false)} /> : null}
+                <AttenteBandeau
+                  nAttente={ajoutsEnAttente.size + retraitsEnAttente.size + (identiteEnAttente ? 1 : 0)}
+                  echecs={echecsAttente}
+                  nomDe={nomAttente}
+                  rejeu={rejeu}
+                  onEnvoyer={() => void rejouer()}
+                  onAbandonner={annulerAttente}
+                  boutiqueEnAttente={identiteEnAttente}
+                />
+                {/* PAS-DE-BOUTIQUE (founder screenshot, 2026-08-13) — with no
+                    shop, creating it is the step everything waits on, and the
+                    door the add's refusal names: it is the primary act. */}
+                {liveStorefront === null ? (
+                  <>
+                    <PrimaryButton label={t('k.entree')} onPress={() => go('personnaliser')} />
+                    <SecondaryButton label={t('accueil.cta_trouver')} onPress={() => toHub('opportunites')} />
+                  </>
+                ) : (
+                  <>
+                    <PrimaryButton label={t('vitrine.ajouter')} onPress={() => toHub('opportunites')} />
+                    {/* R21 — her shop shared or seen from here, with no
+                        product to pick first; a closed shop offers neither
+                        (the same rule as the accueil's card), and nor does
+                        an empty one (R20: no sale is claimed before a product
+                        is in it). */}
+                    {liveShop !== null && liveShop !== undefined && enLigne !== false && vitrineLive.length > 0 ? (
+                      <SecondaryButton label={t('accueil.partager_boutique')} onPress={() => { void partagerBoutiqueAccueil(); }} />
+                    ) : null}
+                    {liveShop !== null && liveShop !== undefined && enLigne === true && vitrineLive.length > 0 ? (
+                      <GhostButton
+                        label={t('k.publier.voir')}
+                        onPress={() => { void Linking.openURL(boutiqueShareUrl(liveShop.slug)).catch(() => undefined); }}
+                      />
+                    ) : null}
+                    {/* PERSONNALISER-LISIBLE (founder orders 2026-08-03) — his
+                        full sentence, full width, one line: `k.entree`. */}
+                    <Pressable
+                      style={({ pressed }) => [styles.vitrinePersoBtn, pressed && styles.pressed]}
+                      onPress={() => go('personnaliser')}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('k.entree')}
+                    >
+                      <IconVitrine size={dimension.iconSizePx.badge} color={shopColour.deep} />
+                      <Text style={styles.vitrinePersoLabel}>{t('k.entree')}</Text>
+                    </Pressable>
+                  </>
+                )}
+                <Text style={styles.vitrineSection}>{t('vitrine.mes_produits')}</Text>
+                {/* R22 — a product the supply could not be asked about is
+                    counted, said, and asked again on her press. Only once a
+                    read has answered: while the first one is on its way
+                    nothing has failed yet. */}
+                {nonLusVitrine > 0 && feed !== undefined && (
+                  <Card style={styles.accueilCarte}>
+                    <Text style={styles.message}>
+                      {nonLusVitrine === 1 ? t('vitrine.non_lu_un') : tf('vitrine.non_lus', { n: String(nonLusVitrine) })}
+                    </Text>
+                    <GhostButton label={t('opportunites.relire')} onPress={relireOffres} />
+                  </Card>
+                )}
+                {/* R11's rule here too: an older list kept is said. */}
+                {offresPerimees && produitsVitrine.length > 0 && (
+                  <Card style={styles.accueilCarte}>
+                    <Text style={styles.message}>{t('opportunites.perimees')}</Text>
+                    <GhostButton label={t('opportunites.relire')} onPress={relireOffres} />
+                  </Card>
+                )}
+                {comptesVitrine.tous > 0 && (
+                  <FiltresVitrine actif={filtreVitrine} comptes={comptesVitrine} onChoisir={setFiltreVitrine} />
+                )}
+              </View>
+            }
+            ListEmptyComponent={
+              produitsVitrine.length === 0 ? (
+                <EmptyState
+                  glyph={<IconVitrine size={dimension.iconSizePx.emptyState} color={sharedColour.sub} />}
+                  title={t('vitrine.aucun_produit')}
+                  hint={t('vitrine.aucun_produit_aide')}
+                />
+              ) : comptesVitrine.tous > 0 ? (
+                <View style={styles.vitrineFiltreVide}>
+                  <Text style={styles.noteLine}>{t('vitrine.filtre_vide')}</Text>
+                  <GhostButton label={t('vitrine.voir_tous')} onPress={() => setFiltreVitrine('tous')} />
+                </View>
+              ) : undefined
+            }
+            renderItem={({ item }) => {
+              const photo = item.offre?.assetRefs[0] ?? nomsConnus.current[item.pid]?.photo;
+              return (
+                <LigneProduit
+                  pid={item.pid}
+                  nom={nomProduit(item.pid)}
+                  photo={photo}
+                  // Her gain only where this phone can vouch for it: a price the
+                  // service signed, or her amount on an add still waiting.
+                  net={item.offre !== undefined && (prixSignes[item.pid] !== undefined || item.etat.attente === 'ajout') ? viewOfOffer(item.offre).net : null}
+                  dispo={item.etat.dispo}
+                  attente={item.etat.attente}
+                  onOuvrir={ouvrirMonProduit}
+                />
+              );
+            }}
+          />
+        )}
+
+        {/* MON PRODUIT — REDESIGN-R4 phase 3 (R23, R24, R25): one of her
+            products, from its row. A product the supply still sends draws its
+            page (her gain first); one it no longer sends says so, keeps the
+            last price it knew as a price that can change, and keeps her way
+            to take it off her shop. */}
+        {screen === 'mon-produit' && monProduit !== undefined && (
+          <ScrollView style={styles.screenScroll} contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+            {monProduit.offre !== undefined ? (() => {
+              const item = monProduit.offre;
+              const v = viewOfOffer(item);
+              return (
+                <VitrineCard
+                  item={item}
+                  markup={v.markup}
+                  net={v.net}
+                  client={v.client}
+                  etat={monProduit.etat.dispo}
+                  ctl={voice}
+                  retiring={retiring}
+                  onGalerie={ouvrirGalerie}
+                  onVoix={ouvrirVoix}
+                  onPartager={partagerDepuisCarte}
+                  onRetirer={demanderRetrait}
+                  onActualiser={relireOffres}
+                  onModifier={ouvrirMarge}
+                  attente={attenteDe(item.productVersionId)}
+                  onAnnulerAttente={annulerAttente}
+                  rejeu={rejeu}
+                  signe={prixSignes[item.productVersionId] !== undefined}
+                  signature={signatureEnCours === item.productVersionId}
+                  enLecture={offresEnLecture}
+                  perime={offresPerimees}
+                />
+              );
+            })() : (
+              <View style={styles.monProduit}>
+                <Text style={styles.monProduitNom} numberOfLines={3}>{nomProduit(monProduit.pid)}</Text>
+                {attenteDe(monProduit.pid) !== null ? (
+                  <View style={styles.attenteChipRow}>
+                    <StatusChip tone="warn" label={t(attenteDe(monProduit.pid) === 'ajout' ? 'attente.chip_ajout' : 'attente.chip_retrait')} />
                   </View>
                 ) : null}
-              </View>
-              <Text style={styles.noteLine}>{t('vitrine.sous_titre')}</Text>
-              {/* FILE-ATTENTE-1 — a refused replay can leave a shop empty AND
-                  a failure to read; the banner lives in both branches. */}
-              {listePerdue ? <ListePerdue onFermer={() => setListePerdue(false)} /> : null}
-              <AttenteBandeau
-                nAttente={ajoutsEnAttente.size + retraitsEnAttente.size + (identiteEnAttente ? 1 : 0)}
-                echecs={echecsAttente}
-                nomDe={nomAttente}
-                rejeu={rejeu}
-                onEnvoyer={() => void rejouer()}
-                onAbandonner={annulerAttente}
-                boutiqueEnAttente={identiteEnAttente}
-              />
-              <EmptyState
-                glyph={<IconVitrine size={dimension.iconSizePx.emptyState} color={sharedColour.sub} />}
-                title={t('vitrine.vide')}
-              />
-              {/* PAS-DE-BOUTIQUE (founder screenshot, 2026-08-13) — the same door
-                  the non-empty header carries, because the reseller who NEEDS the
-                  mise-en-ligne screen is precisely the one with no shop and no
-                  products: the add refuses `storefront_absent` and the sentence
-                  it shows points HERE. Until this, the empty branch offered only
-                  the way back to Opportunités — an instruction naming a door
-                  that did not exist. Same control, same label (`k.entree`), one
-                  door one sentence. It comes FIRST (verifier minor):
-                  for the reseller with no shop, creating the boutique is the
-                  step everything else waits on, and it is the door the
-                  refusal names. */}
-              <Pressable
-                style={({ pressed }) => [styles.vitrinePersoBtn, pressed && styles.pressed]}
-                onPress={() => go('personnaliser')}
-                accessibilityRole="button"
-                accessibilityLabel={t('k.entree')}
-              >
-                <IconVitrine size={dimension.iconSizePx.badge} color={shopColour.deep} />
-                <Text style={styles.vitrinePersoLabel}>{t('k.entree')}</Text>
-              </Pressable>
-              <SecondaryButton label={t('accueil.cta_trouver')} onPress={() => toHub('opportunites')} />
-            </ScrollView>
-          ) : (
-            <FlatList
-              ref={vitrineListe}
-              style={styles.screenScroll}
-              data={vitrineOffers}
-              keyExtractor={(o) => o.productVersionId}
-              initialNumToRender={6}
-              windowSize={5}
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={styles.scrollList}
-              // CLAVIER-MARGE — Ma Vitrine's cards are a LIST, not the sibling
-              // ScrollView above, and each card now carries the markup field.
-              // FlatList forwards both of these to its own scroll surface.
-              automaticallyAdjustKeyboardInsets
-              keyboardShouldPersistTaps="handled"
-              ListHeaderComponent={
-                <View style={styles.scrollHead}>
-                  <View style={styles.vitrineHeadRow}>
-                    <View style={styles.vitrineHead}>
-                      <Text style={styles.screenTitle}>{t('vitrine.title')}</Text>
-                      {/* ACCUEIL-PRO — same law as the empty branch above. */}
-                      {liveStorefront !== null && liveStorefront !== undefined ? (
-                        <View style={styles.homeSubRow}>
-                          <Text style={styles.homeSubName} numberOfLines={1}>{liveStorefront.name}</Text>
-                          {enLigne === true ? <MarqueEnLigne /> : null}
-                        </View>
-                      ) : null}
-                    </View>
-                    {/* DECOUVERTE-RETIREE-1 (founder, 2026-09-17; SP-I05
-                        amended): the Privée ⇄ Publique toggle that stood here
-                        (VITRINE-VISIBLE-1) is gone with the directory it fed —
-                        a buyer reaches her shop only through her link or QR,
-                        so « privée » and « publique » no longer differ. The
-                        wire's `discoverable` stays the en-ligne fact that
-                        « Mettre ma boutique en ligne » sets; nothing writes it
-                        from this screen. */}
-                  </View>
-                  {/* PERSONNALISER-LISIBLE (founder orders 2026-08-03: « make the
-                      personnaliser button more understandable and professional
-                      instead of just Aa », then « put 'personnaliser ma boutique'
-                      instead of just personnaliser »).
-
-                      IT MOVED OUT OF THE HEADER ROW to carry his full sentence.
-                      « Personnaliser ma boutique » beside the public/private
-                      toggle on a narrow phone truncates — and a label that
-                      ellipsises is the 5-second failure « Aa » already was, in a
-                      longer form. Full width, one line, no competition.
-
-                      The string is `k.entree`, the name the screen reader has
-                      always spoken for this door: one door, one sentence. */}
+                {/* « Not offered » only when the supply answered without it; with no
+                    answer yet it says it is reading, and after a failed read
+                    that it could not tell (R25: no stock claim on a guess).
+                    Her last gain is the signed one (B = signed price − her
+                    signed amount): nothing recomputed from today's offer. */}
+                {(() => {
+                  const s = prixSignes[monProduit.pid];
+                  const attente = attenteDe(monProduit.pid);
+                  return (
+                    <CarteIndisponible
+                      raison={listeLue ? 'retire' : feed === undefined || offresEnLecture ? 'lecture' : 'inconnu'}
+                      dernierGain={s !== undefined && s.commission !== undefined ? marginBreakdown(s.prix - s.marge, s.commission, s.marge).net : null}
+                      dernierPrix={s?.prix ?? null}
+                      enLecture={offresEnLecture}
+                      perime={offresPerimees}
+                      dansBoutique={attente !== 'ajout'}
+                      onActualiser={relireOffres}
+                      onRetirer={() => demanderRetrait(monProduit.pid)}
+                      retraitPossible={attente === null && retiring === null}
+                    />
+                  );
+                })()}
+                {/* FILE-ATTENTE-1 — what waits on her phone for it keeps its
+                    way out here too: an intent that fires by itself is never
+                    left without « Annuler ». */}
+                {attenteDe(monProduit.pid) !== null ? (
                   <Pressable
-                    style={({ pressed }) => [styles.vitrinePersoBtn, pressed && styles.pressed]}
-                    onPress={() => go('personnaliser')}
+                    style={({ pressed }) => [styles.vitrineRetirer, pressed && styles.pressed]}
+                    onPress={() => annulerAttente(monProduit.pid)}
+                    disabled={rejeu}
                     accessibilityRole="button"
-                    accessibilityLabel={t('k.entree')}
+                    accessibilityState={{ disabled: rejeu }}
+                    accessibilityLabel={t(attenteDe(monProduit.pid) === 'ajout' ? 'attente.annuler_ajout' : 'attente.annuler_retrait')}
                   >
-                    <IconVitrine size={dimension.iconSizePx.badge} color={shopColour.deep} />
-                    <Text style={styles.vitrinePersoLabel}>{t('k.entree')}</Text>
+                    <Text style={styles.vitrineRetirerLabel}>{t(attenteDe(monProduit.pid) === 'ajout' ? 'attente.annuler_ajout' : 'attente.annuler_retrait')}</Text>
                   </Pressable>
-                  <Text style={styles.noteLine}>{t('vitrine.sous_titre')}</Text>
-                  {listePerdue ? <ListePerdue onFermer={() => setListePerdue(false)} /> : null}
-                  <AttenteBandeau
-                    nAttente={ajoutsEnAttente.size + retraitsEnAttente.size + (identiteEnAttente ? 1 : 0)}
-                    echecs={echecsAttente}
-                    nomDe={nomAttente}
-                    rejeu={rejeu}
-                    onEnvoyer={() => void rejouer()}
-                    onAbandonner={annulerAttente}
-                    boutiqueEnAttente={identiteEnAttente}
-                  />
-                </View>
-              }
-              renderItem={({ item }) => {
-                const v = viewOfOffer(item);
-                return (
-                  <VitrineCard
-                    item={item}
-                    markup={v.markup}
-                    cap={v.cap}
-                    net={v.net}
-                    client={v.client}
-                    ctl={voice}
-                    retiring={retiring}
-                    onGalerie={ouvrirGalerie}
-                    onVoix={ouvrirVoix}
-                    onPartager={partagerDepuisCarte}
-                    onRetirer={retirerProduit}
-                    onMarge={changerMarge}
-                    onFocusField={leverVitrine}
-                    attente={attenteDe(item.productVersionId)}
-                    onAnnulerAttente={annulerAttente}
-                    rejeu={rejeu}
-                    signe={prixSignes[item.productVersionId] !== undefined}
-                    onChangerMarge={resignerMarge}
-                  />
-                );
-              }}
+                ) : null}
+              </View>
+            )}
+            {/* R16 — the amount sheet, for THIS product, on today's terms. */}
+            <FeuilleMarge
+              ouverte={monProduit.offre !== undefined && margeProduit === monProduit.pid
+                ? { nom: monProduit.offre.productName, base: monProduit.offre.basePrice, commission: monProduit.offre.resellerCommission, marge: viewOfOffer(monProduit.offre).markup }
+                : null}
+              onAppliquer={appliquerMargeProduit}
+              onAnnuler={() => setMargeProduit(null)}
+              envoi={signatureEnCours === monProduit.pid}
+              erreur={erreurMarge}
             />
-          )
+            {/* R24 — the one question before a removal. */}
+            <ConfirmRetrait
+              nom={retraitDemande === monProduit.pid ? nomProduit(monProduit.pid) : null}
+              envoi={retiring === monProduit.pid}
+              onConfirmer={confirmerRetrait}
+              onGarder={() => setRetraitDemande(null)}
+            />
+          </ScrollView>
         )}
 
         {/* PARTAGER-PRO (founder, 2026-08-15) — one product, three clear sections,
@@ -4676,22 +4718,6 @@ const styles = StyleSheet.create({
     fontSize: t2.scale.row.size,
     fontWeight: '700',
   },
-  // RESELLER-UX-1 item 3 — the typed-markup field. Sized to the touch law, framed
-  // with the same hairline grammar as the cards; tabular figure styling comes from
-  // margeAmount's family via fontFamily below.
-  margeInput: {
-    minHeight: touch.minTargetPx,
-    minWidth: touch.minTargetPx + spacing.xl,
-    borderWidth: interaction.hairline.medium,
-    borderColor: sharedColour.hairlineInput,
-    borderRadius: rmax(radius.buttonSecondary),
-    paddingHorizontal: spacing.md,
-    textAlign: 'right',
-    color: sharedColour.ink,
-    fontFamily: TEXT_FAMILY_BOLD,
-    fontSize: t2.scale.row.size,
-    backgroundColor: sharedColour.paper,
-  },
   // RESELLER-UX-1 item 2 — the one money card on the fiche: three named rows.
   ficheMoneyCard: { gap: spacing.sm },
   // REDESIGN-R4 R14/R18 — a named line of « Votre offre » (label left, figure
@@ -5128,7 +5154,6 @@ const styles = StyleSheet.create({
   margeClientVal: { color: sharedColour.ink, fontFamily: DISPLAY_FAMILY, fontSize: rmax(t2.scale.view.size), fontWeight: w(t2.scale.cardMoney.wght), fontVariant: ['tabular-nums'] },
   ficheChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   // ── MA VITRINE frame (planche L239–267) — header row + toggle + tile net ──
-  vitrineHeadRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   /**
    * PERSONNALISER-LISIBLE — the labelled entry to Personnaliser. Same pill
    * family and same minimum height as the toggle beside it, so the header row
@@ -5234,8 +5259,12 @@ const styles = StyleSheet.create({
     fontWeight: w(t2.scale.cardMoney.wght),
     fontVariant: ['tabular-nums'],
   },
-  // ── MA VITRINE per-product card (art 110 + live net + slider + share) ──
-  vitrineCard: { gap: spacing.sm },
+  // ── REDESIGN-R4 R23 — her product's page (the card Ma Vitrine drew before) ──
+  monProduit: { gap: spacing.sm },
+  monProduitNom: { color: sharedColour.ink, fontFamily: DISPLAY_FAMILY, fontSize: rmax(t2.scale.view.size), fontWeight: w(t2.scale.view.wght) },
+  // ── REDESIGN-R4 R21/R22 — « Mes produits » under her shop's acts ──
+  vitrineSection: { color: sharedColour.ink, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.row.size), fontWeight: w(t2.scale.row.wght), marginTop: spacing.md },
+  vitrineFiltreVide: { gap: spacing.xs, paddingVertical: spacing.md },
   gainsPayeLine: { marginTop: spacing.sm, color: shopColour.onPrimary, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size), fontVariant: ['tabular-nums'] },
   campagneLigne: { marginTop: spacing.sm, color: shopColour.deep, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.body.size) },
   vitrineVoiceBtn: {

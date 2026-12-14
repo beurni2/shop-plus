@@ -195,14 +195,19 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     expect(screen.canPress('Ajouter à ma vitrine'), 'a second add on a kept one').toBe(false);
     expect(screen.shows('Produit ajouté'), 'no success was invented on the product').toBe(false);
     await versVitrine(screen);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the waiting product is a ROW on Ma Vitrine (chip + banner there) and its acts are on its page (R23): no « Partager ce produit », no « Retirer », « Annuler l’ajout » instead; once sent, the page offers Retirer and Partager ce produit again.
     expect(screen.shows('Bazin riche'), 'the waiting card is on her vitrine').toBe(true);
     expect(screen.shows('En attente d’envoi'), 'and it SAYS it waits').toBe(true);
     expect(screen.shows('1 envoi attend sur votre téléphone.'), 'the banner counts it').toBe(true);
     // QUEUED IS PENDING, NEVER DONE: no share, no « Retirer », the way out instead
+    await screen.press('Ouvrir Bazin riche');
+    expect(screen.shows('En attente d’envoi'), 'the page SAYS it waits too').toBe(true);
     expect(screen.canPress('Annuler l’ajout')).toBe(true);
     expect(screen.canPress('Retirer de ma vitrine')).toBe(false);
+    expect(screen.shows('Retirer de ma vitrine'), 'no dead Retirer either').toBe(false);
     expect(screen.texts().join(' ')).not.toContain('Partager');
     expect(screen.shows('C’est ajouté à votre vitrine.'), 'no success was invented').toBe(false);
+    await screen.press('← Retour');
 
     // ── THE FICHE SAYS THE SAME TRUE THING, and offers no second add ────────
     await screen.press('Opportunités');
@@ -233,8 +238,10 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     expect(screen.shows('Envoyé. Votre vitrine est à jour.')).toBe(true);
     expect(screen.shows('En attente d’envoi')).toBe(false);
     expect(screen.shows('1 envoi attend sur votre téléphone.')).toBe(false);
+    await screen.press('Ouvrir Bazin riche');
+    expect(screen.shows('En attente d’envoi'), 'no chip on the page either').toBe(false);
     expect(screen.canPress('Retirer de ma vitrine')).toBe(true);
-    expect(screen.canPress('Partager')).toBe(true);
+    expect(screen.canPress('Partager ce produit')).toBe(true);
     screen.unmount();
   }, 20_000);
 
@@ -283,6 +290,8 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     await laisserPasser(second);
     expect(second.shows('Bazin riche')).toBe(true);
     expect(second.shows('En attente d’envoi')).toBe(false);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the product's real control is on its page, one tap from its row.
+    await second.press('Ouvrir Bazin riche');
     expect(second.canPress('Retirer de ma vitrine')).toBe(true);
     second.unmount();
   }, 20_000);
@@ -299,9 +308,13 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     await screen.settle();
     await versVitrine(screen);
     expect(screen.shows('En attente d’envoi')).toBe(true);
-    // ONE waiting card ⇒ ONE markup field on screen; she moves it
-    await screen.type('500');
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the inline field is gone; she sets the amount in the sheet on the waiting product's page (« Changer le montant ajouté » → « Appliquer ce montant »), then sends from Ma Vitrine's banner; the replay must sign it.
+    await screen.press('Ouvrir Bazin riche');
+    await screen.press('Changer le montant ajouté');
+    await screen.type('500', 'Vous ajoutez, en FCFA');
+    await screen.press('Appliquer ce montant');
     await screen.settle();
+    await screen.press('← Retour');
     net.mort = false;
     await screen.press('Envoyer maintenant');
     await laisserPasser(screen);
@@ -322,9 +335,12 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     await screen.press('Ajouter à ma vitrine');
     await screen.settle();
     await versVitrine(screen);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): « Annuler l’ajout » is on the waiting product's page; once cancelled the page closes by itself and the row is gone from Ma Vitrine.
+    await screen.press('Ouvrir Bazin riche');
     await screen.press('Annuler l’ajout');
     await screen.settle();
     expect(screen.shows('Annulé. Rien n’a été envoyé.')).toBe(true);
+    expect(screen.shows('Mes produits'), 'back on her list').toBe(true);
     expect(screen.shows('Bazin riche'), 'the card left with the intent').toBe(false);
     net.mort = false;
     await retourAuPremierPlan(screen);
@@ -352,7 +368,8 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     expect(screen.shows('N’a pas pu partir')).toBe(true);
     expect(screen.shows('Ce montant dépasse le plafond. Baissez ce que vous ajoutez et réessayez.')).toBe(true);
     expect(screen.shows('En attente d’envoi'), 'a refused intent is not « waiting »').toBe(false);
-    expect(screen.canPress('Retirer de ma vitrine'), 'the product never entered her shop').toBe(false);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): this passed VACUOUSLY after the redesign (no « Retirer » is ever on the list); a product in her shop is a row named « Ouvrir {nom} », and there is none.
+    expect(screen.canPress('Ouvrir Bazin riche'), 'the product never entered her shop').toBe(false);
     expect(screen.shows('markup_over_cap'), 'never the wire token').toBe(false);
     await screen.press('Retirer de la liste');
     await screen.settle();
@@ -379,8 +396,11 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     await screen.press('Ajouter à ma vitrine');
     await laisserPasser(screen);
     await versVitrine(screen);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the removal is on the product page and asks first (R24); a confirmed removal brings her back to a list without it; the final check opens the returned product's page.
+    await screen.press('Ouvrir Bazin riche');
     expect(screen.canPress('Retirer de ma vitrine')).toBe(true);
     await screen.press('Retirer de ma vitrine');
+    await screen.press('Retirer ce produit');
     await laisserPasser(screen);
     expect(screen.shows('Bazin riche')).toBe(false);
     // ── offline: she re-adds with a marge of 500 typed on the fiche ────────
@@ -405,6 +425,7 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     // THE TRUTH: back, at the marge signed before — and never « à jour »
     expect(screen.shows('C’est de retour dans votre vitrine, au montant que vous aviez ajouté.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Envoyé. Votre vitrine est à jour.'), 'a marge the service did not sign is never « à jour »').toBe(false);
+    await screen.press('Ouvrir Bazin riche');
     expect(screen.canPress('Retirer de ma vitrine')).toBe(true);
     screen.unmount();
   }, 20_000);
@@ -475,8 +496,11 @@ describe('FILE-ATTENTE-1 — « Retirer de ma vitrine » with no network is KEPT
     await screen.press('Ma Vitrine');
     await screen.settle();
     expect(screen.shows('Bazin riche')).toBe(true);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the removal starts on the product page and is confirmed (R24); the kept removal's chip and way out are on that page and on its row; « exactly one Retirer on a screen of two cards » became « the waiting product's page has none, the other product's page keeps its one ».
+    await screen.press('Ouvrir Bazin riche');
     net.mort = true;
-    await screen.press('Retirer de ma vitrine', 0);
+    await screen.press('Retirer de ma vitrine');
+    await screen.press('Retirer ce produit');
     await screen.settle();
     await screen.settle();
     expect(net.tentatives.some((p) => p.endsWith('/items/remove')), 'the tap DID try the wire').toBe(true);
@@ -487,12 +511,18 @@ describe('FILE-ATTENTE-1 — « Retirer de ma vitrine » with no network is KEPT
     expect(screen.shows('Bazin riche')).toBe(true);
     expect(screen.shows('Retrait en attente')).toBe(true);
     expect(screen.canPress('Annuler le retrait')).toBe(true);
-    // the OTHER card keeps its real control; the waiting one has none:
-    // exactly ONE « Retirer » on a screen of two cards
     // (host nodes only: the double renders each Pressable as a component AND a host element, both carrying the props)
-    expect(screen.tree.root.findAll((n) => typeof n.type === 'string' && n.props['accessibilityLabel'] === 'Retirer de ma vitrine' && typeof n.props['onPress'] === 'function')).toHaveLength(1);
-    expect(screen.canPress('Retirer de ma vitrine')).toBe(true);
+    const retirers = () =>
+      screen.tree.root.findAll((n) => typeof n.type === 'string' && n.props['accessibilityLabel'] === 'Retirer de ma vitrine' && typeof n.props['onPress'] === 'function');
+    expect(retirers(), 'the waiting product offers no second removal').toHaveLength(0);
     expect(screen.shows('Retiré de votre boutique.'), 'no success was invented').toBe(false);
+    // her list says it too, and the OTHER product keeps its real control
+    await screen.press('← Retour');
+    expect(screen.shows('Retrait en attente'), 'the row says it waits').toBe(true);
+    await screen.press('Ouvrir Sac en cuir');
+    expect(retirers(), 'the other product keeps its one « Retirer »').toHaveLength(1);
+    expect(screen.canPress('Retirer de ma vitrine')).toBe(true);
+    await screen.press('← Retour');
 
     net.mort = false;
     await retourAuPremierPlan(screen);
@@ -516,7 +546,9 @@ describe('FILE-ATTENTE-1 — « Retirer de ma vitrine » with no network is KEPT
     await screen.settle();
     await versVitrine(screen);
     expect(screen.shows('En attente d’envoi')).toBe(true);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the waiting add's one act is on its page; cancelling it closes the page and the row goes.
     // she changes her mind: the waiting add is cancelled (the one act the card offers)
+    await screen.press('Ouvrir Bazin riche');
     await screen.press('Annuler l’ajout');
     await screen.settle();
     expect(screen.shows('Bazin riche')).toBe(false);

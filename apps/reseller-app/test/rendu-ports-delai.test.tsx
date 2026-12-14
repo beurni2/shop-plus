@@ -94,7 +94,10 @@ describe('PORTS-DELAI-1 (F-15) — a stalled publish ends, and the primary actio
     expect(screen.shows('Produit ajouté'), 'never claimed as added').toBe(false);
     expect(screen.shows('Envoi en cours…')).toBe(false);
     await screen.press('Voir dans ma vitrine');
-    for (let i = 0; i < 8 && !screen.canPress('Annuler l’ajout'); i += 1) await screen.settle();
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the kept add is a row on Ma Vitrine that says it waits; its cancel is on its page (R23), one tap away.
+    for (let i = 0; i < 8 && !screen.canPress('Ouvrir Bazin riche'); i += 1) await screen.settle();
+    expect(screen.shows('En attente d’envoi'), 'the row says it waits').toBe(true);
+    await screen.press('Ouvrir Bazin riche');
     expect(screen.canPress('Annuler l’ajout'), 'the way out: the kept intent, with its cancel').toBe(true);
     // …and NOTHING was recorded as added: no fabricated membership — the card
     // that landed says it WAITS.

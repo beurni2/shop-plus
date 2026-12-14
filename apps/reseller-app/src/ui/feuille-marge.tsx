@@ -65,17 +65,24 @@ export function FeuilleMarge({
   ouverte,
   onAppliquer,
   onAnnuler,
+  envoi = false,
+  erreur = null,
 }: {
   /** null = closed: presence drives visibility (the gallery's idiom). */
   ouverte: MargeOuverte | null;
   onAppliquer: (marge: number) => void;
   onAnnuler: () => void;
+  /** REDESIGN-R4 phase 3 — on her own product the new amount is SIGNED by the
+   *  service: the sheet stays open, its button asleep, until it answers, and a
+   *  refusal is said here with what she typed still in the field. */
+  envoi?: boolean;
+  erreur?: string | null;
 }): React.ReactElement {
   return (
-    <Modal visible={ouverte !== null} transparent={false} animationType="slide" onRequestClose={onAnnuler}>
+    <Modal visible={ouverte !== null} transparent={false} animationType="slide" onRequestClose={envoi ? () => undefined : onAnnuler}>
       {/* The body mounts per opening, so the field always starts on the
           page's marge — never on what she typed and cancelled last time. */}
-      {ouverte !== null ? <Corps ouverte={ouverte} onAppliquer={onAppliquer} onAnnuler={onAnnuler} /> : null}
+      {ouverte !== null ? <Corps ouverte={ouverte} onAppliquer={onAppliquer} onAnnuler={onAnnuler} envoi={envoi} erreur={erreur} /> : null}
     </Modal>
   );
 }
@@ -84,10 +91,14 @@ function Corps({
   ouverte,
   onAppliquer,
   onAnnuler,
+  envoi,
+  erreur,
 }: {
   ouverte: MargeOuverte;
   onAppliquer: (marge: number) => void;
   onAnnuler: () => void;
+  envoi: boolean;
+  erreur: string | null;
 }) {
   const [texte, setTexte] = useState(String(ouverte.marge));
   const scroll = useRef<ScrollViewInstance>(null);
@@ -143,13 +154,14 @@ function Corps({
             </View>
           </Card>
         )}
+        {erreur !== null ? <Text style={S.erreur}>{erreur}</Text> : null}
         <View style={S.actions}>
           <PrimaryButton
-            label={t('marge.appliquer')}
-            disabled={trop}
+            label={envoi ? t('k.publier.envoi') : t('marge.appliquer')}
+            disabled={trop || envoi}
             onPress={() => onAppliquer(snapMarkup(saisie, vue.cap, 1))}
           />
-          <GhostButton label={t('marge.annuler')} onPress={onAnnuler} />
+          {!envoi ? <GhostButton label={t('marge.annuler')} onPress={onAnnuler} /> : null}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

@@ -201,48 +201,55 @@ describe('WO-4.2R visual layer (reseller-app)', () => {
 
   it('per-product markup: Ma Vitrine composes the MarkupControl that writes markups[pid] live', () => {
     const app = read('App.tsx');
+    // PIN EVOLVED (REDESIGN-R4 phase 3): Ma Vitrine's per-product amount is set on her product's page (R23) in the amount sheet (R16) — the TYPABLE control is `FeuilleMarge`, the inline MarkupControl is gone; the same laws are pinned where they now live: one keyspace (productVersionId), the shared margin view as the field's start, the shared clamp at step 1, an empty field is zero.
+    const monProduit = app.slice(app.indexOf("{screen === 'mon-produit'"), app.indexOf("{screen === 'lien'"));
+    expect(monProduit.length, 'the mon-produit block must be found between vitrine and lien').toBeGreaterThan(1_000);
+    const carteDebut = app.indexOf('export const VitrineCard = memo(');
+    const carte = app.slice(carteDebut, app.indexOf('\n});\n', carteDebut));
+    expect(carte.length, 'the VitrineCard block must be found').toBeGreaterThan(1_000);
+    const feuille = read('src/ui/feuille-marge.tsx');
     // WO-VITRINE-FLOW (founder redirect): the reseller sets her markup per product
-    // on Ma Vitrine; the control writes markups[pid] and the net/client recompute live.
-    // MARGE-EXACTE (2026-08-15) — it is the TYPABLE control now, the same one the
-    // fiche uses; the slider it replaced is gone (« remove the slide … just let it
-    // be typable »).
-    expect(app).toMatch(/<MarkupControl/);
+    // on Ma Vitrine; MARGE-EXACTE (2026-08-15) — a TYPABLE control, never a slider.
+    expect(monProduit).toMatch(/<FeuilleMarge/);
     expect(app).not.toMatch(/MarginSlider/);
-    expect(app).toMatch(/value=\{markup\}/);
-    expect(app).toMatch(/cap=\{v\.cap\}/);
-    // PUBLISH-PRICE-1 — ONE KEYSPACE: the slider writes `markups[productVersionId]`,
-    // NOT `markups[item.id]`. The demo-seed key was the defect — the Ma Vitrine
-    // control and the fiche that signs the price never shared a key, so on a live
-    // offer only `defaultMarkup(cap)` was ever reachable.
-    // PIN EVOLVED (OPPORTUNITES-LEGER-1): the card hands the write to ONE
-    // stable App callback (`changerMarge`) keyed by pid — the same keyspace,
-    // spelled at the two ends of the seam instead of inline in renderItem.
+    expect(app, 'the retired inline control must be gone, not lingering').not.toMatch(/MarkupControl/);
+    expect(feuille).toMatch(/<TextInput/);
+    expect(feuille).toMatch(/keyboardType="number-pad"/);
+    // PUBLISH-PRICE-1 — ONE KEYSPACE: every write is keyed on productVersionId,
+    // never `item.id`. The page opens the sheet for ITS pid, and the sheet's
+    // amount lands on that pid — into the kept intent or the re-sign.
+    expect(carte).toMatch(/const pid = item\.productVersionId;/);
+    expect(carte).toMatch(/onPress=\{\(\) => onModifier\(pid\)\}/);
+    expect(monProduit).toMatch(/onModifier=\{ouvrirMarge\}/);
+    expect(app).toMatch(/const ouvrirMarge = useCallback\(\(pid: string\) => \{\s*setErreurMarge\(null\);\s*setMargeProduit\(pid\);/);
+    expect(monProduit).toMatch(/onAppliquer=\{appliquerMargeProduit\}/);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the sheet closes, then the waiting add takes the amount.
+    expect(app).toMatch(/if \(attenteDe\(pid\) === 'ajout'\) \{[\s\S]{0,400}?void changerMarge\(pid, m\)\s*\.then\(\(garde\) => \(garde \? setMargeProduit\(null\) : setErreurMarge/);
+    expect(app).toMatch(/void resignerMarge\(pid, m\)/);
     expect(app).toMatch(/setMarkups\(\(prev\) => \(\{ \.\.\.prev, \[pid\]: m \}\)\)/);
-    expect(app).toMatch(/onChange=\{\(m\) => onMarge\(item\.productVersionId, m\)\}/);
     expect(app).not.toMatch(/setMarkups\(\(prev\) => \(\{ \.\.\.prev, \[item\.id\]: m \}\)\)/);
     expect(app).not.toMatch(/onMarge\(item\.id, m\)/);
+    expect(app).not.toMatch(/onModifier\(item\.id\)/);
     // RESELLER-UX-2 (founder walk item 2): the DECIDED bit is retired with the
-    // gate it fed — the default is now 0, so publish-on-arrival signs the
-    // lowest cliente price and no untouched-slider guard is needed. The state
-    // must be gone entirely, not lingering half-wired.
+    // gate it fed. The state must be gone entirely, not lingering half-wired.
     expect(app).not.toMatch(/setMarkupTouched/);
-    // the control's value comes from the SAME margin view the signed price is
-    // quoted from (PIN EVOLVED, OPPORTUNITES-LEGER-1: App reads the view once
-    // per card and hands the card `markup={v.markup}`; the card's control reads
-    // that prop)
-    expect(app).toMatch(/markup=\{v\.markup\}/);
-    expect(app).toMatch(/<MarkupControl\s+onFocusField=\{onFocusField\}\s+value=\{markup\}/);
-    // MARGE-EXACTE — the field routes through the SHARED `snapMarkup`, at step 1:
+    // the page's figure and the sheet's starting figure come from the SAME
+    // margin view the signed price is quoted from.
+    expect(monProduit).toMatch(/markup=\{v\.markup\}/);
+    expect(monProduit).toMatch(/marge: viewOfOffer\(monProduit\.offre\)\.markup/);
+    // MARGE-EXACTE — the figure routes through the SHARED `snapMarkup`, at step 1:
     // the clamp is still the one pricing bound, and nothing rounds her figure.
-    // MARGE-EFFACÉE (2026-08-26): an emptied field commits zero through the same call.
-    expect(app).toMatch(/snapMarkup\(digits === '' \? 0 : Number\.parseInt\(digits, 10\), cap, 1\)/);
+    // MARGE-EFFACÉE (2026-08-26): an emptied field is zero through the same call.
+    expect(feuille).toMatch(/const saisie = chiffres === '' \? 0 : Number\.parseInt\(chiffres, 10\);/);
+    expect(feuille).toMatch(/onAppliquer\(snapMarkup\(saisie, vue\.cap, 1\)\)/);
   });
 
   it('honest states stay designed: the vitrine empty state is the kit EmptyState on the catalog string, with a CANON glyph (never an emoji)', () => {
     const app = read('App.tsx');
     // the empty-state glyph is a Grand Teint SVG icon sized on the token, not an emoji raster
     expect(app).toMatch(/<EmptyState\s+glyph=\{<IconVitrine size=\{dimension\.iconSizePx\.emptyState\}/);
-    expect(app).toMatch(/title=\{t\('vitrine\.vide'\)\}/);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the empty vitrine's catalog string is `vitrine.aucun_produit` (« Aucun produit ajouté », R20) with its hint — still the kit EmptyState on catalog copy.
+    expect(app).toMatch(/title=\{t\('vitrine\.aucun_produit'\)\}\s+hint=\{t\('vitrine\.aucun_produit_aide'\)\}/);
   });
 
   it('the bottom nav wires the CANON glyphs at the canon tab size — no emoji in chrome', () => {

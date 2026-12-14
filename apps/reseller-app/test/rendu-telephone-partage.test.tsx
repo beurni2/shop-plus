@@ -262,7 +262,10 @@ describe('one phone, two resellers — an account change is a fresh phone', () =
     const lu = s.texts();
     expect(lu.some((t) => t.includes('Chez Awa')), JSON.stringify(lu.slice(0, 20))).toBe(false);
     expect(lu.some((t) => t.includes('Bintou Mode')), JSON.stringify(lu.slice(0, 20))).toBe(true);
-    await s.press('Partager');
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the card's « Partager » is on her product's page (R23) as « Partager ce produit »; the share screen it opens carries both links, so it is still where « hers, not Awa's » is read. (A bare « Partager » now hits Ma Vitrine's « Partager ma boutique », which shares at once and opens no screen.)
+    await s.press('Ouvrir Sac en cuir');
+    await passer(s);
+    await s.press('Partager ce produit');
     await passer(s);
     const liens = s.texts().filter((t) => t.includes('https://'));
     expect(liens.some((t) => t.includes('chezawa-7777')), JSON.stringify(liens)).toBe(false);

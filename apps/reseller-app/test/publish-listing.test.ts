@@ -57,14 +57,31 @@ describe('ONE KEYSPACE — a markup written on the card is the markup the fiche 
     expect(app).toMatch(/\[opp\.productVersionId\]: m/); // the fiche slider
     // PIN EVOLVED (OPPORTUNITES-LEGER-1): the Ma Vitrine card writes through
     // the stable App callback keyed by pid — same key, spelled at both ends.
-    expect(app).toMatch(/onMarge\(item\.productVersionId, m\)/); // the Ma Vitrine card slider
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the card's slider became the amount
+    // sheet on her product's page; the page opens it under `item.productVersionId`,
+    // the sheet only draws for that same pid, and what it applies is written
+    // under `[pid]` — still one key, and no `item.id` write anywhere.
+    expect(app).toContain('const pid = item.productVersionId;'); // the Ma Vitrine page
+    expect(app).toContain('onPress={() => onModifier(pid)}');
+    // The page opens the sheet through `ouvrirMarge`, which clears a past
+    // refusal and opens it for that same pid.
+    expect(app).toContain('onModifier={ouvrirMarge}');
+    expect(app).toMatch(/const ouvrirMarge = useCallback\(\(pid: string\) => \{\s*setErreurMarge\(null\);\s*setMargeProduit\(pid\);/);
+    expect(app).toContain('margeProduit === monProduit.pid');
+    // PIN EVOLVED (REDESIGN-R4 phase 3, review): the waiting add's amount goes through `changerMarge`, which now answers whether the phone kept it.
+    expect(app).toContain('void changerMarge(pid, m)');
+    expect(app).toContain('void resignerMarge(pid, m)');
     expect(app).toMatch(/setMarkups\(\(prev\) => \(\{ \.\.\.prev, \[pid\]: m \}\)\)/);
     expect(app).not.toMatch(/\[item\.id\]: m/);
     expect(app).not.toMatch(/onMarge\(item\.id, m\)/);
+    expect(app).not.toMatch(/onModifier\(item\.id\)/);
     // the grid itself reads the LIVE feed under that key, not the demo world
     // PIN EVOLVED (FILE-ATTENTE-1): a product whose add WAITS on the phone is
     // on the grid too — under the SAME key, `productVersionId`, on both halves.
-    expect(app).toMatch(/offers\.filter\(\(o\) => vitrineLive\.includes\(o\.productVersionId\) \|\| ajoutsEnAttente\.has\(o\.productVersionId\)\)/);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the hub lists pids (live, then waiting
+    // adds not yet live) and finds each one's offer by `productVersionId`.
+    expect(app).toMatch(/const pidsVitrine = \[\.\.\.vitrineLive, \.\.\.\[\.\.\.ajoutsEnAttente\]\.filter\(\(pid\) => !vitrineLive\.includes\(pid\)\)\]/);
+    expect(app).toMatch(/const offre = offers\.find\(\(o\) => o\.productVersionId === pid\)/);
   });
 });
 
@@ -349,11 +366,19 @@ describe('RESELLER-UX-1 — the seven-item founder walk, pinned', () => {
     // (founder, 2026-08-26): an emptied field commits ZERO through the same
     // call — erased means erased. The behaviour is driven on the real screen
     // in `rendu-marge.test.tsx`; this pins the call.
-    expect(app).toMatch(/onChange\(snapMarkup\(digits === '' \? 0 : Number\.parseInt\(digits, 10\), cap, 1\)\)/);
-    expect(app).toMatch(/<MarkupControl/);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the inline `MarkupControl` (and its
+    // `snapMarkup(digits …)` call) is retired — the only typable marge is now
+    // the amount sheet, on the fiche AND on her product's page. The same law is
+    // pinned where it lives: empty is zero, digits are read at the franc, and
+    // one shared clamp (step 1) commits it; the fiche writes it under its pid.
+    expect(app, 'the retired inline control must be gone, not lingering').not.toMatch(/MarkupControl/);
+    expect(fiche).toContain('<FeuilleMarge');
+    expect(fiche).toMatch(/onAppliquer=\{\(m\) => \{\s+setMarkups\(\(prev\) => \(\{ \.\.\.prev, \[opp\.productVersionId\]: m \}\)\);/);
     // REDESIGN-R4 R16 — on the product page the marge is typed in its sheet,
     // through the same clamp at the franc and nothing else.
     const feuille = readFileSync(join(__dirname, '..', 'src/ui/feuille-marge.tsx'), 'utf8');
+    expect(feuille).toContain('keyboardType="number-pad"');
+    expect(feuille).toContain("const saisie = chiffres === '' ? 0 : Number.parseInt(chiffres, 10);");
     expect(feuille).toMatch(/snapMarkup\(saisie, vue\.cap, 1\)/);
   });
 });
@@ -601,7 +626,11 @@ describe('RESELLER-UX-2 — the four-item founder walk, pinned', () => {
     expect(app).toMatch(/setGallery\(startAt === undefined \? \{ name, refs \} : \{ name, refs, startAt \}\)/);
     expect(app).toMatch(/item\.assetRefs\.length > 1 && \(\s*\n\s*<View style=\{styles\.thumbRow\}>/);
     // the card reasons in the fiche's vocabulary: base · marge · prix cliente
-    const cardIdx = app.indexOf('styles.vitrineCard}');
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the card is now her product's whole
+    // page, rooted at `styles.monProduit` inside VitrineCard (the old
+    // `styles.vitrineCard` root is gone); it still ends at the voice button.
+    const cardIdx = app.indexOf('<View style={styles.monProduit}>', app.indexOf('export const VitrineCard = memo('));
+    expect(cardIdx, 'the vitrine card anchor moved').toBeGreaterThan(-1);
     // MARGE-EXACTE — the region used to end at the slider that followed the rows.
     // The slider is gone, so it ends at the voice button that now follows them.
     // THE BOUND IS ASSERTED, because `indexOf` answers -1 for a marker that does
@@ -615,8 +644,11 @@ describe('RESELLER-UX-2 — the four-item founder walk, pinned', () => {
     // north of 100 kB, so this bound separates the two without being brittle.
     expect(card.length, 'the vitrine card region is implausibly large — the anchor is wrong').toBeLessThan(12_000);
     expect(card).toContain("t('fiche.prix_base')");
-    // the markup row is the shared control, which carries `fiche.marge_titre` itself
-    expect(card).toContain('<MarkupControl');
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the markup row is a NAMED row
+    // (`fiche.marge_titre`) like the others; it is changed through the page's
+    // door to the amount sheet, keyed by the product's pid.
+    expect(card).toContain("t('fiche.marge_titre')");
+    expect(card).toContain('onPress={() => onModifier(pid)}');
     expect(card).toContain("t('fiche.prix_cliente')");
     // net-first survives the restructure: her net is still the hero figure
     expect(card).toContain('styles.vitrineNetHero');

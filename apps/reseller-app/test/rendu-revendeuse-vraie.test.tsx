@@ -146,11 +146,13 @@ describe('A-01 — a product she already sells always says the price the link ch
     wire(monde(porte).routes);
     const screen = await mountApp();
     await screen.press('Ma Vitrine');
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the card is her product's page (R23); it states the signed price and her marge with no field on it (a new amount is only ever re-signed through the sheet), and it is shared from « Partager ce produit ».
+    await screen.press('Ouvrir Bazin riche');
     for (let i = 0; i < 8 && !screen.shows(formatFcfa(12_000)); i += 1) await screen.settle();
     expect(screen.shows(formatFcfa(12_000)), `the signed price; on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(margeChamps(screen), 'a signed product offers no marge field — nothing re-signs it').toHaveLength(0);
     expect(screen.shows(formatFcfa(2_000)), 'her marge on the signed price is stated').toBe(true);
-    await screen.press('Partager');
+    await screen.press('Partager ce produit');
     await screen.settle();
     const carte = screen.texts().join(' | ');
     expect(carte).toContain(`Prix : ${formatFcfa(12_000)}`);
@@ -166,8 +168,12 @@ describe('A-01 — a product she already sells always says the price the link ch
     await laisser(screen, 12);
     const lus = new Set(fils.calls.filter((c) => /^\/listings\/by-pid\//.test(c.path)).map((c) => c.path.split('/')[4]));
     expect([...lus].sort()).toEqual([...pids].sort());
-    // …and every card took it: no card still offers a marge field over a signed price.
-    expect(margeChamps(screen), 'a signed card past the twentieth still offers the marge').toHaveLength(0);
+    // …and every card took it.
+    // PIN EVOLVED (REDESIGN-R4 phase 3): this passed VACUOUSLY after the redesign (no row carries a field). A row's gain is the signed one (marge 2 000 + commission 1 000 = 3 000) only once its price is read; an unread row says 1 000. All 22 must say 3 000, and the 22nd's page must have its amount door awake.
+    expect(screen.texts().filter((t) => t === `Votre gain : ${formatFcfa(3_000)}`), 'a signed card past the twentieth is still unread').toHaveLength(22);
+    await screen.press('Ouvrir Article 22');
+    expect(screen.canPress('Changer le montant ajouté'), 'the 22nd product’s signed price reached its page').toBe(true);
+    expect(screen.shows('Le prix signé de ce produit n’est pas connu ici')).toBe(false);
     screen.unmount();
   });
 });
@@ -281,8 +287,10 @@ describe('A-04 — the share screen says what her link really does', () => {
     wire(monde(porte).routes);
     const screen = await mountApp();
     await screen.press('Ma Vitrine');
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the share screen opens from her product's page (« Partager ce produit »), one tap from its row; same screen, same sentences.
+    await screen.press('Ouvrir Bazin riche');
     for (let i = 0; i < 8 && !screen.shows(formatFcfa(12_000)); i += 1) await screen.settle();
-    await screen.press('Partager');
+    await screen.press('Partager ce produit');
     await screen.settle();
     expect(screen.shows('Votre lien est signé')).toBe(false);
     expect(screen.shows('Ce lien porte votre nom')).toBe(true);
@@ -512,9 +520,15 @@ describe('A-01 — the signed price reaches every card and the share screen with
     const screen = await mountApp();
     await screen.press('Ma Vitrine');
     await laisser(screen, 10);
-    expect(margeChamps(screen), 'the six read cards took their signed price at once').toHaveLength(14 - 6);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): rows carry no field, so « took its signed price » is read off each row's gain (signed: 3 000; unread: 1 000); the eighth product is opened from its row and its page — still unread, and saying so — shares it with « Partager ce produit ».
+    expect(screen.texts().filter((t) => t === `Votre gain : ${formatFcfa(3_000)}`), 'the six read cards took their signed price at once').toHaveLength(6);
+    // PIN EVOLVED (REDESIGN-R4 phase 3, review): a row whose signed price is still on the road names no gain at all (the old arithmetic, 1 000, was a figure the phone could not vouch for).
+    expect(screen.texts().filter((t) => t.startsWith('Votre gain : ')), 'the eight still on the road name no gain').toHaveLength(6);
+    expect(screen.texts().filter((t) => t === `Votre gain : ${formatFcfa(1_000)}`), 'no arithmetic gain on an unread row').toHaveLength(0);
     // the eighth card: its round is still on the road when she taps Partager
-    await screen.press('Partager', 7);
+    await screen.press('Ouvrir Article 8');
+    expect(screen.shows('Le prix signé de ce produit n’est pas connu ici'), 'its page knows it is unread').toBe(true);
+    await screen.press('Partager ce produit');
     await laisser(screen);
     expect(screen.shows('Article 8'), 'the share screen is the eighth card’s').toBe(true);
     tenus.forEach((r) => r());
