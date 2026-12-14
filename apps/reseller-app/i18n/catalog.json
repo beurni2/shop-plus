@@ -3037,7 +3037,7 @@
  },
  {
   "key": "compte.connexion_sous",
-  "fr": "Content de vous revoir. Connectez-vous.",
+  "fr": "Connectez-vous pour voir votre boutique.",
   "register": "selling",
   "screenClass": "general"
  },
@@ -3145,15 +3145,9 @@
  },
  {
   "key": "admission.titre",
-  "fr": "Encore un pas",
+  "fr": "Votre accès Shop+",
   "register": "selling",
   "screenClass": "label"
- },
- {
-  "key": "admission.sous_titre",
-  "fr": "Votre compte est prêt. Entrez le code d'accès qu'on vous a donné pour ouvrir l'application.",
-  "register": "neutral",
-  "screenClass": "general"
  },
  {
   "key": "admission.champ",
@@ -3163,7 +3157,7 @@
  },
  {
   "key": "admission.action",
-  "fr": "Ouvrir",
+  "fr": "Valider mon accès",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -3706,5 +3700,209 @@
   "fr": "Vous pourrez changer ça plus tard, dans votre profil.",
   "register": "selling",
   "screenClass": "instruction"
+ },
+ {
+  "key": "bienvenue.titre",
+  "fr": "Votre boutique. Votre avenir.",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "bienvenue.stock_titre",
+  "fr": "Vendez sans acheter de stock",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "bienvenue.stock_texte",
+  "fr": "Choisissez des produits chez nos fournisseurs, fixez votre prix, puis partagez votre boutique.",
+  "register": "selling",
+  "screenClass": "general"
+ },
+ {
+  "key": "bienvenue.acces_titre",
+  "fr": "Deux étapes pour entrer",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "bienvenue.acces_texte",
+  "fr": "Créez votre compte, puis entrez le code d'accès que l'équipe Shop+ vous donne.",
+  "register": "neutral",
+  "screenClass": "general"
+ },
+ {
+  "key": "bienvenue.commencer",
+  "fr": "Commencer",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "compte.creer_titre",
+  "fr": "Créons votre compte",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "compte.connexion_titre",
+  "fr": "Heureuse de vous revoir",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "admission.cree_titre",
+  "fr": "Votre compte est créé",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "admission.cree_texte",
+  "fr": "Votre accès n'est pas encore activé.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "admission.ou_titre",
+  "fr": "Où trouver mon code ?",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "admission.ou_texte",
+  "fr": "C'est l'équipe Shop+ qui vous le donne. Il commence par SPA-.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "rayons.depart_titre",
+  "fr": "Qu'aimeriez-vous vendre ?",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "rayons.depart_enregistrer",
+  "fr": "Enregistrer mes rayons",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "rayons.depart_plus_tard",
+  "fr": "Plus tard",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "depart.titre",
+  "fr": "Votre première boutique",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "depart.note",
+  "fr": "Avancez à votre rythme. Les étapes suivent l'état réel de votre boutique.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "depart.liste_titre",
+  "fr": "Les étapes de votre boutique",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "depart.etape_compte",
+  "fr": "Compte créé",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "depart.etape_acces",
+  "fr": "Accès activé",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "depart.etape_perso",
+  "fr": "Personnaliser ma boutique",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "depart.etape_produit",
+  "fr": "Ajouter un produit",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "depart.etape_partage",
+  "fr": "Partager ma boutique",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "depart.confirme",
+  "fr": "Confirmé",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "depart.a_faire",
+  "fr": "À faire",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "depart.a_verifier",
+  "fr": "À vérifier",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "depart.lance",
+  "fr": "Partage lancé",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "depart.action_produit",
+  "fr": "Ajouter un produit",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "depart.action_fini",
+  "fr": "Aller à l'accueil",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "depart.passer",
+  "fr": "Passer pour le moment",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "depart.carte_compte",
+  "fr": "{n} étapes sur 5",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "depart.reprendre",
+  "fr": "Reprendre",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "depart.masquer",
+  "fr": "Masquer",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "compte.champ_a_revoir",
+  "fr": "Vérifiez « {champ} », puis réessayez.",
+  "register": "neutral",
+  "screenClass": "status"
  }
 ]

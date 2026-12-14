@@ -10,9 +10,12 @@ import { RAYONS } from '../src/vitrine/rayons';
  * opportunités screen ») ═══
  *
  * Two roads, both driven on the mounted App:
- *   · THE ENTRANCE (gate armed): the picker offers the LIVE feed's rayons,
- *     caps at five with a spoken sentence (never a dead tap), and the signup
- *     POST carries exactly what she chose. She reaches the admission step.
+ *   · RIGHT AFTER HER CODE (gate armed; REDESIGN-R4 phase 1, founder card
+ *     2026-12-14 « Own step, right after the code » — it used to sit inside
+ *     « Créer mon compte »): the picker offers the LIVE feed's rayons among
+ *     the whole taxonomy, caps at five with a spoken sentence (never a dead
+ *     tap), and the profile's save carries exactly what she chose. « Plus
+ *     tard » sends nothing. She reaches her first-shop list.
  *   · OPPORTUNITÉS (gate disarmed, compte on disk): her selection narrows
  *     the whole screen — products outside her rayons never render, the chips
  *     row is HER rayons — ALL of them since RAYONS-CHIPS-CHOISIS-1, an empty
@@ -65,6 +68,21 @@ function routes(): Route[] {
             },
           }
         : null,
+    // The real door's answers (reseller-accounts-do.ts: admission `{ ok,
+    // state }`, profile `{ ok, accountId, name, email, phone, categories?,
+    // state }`), the profile echoing exactly the categories it was sent.
+    (path) => (path === '/reseller/admission' ? { status: 200, json: { ok: true, state: 'active' } } : null),
+    (path, body) =>
+      path === '/reseller/profile'
+        ? {
+            status: 200,
+            json: {
+              ok: true, accountId: 'rs-7777', name: 'Awa Traoré', email: 'awa@example.bf', phone: '70112233',
+              ...(Array.isArray(body?.['categories']) && (body['categories'] as unknown[]).length > 0 ? { categories: body['categories'] } : {}),
+              state: 'active',
+            },
+          }
+        : null,
     (path) => (path === '/storefronts' ? { status: 200, json: [] as never } : null),
     (path) => (/^\/storefronts\/[^/]+$/.test(path) ? { status: 200, json: storefront() as never } : null),
   ];
@@ -90,50 +108,85 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('the ENTRANCE — she chooses her rayons while signing up', () => {
-  // PIN EVOLVED (RAYONS-CANON-1): the six live rayons are taxonomy values, so
-  // they are the same six chips — now among Boutik+'s whole taxonomy rather
-  // than alone. The properties (pressable, the cap, the sentence, the POST in
-  // pick order, the next step) are unchanged.
-  it('the picker offers the live rayons, caps at five WITH the sentence, and the signup POST carries exactly her picks', async () => {
-    process.env['EXPO_PUBLIC_ACCESS_GATE'] = 'on';
-    const fils = wire(routes());
-    const screen = await mountApp();
-
-    // The entrance rendered (gate armed, no compte on this device) — with the
-    // six live rayons as pressable pills, French labels on.
-    expect(screen.shows('Créer mon compte'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    for (const c of Object.values(CAT)) expect(screen.canPress(c), c).toBe(true);
-
-    // She picks five…
-    for (const c of [CAT.A, CAT.B, CAT.C, CAT.D, CAT.E]) await screen.press(c);
-    // …and the SIXTH tap does not die silently: the maximum sentence speaks.
-    await screen.press(CAT.F);
-    expect(screen.shows('Vous avez déjà 5 rayons. Retirez-en un pour en choisir un autre.')).toBe(true);
-    // She swaps: releases one, takes the sixth — the sentence retires.
-    await screen.press(CAT.E);
-    await screen.press(CAT.F);
-    expect(screen.shows('Vous avez déjà 5 rayons. Retirez-en un pour en choisir un autre.')).toBe(false);
-
+describe('R06 — right after her code, she chooses her rayons on their own screen (founder card 2026-12-14: « Own step, right after the code »)', () => {
+  // PIN EVOLVED (REDESIGN-R4 phase 1): the picker left « Créer mon compte »
+  // for its own screen after the access code. Its properties are the same
+  // ones RAYONS-REVENDEUR-1 and RAYONS-CANON-1 pinned at the entrance — the
+  // live rayons among the whole taxonomy, the cap with its sentence, exactly
+  // her picks on the wire — and the wire is now the profile's own save.
+  async function jusquAuxRayons(screen: Awaited<ReturnType<typeof mountApp>>): Promise<void> {
+    await screen.press('Commencer');
     await screen.type('Awa Traoré', 'Votre nom');
     await screen.type('70 11 22 33', 'Votre numéro WhatsApp');
     await screen.type('awa@example.bf', 'Votre email');
     await screen.type('motdepasse', 'Votre mot de passe (8 lettres ou plus)');
     await screen.press('Créer mon compte');
+    for (let i = 0; i < 8 && !screen.shows('Votre accès Shop+'); i += 1) await screen.settle();
+    await screen.type('SPA-1111-2222-3333-4444', "Votre code d'accès");
+    await screen.press('Valider mon accès');
+    for (let i = 0; i < 12 && !screen.shows("Qu'aimeriez-vous vendre ?"); i += 1) await screen.settle();
+  }
 
-    // The POST carried EXACTLY her final picks, in pick order.
+  it('the sign-up form asks no rayons and its POST carries NO categories field; the picker comes after the code', async () => {
+    process.env['EXPO_PUBLIC_ACCESS_GATE'] = 'on';
+    const fils = wire(routes());
+    const screen = await mountApp();
+    await screen.press('Commencer');
+    expect(screen.shows('Créer mon compte'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    for (const c of Object.values(CAT)) expect(screen.canPress(c), `${c} must not be on the sign-up form`).toBe(false);
+    await screen.type('Awa Traoré', 'Votre nom');
+    await screen.type('70 11 22 33', 'Votre numéro WhatsApp');
+    await screen.type('awa@example.bf', 'Votre email');
+    await screen.type('motdepasse', 'Votre mot de passe (8 lettres ou plus)');
+    await screen.press('Créer mon compte');
     const signup = fils.calls.find((c) => c.path === '/reseller/signup');
-    expect(signup, 'the signup must have been sent').toBeDefined();
-    expect(signup!.body?.['categories']).toEqual([CAT.A, CAT.B, CAT.C, CAT.D, CAT.F]);
-    // and she reached the NEXT step — the admission door.
-    expect(screen.shows('Encore un pas'), `after signup: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(signup).toBeDefined();
+    expect(signup!.body !== null && 'categories' in signup!.body).toBe(false);
+    for (let i = 0; i < 8 && !screen.shows('Votre accès Shop+'); i += 1) await screen.settle();
+    await screen.type('SPA-1111-2222-3333-4444', "Votre code d'accès");
+    await screen.press('Valider mon accès');
+    for (let i = 0; i < 12 && !screen.shows("Qu'aimeriez-vous vendre ?"); i += 1) await screen.settle();
+    expect(screen.shows("Qu'aimeriez-vous vendre ?"), `after the code: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   });
 
-  it('RAYONS-CANON-1 — the WHOLE taxonomy at the entrance too: on a feed with ZERO offers every shelf and category is pressable, « Maison » among them, and the signup POST carries it', async () => {
+  it('the picker offers the live rayons, caps at five WITH the sentence, and the save POST carries exactly her picks', async () => {
     process.env['EXPO_PUBLIC_ACCESS_GATE'] = 'on';
-    // The wire is quiet: no live offer at all — the old picker rendered NO
-    // chip here (the founder's « only 4 categories » on a four-category feed).
+    const fils = wire(routes());
+    const screen = await mountApp();
+    await jusquAuxRayons(screen);
+    for (const c of Object.values(CAT)) expect(screen.canPress(c), c).toBe(true);
+    // Nothing chosen yet: the save waits, « Plus tard » does not.
+    expect(screen.canPress('Enregistrer mes rayons')).toBe(false);
+    expect(screen.canPress('Plus tard')).toBe(true);
+
+    for (const c of [CAT.A, CAT.B, CAT.C, CAT.D, CAT.E]) await screen.press(c);
+    // The SIXTH tap does not die silently: the maximum sentence speaks.
+    await screen.press(CAT.F);
+    expect(screen.shows('Vous avez déjà 5 rayons. Retirez-en un pour en choisir un autre.')).toBe(true);
+    await screen.press(CAT.E);
+    await screen.press(CAT.F);
+    expect(screen.shows('Vous avez déjà 5 rayons. Retirez-en un pour en choisir un autre.')).toBe(false);
+
+    await screen.press('Enregistrer mes rayons');
+    for (let i = 0; i < 10 && !screen.shows('Les étapes de votre boutique'); i += 1) await screen.settle();
+    const save = fils.calls.find((c) => c.path === '/reseller/profile');
+    expect(save, 'the save must have been sent').toBeDefined();
+    // EXACTLY her final picks, in pick order — and nothing else of her profile.
+    expect(save!.body).toEqual({ categories: [CAT.A, CAT.B, CAT.C, CAT.D, CAT.F] });
+    expect(save!.auth).toBe('Bearer SPS-AAAA-BBBB-CCCC-DDDD');
+    // The phone's mirror follows the book, and she reached the NEXT step.
+    const { expoAccessCodeStore } = await import('../src/sales/code-store');
+    const disque = JSON.parse((await expoAccessCodeStore('reseller-compte.v1.txt').read()) ?? '{}') as { categories?: string[]; state?: string };
+    expect(disque.categories).toEqual([CAT.A, CAT.B, CAT.C, CAT.D, CAT.F]);
+    expect(disque.state).toBe('active');
+    expect(screen.shows('Les étapes de votre boutique'), `after the save: ${JSON.stringify(screen.texts())}`).toBe(true);
+    screen.unmount();
+  });
+
+  it('RAYONS-CANON-1 — the WHOLE taxonomy here too: on a feed with ZERO offers every shelf and category is pressable, « Maison » among them, and the save carries it', async () => {
+    process.env['EXPO_PUBLIC_ACCESS_GATE'] = 'on';
+    // The wire is quiet: no live offer at all.
     const muet: Route[] = [
       (path) =>
         path === '/supply-projections'
@@ -143,7 +196,7 @@ describe('the ENTRANCE — she chooses her rayons while signing up', () => {
     ];
     const fils = wire(muet);
     const screen = await mountApp();
-    expect(screen.shows('Créer mon compte'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await jusquAuxRayons(screen);
     // The walk follows the MIRROR, never a hand-picked three.
     for (const rayon of RAYONS) {
       expect(screen.shows(rayon.titre), rayon.titre).toBe(true);
@@ -153,31 +206,93 @@ describe('the ENTRANCE — she chooses her rayons while signing up', () => {
     expect(screen.shows('Vous pourrez changer ça plus tard, dans votre profil.')).toBe(true);
 
     await screen.press('Maison');
-    await screen.type('Awa Traoré', 'Votre nom');
-    await screen.type('70 11 22 33', 'Votre numéro WhatsApp');
-    await screen.type('awa@example.bf', 'Votre email');
-    await screen.type('motdepasse', 'Votre mot de passe (8 lettres ou plus)');
-    await screen.press('Créer mon compte');
-
-    const signup = fils.calls.find((c) => c.path === '/reseller/signup');
-    expect(signup, 'the signup must have been sent').toBeDefined();
-    expect(signup!.body?.['categories']).toEqual(['Maison']);
-    expect(screen.shows('Encore un pas'), `after signup: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await screen.press('Enregistrer mes rayons');
+    for (let i = 0; i < 10 && !screen.shows('Les étapes de votre boutique'); i += 1) await screen.settle();
+    const save = fils.calls.find((c) => c.path === '/reseller/profile');
+    expect(save!.body).toEqual({ categories: ['Maison'] });
+    expect(screen.shows('Les étapes de votre boutique')).toBe(true);
     screen.unmount();
   });
 
-  it('choosing nothing is a real option: the signup POST carries NO categories field', async () => {
+  it('choosing nothing is a real option: « Plus tard » sends nothing and goes on to her first-shop list', async () => {
     process.env['EXPO_PUBLIC_ACCESS_GATE'] = 'on';
     const fils = wire(routes());
     const screen = await mountApp();
-    await screen.type('Awa Traoré', 'Votre nom');
-    await screen.type('70 11 22 33', 'Votre numéro WhatsApp');
-    await screen.type('awa@example.bf', 'Votre email');
-    await screen.type('motdepasse', 'Votre mot de passe (8 lettres ou plus)');
-    await screen.press('Créer mon compte');
-    const signup = fils.calls.find((c) => c.path === '/reseller/signup');
-    expect(signup).toBeDefined();
-    expect(signup!.body !== null && 'categories' in signup!.body).toBe(false);
+    await jusquAuxRayons(screen);
+    await screen.press('Plus tard');
+    for (let i = 0; i < 6 && !screen.shows('Les étapes de votre boutique'); i += 1) await screen.settle();
+    expect(fils.calls.some((c) => c.path === '/reseller/profile'), 'no save for a choice she did not make').toBe(false);
+    expect(screen.shows('Les étapes de votre boutique'), `after « Plus tard »: ${JSON.stringify(screen.texts())}`).toBe(true);
+    screen.unmount();
+  });
+
+  it('the save meets a dead wire: her picks stay, the sentence says so, and the save fires again', async () => {
+    process.env['EXPO_PUBLIC_ACCESS_GATE'] = 'on';
+    const coupe = { actif: true };
+    const fils = wire([
+      (path) => (path === '/reseller/profile' && coupe.actif ? { status: 503, json: { error: 'down' } } : null),
+      ...routes(),
+    ]);
+    const screen = await mountApp();
+    await jusquAuxRayons(screen);
+    await screen.press(CAT.B);
+    await screen.press('Enregistrer mes rayons');
+    for (let i = 0; i < 6 && !screen.shows('Pas de réseau. Réessayez dès que ça revient.'); i += 1) await screen.settle();
+    expect(screen.shows('Pas de réseau. Réessayez dès que ça revient.'), JSON.stringify(screen.texts())).toBe(true);
+    expect(screen.shows("Qu'aimeriez-vous vendre ?"), 'the tree survived; she is still on her rayons').toBe(true);
+    coupe.actif = false;
+    expect(screen.canPress('Enregistrer mes rayons'), 'her pick is still held, so the save is armed').toBe(true);
+    await screen.press('Enregistrer mes rayons');
+    for (let i = 0; i < 10 && !screen.shows('Les étapes de votre boutique'); i += 1) await screen.settle();
+    expect(fils.calls.filter((c) => c.path === '/reseller/profile').map((c) => c.body)).toEqual([{ categories: [CAT.B] }, { categories: [CAT.B] }]);
+    expect(screen.shows('Les étapes de votre boutique')).toBe(true);
+    screen.unmount();
+  });
+
+  it('the book says her session has ended (401, as the real door answers): the phone forgets it and opens on the sign-in, saying why', async () => {
+    process.env['EXPO_PUBLIC_ACCESS_GATE'] = 'on';
+    const fils = wire([
+      (path) => (path === '/reseller/profile' ? { status: 401, json: { ok: false, reason: 'no_session' } } : null),
+      ...routes(),
+    ]);
+    const screen = await mountApp();
+    await jusquAuxRayons(screen);
+    await screen.press(CAT.B);
+    await screen.press('Enregistrer mes rayons');
+    for (let i = 0; i < 10 && !screen.shows('Votre session est finie. Connectez-vous à nouveau pour continuer.'); i += 1) {
+      expect(screen.canPress('Opportunités'), 'no frame of the app after the end').toBe(false);
+      await screen.settle();
+    }
+    expect(screen.shows('Votre session est finie. Connectez-vous à nouveau pour continuer.'), JSON.stringify(screen.texts())).toBe(true);
+    expect(screen.shows('Heureuse de vous revoir')).toBe(true);
+    expect(fils.calls.filter((c) => c.path === '/reseller/profile')).toHaveLength(1);
+    const { expoAccessCodeStore } = await import('../src/sales/code-store');
+    expect(await expoAccessCodeStore('reseller-compte.v1.txt').read()).toBeNull();
+    expect(await expoAccessCodeStore().read()).toBeFalsy();
+    screen.unmount();
+  });
+
+  it('her access was paused meanwhile (403 access_paused): the pause screen, and not one frame of the app on the way', async () => {
+    process.env['EXPO_PUBLIC_ACCESS_GATE'] = 'on';
+    wire([
+      (path) => (path === '/reseller/profile' ? { status: 403, json: { ok: false, reason: 'access_paused' } } : null),
+      ...routes(),
+    ]);
+    const screen = await mountApp();
+    await jusquAuxRayons(screen);
+    await screen.press(CAT.B);
+    await screen.press('Enregistrer mes rayons');
+    for (let i = 0; i < 10 && !screen.shows('Votre accès est en pause'); i += 1) {
+      expect(screen.canPress('Opportunités'), `no frame of the app before the pause screen (settle ${i})`).toBe(false);
+      await screen.settle();
+    }
+    expect(screen.shows('Votre accès est en pause'), JSON.stringify(screen.texts())).toBe(true);
+    for (let i = 0; i < 4; i += 1) {
+      await screen.settle();
+      expect(screen.canPress('Opportunités'), 'the app stays shut').toBe(false);
+    }
+    const { expoAccessCodeStore } = await import('../src/sales/code-store');
+    expect(JSON.parse((await expoAccessCodeStore('reseller-compte.v1.txt').read()) ?? '{}')).toMatchObject({ accountId: 'rs-7777', state: 'paused' });
     screen.unmount();
   });
 });

@@ -24,7 +24,7 @@ import { resetFiles } from './doubles/expo-file-system';
 
 const SESSION = 'SPS-AAAA-BBBB-CCCC-DDDD';
 const PORTE_COMPTE = 'Créer mon compte';
-const PORTE_ADMISSION = 'Encore un pas';
+const PORTE_ADMISSION = 'Votre accès Shop+';
 
 function routes(): Route[] {
   return [
@@ -65,6 +65,8 @@ describe('ENTREE-POLI-1 — the redrawn entrance, driven', () => {
   it('the signup screen carries the rail and the primary act; « Me connecter » is the way to the second road', async () => {
     wire(routes());
     const screen = await mountApp();
+    // REDESIGN-R4 phase 1 — a fresh phone opens on the welcome (R01) first.
+    await screen.press('Commencer');
 
     // The entrance, with the rail that says what comes after.
     expect(screen.shows(PORTE_COMPTE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -80,10 +82,12 @@ describe('ENTREE-POLI-1 — the redrawn entrance, driven', () => {
   it('LOGIN, end to end: « Me connecter » → email + mot de passe → the login POST → the app opens; and « Je suis nouvelle ici » leads back', async () => {
     const fils = wire(routes());
     const screen = await mountApp();
+    await screen.press('Commencer');
 
     await screen.press('Me connecter');
-    // The login mode: its own sentence, the signup-only fields gone.
-    expect(screen.shows('Content de vous revoir. Connectez-vous.'), `after the switch: ${JSON.stringify(screen.texts())}`).toBe(true);
+    // The login mode (R03): its own title and sentence, the signup-only fields gone.
+    expect(screen.shows('Heureuse de vous revoir'), `after the switch: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Connectez-vous pour voir votre boutique.')).toBe(true);
     expect(screen.shows(PORTE_COMPTE)).toBe(false);
     expect(() => screen.texts()).not.toThrow();
 
@@ -122,6 +126,7 @@ describe('ENTREE-POLI-1 — the redrawn entrance, driven', () => {
       if (field === undefined) throw new Error(`no password field. Fields: ${JSON.stringify(inputs.map((i) => i.props['accessibilityLabel']))}`);
       return field.props as { secureTextEntry?: boolean };
     };
+    await screen.press('Commencer');
 
     // Signup mode: masked, and the way to check what she typed is one tap away.
     expect(mdp().secureTextEntry).toBe(true);
@@ -160,9 +165,9 @@ describe('ENTREE-POLI-1 — the redrawn entrance, driven', () => {
     expect(screen.texts()).toContain('Votre compte');
     expect(screen.texts()).toContain("Votre code d'accès");
     // The act stands, armed only once a code is typed.
-    expect(screen.canPress('Ouvrir')).toBe(false);
+    expect(screen.canPress('Valider mon accès')).toBe(false);
     await screen.type('SPA-1111-2222-3333-4444', "Votre code d'accès");
-    expect(screen.canPress('Ouvrir')).toBe(true);
+    expect(screen.canPress('Valider mon accès')).toBe(true);
 
     screen.unmount();
   });

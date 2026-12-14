@@ -28,7 +28,7 @@ const TROP_VITE = "Trop de demandes d'un coup. Dans une minute, ça repart.";
 const TROP = "Trop d'essais. Attendez un quart d'heure, puis réessayez.";
 const PORTE_COMPTE = 'Créer mon compte';
 const CONNECTER = 'Me connecter';
-const PORTE_ADMISSION = 'Encore un pas';
+const PORTE_ADMISSION = 'Votre accès Shop+';
 const SESSION = 'SPS-AAAA-BBBB-CCCC-DDDD';
 
 function routes(): Route[] {
@@ -73,6 +73,7 @@ describe('the day is full — the entrance says « demain »', () => {
     await seedTelephone();
     const fils = wire(routes());
     const screen = await mountApp();
+    await screen.press('Commencer'); // REDESIGN-R4 phase 1 — the welcome (R01) comes first on a fresh phone
     expect(screen.shows(PORTE_COMPTE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
 
     await screen.type('Awa Traoré', 'Votre nom');

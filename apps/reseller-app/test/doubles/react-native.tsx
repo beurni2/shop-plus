@@ -71,7 +71,32 @@ export const Image: React.FC<AnyProps> & {
 });
 export const SafeAreaView = host('SafeAreaView');
 export const ScrollView = host('ScrollView');
-export const TextInput = host('TextInput');
+/**
+ * TextInput is a host element plus the ONE imperative method the app calls on
+ * it: `focus()`. It keeps the one native rule a walk can trip on: a field that
+ * is not editable (`editable={false}`, the native view disabled) refuses focus,
+ * as Android's disabled EditText and iOS's non-editable field do. Each focus
+ * the field ACCEPTED is recorded in `TextInput.focused` by its accessibility
+ * label. THE BOUND HOLDS: no keyboard, no caret, no selection, no scroll —
+ * a walk may assert which field took focus, never how the screen looks.
+ */
+const focused: string[] = [];
+const TextInputHost = React.forwardRef<unknown, AnyProps>((props, ref) => {
+  // Read at call time: a focus fired before the re-render that re-enables the
+  // field sees the props it still has, exactly as the native view would.
+  const courant = React.useRef(props);
+  courant.current = props;
+  React.useImperativeHandle(ref, () => ({
+    focus: (): void => {
+      if (courant.current['editable'] === false) return;
+      focused.push(String(courant.current['accessibilityLabel'] ?? ''));
+    },
+    blur: (): void => undefined,
+  }), []);
+  return React.createElement('TextInput', props as never);
+});
+TextInputHost.displayName = 'TextInput';
+export const TextInput = Object.assign(TextInputHost, { focused });
 export const KeyboardAvoidingView = host('KeyboardAvoidingView');
 
 /**

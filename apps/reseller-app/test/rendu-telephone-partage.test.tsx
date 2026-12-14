@@ -238,7 +238,7 @@ describe('one phone, two resellers — an account change is a fresh phone', () =
     m.etat.ecrituresMortes = false;
     s = await mountApp();
     await passer(s);
-    await s.press('Me connecter'); // « J'ai déjà un compte · Me connecter »
+    await s.press("J'ai déjà un compte"); // the welcome's (R01) quiet road to the sign-in
     await passer(s);
     await seConnecter(s, 'bintou@example.bf');
     expect(ecritures(m, SB).map((c) => c.path)).toEqual([]);

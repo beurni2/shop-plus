@@ -32,7 +32,12 @@ export type Screen =
   // leaf has one form, one « Enregistrer » and « Retour »; none goes onward.
   | 'profil-infos'
   | 'profil-rayons'
-  | 'profil-mdp';
+  | 'profil-mdp'
+  // REDESIGN-R4 phase 1 (R07) — « Votre première boutique »: the first-shop
+  // checklist. Opened by itself right after her admission on this phone, and
+  // from the accueil's « Reprendre » card while she has not hidden it. It
+  // gates nothing; each of its rows reads a fact the app already holds.
+  | 'premiere-boutique';
 
 export const START: Screen = 'accueil';
 
@@ -42,7 +47,7 @@ export const JOURNEY: Record<Screen, readonly Screen[]> = {
   // the same gesture every phone she has held uses for « my account ».
   // CERCLE-FERME-1 (founder, 2026-11-26: hide the demo Cercle until it is
   // built) — no edge into the Cercle: its home card is gone with it.
-  accueil: ['opportunites', 'gains', 'ventes', 'profil'],
+  accueil: ['opportunites', 'gains', 'ventes', 'profil', 'premiere-boutique'],
   // WO-VITRINE-FLOW — Opportunités → Fiche (single product, add to vitrine) →
   // Ma vitrine → Partager.
   //
@@ -82,4 +87,7 @@ export const JOURNEY: Record<Screen, readonly Screen[]> = {
   'profil-infos': [],
   'profil-rayons': [],
   'profil-mdp': [],
+  // R07 — its one primary action opens the first step she has not done:
+  // Personnaliser, then a product from Opportunités, then Partager.
+  'premiere-boutique': ['personnaliser', 'opportunites', 'lien'],
 };

@@ -63,7 +63,9 @@ export type DeconnexionResult = { readonly ok: true } | { readonly ok: false; re
  *  too much this minute (the per-address ceiling); a minute, never « réseau »,
  *  never « signed out ». */
 export type AdmissionResult =
-  | { readonly ok: true }
+  /** `deja`: the book says this account was ALREADY active (its own
+   *  `deja: true`) — an admission from before, not a first one. */
+  | { readonly ok: true; readonly deja?: true }
   | { readonly ok: false; readonly reason: 'code_refuse' | 'acces_coupe' | 'trop_vite' | 'unreachable' };
 
 export type SessionResult =
@@ -221,7 +223,7 @@ export function resolveCompteService(): CompteServicePort | null {
       if (res.status === 401) return { ok: false, reason: 'code_refuse' };
       if (res.status === 429 && attente(res.body) === 'trop_vite') return { ok: false, reason: 'trop_vite' };
       if (res.status !== 200 || res.body?.['ok'] !== true) return { ok: false, reason: 'unreachable' };
-      return { ok: true };
+      return res.body?.['deja'] === true ? { ok: true, deja: true } : { ok: true };
     },
 
     async session(session): Promise<SessionResult> {

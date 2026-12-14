@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { passerLeDepart } from './depart';
 import { mountApp, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
 
@@ -111,15 +112,17 @@ describe('PORTE-VENTES-1 — an ACTIVE phone with its session on disk never read
       (path) => (path === '/reseller/ventes' ? { status: 200, json: { ok: true, ventes: [], incomplet: false } } : null),
     ]);
     const screen = await mountApp();
+    await screen.press('Commencer'); // REDESIGN-R4 phase 1 — the welcome (R01) comes first on a fresh phone
     expect(screen.shows('Créer mon compte'), `entrance first: ${JSON.stringify(screen.texts())}`).toBe(true);
     await screen.type('Awa Traoré', 'Votre nom');
     await screen.type('70 11 22 33', 'Votre numéro WhatsApp');
     await screen.type('awa@example.bf', 'Votre email');
     await screen.type('grain-de-nere-77', 'Votre mot de passe (8 lettres ou plus)');
     await screen.press('Créer mon compte');
-    await attendre(screen, 'Encore un pas');
+    await attendre(screen, 'Votre accès Shop+');
     await screen.type(CODE, "Votre code d'accès");
-    await screen.press('Ouvrir');
+    await screen.press('Valider mon accès');
+    await passerLeDepart(screen);
     for (let i = 0; i < 10 && !screen.canPress('Tout voir'); i += 1) await screen.settle();
     expect(screen.canPress('Opportunités'), 'the app shell opened').toBe(true);
     await screen.press('Tout voir');

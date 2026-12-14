@@ -45,6 +45,7 @@ import { produit as cercleProduit, partagerBadge } from './src/cercle/model';
 import { useVentesReelles } from './src/sales/use-ventes-reelles';
 import { expoAccessCodeStore } from './src/sales/code-store';
 import { decideAcces, gateArme } from './src/access/gate';
+import { departStoreSur, etapesBoutique, etapesFaites, prochaineEtape, type DepartBoutique, type EtatEtape } from './src/access/premiere-boutique';
 import {
   compteStoreSur,
   resolveCompteService,
@@ -130,6 +131,22 @@ const HUBS: readonly Screen[] = ['accueil', 'opportunites', 'vitrine', 'gains', 
  * chrome header title is suppressed for these so it isn't a duplicate. */
 const IN_CONTENT_TITLE: readonly Screen[] = ['vitrine', 'personnaliser', 'cercle', 'campnew', 'campaign', 'funding', 'reput', 'membres'];
 
+/** REDESIGN-R4 phase 1 (R07) — each checklist row's words, by step and by
+ *  state. « Partage lancé » because opening the sheet proves no delivery. */
+const ETAPE_KEY: Record<'compte' | 'acces' | 'perso' | 'produit' | 'partage', string> = {
+  compte: 'depart.etape_compte',
+  acces: 'depart.etape_acces',
+  perso: 'depart.etape_perso',
+  produit: 'depart.etape_produit',
+  partage: 'depart.etape_partage',
+};
+const ETAT_KEY: Record<EtatEtape, string> = {
+  confirme: 'depart.confirme',
+  a_faire: 'depart.a_faire',
+  a_verifier: 'depart.a_verifier',
+  lance: 'depart.lance',
+};
+
 const SCREEN_TITLE_KEY: Record<Screen, string> = {
   accueil: 'app.title',
   // Hub screens present like the planche: brand in the header, the big
@@ -156,6 +173,7 @@ const SCREEN_TITLE_KEY: Record<Screen, string> = {
   'profil-infos': 'profil.infos_titre',
   'profil-rayons': 'profil.rayons_titre',
   'profil-mdp': 'profil.mdp_titre',
+  'premiere-boutique': 'depart.titre',
 };
 
 // BANDEAUX-RETIRÉS (2026-08-14) — SEAM-ERROR-VISIBILITY-1 and SEAM-PRESENCE-1
@@ -266,6 +284,9 @@ const accessCodeStore = expoAccessCodeStore();
 /** RESELLER-ACCOUNTS-1d — what the device knows about HER account (id, name,
  *  last-known state). Durable beside the bearer; never a credential. */
 const compteStore = compteStoreSur(expoAccessCodeStore('reseller-compte.v1.txt'));
+/** REDESIGN-R4 phase 1 (R07) — her first-shop checklist record, per account,
+ *  started at her admission on this phone (src/access/premiere-boutique.ts). */
+const departStore = departStoreSur(expoAccessCodeStore('premiere-boutique.v1.txt'));
 
 /**
  * MARQUE-MOT-1 (AUDIT-SHOP-2 F-78) — the mark beside her shop's name SAYS ITS
@@ -2214,6 +2235,39 @@ function AppSession({ fin, pile, onFin }: {
   const [entreeMode, setEntreeMode] = useState<'creer' | 'connexion'>(fin !== null ? 'connexion' : 'creer');
   /** F-46 — the coupe screen's « Vérifier à nouveau » failure sentence. */
   const [coupeMessageKey, setCoupeMessageKey] = useState<string | null>(null);
+  /**
+   * REDESIGN-R4 phase 1 (R06, founder card 2026-12-14: « Own step, right after
+   * the code ») — her rayons are no longer asked inside « Créer mon compte »:
+   * the moment her code is accepted, an account with no rayons yet is asked
+   * « Qu'aimeriez-vous vendre ? » on its own screen, still at the door. An
+   * account that already has rayons is never asked again.
+   */
+  const [rayonsDepart, setRayonsDepart] = useState(false);
+  const [rayonsDepartEnvoi, setRayonsDepartEnvoi] = useState(false);
+  const [rayonsDepartErreur, setRayonsDepartErreur] = useState<string | null>(null);
+  /** R07 — her first-shop checklist record (`undefined` = not read yet). */
+  const [depart, setDepart] = useState<DepartBoutique | null | undefined>(undefined);
+  useEffect(() => {
+    void departStore.read().then(setDepart);
+  }, []);
+  /** The record speaks only for the account it was started for. */
+  const departAElle = depart !== null && depart !== undefined && compte !== null && compte !== undefined && depart.accountId === compte.accountId
+    ? depart
+    : null;
+  const ecrireDepart = (d: DepartBoutique): void => {
+    setDepart(d);
+    void departStore.write(d);
+  };
+  /** She OPENED a share sheet: an intent, never proof anyone received it. */
+  const noterPartage = (): void => {
+    if (departAElle !== null && !departAElle.partage) ecrireDepart({ ...departAElle, partage: true });
+  };
+  const etapesDepart = etapesBoutique({
+    admise: compte?.state === 'active',
+    boutique: liveStorefront === undefined ? undefined : liveStorefront === null ? null : { produits: liveStorefront.curatedItems.length },
+    partage: departAElle?.partage === true,
+  });
+  const suiteDepart = prochaineEtape(etapesDepart);
 
   /**
    * HER ACCOUNT ID BECOMES HER APP IDENTITY. The server minted `rs-{4 digits}`;
@@ -2769,13 +2823,65 @@ function AppSession({ fin, pile, onFin }: {
    * `rendu-entree-armee` before it reached a phone.
    */
   const acces = decideAcces(gateArme(), compte);
-  if (acces.kind !== 'ouvert') {
+  if (acces.kind !== 'ouvert' || (rayonsDepart && compte !== null && compte !== undefined)) {
     return (
       <SafeAreaView style={styles.screen}>
         <StatusBar style="dark" />
         <WaxBand />
         {acces.kind === 'lecture' ? (
           <View style={styles.accesEcran} />
+        ) : acces.kind === 'ouvert' && compte !== null && compte !== undefined ? (
+          <EcranRayonsDepart
+            rayons={categoriesPresentes(offers)}
+            envoi={rayonsDepartEnvoi}
+            erreurKey={rayonsDepartErreur}
+            onPlusTard={() => {
+              setRayonsDepartErreur(null);
+              setRayonsDepart(false);
+            }}
+            onEnregistrer={(cats) => {
+              void (async () => {
+                setRayonsDepartEnvoi(true);
+                setRayonsDepartErreur(null);
+                const bearer = await accessCodeStore.read();
+                const res = bearer === null || !bearer.startsWith('SPS-') || compteService === null
+                  ? ({ ok: false, reason: 'unreachable' } as const)
+                  : await compteService.profil(bearer, { categories: cats });
+                setRayonsDepartEnvoi(false);
+                if (res.ok) {
+                  // The local mirror follows the book, exactly as the profile's
+                  // « Mes rayons » save does: Opportunités filters on what she
+                  // just chose.
+                  await adopterCompte({
+                    accountId: res.profil.accountId,
+                    name: res.profil.name,
+                    state: res.profil.state,
+                    ...(res.profil.categories !== undefined && res.profil.categories.length > 0
+                      ? { categories: res.profil.categories }
+                      : {}),
+                  });
+                  setRayonsDepart(false);
+                  return;
+                }
+                if (res.reason === 'invalide') return finirSession('session.finie');
+                // Her picks stay on the screen; the sentence says why nothing
+                // was saved, and « Plus tard » stays a real way on.
+                setRayonsDepartErreur(
+                  res.reason === 'champ_invalide' ? 'compte.champ_invalide'
+                  : res.reason === 'trop_vite' ? 'compte.trop_vite'
+                  : res.reason === 'trop_essais' ? 'compte.trop_essais'
+                  : res.reason === 'coupe' ? 'coupe.texte'
+                  : 'compte.reseau',
+                );
+                if (res.reason === 'coupe') {
+                  // Paused FIRST: the pause screen outranks this one at the
+                  // door, so no frame of the app shows between the two.
+                  await adopterCompte({ ...compte, state: 'paused' });
+                  setRayonsDepart(false);
+                }
+              })();
+            }}
+          />
         ) : acces.kind === 'coupe' ? (
           <View style={styles.accesEcran}>
             <Text style={styles.accesTitre}>{t('coupe.titre')}</Text>
@@ -2816,9 +2922,23 @@ function AppSession({ fin, pile, onFin }: {
                 const res = bearer === null
                   ? ({ ok: false, reason: 'unreachable' } as const)
                   : await compteService.admission(bearer, codeSaisi.trim());
+                // She may have signed out while the code was checked: nothing
+                // of hers lands on the phone after her session ended.
+                if (sessionFermee.current) return;
                 setCompteEnvoi(false);
                 if (res.ok) {
                   setCodeSaisi('');
+                  // REDESIGN-R4 phase 1 — set BEFORE the adoption opens the door,
+                  // so no frame of the shell shows in between: her first-shop
+                  // checklist (R07) waits on top of the accueil, and an account
+                  // with no rayons is asked first (R06, still at the door).
+                  // An account the book says was ALREADY active is not a first
+                  // admission (a stale copy on this phone): no new steps for her.
+                  if (res.deja !== true) {
+                    if (departAElle === null) ecrireDepart({ accountId: compte.accountId, partage: false, masque: false });
+                    setStack([START, 'premiere-boutique']);
+                    if (compte.categories === undefined || compte.categories.length === 0) setRayonsDepart(true);
+                  }
                   await adopterCompte({ ...compte, state: 'active' });
                 } else {
                   setCompteErreurKey(
@@ -2831,6 +2951,7 @@ function AppSession({ fin, pile, onFin }: {
                 }
               })();
             }}
+            onDeconnexion={() => { void deconnecter(); }}
           />
         ) : (
           <EcranCompte
@@ -2838,7 +2959,6 @@ function AppSession({ fin, pile, onFin }: {
             envoi={compteEnvoi}
             erreurKey={compteErreurKey}
             modeInitial={entreeMode}
-            rayons={categoriesPresentes(offers)}
             onEnvoi={setCompteEnvoi}
             onErreur={setCompteErreurKey}
             onCompte={(c, session) => { void adopterCompte(c, session); }}
@@ -3009,6 +3129,19 @@ function AppSession({ fin, pile, onFin }: {
                 <Text style={styles.cardTitle}>{t('accueil.hors_ligne_titre')}</Text>
                 <Text style={styles.ledgerCardSub}>{t('accueil.hors_ligne_corps')}</Text>
                 <SecondaryButton label={t('accueil.hors_ligne_action')} onPress={() => { void remettreEnLigne(); }} />
+              </Card>
+            ) : null}
+            {/* REDESIGN-R4 phase 1 — R07 is resumable: while her first-shop
+                list has a step left and she has not hidden it, the accueil
+                offers it back. Secondary weight: the accueil keeps its one
+                primary action. Only for an account admitted on this phone. Under
+                the closed-shop card, which the accueil says first. */}
+            {departAElle !== null && !departAElle.masque && suiteDepart !== null ? (
+              <Card>
+                <Text style={styles.cardTitle}>{t('depart.titre')}</Text>
+                <Text style={styles.profilAide}>{tf('depart.carte_compte', { n: String(etapesFaites(etapesDepart)) })}</Text>
+                <SecondaryButton label={t('depart.reprendre')} onPress={() => go('premiere-boutique')} />
+                <GhostButton label={t('depart.masquer')} onPress={() => ecrireDepart({ ...departAElle, masque: true })} />
               </Card>
             ) : null}
 
@@ -3700,7 +3833,7 @@ function AppSession({ fin, pile, onFin }: {
                 )}
 
                 {/* ONE action for the product. The OS sheet owns the channels. */}
-                <PrimaryButton label={t('partager.action_produit')} onPress={() => { void partagerProduit(); }} />
+                <PrimaryButton label={t('partager.action_produit')} onPress={() => { noterPartage(); void partagerProduit(); }} />
                 <Card>
                   <View style={styles.linkBox}>
                     <Text style={styles.linkText}>{partage.lienProduit}</Text>
@@ -3716,7 +3849,7 @@ function AppSession({ fin, pile, onFin }: {
                   <View style={styles.linkBox}>
                     <Text style={styles.linkText}>{partage.lienBoutique}</Text>
                   </View>
-                  <SecondaryButton label={t('partager.action_boutique')} onPress={() => { void partagerBoutique(); }} />
+                  <SecondaryButton label={t('partager.action_boutique')} onPress={() => { noterPartage(); void partagerBoutique(); }} />
                 </Card>
 
                 {/* THE QR — scanned in person, or PRINTED. The poster opens in
@@ -4018,6 +4151,52 @@ function AppSession({ fin, pile, onFin }: {
         {screen === 'profil-mdp' && (
           <EcranProfilMdp compte={compte} profil={profil} onRecharger={rechargerProfil} onSauver={sauverProfil} onRetour={back} />
         )}
+        {/* REDESIGN-R4 phase 1 — R07 « Votre première boutique ». Five rows,
+            each a fact the app already holds; nothing here gates anything.
+            ONE primary action: the first of her shop steps not done yet.
+            « Passer pour le moment » leaves it; the accueil card brings her
+            back until she hides it. */}
+        {screen === 'premiere-boutique' && (
+          <ScrollView style={styles.screenScroll} contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+            <View style={styles.departNote}>
+              <Text style={styles.departNoteTexte}>{t('depart.note')}</Text>
+            </View>
+            <View style={styles.entreeCarte}>
+              <Text style={styles.cardTitle}>{t('depart.liste_titre')}</Text>
+              {etapesDepart.map((e) => (
+                <View key={e.cle} style={styles.profilRang}>
+                  {e.etat === 'confirme' || e.etat === 'lance' ? (
+                    <IconCoche size={dimension.iconSizePx.listRow} color={shopColour.primary} />
+                  ) : (
+                    <View style={styles.departAnneau} />
+                  )}
+                  <View style={styles.profilRangTexte}>
+                    <Text style={e.cle === suiteDepart ? styles.profilRangTitre : styles.departRangTitre}>{t(ETAPE_KEY[e.cle])}</Text>
+                    <Text style={styles.profilAide}>{t(ETAT_KEY[e.etat])}</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+            <PrimaryButton
+              label={t(
+                suiteDepart === 'perso' ? 'depart.etape_perso'
+                : suiteDepart === 'produit' ? 'depart.action_produit'
+                : suiteDepart === 'partage' ? 'depart.etape_partage'
+                : 'depart.action_fini',
+              )}
+              onPress={() => {
+                if (suiteDepart === 'perso') return go('personnaliser');
+                if (suiteDepart === 'produit') return go('opportunites');
+                const premier = liveStorefront?.curatedItems[0];
+                // Partager opens on one of HER products: the share screen is
+                // built from a product and her shop's link, never from nothing.
+                if (suiteDepart === 'partage' && premier !== undefined) return partagerDepuisCarte(premier);
+                back();
+              }}
+            />
+            {suiteDepart !== null && <GhostButton label={t('depart.passer')} onPress={back} />}
+          </ScrollView>
+        )}
       </View>
       </ScreenTransition>
       </KeyboardAvoidingView>
@@ -4240,6 +4419,14 @@ const styles = StyleSheet.create({
   mdpBasculeTexte: { color: shopColour.deep, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.caps.size), fontWeight: w(t2.scale.caps.wght), letterSpacing: rmax(t2.scale.caps.size) * CAPS_TRACK, textTransform: 'uppercase' },
   noteVerte: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: sharedColour.okBg, borderRadius: rmax(radius.buttonSecondary), paddingVertical: spacing.sm, paddingHorizontal: spacing.md },
   noteVerteTexte: { flex: 1, color: sharedColour.okFg, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size) },
+  noteVerteTitre: { color: sharedColour.okFg, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.body.size), fontWeight: w(t2.scale.row.wght) },
+  // REDESIGN-R4 phase 1 — the checklist's calm note (soft ground, deep text),
+  // the open ring of a step not done, and a row title at body weight (the
+  // NEXT step alone takes the bold row title).
+  departNote: { backgroundColor: shopColour.soft, borderRadius: rmax(radius.buttonSecondary), paddingVertical: spacing.md, paddingHorizontal: spacing.md },
+  departNoteTexte: { color: shopColour.deep, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.body.size) },
+  departAnneau: { width: dimension.iconSizePx.listRow, height: dimension.iconSizePx.listRow, borderRadius: radius.pill, borderWidth: interaction.hairline.strong, borderColor: sharedColour.hairlineInput },
+  departRangTitre: { color: sharedColour.ink, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.row.size) },
   rayonsAide: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size) },
   chipRangee: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   lienRangee: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, minHeight: touch.minTargetPx },
@@ -4433,7 +4620,6 @@ const styles = StyleSheet.create({
   // RAYONS-REVENDEUR-1 — the signup picker: the CO-1 pills, wrapped instead
   // of scrolled (a form reads top to bottom; a hidden overflow would hide
   // choices she is asked to make).
-  compteRayons: { gap: spacing.xs, marginTop: spacing.sm },
   compteRayonsTitre: { color: sharedColour.ink, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.body.size), fontWeight: w(t2.scale.row.wght) },
   compteRayonsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs },
   oppFiltres: { marginBottom: spacing.md, flexGrow: 0 },
@@ -4855,22 +5041,23 @@ function RailEntree({ etape }: { etape: 'compte' | 'code' }) {
   );
 }
 
-function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', rayons, onEnvoi, onErreur, onCompte }: {
+function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', onEnvoi, onErreur, onCompte }: {
   service: CompteServicePort | null;
   envoi: boolean;
   erreurKey: string | null;
   /** SESSION-VIE-1 — the form the entrance opens on. The screen mounts fresh
-   *  each time the door closes, so the initial value is the whole contract. */
+   *  each time the door closes, so the initial value is the whole contract.
+   *  REDESIGN-R4 phase 1 — « creer » now opens on the welcome (R01) first. */
   modeInitial?: 'creer' | 'connexion';
-  /** RAYONS-REVENDEUR-1 — the categories PRESENT on the live browse wire,
-   *  offered at signup. Empty (wire down, nothing published) hides the
-   *  picker entirely: the choice is optional and absence is honest. */
-  rayons: readonly string[];
   onEnvoi: (v: boolean) => void;
   onErreur: (k: string | null) => void;
   onCompte: (c: CompteLocal, session: string) => void;
 }) {
-  const [mode, setMode] = useState<'creer' | 'connexion'>(modeInitial);
+  // R01 « Votre boutique. Votre avenir. » greets a phone that has never held
+  // an account: what Shop+ is and how she gets in, BEFORE any field. A phone
+  // whose session ended opens straight on the sign-in (R03), where the
+  // sentence above the form says why (SESSION-VIE-1).
+  const [mode, setMode] = useState<'bienvenue' | 'creer' | 'connexion'>(modeInitial === 'creer' ? 'bienvenue' : 'connexion');
   const [nom, setNom] = useState('');
   const [email, setEmail] = useState('');
   const [tel, setTel] = useState('');
@@ -4879,22 +5066,20 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', rayons,
   // password is MASKED by default and she can reveal it with one tap; the
   // toggle is the same control in both modes and says what it will do next.
   const [mdpVisible, setMdpVisible] = useState(false);
-  // RAYONS-REVENDEUR-1 — her picks, capped at five. A sixth tap does not
-  // silently die (the dead-button ban): the helper line switches to the
-  // « maximum » sentence until she deselects one.
-  const [cats, setCats] = useState<readonly string[]>([]);
-  const [plein, setPlein] = useState(false);
-  const basculer = (c: string) => {
-    setPlein(false);
-    setCats((prev) => {
-      if (prev.includes(c)) return prev.filter((x) => x !== c);
-      if (prev.length >= 5) {
-        setPlein(true);
-        return prev;
-      }
-      return [...prev, c];
-    });
-  };
+  // R02 — when the book refuses a field BY NAME, the sentence names that
+  // field and the cursor goes to it (the server's own `field`, never a guess).
+  const [champFautif, setChampFautif] = useState<'name' | 'phone' | 'email' | 'password' | null>(null);
+  const refNom = useRef<TextInputInstance>(null);
+  const refTel = useRef<TextInputInstance>(null);
+  const refEmail = useRef<TextInputInstance>(null);
+  const refMdp = useRef<TextInputInstance>(null);
+  // The cursor moves only once the send is over: while it runs the fields are
+  // locked (`editable={!envoi}`) and a locked field refuses focus on a phone.
+  useEffect(() => {
+    if (envoi || champFautif === null) return;
+    const ref = champFautif === 'name' ? refNom : champFautif === 'phone' ? refTel : champFautif === 'email' ? refEmail : refMdp;
+    ref.current?.focus?.();
+  }, [champFautif, envoi]);
 
   if (service === null) {
     return (
@@ -4905,17 +5090,55 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', rayons,
     );
   }
 
+  if (mode === 'bienvenue') {
+    // Two plain statements and one start. No earnings figure, no promise:
+    // the business and the way in, said before she types anything.
+    return (
+      <ScrollView style={styles.screen} contentContainerStyle={styles.entreeContenu}>
+        <Text style={styles.accesTitre}>{t('bienvenue.titre')}</Text>
+        <View style={styles.entreeCarte}>
+          <View style={styles.entreeEntete}>
+            <Text style={styles.cardTitle}>{t('bienvenue.stock_titre')}</Text>
+            <Text style={styles.entreeSous}>{t('bienvenue.stock_texte')}</Text>
+          </View>
+          <View style={styles.carteTrait} />
+          <View style={styles.entreeEntete}>
+            <Text style={styles.cardTitle}>{t('bienvenue.acces_titre')}</Text>
+            <Text style={styles.entreeSous}>{t('bienvenue.acces_texte')}</Text>
+          </View>
+        </View>
+        <PrimaryButton label={t('bienvenue.commencer')} onPress={() => { onErreur(null); setMode('creer'); }} />
+        <Pressable
+          onPress={() => { onErreur(null); setMode('connexion'); }}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.lienRangee, pressed && styles.pressed]}
+        >
+          <Text style={styles.lienAction}>{t('compte.deja')}</Text>
+          <IconChevron size={dimension.iconSizePx.listRow} color={shopColour.primary} />
+        </Pressable>
+      </ScrollView>
+    );
+  }
+
   const soumettre = () => {
     onEnvoi(true);
     onErreur(null);
+    setChampFautif(null);
     void (async () => {
+      // REDESIGN-R4 phase 1 (founder card 2026-12-14) — signup carries no
+      // rayons any more: they are asked on their own screen after her code.
       const res = mode === 'creer'
-        ? await service.inscrire({ name: nom.trim(), email: email.trim(), phone: tel.trim(), password: mdp, ...(cats.length > 0 ? { categories: cats } : {}) })
+        ? await service.inscrire({ name: nom.trim(), email: email.trim(), phone: tel.trim(), password: mdp })
         : await service.connecter(email.trim(), mdp);
       onEnvoi(false);
       if (res.ok) {
         onCompte(res.compte, res.session);
         return;
+      }
+      if (res.reason === 'champ_invalide') {
+        const f = 'field' in res ? res.field : undefined;
+        const nomme = f === 'name' || f === 'phone' || f === 'email' || f === 'password' ? f : null;
+        setChampFautif(nomme);
       }
       onErreur(
         res.reason === 'email_pris' ? 'compte.email_pris'
@@ -4932,14 +5155,21 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', rayons,
   const pret = mode === 'creer'
     ? nom.trim() !== '' && email.trim() !== '' && tel.trim() !== '' && mdp.length >= 8
     : email.trim() !== '' && mdp !== '';
+  const labelFautif = champFautif === 'name' ? t('compte.nom')
+    : champFautif === 'phone' ? t('compte.telephone')
+    : champFautif === 'email' ? t('compte.email')
+    : champFautif === 'password' ? t('compte.mot_de_passe')
+    : null;
 
   // ENTREE-POLI-1 — one white card holds the form; a label sits ABOVE every
   // field (the placeholder no longer carries the field's name, so a filled
   // field still says what it is); the primary act stands alone under the card.
+  // R02 « Créons votre compte » / R03 « Heureuse de vous revoir »: each form
+  // says which one it is in its own title.
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.entreeContenu} keyboardShouldPersistTaps="handled">
       <View style={styles.entreeEntete}>
-        <Text style={styles.accesTitre}>{t('acces.titre')}</Text>
+        <Text style={styles.accesTitre}>{t(mode === 'creer' ? 'compte.creer_titre' : 'compte.connexion_titre')}</Text>
         <Text style={styles.entreeSous}>{t(mode === 'creer' ? 'compte.creer_sous' : 'compte.connexion_sous')}</Text>
       </View>
       {mode === 'creer' && <RailEntree etape="compte" />}
@@ -4949,7 +5179,7 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', rayons,
           <>
             <View style={styles.champ}>
               <Text style={styles.champLabel}>{t('compte.nom')}</Text>
-              <TextInput style={styles.champInput} value={nom} onChangeText={setNom} autoCorrect={false} accessibilityLabel={t('compte.nom')} editable={!envoi} />
+              <TextInput ref={refNom} style={styles.champInput} value={nom} onChangeText={setNom} autoCorrect={false} accessibilityLabel={t('compte.nom')} editable={!envoi} />
             </View>
             <View style={styles.champ}>
               <Text style={styles.champLabel}>{t('compte.telephone')}</Text>
@@ -4957,7 +5187,7 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', rayons,
                 <View style={styles.telPrefixe}>
                   <Text style={styles.telPrefixeTexte}>{INDICATIF_BF}</Text>
                 </View>
-                <TextInput style={styles.telInput} value={tel} onChangeText={setTel} keyboardType="phone-pad" accessibilityLabel={t('compte.telephone')} editable={!envoi} />
+                <TextInput ref={refTel} style={styles.telInput} value={tel} onChangeText={setTel} keyboardType="phone-pad" accessibilityLabel={t('compte.telephone')} editable={!envoi} />
               </View>
               {/* CONTACT-WHATSAPP-1 — said BEFORE she signs, not discovered on her
                   boutique: this number becomes the tap her buyers write to. */}
@@ -4966,28 +5196,11 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', rayons,
                 <Text style={styles.noteVerteTexte}>{t('compte.telephone_aide')}</Text>
               </View>
             </View>
-            {/* RAYONS-REVENDEUR-1 (founder, 2026-08-23) — up to five rayons.
-                RAYONS-CANON-1 (founder, 2026-09-12: « it shows only 4 product
-                categories there ») — the picker offers Boutik+'s WHOLE
-                taxonomy, shelf by shelf, plus whatever the live wire carries
-                that the mirror does not know; a rayon with no product on the
-                feed yet (« Maison ») is choosable from her first minute, on a
-                quiet wire too. Choosing nothing stays a real option. */}
-            <View style={styles.carteTrait} />
-            <View style={styles.compteRayons}>
-              <Text style={styles.compteRayonsTitre}>{t('compte.rayons_titre')}</Text>
-              <Text style={styles.rayonsAide}>{t(plein ? 'compte.rayons_max' : 'compte.rayons_aide')}</Text>
-              <ChoixRayons choisis={cats} autres={autresRayons(cats, rayons)} onBasculer={basculer} desactive={envoi} />
-              {/* The same list lives on her profile (« Mes rayons »): a first
-                  choice is never a final one. */}
-              <Text style={styles.profilAide}>{t('profil.rayons_plus_tard')}</Text>
-            </View>
-            <View style={styles.carteTrait} />
           </>
         )}
         <View style={styles.champ}>
           <Text style={styles.champLabel}>{t('compte.email')}</Text>
-          <TextInput style={styles.champInput} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" accessibilityLabel={t('compte.email')} editable={!envoi} />
+          <TextInput ref={refEmail} style={styles.champInput} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" accessibilityLabel={t('compte.email')} editable={!envoi} />
         </View>
         <View style={styles.champ}>
           <Text style={styles.champLabel}>{t('compte.mot_de_passe')}</Text>
@@ -4996,6 +5209,7 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', rayons,
               purpose so a woman alone with her screen could read her own word). */}
           <View style={styles.telRangee}>
             <TextInput
+              ref={refMdp}
               style={styles.mdpInput}
               value={mdp}
               onChangeText={setMdp}
@@ -5019,7 +5233,11 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', rayons,
       </View>
 
       {envoi && <Text style={styles.accesMessage}>{t('compte.envoi')}</Text>}
-      {!envoi && erreurKey !== null && <Text style={styles.accesMessage}>{t(erreurKey)}</Text>}
+      {!envoi && erreurKey !== null && (
+        <Text style={styles.accesMessage}>
+          {erreurKey === 'compte.champ_invalide' && labelFautif !== null ? tf('compte.champ_a_revoir', { champ: labelFautif }) : t(erreurKey)}
+        </Text>
+      )}
 
       <PrimaryButton
         label={t(mode === 'creer' ? 'compte.creer' : 'compte.se_connecter')}
@@ -5027,7 +5245,7 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', rayons,
         disabled={envoi || !pret}
       />
       <Pressable
-        onPress={() => { onErreur(null); setMode(mode === 'creer' ? 'connexion' : 'creer'); }}
+        onPress={() => { onErreur(null); setChampFautif(null); setMode(mode === 'creer' ? 'connexion' : 'creer'); }}
         accessibilityRole="button"
         style={({ pressed }) => [styles.lienRangee, pressed && styles.pressed]}
       >
@@ -5057,22 +5275,34 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', rayons,
  * opens it. One field, one action, and the sentence says who gives the code —
  * the founder's access gate, in her words.
  */
-function EcranAdmission({ code, onCode, envoi, erreurKey, onEntrer }: {
+function EcranAdmission({ code, onCode, envoi, erreurKey, onEntrer, onDeconnexion }: {
   code: string;
   onCode: (v: string) => void;
   envoi: boolean;
   erreurKey: string | null;
   onEntrer: () => void;
+  /** R05 — a created-but-not-admitted account always has a way out. */
+  onDeconnexion: () => void;
 }) {
   // ENTREE-POLI-1 — the second half of the rail she saw at signup: step 1 is
   // ticked, step 2 is hers now; the code lives in the same white card.
+  // REDESIGN-R4 phase 1 — R04 « Votre accès Shop+ » with R05 inline above
+  // the field: her account IS created, her access is not active yet, and
+  // nothing pretends to know when it will be (no waiting estimate). The code
+  // is the team's admission code: not a payment, not a password.
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.entreeContenu} keyboardShouldPersistTaps="handled">
       <View style={styles.entreeEntete}>
         <Text style={styles.accesTitre}>{t('admission.titre')}</Text>
-        <Text style={styles.entreeSous}>{t('admission.sous_titre')}</Text>
       </View>
       <RailEntree etape="code" />
+      <View style={styles.noteVerte}>
+        <IconCoche size={dimension.iconSizePx.listRow} color={sharedColour.okFg} />
+        <View style={styles.profilRangTexte}>
+          <Text style={styles.noteVerteTitre}>{t('admission.cree_titre')}</Text>
+          <Text style={styles.noteVerteTexte}>{t('admission.cree_texte')}</Text>
+        </View>
+      </View>
       <View style={styles.entreeCarte}>
         <View style={styles.champ}>
           <View style={styles.chipRangee}>
@@ -5090,10 +5320,65 @@ function EcranAdmission({ code, onCode, envoi, erreurKey, onEntrer }: {
             editable={!envoi}
           />
         </View>
+        <View style={styles.entreeEntete}>
+          <Text style={styles.champLabel}>{t('admission.ou_titre')}</Text>
+          <Text style={styles.profilAide}>{t('admission.ou_texte')}</Text>
+        </View>
       </View>
       {envoi && <Text style={styles.accesMessage}>{t('acces.verification')}</Text>}
       {!envoi && erreurKey !== null && <Text style={styles.accesMessage}>{t(erreurKey)}</Text>}
       <PrimaryButton label={t('admission.action')} onPress={onEntrer} disabled={envoi || code.trim() === ''} />
+      <GhostButton label={t('profil.deconnexion')} onPress={onDeconnexion} />
+    </ScrollView>
+  );
+}
+
+/**
+ * REDESIGN-R4 phase 1 — R06 « Qu'aimeriez-vous vendre ? » (founder card
+ * 2026-12-14: « Own step, right after the code »). The picker that used to sit
+ * inside « Créer mon compte » (RAYONS-REVENDEUR-1), on its own screen, with
+ * its laws unchanged: Boutik+'s whole taxonomy plus what the live feed carries
+ * that the mirror does not know (RAYONS-CANON-1), five at most, and the sixth
+ * tap SPEAKS. « Plus tard » is a real way on: choosing nothing still shows
+ * her everything, and « Mes rayons » on her profile takes the choice later.
+ * Saved through the profile's own port, so the book holds exactly what the
+ * profile leaf would have saved.
+ */
+function EcranRayonsDepart({ rayons, envoi, erreurKey, onEnregistrer, onPlusTard }: {
+  rayons: readonly string[];
+  envoi: boolean;
+  erreurKey: string | null;
+  onEnregistrer: (cats: readonly string[]) => void;
+  onPlusTard: () => void;
+}) {
+  const [cats, setCats] = useState<readonly string[]>([]);
+  const [plein, setPlein] = useState(false);
+  const basculer = (c: string) => {
+    setPlein(false);
+    setCats((prev) => {
+      if (prev.includes(c)) return prev.filter((x) => x !== c);
+      if (prev.length >= 5) {
+        setPlein(true);
+        return prev;
+      }
+      return [...prev, c];
+    });
+  };
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.entreeContenu} keyboardShouldPersistTaps="handled">
+      <View style={styles.entreeEntete}>
+        <Text style={styles.accesTitre}>{t('rayons.depart_titre')}</Text>
+        <Text style={styles.entreeSous}>{t(plein ? 'compte.rayons_max' : 'compte.rayons_aide')}</Text>
+      </View>
+      <View style={styles.entreeCarte}>
+        <Text style={styles.compteRayonsTitre}>{t('compte.rayons_titre')}</Text>
+        <ChoixRayons choisis={cats} autres={autresRayons(cats, rayons)} onBasculer={basculer} desactive={envoi} />
+        <Text style={styles.profilAide}>{t('profil.rayons_plus_tard')}</Text>
+      </View>
+      {envoi && <Text style={styles.accesMessage}>{t('compte.envoi')}</Text>}
+      {!envoi && erreurKey !== null && <Text style={styles.accesMessage}>{t(erreurKey)}</Text>}
+      <PrimaryButton label={t('rayons.depart_enregistrer')} onPress={() => onEnregistrer(cats)} disabled={envoi || cats.length === 0} />
+      <GhostButton label={t('rayons.depart_plus_tard')} onPress={onPlusTard} />
     </ScrollView>
   );
 }
