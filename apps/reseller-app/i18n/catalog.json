@@ -228,12 +228,6 @@
   "screenClass": "label"
  },
  {
-  "key": "vitrine.vide",
-  "fr": "Votre vitrine attend ses premiers produits. Revenez en choisir.",
-  "register": "selling",
-  "screenClass": "selling_surface"
- },
- {
   "key": "lien.title",
   "fr": "Partager",
   "register": "selling",
@@ -690,34 +684,10 @@
   "screenClass": "label"
  },
  {
-  "key": "marge.changer",
-  "fr": "Changer ma marge",
-  "register": "neutral",
-  "screenClass": "label"
- },
- {
   "key": "marge.changer_note",
   "fr": "Les messages déjà envoyés gardent l’ancien prix. Votre page montrera le nouveau.",
   "register": "money",
   "screenClass": "status"
- },
- {
-  "key": "marge.nouveau_gain",
-  "fr": "Votre nouveau gain : {amount}",
-  "register": "money",
-  "screenClass": "label"
- },
- {
-  "key": "marge.nouveau_prix",
-  "fr": "Nouveau prix cliente : {amount}",
-  "register": "money",
-  "screenClass": "label"
- },
- {
-  "key": "marge.signer",
-  "fr": "Signer ce nouveau prix",
-  "register": "money",
-  "screenClass": "label"
  },
  {
   "key": "marge.annuler",
@@ -855,12 +825,6 @@
   "key": "opportunity.gagnez",
   "fr": "Gagnez environ {amount} net",
   "register": "money",
-  "screenClass": "label"
- },
- {
-  "key": "vitrine.partager",
-  "fr": "Partager",
-  "register": "neutral",
   "screenClass": "label"
  },
  {
@@ -4045,7 +4009,7 @@
  },
  {
   "key": "attente.marge_pas_gardee",
-  "fr": "Votre téléphone n’a pas pu garder cette marge. L’ajout attend toujours avec la marge d’avant.",
+  "fr": "Votre téléphone n’a pas pu garder ce montant. L’ajout attend toujours avec le montant d’avant.",
   "register": "money",
   "screenClass": "status"
  },
@@ -4354,5 +4318,227 @@
   "fr": "Vérifiez « {champ} », puis réessayez.",
   "register": "neutral",
   "screenClass": "status"
+ },
+ {
+  "key": "vitrine.ajouter",
+  "fr": "Ajouter un produit",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "vitrine.mes_produits",
+  "fr": "Mes produits",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "vitrine.filtre_tous",
+  "fr": "Tous",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "vitrine.filtre_disponibles",
+  "fr": "Disponibles",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "vitrine.filtre_indisponibles",
+  "fr": "Indisponibles",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "vitrine.filtre_attente",
+  "fr": "En attente",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "vitrine.filtre_compte",
+  "fr": "{label} ({n})",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "vitrine.etat_disponible",
+  "fr": "Disponible",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "vitrine.etat_epuise",
+  "fr": "Épuisé",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "vitrine.etat_retire",
+  "fr": "Pas proposé en ce moment",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "vitrine.etat_inconnu",
+  "fr": "Pas encore lu",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "vitrine.ouvrir_produit",
+  "fr": "Ouvrir {nom}",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "vitrine.ligne_gain",
+  "fr": "Votre gain : {amount}",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "vitrine.aucun_produit",
+  "fr": "Aucun produit ajouté",
+  "register": "selling",
+  "screenClass": "selling_surface"
+ },
+ {
+  "key": "vitrine.aucun_produit_aide",
+  "fr": "Choisissez des produits à vendre. Ils apparaîtront ici.",
+  "register": "selling",
+  "screenClass": "selling_surface"
+ },
+ {
+  "key": "vitrine.filtre_vide",
+  "fr": "Aucun produit dans ce choix.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "vitrine.voir_tous",
+  "fr": "Voir tous mes produits",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "vitrine.non_lu_un",
+  "fr": "1 produit n’a pas pu être lu. Réessayez.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "vitrine.non_lus",
+  "fr": "{n} produits n’ont pas pu être lus. Réessayez.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "vitrine.produit_sans_nom",
+  "fr": "Un de vos produits",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "vitrine.commandes_continuent",
+  "fr": "Les commandes déjà passées continuent.",
+  "register": "selling",
+  "screenClass": "status"
+ },
+ {
+  "key": "mon_produit.titre",
+  "fr": "Mon produit",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "mon_produit.disponibilite",
+  "fr": "Disponibilité",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "mon_produit.prix_lecture",
+  "fr": "Le prix signé de ce produit n’est pas connu ici, alors ce montant ne peut pas changer.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "indispo.epuise",
+  "fr": "Ce produit est épuisé pour le moment. Aucune nouvelle commande ne peut partir de lui.",
+  "register": "selling",
+  "screenClass": "status"
+ },
+ {
+  "key": "indispo.retire",
+  "fr": "Ce produit n’est pas proposé en ce moment. Aucune nouvelle commande ne peut partir de lui.",
+  "register": "selling",
+  "screenClass": "status"
+ },
+ {
+  "key": "indispo.inconnu",
+  "fr": "Ce produit n’a pas pu être lu pour le moment. On ne sait pas encore s’il est disponible.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "indispo.lecture",
+  "fr": "On lit ce produit en ce moment.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "indispo.lecture_encours",
+  "fr": "Lecture en cours…",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "indispo.dernier_gain",
+  "fr": "Dernier gain connu : {amount}. Ce gain peut changer.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "mon_produit.perime",
+  "fr": "Ce produit a été lu plus tôt. La mise à jour n’a pas marché.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "indispo.dernier_prix",
+  "fr": "Dernier prix connu : {amount}. Ce prix peut changer.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "indispo.actualiser",
+  "fr": "Actualiser la disponibilité",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "retrait.titre",
+  "fr": "Retirer ce produit ?",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "retrait.plus_propose",
+  "fr": "Il ne sera plus proposé à vos clientes.",
+  "register": "selling",
+  "screenClass": "status"
+ },
+ {
+  "key": "retrait.confirmer",
+  "fr": "Retirer ce produit",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "retrait.garder",
+  "fr": "Garder le produit",
+  "register": "selling",
+  "screenClass": "label"
  }
 ]

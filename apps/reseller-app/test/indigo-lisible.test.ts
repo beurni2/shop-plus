@@ -60,8 +60,11 @@ describe('MODERN INDIGO — a field she types in has a boundary she can see (3:1
 
   it('the price, profile and Personnaliser fields read that role — not the decorative border', () => {
     const app = readFileSync(join(import.meta.dirname, '..', 'App.tsx'), 'utf8');
-    for (const style of ['margeInput', 'profilInput']) {
-      const corps = new RegExp(`  ${style}: \\{([\\s\\S]*?)\\n  \\}`).exec(app)?.[1] ?? 'STYLE NOT FOUND';
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the price field left App.tsx with Ma
+    // Vitrine's cards; the one she types her amount in is the amount sheet's.
+    const feuille = readFileSync(join(import.meta.dirname, '..', 'src', 'ui', 'feuille-marge.tsx'), 'utf8');
+    for (const [source, style] of [[feuille, 'champ'], [app, 'profilInput']] as const) {
+      const corps = new RegExp(`  ${style}: \\{([\\s\\S]*?)\\n  \\}`).exec(source)?.[1] ?? 'STYLE NOT FOUND';
       expect(corps, style).toContain('borderColor: sharedColour.hairlineInput');
     }
     expect((K_RAW_STYLES.fieldInput as { borderColor: string }).borderColor).toBe(sharedColour.hairlineInput);

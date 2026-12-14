@@ -503,8 +503,9 @@ describe('R17 — « Produit ajouté »: she stays on the product, with her two 
     await screen.press('Ajouter à ma vitrine');
     await attendre(screen, () => screen.shows('Produit ajouté'));
     await screen.press('Voir dans ma vitrine');
-    await attendre(screen, () => screen.canPress('Retirer de ma vitrine'));
-    expect(screen.canPress('Retirer de ma vitrine'), `her shop holds it: ${JSON.stringify(screen.texts())}`).toBe(true);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): Ma Vitrine shows the product as a row (« Ouvrir {nom} », a control only her vitrine renders); « Retirer » is one tap deeper, on its page.
+    await attendre(screen, () => screen.canPress('Ouvrir Bazin riche'));
+    expect(screen.canPress('Ouvrir Bazin riche'), `her shop holds it: ${JSON.stringify(screen.texts())}`).toBe(true);
     await screen.press('Opportunités');
     await attendre(screen, () => screen.shows('Déjà dans ma vitrine'));
     expect(screen.shows('Déjà dans ma vitrine')).toBe(true);

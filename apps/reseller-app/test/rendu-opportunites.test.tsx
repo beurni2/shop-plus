@@ -171,7 +171,9 @@ describe('OPPORTUNITÉS-BLANC — the white ground did not cost her the screen',
     // vitrine » is ALSO the accueil header's exact string, so a toHub
     // regression resetting to accueil would have passed the old line).
     await screen.press('Ma Vitrine');
-    expect(screen.shows('Votre vitrine attend ses premiers produits'), `vitrine: ${JSON.stringify(screen.texts())}`).toBe(true);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): Ma Vitrine's empty state now reads « Aucun produit ajouté » (R20) — still a sentence only this hub renders, so a reset to accueil still fails here.
+    expect(screen.shows('Aucun produit ajouté'), `vitrine: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Choisissez des produits à vendre. Ils apparaîtront ici.')).toBe(true);
 
     // PROFIL — the fifth hub (CERCLE-PROFIL-1 retired the Cercle tab; the
     // hub now opens from the Profil row and keeps its own walks in

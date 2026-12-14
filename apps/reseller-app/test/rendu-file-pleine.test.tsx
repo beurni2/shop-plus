@@ -32,7 +32,8 @@ const PAS_GARDE_AJOUT = 'L’envoi n’a pas marché. Réessayez dans un moment.
 const PAS_GARDE_RETRAIT = "Ce produit n'a pas été retiré. Réessayez.";
 const PAS_GARDE_BOUTIQUE = 'Pas enregistré. Réessayez dans un moment.';
 const CHOIX_PAS_GARDE = 'Votre téléphone n’a pas pu garder ce choix. La liste reste comme avant : réessayez.';
-const MARGE_PAS_GARDEE = 'Votre téléphone n’a pas pu garder cette marge. L’ajout attend toujours avec la marge d’avant.';
+// PIN EVOLVED (REDESIGN-R4 phase 3): « marge » never shows where she reads (his 2026-08-15 ruling).
+const MARGE_PAS_GARDEE = 'Votre téléphone n’a pas pu garder ce montant. L’ajout attend toujours avec le montant d’avant.';
 const ENVOYE_PAS_NOTE = 'C’est parti. Votre téléphone n’a pas pu le noter, alors il le renverra : rien ne sera fait deux fois.';
 const ANCIENS_GARDES =
   'C’est enregistré. Votre téléphone garde encore d’anciens changements : ils repartiront tout seuls et remplaceront ceux-ci. Annulez-les dans Ma vitrine si vous n’en voulez plus.';
@@ -223,9 +224,12 @@ describe('ECRANS-REVENDEUSE-1 R2 — no network AND a phone that cannot write: t
     const screen = await mountApp();
     await screen.press('Ma Vitrine');
     await laisserPasser(screen);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the removal is on the product page and confirmed in the question (R24); the same refusal is said, nothing is kept, the product stays and « Retirer » is pressable again.
+    await screen.press('Ouvrir Bazin riche');
     net.mort = true;
     await refuserEcritures();
-    await screen.press('Retirer de ma vitrine', 0);
+    await screen.press('Retirer de ma vitrine');
+    await screen.press('Retirer ce produit');
     await laisserPasser(screen);
 
     await aucunRejetPerdu();
@@ -280,17 +284,31 @@ describe('ECRANS-REVENDEUSE-1 R2 — no network AND a phone that cannot write: t
     const net = reseau();
     const screen = await mountApp();
     await ajoutGarde(screen, net);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the inline field is gone; she applies 500 from the sheet on the waiting product's page; the refusal is said there, the page keeps the kept amount, and the replay (sent from Ma Vitrine's banner) signs it.
+    await screen.press('Ouvrir Bazin riche');
     await refuserEcritures();
-    await screen.type('500');
+    await screen.press('Changer le montant ajouté');
+    await screen.type('500', 'Vous ajoutez, en FCFA');
+    await screen.press('Appliquer ce montant');
     await laisserPasser(screen);
 
     await aucunRejetPerdu();
     expect(screen.shows(MARGE_PAS_GARDEE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.texts().join(' | '), 'the card never reads a price the replay will not sign').not.toMatch(/10[\s  ]500/);
     expect(screen.shows('En attente d’envoi')).toBe(true);
+    // PIN EVOLVED (REDESIGN-R4 phase 3, review): the sheet stays open on the refusal with what she typed, and she can try again or close it.
+    const champ = screen.tree.root.findAllByType('TextInput' as never).find((i) => String(i.props['accessibilityLabel'] ?? '').includes('Vous ajoutez'));
+    expect(champ?.props['value'], 'her figure is kept').toBe('500');
+    expect(screen.canPress('Appliquer ce montant')).toBe(true);
+    // « Annuler l’ajout » (the page, first) also carries the word; the sheet's own « Annuler » comes after it.
+    await screen.press('Annuler', 1);
+    expect(screen.shows('Ce que vous ajoutez'), 'the sheet closed').toBe(false);
+    expect(screen.shows('En attente d’envoi'), 'the add still waits: only the sheet closed').toBe(true);
+    // The sheet's preview of her typed figure left with the sheet; the page reads the kept amount.
+    expect(screen.texts().join(' | '), 'the card never reads a price the replay will not sign').not.toMatch(/10[\s  ]500/);
 
     net.mort = false;
     await refuserEcritures(0);
+    await screen.press('← Retour');
     await screen.press('Envoyer maintenant');
     await laisserPasser(screen);
     const pubs = w.calls.filter((c) => c.path === '/listings');
@@ -305,6 +323,8 @@ describe('ECRANS-REVENDEUSE-1 R2 — no network AND a phone that cannot write: t
     const net = reseau();
     const screen = await mountApp();
     await ajoutGarde(screen, net);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): « Annuler l’ajout » is on the waiting product's page; a cancel the phone could not keep is said there, the page stays with its way out, and what leaves is sent from Ma Vitrine's banner.
+    await screen.press('Ouvrir Bazin riche');
     await refuserEcritures();
     await screen.press('Annuler l’ajout');
     await laisserPasser(screen);
@@ -317,6 +337,8 @@ describe('ECRANS-REVENDEUSE-1 R2 — no network AND a phone that cannot write: t
 
     net.mort = false;
     await refuserEcritures(0);
+    await screen.press('← Retour');
+    expect(screen.shows('En attente d’envoi'), 'her list still shows it waiting').toBe(true);
     await screen.press('Envoyer maintenant');
     await laisserPasser(screen);
     expect(w.calls.filter((c) => c.path === '/listings'), 'the card she still saw waiting is what left').toHaveLength(1);
@@ -431,6 +453,8 @@ describe('ECRANS-REVENDEUSE-1 — what her phone could not note is told as it is
     expect(screen.shows('En attente d’envoi'), 'setup: not noted, so still waiting').toBe(true);
 
     await refuserEcritures(0);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): « Annuler l’ajout » is on the waiting product's page; the sentence and the list are the same assertions.
+    await screen.press('Ouvrir Bazin riche');
     await screen.press('Annuler l’ajout');
     await laisserPasser(screen);
 
@@ -509,8 +533,11 @@ describe('ECRANS-REVENDEUSE-1 — an add that landed while a removal of the same
     const premier = await mountApp();
     await premier.press('Ma Vitrine');
     await laisserPasser(premier);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the removal is kept from the product page after the question (R24); on the second boot the waiting removal is on her row, and its way out on the product page.
+    await premier.press('Ouvrir Bazin riche');
     net.mort = true;
     await premier.press('Retirer de ma vitrine');
+    await premier.press('Retirer ce produit');
     await laisserPasser(premier);
     expect(premier.shows('Retrait en attente'), 'setup: the removal is kept').toBe(true);
     premier.unmount();
@@ -536,6 +563,8 @@ describe('ECRANS-REVENDEUSE-1 — an add that landed while a removal of the same
     expect(svc.state.publishes, 'the add landed').toHaveLength(1);
     expect(screen.shows(RETRAIT_ENCORE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Retrait en attente'), 'the waiting removal is on the card').toBe(true);
+    await screen.press('Ouvrir Bazin riche');
+    expect(screen.shows('Retrait en attente'), 'and on its page').toBe(true);
     expect(screen.canPress('Annuler le retrait'), 'with its way out').toBe(true);
     screen.unmount();
   }, 20_000);

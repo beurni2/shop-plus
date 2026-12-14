@@ -78,6 +78,9 @@ describe('RAISON-NOMMEE-1 (F-17a) — a refused publication is told in her words
     await screen.press('Voir dans ma vitrine');
     await screen.settle();
     expect(screen.texts().join(' '), 'nor on Ma Vitrine').not.toMatch(/offline|http_\d{3}/);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the waiting product is a row on Ma Vitrine; its « Annuler l’ajout » is on its page (R23), one tap away, and no token is there either.
+    await screen.press('Ouvrir Bazin riche');
+    expect(screen.texts().join(' '), 'nor on her product page').not.toMatch(/offline|http_\d{3}/);
     expect(screen.canPress('Annuler l’ajout'), 'the way out').toBe(true);
     screen.unmount();
   });

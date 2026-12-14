@@ -99,13 +99,23 @@ const routes: Route[] = [
 const LIEN_PRODUIT = `https://shop-plus.pages.dev/s/${SLUG}?pid=${PV}`;
 const LIEN_BOUTIQUE = `https://shop-plus.pages.dev/v/${SLUG}`;
 
+/**
+ * PIN EVOLVED (REDESIGN-R4 phase 3) — every walk in this file enters here: the
+ * card's « Partager » left Ma Vitrine for her product's page (R23), reached by
+ * its row (« Ouvrir {nom} »), where it reads « Partager ce produit »; the share
+ * screen it opens is the same screen, so every assertion below holds as it was.
+ * (A bare « Partager » now also matches « Partager ma boutique » on Ma Vitrine,
+ * which shares the shop at once — the press must name the product's own act.)
+ */
 async function surPartager() {
   wire(routes);
   const screen = await mountApp();
   await screen.press('Ma Vitrine');
   expect(screen.shows('Bazin riche'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-  await screen.press('Partager');
+  await screen.press('Ouvrir Bazin riche');
+  await screen.press('Partager ce produit');
   await screen.settle();
+  expect(screen.canPress('Imprimer le code QR'), `the share screen opened; on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
   return screen;
 }
 

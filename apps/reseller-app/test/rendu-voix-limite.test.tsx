@@ -82,9 +82,15 @@ function serviceQuiAccepte(): Route[] {
   ];
 }
 
+/**
+ * PIN EVOLVED (REDESIGN-R4 phase 3) — every walk in this file enters here: the
+ * voice block left the Ma Vitrine card for her product's page (R23), one tap
+ * from its row (« Ouvrir {nom} »); the sheet it opens is the same sheet.
+ */
 async function ouvrirLaNote(): Promise<Awaited<ReturnType<typeof mountApp>>> {
   const screen = await mountApp();
   await screen.press('Ma Vitrine');
+  await screen.press('Ouvrir Bazin riche');
   await screen.press('Note vocale');
   return screen;
 }
@@ -113,7 +119,11 @@ describe('VOIX-LIMITE-1 (F-48) — the refusal says its name', () => {
       await screen.settle();
       expect(svc.uploads, 'the upload reached the service').toBe(1);
       expect(screen.shows(TROP_LONGUE), `on screen: ${JSON.stringify(screen.texts().slice(-12))}`).toBe(true);
-      expect(screen.shows('Réessayez dans un moment'), 'a retry sentence for a note that can never be accepted').toBe(false);
+      // PIN EVOLVED (REDESIGN-R4 phase 3): the sheet opens over her product's page now; no retry sentence may stand there either.
+      expect(
+        screen.texts().filter((t) => t.includes('Réessayez dans un moment')),
+        'a retry sentence for a note that can never be accepted',
+      ).toEqual([]);
       // the way out: the take is back in her hands, « Refaire » is pressable
       expect(screen.canPress('Refaire')).toBe(true);
       screen.unmount();

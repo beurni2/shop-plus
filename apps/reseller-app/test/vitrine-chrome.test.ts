@@ -94,11 +94,20 @@ describe('2 · the Personnaliser button says what it does', () => {
     // DECOUVERTE-RETIREE-1: the toggle the row used to end with is gone; the
     // row now ends at the note that records its retirement. The slice is
     // asserted non-empty so a moved anchor can never pass this vacuously.
-    const debut = app.indexOf('vitrineHeadRow');
-    const head = app.slice(debut, app.indexOf('</View>', app.indexOf('DECOUVERTE-RETIREE-1', debut)));
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the hub's head is now the plain
+    // `vitrineHead` block (title + her shop name), ending at the sous-titre
+    // note; the button still sits OUTSIDE it, on its own full-width row below.
+    expect(app).not.toContain('vitrineHeadRow');
+    const debut = app.indexOf('<View style={styles.vitrineHead}>');
+    const fin = app.indexOf("{t('vitrine.sous_titre')}", debut);
+    expect(debut).toBeGreaterThan(-1);
+    expect(fin).toBeGreaterThan(debut);
+    const head = app.slice(debut, fin);
     expect(head.length).toBeGreaterThan(100);
     expect(head).toContain('vitrineHead');
+    expect(head).toContain("t('vitrine.title')");
     expect(head).not.toContain('vitrinePersoBtn'); // no longer crammed in the row
+    expect(app.indexOf('styles.vitrinePersoBtn', fin)).toBeGreaterThan(fin);
     const style = app.slice(app.indexOf('vitrinePersoBtn: {'), app.indexOf('vitrinePersoLabel: {'));
     expect(style).toContain("justifyContent: 'center'");
     expect(style).toContain('minHeight'); // the touch law still holds

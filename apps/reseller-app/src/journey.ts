@@ -37,7 +37,11 @@ export type Screen =
   // checklist. Opened by itself right after her admission on this phone, and
   // from the accueil's « Reprendre » card while she has not hidden it. It
   // gates nothing; each of its rows reads a fact the app already holds.
-  | 'premiere-boutique';
+  | 'premiere-boutique'
+  // REDESIGN-R4 phase 3 (R23) — one of HER products, opened from its row on
+  // Ma Vitrine: her gain, the price, whether it can sell today, its voice
+  // note, « Partager ce produit », the amount she adds, and its removal.
+  | 'mon-produit';
 
 export const START: Screen = 'accueil';
 
@@ -61,7 +65,10 @@ export const JOURNEY: Record<Screen, readonly Screen[]> = {
   // her back. R17 — « Partager ce produit » on the added receipt opens Partager.
   opportunites: ['fiche', 'profil-rayons'],
   fiche: ['vitrine', 'lien'],
-  vitrine: ['lien', 'personnaliser'],
+  // REDESIGN-R4 R22 — each row opens that product's own page (R23), and the
+  // page's « Partager ce produit » opens Partager.
+  vitrine: ['lien', 'personnaliser', 'mon-produit'],
+  'mon-produit': ['lien'],
   personnaliser: [],
   lien: ['gains'],
   // GAINS-OPP-1 — the `gains → opportunites` edge existed for ONE render site,

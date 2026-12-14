@@ -127,12 +127,35 @@ async function surVitrine(routes: Route[]) {
   return screen;
 }
 
-async function ouvrirEtTaper(screen: Awaited<ReturnType<typeof mountApp>>, m: string): Promise<void> {
-  await screen.press('Changer ma marge');
-  await screen.settle();
-  await screen.type(m, 'Vous ajoutez');
-  await screen.settle();
+/**
+ * REDESIGN-R4 phase 3 — Ma Vitrine lists her products as rows (R22); the card
+ * that carried the signed price and its editor is the product's own page
+ * (R23), and the new amount is typed in the amount sheet (R16): « Changer le
+ * montant ajouté » → « Vous ajoutez, en FCFA » → « Appliquer ce montant ».
+ */
+async function surMonProduit(routes: Route[]) {
+  const screen = await surVitrine(routes);
+  await screen.press('Ouvrir Bazin riche');
+  await laisser(screen);
+  return screen;
 }
+
+async function ouvrirLaFeuille(screen: Awaited<ReturnType<typeof mountApp>>, m?: string): Promise<void> {
+  await screen.press('Changer le montant ajouté');
+  await screen.settle();
+  if (m !== undefined) {
+    await screen.type(m, 'Vous ajoutez, en FCFA');
+    await screen.settle();
+  }
+}
+
+/** The sheet's own preview — what follows « Aperçu de votre choix » (the page behind it renders first). */
+const apercu = (screen: Awaited<ReturnType<typeof mountApp>>): string[] => {
+  const lignes = screen.texts();
+  const i = lignes.indexOf('Aperçu de votre choix');
+  expect(i, `the sheet's preview; on screen: ${JSON.stringify(lignes)}`).toBeGreaterThan(-1);
+  return lignes.slice(i);
+};
 
 beforeEach(async () => {
   vi.resetModules();
@@ -148,7 +171,8 @@ afterEach(() => {
 
 describe('CHANGER-MARGE-1 — her card states what the service signed', () => {
   it('signed 12 500 at marge 2 500 with commission 1 200; since then the base moved to 10 500 and the live commission is 1 000: the card says marge 2 500 and net 3 700 — never 2 000 / 3 000', async () => {
-    const screen = await surVitrine(
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the card is her product's page now (R23); the same signed figures are read there, on exact lines.
+    const screen = await surMonProduit(
       monde({ mode: 'ok', envois: [] }, { base: 10_500, signe: { markup: 2_500, version: 1, prix: 12_500, commission: 1_200 } }).routes,
     );
     // EXACT lines: `shows` matches inside a line, and « 2 500 FCFA » sits inside « 12 500 FCFA ».
@@ -163,9 +187,12 @@ describe('CHANGER-MARGE-1 — her card states what the service signed', () => {
   });
 
   it('a product with no signed listing keeps its marge control and offers no « Changer ma marge »', async () => {
-    const screen = await surVitrine(monde({ mode: 'ok', envois: [] }, { signe: null }).routes);
-    expect(margeChamps(screen)).toHaveLength(1);
-    expect(screen.canPress('Changer ma marge')).toBe(false);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the inline field on an unsigned card is gone (the amount is set only in the sheet); the property kept is « nothing offers to re-sign a price the service has not signed »: the amount button sleeps and says why, and no field is on her page.
+    const screen = await surMonProduit(monde({ mode: 'ok', envois: [] }, { signe: null }).routes);
+    expect(margeChamps(screen), 'no amount field on her page').toHaveLength(0);
+    expect(screen.shows('Changer le montant ajouté'), `the act is named; on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.canPress('Changer le montant ajouté'), 'no signed price, nothing to re-sign').toBe(false);
+    expect(screen.shows('Le prix signé de ce produit n’est pas connu ici, alors ce montant ne peut pas changer.'), 'she is told why').toBe(true);
     screen.unmount();
   });
 });
@@ -174,14 +201,15 @@ describe('CHANGER-MARGE-1 — « Changer ma marge » signs a new price', () => {
   it('the control, the warning, the new price; « Signer » sends a command of its own; the card then reads the price the service signed — not her preview; Partager says it', async () => {
     const porte: Porte = { mode: 'ok', envois: [] };
     // the supply moved by 100 between her preview and the signing: only a read-back can know
-    const screen = await surVitrine(monde(porte, { baseServeur: 10_100 }).routes);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): « Changer ma marge / Signer ce nouveau prix » became « Changer le montant ajouté » → the sheet → « Appliquer ce montant » on her product page; the new price is the sheet's preview; the same re-sign command, read-back and Partager quote are asserted.
+    const screen = await surMonProduit(monde(porte, { baseServeur: 10_100 }).routes);
     expect(margeChamps(screen), 'no field before she asks').toHaveLength(0);
-    await ouvrirEtTaper(screen, '2400');
+    await ouvrirLaFeuille(screen, '2400');
     expect(margeChamps(screen)).toHaveLength(1);
     expect(screen.shows('Les messages déjà envoyés gardent l’ancien prix')).toBe(true);
-    expect(screen.shows(`Nouveau prix cliente : ${formatFcfa(12_400)}`)).toBe(true);
+    expect(apercu(screen), 'the new price, previewed').toContain(formatFcfa(12_400));
     expect(porte.envois, 'nothing is sent while she types').toHaveLength(0);
-    await screen.press('Signer ce nouveau prix');
+    await screen.press('Appliquer ce montant');
     await laisser(screen);
     expect(porte.envois).toHaveLength(1);
     expect(porte.envois[0]?.['markup']).toBe(2_400);
@@ -192,7 +220,7 @@ describe('CHANGER-MARGE-1 — « Changer ma marge » signs a new price', () => {
     expect(screen.texts().includes(formatFcfa(12_500)), 'her card reads the price read back').toBe(true);
     expect(screen.texts().includes(formatFcfa(12_400)), 'never her own sum').toBe(false);
     expect(screen.shows(formatFcfa(12_000)), 'the old price is gone from her card').toBe(false);
-    await screen.press('Partager');
+    await screen.press('Partager ce produit');
     await screen.settle();
     expect(screen.texts().join(' | ')).toContain(`Prix : ${formatFcfa(12_500)}`);
     screen.unmount();
@@ -200,22 +228,25 @@ describe('CHANGER-MARGE-1 — « Changer ma marge » signs a new price', () => {
 
   it('no network: said plainly, nothing kept for later, her card keeps the signed price and the editor keeps what she typed', async () => {
     const porte: Porte = { mode: 'reseau', envois: [] };
-    const screen = await surVitrine(monde(porte).routes);
-    await ouvrirEtTaper(screen, '2400');
-    await screen.press('Signer ce nouveau prix');
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the new amount is applied from the sheet on her product page. The sheet STAYS OPEN on a refusal, with what she typed and the reason in it (a lane walk found the first cut closing it and losing her figure), so « the editor keeps what she typed » holds where the editor now is.
+    const screen = await surMonProduit(monde(porte).routes);
+    await ouvrirLaFeuille(screen, '2400');
+    await screen.press('Appliquer ce montant');
     await laisser(screen);
     expect(screen.shows('Il faut du réseau pour changer un prix')).toBe(true);
     expect(screen.shows('envoi attend'), 'a price change is never kept on the phone').toBe(false);
     expect(screen.shows(formatFcfa(12_000))).toBe(true);
     expect(margeChamps(screen)[0]?.props['value']).toBe('2400');
+    expect(screen.canPress('Appliquer ce montant'), 'she can send it again once the network is back').toBe(true);
     screen.unmount();
   });
 
   it('over the cap: the service’s own sentence, nothing changes', async () => {
     const porte: Porte = { mode: 'plafond', envois: [] };
-    const screen = await surVitrine(monde(porte).routes);
-    await ouvrirEtTaper(screen, '2400');
-    await screen.press('Signer ce nouveau prix');
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the new amount is applied from the sheet on her product page; the service's refusal and the unchanged price are the same assertions.
+    const screen = await surMonProduit(monde(porte).routes);
+    await ouvrirLaFeuille(screen, '2400');
+    await screen.press('Appliquer ce montant');
     await laisser(screen);
     expect(screen.shows('Ce montant dépasse le plafond')).toBe(true);
     expect(screen.shows(formatFcfa(12_000))).toBe(true);
@@ -224,26 +255,35 @@ describe('CHANGER-MARGE-1 — « Changer ma marge » signs a new price', () => {
 
   it('while it is sending: « Envoi en cours… », and a second tap sends nothing twice', async () => {
     const porte: Porte = { mode: 'retenue', envois: [] };
-    const screen = await surVitrine(monde(porte).routes);
-    await ouvrirEtTaper(screen, '2400');
-    await screen.press('Signer ce nouveau prix');
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the sheet stays open while the service signs; its « Appliquer ce montant » reads « Envoi en cours… » asleep (so does the page's amount button behind it), « Annuler » is gone, nothing is sent twice, and the sheet closes on the signature.
+    const screen = await surMonProduit(monde(porte).routes);
+    await ouvrirLaFeuille(screen, '2400');
+    await screen.press('Appliquer ce montant');
     await screen.settle();
     expect(screen.shows('Envoi en cours…')).toBe(true);
-    expect(screen.canPress('Signer ce nouveau prix')).toBe(false);
+    expect(margeChamps(screen), 'the sheet is still open while it sends').toHaveLength(1);
+    expect(screen.canPress('Appliquer ce montant'), 'no second apply while it sends').toBe(false);
     expect(screen.canPress('Envoi en cours…'), 'the button in flight cannot be pressed again').toBe(false);
+    expect(screen.canPress('Annuler'), 'no « Annuler » that would do nothing while sending').toBe(false);
     expect(porte.envois).toHaveLength(1);
     porte.relacher!();
     await laisser(screen);
     expect(screen.shows(`Nouveau prix signé : ${formatFcfa(12_400)}`)).toBe(true);
+    expect(margeChamps(screen), 'the sheet closes on the signature').toHaveLength(0);
     screen.unmount();
   });
 
   it('« Annuler » closes the editor and sends nothing; the same marge cannot be « signed » again', async () => {
     const porte: Porte = { mode: 'ok', envois: [] };
-    const screen = await surVitrine(monde(porte).routes);
-    await screen.press('Changer ma marge');
-    await screen.settle();
-    expect(screen.canPress('Signer ce nouveau prix'), 'her signed marge is not a change').toBe(false);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the sheet's « Appliquer ce montant » stays pressable on her unchanged amount, so « cannot be signed again » is now « applying the same amount sends nothing »; « Annuler » still closes it with nothing sent.
+    const screen = await surMonProduit(monde(porte).routes);
+    await ouvrirLaFeuille(screen);
+    expect(margeChamps(screen)[0]?.props['value'], 'the sheet opens on her signed marge').toBe('2000');
+    await screen.press('Appliquer ce montant');
+    await laisser(screen);
+    expect(porte.envois, 'her signed marge is not a change: nothing is signed').toHaveLength(0);
+    expect(screen.shows('Envoi en cours…')).toBe(false);
+    await ouvrirLaFeuille(screen, '2400');
     await screen.press('Annuler');
     await screen.settle();
     expect(margeChamps(screen)).toHaveLength(0);
@@ -261,20 +301,34 @@ describe('CHANGER-MARGE-1 — the verifier’s findings, walked', () => {
       entries: [{ name: 'listing.publish', pid: PV, payload: { markup: 2_000, nom: 'Bazin riche' }, status: 'pending', attempts: 0, enqueuedAt: 1 }],
     }));
     const porte: Porte = { mode: 'reseau', envois: [] }; // the replay cannot land: the add keeps waiting
+    // PIN EVOLVED (REDESIGN-R4 phase 3): this passed VACUOUSLY after the redesign (« Changer ma marge » exists nowhere). A waiting add's amount now moves INTO the kept intent (R23), so the replay signs the new one: no re-sign command leaves, and the file on her phone carries what she applied.
     const screen = await surVitrine(monde(porte).routes);
     expect(screen.shows('En attente d’envoi'), `the waiting chip; on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.canPress('Changer ma marge')).toBe(false);
+    await screen.press('Ouvrir Bazin riche');
+    await laisser(screen);
+    await ouvrirLaFeuille(screen, '2400');
+    await screen.press('Appliquer ce montant');
+    await laisser(screen);
+    expect(
+      porte.envois.filter((e) => String(e['commandId'] ?? '').startsWith('marge-')),
+      'a product not on her shop yet is never re-signed',
+    ).toHaveLength(0);
+    const garde = JSON.parse((await expoFileAttenteStore().read()) ?? '{}') as { entries?: { pid: string; payload: Record<string, unknown> }[] };
+    expect(garde.entries?.find((e) => e.pid === PV)?.payload['markup'], 'the kept add carries her new amount').toBe(2_400);
     screen.unmount();
   });
 
   it('MAJOR 2 — the editor says her new gain first (the new price takes today’s commission): 2 600 on today’s 1 000 → « Votre nouveau gain : 3 600 FCFA », before the new price', async () => {
-    const screen = await surVitrine(
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the editor is the amount sheet; its preview lists « Votre gain net » 3 600 (today's commission) before « Prix cliente hors livraison » 13 100 — net first, on the same figures.
+    const screen = await surMonProduit(
       monde({ mode: 'ok', envois: [] }, { base: 10_500, signe: { markup: 2_500, version: 1, prix: 12_500, commission: 1_200 } }).routes,
     );
-    await ouvrirEtTaper(screen, '2600');
-    const lignes = screen.texts();
-    const gain = lignes.findIndex((t) => t.includes(`Votre nouveau gain : ${formatFcfa(3_600)}`));
-    const prix = lignes.findIndex((t) => t.includes(`Nouveau prix cliente : ${formatFcfa(13_100)}`));
+    await ouvrirLaFeuille(screen, '2600');
+    const lignes = apercu(screen);
+    const gain = lignes.indexOf(formatFcfa(3_600));
+    const prix = lignes.indexOf(formatFcfa(13_100));
+    expect(lignes[gain - 1], 'the figure is her gain').toBe('Votre gain net');
+    expect(lignes[prix - 1], 'the figure is the cliente price').toBe('Prix cliente hors livraison');
     expect(gain, `on screen: ${JSON.stringify(lignes)}`).toBeGreaterThan(-1);
     expect(prix).toBeGreaterThan(-1);
     expect(gain, 'net first').toBeLessThan(prix);
@@ -282,13 +336,14 @@ describe('CHANGER-MARGE-1 — the verifier’s findings, walked', () => {
   });
 
   it('MAJOR 3 + MINOR 2 — signed, but the read-back fails: « Nouveau prix envoyé… », her card does not move on its own sum, and Partager reads the price before quoting it', async () => {
-    const screen = await surVitrine(monde({ mode: 'ok', envois: [] }, { lecturesEnPanne: 1 }).routes);
-    await ouvrirEtTaper(screen, '2400');
-    await screen.press('Signer ce nouveau prix');
+    // PIN EVOLVED (REDESIGN-R4 phase 3): applied from the sheet on her product page, shared with the page's « Partager ce produit »; the same sentences and quote.
+    const screen = await surMonProduit(monde({ mode: 'ok', envois: [] }, { lecturesEnPanne: 1 }).routes);
+    await ouvrirLaFeuille(screen, '2400');
+    await screen.press('Appliquer ce montant');
     await laisser(screen);
     expect(screen.shows('Nouveau prix envoyé. Rouvrez Ma vitrine pour le voir.')).toBe(true);
     expect(screen.texts().includes(formatFcfa(12_400)), 'no price the service has not been read for').toBe(false);
-    await screen.press('Partager');
+    await screen.press('Partager ce produit');
     await laisser(screen);
     expect(screen.texts().join(' | ')).toContain(`Prix : ${formatFcfa(12_400)}`);
     screen.unmount();
@@ -296,10 +351,12 @@ describe('CHANGER-MARGE-1 — the verifier’s findings, walked', () => {
 
   it('MINOR 1 — while the new price is being signed, « Retirer de ma vitrine » waits (a removal landing first would be undone by the signing)', async () => {
     const porte: Porte = { mode: 'retenue', envois: [] };
-    const screen = await surVitrine(monde(porte).routes);
-    await ouvrirEtTaper(screen, '2400');
-    await screen.press('Signer ce nouveau prix');
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the signing starts from the sheet's « Appliquer ce montant »; « Retirer de ma vitrine » on the same page still waits for it.
+    const screen = await surMonProduit(monde(porte).routes);
+    await ouvrirLaFeuille(screen, '2400');
+    await screen.press('Appliquer ce montant');
     await screen.settle();
+    expect(screen.shows('Envoi en cours…'), 'the signing is in flight').toBe(true);
     expect(screen.canPress('Retirer de ma vitrine')).toBe(false);
     porte.relacher!();
     await laisser(screen);
@@ -313,15 +370,17 @@ describe('CHANGER-MARGE-1 — the verifier’s findings, walked', () => {
       path.endsWith('/items/remove')
         ? new Promise((resolve) => { relacherRetrait = () => resolve({ status: 500, json: { error: 'boom' } }); })
         : null;
-    const screen = await surVitrine([retrait, ...monde({ mode: 'ok', envois: [] }).routes]);
-    await ouvrirEtTaper(screen, '2400');
-    expect(screen.canPress('Signer ce nouveau prix')).toBe(true);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the sheet is modal, so the door to a new amount is the page's « Changer le montant ajouté »; it sleeps while a confirmed removal (« Retirer ce produit ») is in flight and wakes when it answers.
+    const screen = await surMonProduit([retrait, ...monde({ mode: 'ok', envois: [] }).routes]);
+    expect(screen.canPress('Changer le montant ajouté')).toBe(true);
     await screen.press('Retirer de ma vitrine');
+    await screen.press('Retirer ce produit');
     await screen.settle();
-    expect(screen.canPress('Signer ce nouveau prix')).toBe(false);
+    expect(screen.shows('Retrait…'), 'the removal is in flight').toBe(true);
+    expect(screen.canPress('Changer le montant ajouté')).toBe(false);
     relacherRetrait!();
     await laisser(screen);
-    expect(screen.canPress('Signer ce nouveau prix'), 'the removal answered: she can sign again').toBe(true);
+    expect(screen.canPress('Changer le montant ajouté'), 'the removal answered: she can sign again').toBe(true);
     screen.unmount();
   });
 
@@ -332,8 +391,11 @@ describe('CHANGER-MARGE-1 — the verifier’s findings, walked', () => {
     const screen = await mountApp();
     await screen.press('Ma Vitrine');
     await laisser(screen, 10);
-    await ouvrirEtTaper(screen, '2400');
-    await screen.press('Signer ce nouveau prix');
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the re-sign starts from her product page's sheet; the refused write still takes the session road.
+    await screen.press('Ouvrir Bazin riche');
+    await laisser(screen);
+    await ouvrirLaFeuille(screen, '2400');
+    await screen.press('Appliquer ce montant');
     await laisser(screen);
     expect(fils.calls.some((c) => c.path === '/reseller/session'), 'the session road is asked').toBe(true);
     screen.unmount();
@@ -341,14 +403,16 @@ describe('CHANGER-MARGE-1 — the verifier’s findings, walked', () => {
 
   it('MINOR 4 + MINOR 6 — no « new price » before she changes the marge; no « Annuler » that does nothing while sending', async () => {
     const porte: Porte = { mode: 'retenue', envois: [] };
-    const screen = await surVitrine(monde(porte).routes);
-    await screen.press('Changer ma marge');
+    // PIN EVOLVED (REDESIGN-R4 phase 3): the sheet names no « new » price at all; before she changes the amount its preview quotes exactly the price she already has (12 000), and while the signing travels the sheet is closed, so no « Annuler » that does nothing is on screen.
+    const screen = await surMonProduit(monde(porte).routes);
+    await ouvrirLaFeuille(screen);
+    expect(apercu(screen), 'her signed marge is not a new price').toContain(formatFcfa(12_000));
+    expect(apercu(screen)).not.toContain(formatFcfa(12_400));
+    await screen.type('2400', 'Vous ajoutez, en FCFA');
     await screen.settle();
-    expect(screen.shows('Nouveau prix cliente'), 'her signed marge is not a new price').toBe(false);
-    await screen.type('2400', 'Vous ajoutez');
+    await screen.press('Appliquer ce montant');
     await screen.settle();
-    await screen.press('Signer ce nouveau prix');
-    await screen.settle();
+    expect(screen.shows('Envoi en cours…'), 'the signing is in flight').toBe(true);
     expect(screen.canPress('Annuler')).toBe(false);
     porte.relacher!();
     await laisser(screen);
@@ -359,14 +423,15 @@ describe('CHANGER-MARGE-1 — the verifier’s findings, walked', () => {
 describe('a price she signed but could not read back is never quoted', () => {
   it('the read-back and Partager’s own read both fail: the preview and the message carry the product and her link, no price; she is told to reopen Ma vitrine', async () => {
     const m = monde({ mode: 'ok', envois: [] }, { lecturesEnPanne: 2 });
-    const screen = await surVitrine(m.routes);
+    // PIN EVOLVED (REDESIGN-R4 phase 3): applied from the sheet on her product page and shared from its « Partager ce produit »; the share screen asserts the same: no unread price.
+    const screen = await surMonProduit(m.routes);
     const rn = (await import('react-native')) as unknown as { Share: { shared: { message?: string }[] } };
     rn.Share.shared.length = 0;
-    await ouvrirEtTaper(screen, '2400');
-    await screen.press('Signer ce nouveau prix');
+    await ouvrirLaFeuille(screen, '2400');
+    await screen.press('Appliquer ce montant');
     await laisser(screen);
     expect(m.etat.signe?.prix, 'the service now signs 12 400').toBe(12_400);
-    await screen.press('Partager');
+    await screen.press('Partager ce produit');
     await laisser(screen);
     const apercu = screen.texts().join(' | ');
     expect(apercu, 'no price the link no longer charges').not.toContain(formatFcfa(12_000));
