@@ -229,7 +229,7 @@
  },
  {
   "key": "lien.title",
-  "fr": "Partager",
+  "fr": "Partager ce produit",
   "register": "selling",
   "screenClass": "label"
  },
@@ -286,12 +286,6 @@
   "fr": "Livré par Séra",
   "register": "selling",
   "screenClass": "label"
- },
- {
-  "key": "share.bio",
-  "fr": "Collez le lien dans votre bio Instagram ou TikTok. Vos clientes vous retrouvent toujours — la vente vous revient.",
-  "register": "selling",
-  "screenClass": "selling_surface"
  },
  {
   "key": "share.validite",
@@ -435,12 +429,6 @@
   "key": "ventes.net_ligne",
   "fr": "+ {amount} net",
   "register": "money",
-  "screenClass": "label"
- },
- {
-  "key": "share.qr_titre",
-  "fr": "FAITES SCANNER — EN PERSONNE",
-  "register": "selling",
   "screenClass": "label"
  },
  {
@@ -763,25 +751,19 @@
  },
  {
   "key": "partager.net_carte",
-  "fr": "Votre gain net sur cette carte : {amount}. Jamais visible par la cliente.",
+  "fr": "Votre gain net sur ce produit : {amount}. Pour vous seulement : la cliente ne le voit jamais.",
   "register": "money",
   "screenClass": "general"
  },
  {
   "key": "partager.action_produit",
-  "fr": "Partager ce produit",
+  "fr": "Partager le lien du produit",
   "register": "selling",
   "screenClass": "label"
  },
  {
   "key": "partager.action_boutique",
   "fr": "Partager ma boutique",
-  "register": "selling",
-  "screenClass": "label"
- },
- {
-  "key": "partager.boutique_titre",
-  "fr": "Votre boutique",
   "register": "selling",
   "screenClass": "label"
  },
@@ -804,16 +786,130 @@
   "screenClass": "label"
  },
  {
-  "key": "share.qr_imprimer",
-  "fr": "Imprimer le code QR",
-  "register": "neutral",
-  "screenClass": "label"
- },
- {
   "key": "partager.message",
   "fr": "Ma boutique sur Shop+ : {url}",
   "register": "selling",
   "screenClass": "label"
+ },
+ {
+  "key": "partager.faire_connaitre",
+  "fr": "Faites connaître votre boutique",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "partager.lien_boutique",
+  "fr": "Lien de boutique",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "partager.produit_ouvrir",
+  "fr": "Partager un produit",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "partager.mon_qr",
+  "fr": "Mon code QR",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "partager.imprimer_affiche",
+  "fr": "Imprimer mon affiche",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "partager.choisir_titre",
+  "fr": "Quel produit partager ?",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "partager.produits_en_ligne",
+  "fr": "Produits en ligne",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "partager.choisir_produit",
+  "fr": "Choisir {nom}",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "partager.aucun_produit",
+  "fr": "Aucun produit prêt à partager pour le moment.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "partager.prix_actuel",
+  "fr": "Prix actuel",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "partager.lien_produit",
+  "fr": "Lien produit",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "partager.code_titre",
+  "fr": "Mon code boutique",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "partager.lien_public",
+  "fr": "Lien public",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "partager.action_code",
+  "fr": "Partager le code boutique",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "partager.message_code",
+  "fr": "Ma boutique sur Shop+ : {url}. Son code : {code}.",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "partager.affiche_titre",
+  "fr": "Mon affiche Shop+",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "partager.affiche_navigateur",
+  "fr": "L’affiche s’ouvre dans le navigateur. Imprimez-la, ou gardez-la en PDF.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "partager.action_affiche",
+  "fr": "Imprimer l’affiche",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "partager.direct_indisponible",
+  "fr": "Le partage direct n’est pas disponible",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "partager.copier_appui",
+  "fr": "Appuyez longtemps sur le lien pour le copier, puis collez-le où vous voulez.",
+  "register": "neutral",
+  "screenClass": "instruction"
  },
  {
   "key": "nav.tab_vitrine",

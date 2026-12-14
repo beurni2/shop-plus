@@ -1,3 +1,4 @@
+import { shopR4Colour } from '@platform/ui-tokens/shop-r4';
 import { encodeQr } from '../qr/encoder';
 import { t, tf } from '../i18n';
 import { resolveStorefrontPort } from '../vitrine/profile';
@@ -27,7 +28,9 @@ import { vitrineHref } from '../vitrine-link';
  * standing law; the slug is safe by construction (`/v/([a-z0-9-]+)`).
  */
 
-/** The print sheet's own styles — mounted with the page, print rules included. */
+/** The print sheet's own styles — mounted with the page, print rules included.
+ *  The print button wears the Shop+ R4 primary (REDESIGN-R4 R47), from the
+ *  canon token the reseller app uses, so her phone and her poster match. */
 const AFFICHE_STYLES = `
   .af-page { min-height: 100vh; background: #FFFFFF; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 18px; padding: 32px 24px; text-align: center; }
@@ -37,7 +40,7 @@ const AFFICHE_STYLES = `
   .af-lien { font-size: 14px; color: #1C1710; margin: 0; overflow-wrap: anywhere; }
   .af-code { font-size: 20px; font-weight: 800; letter-spacing: 1px; color: #1C1710; margin: 0; }
   .af-imprimer { font-size: 16px; font-weight: 700; padding: 14px 28px; border-radius: 14px;
-    border: none; background: #A31D4E; color: #FCF4EE; min-height: 44px; }
+    border: none; background: ${shopR4Colour.primary}; color: #FCF4EE; min-height: 44px; }
   @media print {
     .af-imprimer { display: none; }
     .af-page { min-height: auto; }

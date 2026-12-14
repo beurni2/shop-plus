@@ -23,6 +23,14 @@ import { formatFcfa } from '../src/earnings';
  *      ONE share action per thing she can share;
  *   5. every action still reaches its next step.
  *
+ * PIN EVOLVED (REDESIGN-R4 R43–R47): the founder's three options left this one
+ * screen for their own pages — the product's share screen (R45) carries the
+ * product link only; the boutique link sits on « Faites connaître votre
+ * boutique » (R43, from « Boutique » → « Partager ma boutique »); the code and
+ * its QR on « Mon code boutique » (R46); the printable poster behind « Mon
+ * affiche Shop+ » (R47). Each assertion below is re-homed to the page that now
+ * holds its bytes; none was dropped.
+ *
  * THE FIXTURE'S ONE TRICK, stated: the app mints her identity through the
  * deterministic crypto double, so the storefront id is the same every mount —
  * `sf-0258` — and the admin list can answer with HER row. If the mint ever
@@ -115,7 +123,23 @@ async function surPartager() {
   await screen.press('Ouvrir Bazin riche');
   await screen.press('Partager ce produit');
   await screen.settle();
-  expect(screen.canPress('Imprimer le code QR'), `the share screen opened; on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+  // PIN EVOLVED (REDESIGN-R4 R45): the share screen's one primary is now « Partager le lien du produit ».
+  expect(screen.canPress('Partager le lien du produit'), `the share screen opened; on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+  return screen;
+}
+
+/**
+ * PIN EVOLVED (REDESIGN-R4 R43): her shop's sharing page — the boutique link,
+ * « Mon code QR » and « Imprimer mon affiche » live here now, reached from her
+ * shop's « Partager ma boutique » with no product open.
+ */
+async function surBoutiquePartage() {
+  wire(routes);
+  const screen = await mountApp();
+  await screen.press('Boutique');
+  await screen.press('Partager ma boutique');
+  await screen.settle();
+  expect(screen.shows('Faites connaître votre boutique'), `the shop's sharing page opened; on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
   return screen;
 }
 
@@ -138,13 +162,14 @@ async function natifs() {
 }
 
 describe('PARTAGER-PRO — real bytes where the mocks stood', () => {
-  it('the card carries HER shop, HER product, HER price — and none of the demo bytes', async () => {
+  it('the card carries HER product, HER price — and none of the demo bytes', async () => {
     const screen = await surPartager();
     const lu = screen.texts().join(' | ');
 
-    expect(lu, 'her real shop name leads the card').toContain(NOM);
+    // PIN EVOLVED (REDESIGN-R4 R45): her shop's name left the product card for R43 (pinned below).
     expect(lu).toContain('Bazin riche');
-    expect(lu, 'the price line is on the card').toContain('Prix :');
+    // PIN EVOLVED (REDESIGN-R4 R45): the price line reads « Prix actuel » then the figure.
+    expect(lu, 'the price line is on the card').toContain(`Prix actuel | ${formatFcfa(PRIX_SIGNE)}`);
     /**
      * THE MOCKS, ABSENT BY THEIR BYTES. `aicha-4821` is the demo shop the
      * founder once saw a real share open; `shop-plus.demo` was the dead link
@@ -159,11 +184,23 @@ describe('PARTAGER-PRO — real bytes where the mocks stood', () => {
     screen.unmount();
   });
 
-  it('the REAL links are on screen: the product link and the boutique link', async () => {
+  it('the REAL product link is on the product screen', async () => {
     const screen = await surPartager();
     const lu = screen.texts().join(' | ');
     expect(lu, 'the product link she sends').toContain(LIEN_PRODUIT);
+    // PIN EVOLVED (REDESIGN-R4 R45): the boutique link left this screen for R43 — one link per page.
+    expect(lu, 'the boutique link is still on the product screen').not.toContain(LIEN_BOUTIQUE);
+    screen.unmount();
+  });
+
+  it('PIN EVOLVED (REDESIGN-R4 R43): HER shop name and the REAL boutique link lead her shop’s sharing page', async () => {
+    const screen = await surBoutiquePartage();
+    const lu = screen.texts().join(' | ');
+    expect(lu, 'her real shop name leads the page').toContain(NOM);
     expect(lu, 'the boutique link — the durable one').toContain(LIEN_BOUTIQUE);
+    for (const demo of ['aicha-4821', 'shop-plus.demo', "Lien d'essai"]) {
+      expect(lu, `the demo byte « ${demo} » is on the shop's page`).not.toContain(demo);
+    }
     screen.unmount();
   });
 
@@ -177,19 +214,37 @@ describe('PARTAGER-PRO — real bytes where the mocks stood', () => {
       'Copier le lien signé',
       'Carte WhatsApp',
       'Voir mes gains',
+      // PIN EVOLVED (REDESIGN-R4 R45/R48): the shop's acts left this screen, and no copy button exists.
+      'Partager ma boutique',
+      'Imprimer le code QR',
+      'Copier le lien',
+      'Lien copié',
     ]) {
       expect(lu, `« ${gone} » is still on the screen`).not.toContain(gone);
     }
-    expect(screen.canPress('Partager ce produit')).toBe(true);
-    expect(screen.canPress('Partager ma boutique')).toBe(true);
-    expect(screen.canPress('Imprimer le code QR')).toBe(true);
+    // PIN EVOLVED (REDESIGN-R4 R45): ONE primary on the product screen.
+    expect(screen.canPress('Partager le lien du produit')).toBe(true);
     screen.unmount();
   });
 
-  it('« Partager ce produit » hands the OS sheet the product name and the product link', async () => {
+  it('PIN EVOLVED (REDESIGN-R4 R43): her shop’s page offers ONE share and three quiet roads, no channel buttons', async () => {
+    const screen = await surBoutiquePartage();
+    const lu = screen.texts().join(' | ');
+    for (const gone of ['Partager sur WhatsApp', 'Partager sur Facebook', 'Copier le lien', 'Lien copié']) {
+      expect(lu, `« ${gone} » is on the shop's page`).not.toContain(gone);
+    }
+    expect(screen.canPress('Partager ma boutique')).toBe(true);
+    expect(screen.canPress('Partager un produit')).toBe(true);
+    expect(screen.canPress('Mon code QR')).toBe(true);
+    expect(screen.canPress('Imprimer mon affiche')).toBe(true);
+    screen.unmount();
+  });
+
+  it('« Partager le lien du produit » hands the OS sheet the product name and the product link', async () => {
     const screen = await surPartager();
     const { Share } = await natifs();
-    await screen.press('Partager ce produit');
+    // PIN EVOLVED (REDESIGN-R4 R45): the primary's label.
+    await screen.press('Partager le lien du produit');
     const dernier = Share.shared[Share.shared.length - 1] as { message?: string } | undefined;
     expect(dernier?.message, 'nothing reached the share sheet').toContain(LIEN_PRODUIT);
     expect(dernier?.message).toContain('Bazin riche');
@@ -218,7 +273,8 @@ describe('PARTAGER-PRO — real bytes where the mocks stood', () => {
     const lu = screen.texts().join(' | ');
     // Her net is on HER screen (the reseller-only line) — captured by its bytes
     // so the leak check below is a byte check, not a word guess.
-    const net = /Votre gain net sur cette carte : ([^.]+)\./.exec(lu)?.[1];
+    // PIN EVOLVED (REDESIGN-R4 R45): the private line now reads « … sur ce produit : … ».
+    const net = /Votre gain net sur ce produit : ([^.]+)\./.exec(lu)?.[1];
     expect(net, `her net line is not on the screen: ${lu}`).toBeDefined();
     const prix = formatFcfa(fixture.prixClientFcfa);
     expect(prix, 'fixture: the net must not be a substring of the price, or the leak check is blind').not.toContain(net!);
@@ -229,7 +285,7 @@ describe('PARTAGER-PRO — real bytes where the mocks stood', () => {
       formatFcfa(offer().basePrice),
     );
 
-    await screen.press('Partager ce produit');
+    await screen.press('Partager le lien du produit');
     const dernier = Share.shared[Share.shared.length - 1] as { message?: string } | undefined;
     const message = dernier?.message ?? '';
     expect(message, 'the product link no longer rides the card').toContain(LIEN_PRODUIT);
@@ -244,7 +300,8 @@ describe('PARTAGER-PRO — real bytes where the mocks stood', () => {
   });
 
   it('« Partager ma boutique » shares the boutique link — the founder’s new option', async () => {
-    const screen = await surPartager();
+    // PIN EVOLVED (REDESIGN-R4 R43): the boutique share is her shop's sharing page's primary.
+    const screen = await surBoutiquePartage();
     const { Share } = await natifs();
     await screen.press('Partager ma boutique');
     const dernier = Share.shared[Share.shared.length - 1] as { message?: string } | undefined;
@@ -253,10 +310,14 @@ describe('PARTAGER-PRO — real bytes where the mocks stood', () => {
     screen.unmount();
   });
 
-  it('« Imprimer le code QR » opens the printable poster — the browser prints', async () => {
-    const screen = await surPartager();
+  it('« Imprimer l’affiche » opens the printable poster — the browser prints', async () => {
+    // PIN EVOLVED (REDESIGN-R4 R47): the poster is reached from her shop's page, « Imprimer mon
+    // affiche » → « Mon affiche Shop+ », whose one primary opens the same printable page.
+    const screen = await surBoutiquePartage();
     const { Linking } = await natifs();
-    await screen.press('Imprimer le code QR');
+    await screen.press('Imprimer mon affiche');
+    expect(screen.shows('L’affiche s’ouvre dans le navigateur.'), 'the poster page did not open').toBe(true);
+    await screen.press('Imprimer l’affiche');
     expect(
       Linking.opened[Linking.opened.length - 1],
       'the poster page was never opened',
@@ -265,7 +326,9 @@ describe('PARTAGER-PRO — real bytes where the mocks stood', () => {
   });
 
   it('the QR on screen encodes HER boutique — the component is handed the real url', async () => {
-    const screen = await surPartager();
+    // PIN EVOLVED (REDESIGN-R4 R46): the QR lives on « Mon code boutique », from her shop's page.
+    const screen = await surBoutiquePartage();
+    await screen.press('Mon code QR');
     const { QrCode } = await import('../src/qr/QrCode');
     const qrs = screen.tree.root.findAllByType(QrCode);
     expect(qrs, 'exactly one QR on the screen').toHaveLength(1);
@@ -298,7 +361,21 @@ describe('PARTAGER-PRO — real bytes where the mocks stood', () => {
     expect(lu, 'the fixture price is not the rendered client price').toContain(
       formatFcfa(fixture['prixClientFcfa'] as number),
     );
-    expect(lu, 'the fixture spoken code is not the rendered code').toContain(String(fixture['codeDit']));
+    expect(lu, 'the fixture product link is not the rendered link').toContain(String(fixture['lienProduit']));
+    expect(lu, 'the fixture Séra mark is not on the card').toContain('Livré par Séra');
     screen.unmount();
+
+    // PIN EVOLVED (REDESIGN-R4 R43/R46): her shop's name and link are pinned on her shop's page,
+    // and the spoken code on « Mon code boutique » — the screens that now render those bytes.
+    vi.resetModules();
+    const boutique = await surBoutiquePartage();
+    const page = boutique.texts().join(' | ');
+    expect(page, 'the fixture shop name is not the rendered name').toContain(String(fixture['nomBoutique']));
+    expect(page, 'the fixture boutique link is not the rendered link').toContain(String(fixture['lienBoutique']));
+    await boutique.press('Mon code QR');
+    expect(boutique.texts().join(' | '), 'the fixture spoken code is not the rendered code').toContain(
+      String(fixture['codeDit']),
+    );
+    boutique.unmount();
   });
 });

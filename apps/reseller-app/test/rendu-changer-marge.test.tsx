@@ -222,7 +222,8 @@ describe('CHANGER-MARGE-1 — « Changer ma marge » signs a new price', () => {
     expect(screen.shows(formatFcfa(12_000)), 'the old price is gone from her card').toBe(false);
     await screen.press('Partager ce produit');
     await screen.settle();
-    expect(screen.texts().join(' | ')).toContain(`Prix : ${formatFcfa(12_500)}`);
+    // PIN EVOLVED (REDESIGN-R4 R45): the share page says « Prix actuel » over the figure (the pack's words), so her price is read as the line under that label.
+    expect(screen.texts().join(' | ')).toContain(`Prix actuel | ${formatFcfa(12_500)}`);
     screen.unmount();
   });
 
@@ -345,7 +346,8 @@ describe('CHANGER-MARGE-1 — the verifier’s findings, walked', () => {
     expect(screen.texts().includes(formatFcfa(12_400)), 'no price the service has not been read for').toBe(false);
     await screen.press('Partager ce produit');
     await laisser(screen);
-    expect(screen.texts().join(' | ')).toContain(`Prix : ${formatFcfa(12_400)}`);
+    // PIN EVOLVED (REDESIGN-R4 R45): the share page says « Prix actuel » over the figure (the pack's words), so her price is read as the line under that label.
+    expect(screen.texts().join(' | ')).toContain(`Prix actuel | ${formatFcfa(12_400)}`);
     screen.unmount();
   });
 
@@ -435,10 +437,12 @@ describe('a price she signed but could not read back is never quoted', () => {
     await laisser(screen);
     const apercu = screen.texts().join(' | ');
     expect(apercu, 'no price the link no longer charges').not.toContain(formatFcfa(12_000));
-    expect(apercu, 'no price at all while it is unread').not.toMatch(/Prix\s:/);
+    // PIN EVOLVED (REDESIGN-R4 R45): « Prix actuel » is followed by the unread sentence, never a figure; the share action reads « Partager le lien du produit ».
+    expect(apercu, 'no price at all while it is unread').toContain('Prix actuel | Nouveau prix envoyé. Rouvrez « Boutique » pour le voir.');
+    expect(apercu, 'no figure anywhere on the page while it is unread').not.toMatch(/\d\u202FFCFA/);
     expect(screen.shows('Nouveau prix envoyé. Rouvrez « Boutique » pour le voir.')).toBe(true);
-    expect(screen.canPress('Partager ce produit'), 'she can still share the product').toBe(true);
-    await screen.press('Partager ce produit');
+    expect(screen.canPress('Partager le lien du produit'), 'she can still share the product').toBe(true);
+    await screen.press('Partager le lien du produit');
     await laisser(screen);
     expect(rn.Share.shared, 'the message left').toHaveLength(1);
     expect(String(rn.Share.shared[0]?.message ?? '')).toMatch(/^Regardez « Bazin riche » dans ma boutique : \S+\/s\/boutique-0001\?pid=pv-bazin$/);

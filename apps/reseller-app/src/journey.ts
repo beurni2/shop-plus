@@ -41,7 +41,16 @@ export type Screen =
   // REDESIGN-R4 phase 3 (R23) — one of HER products, opened from its row on
   // Ma Vitrine: her gain, the price, whether it can sell today, its voice
   // note, « Partager ce produit », the amount she adds, and its removal.
-  | 'mon-produit';
+  | 'mon-produit'
+  // REDESIGN-R4 phase 4 (R43) — « Faites connaître votre boutique »: her live
+  // shop's link and its sharing roads, with no product to pick first. Opened
+  // from her shop's « Partager ma boutique ». (R44, the product to share, is a
+  // sheet over it, not a screen.)
+  | 'boutique-partage'
+  // R46 — her shop's spoken code, its QR and its public link.
+  | 'code-boutique'
+  // R47 — her printable poster, opened in the browser.
+  | 'affiche';
 
 export const START: Screen = 'accueil';
 
@@ -67,8 +76,13 @@ export const JOURNEY: Record<Screen, readonly Screen[]> = {
   fiche: ['vitrine', 'lien'],
   // REDESIGN-R4 R22 — each row opens that product's own page (R23), and the
   // page's « Partager ce produit » opens Partager.
-  vitrine: ['lien', 'personnaliser', 'mon-produit'],
+  // REDESIGN-R4 R43 — her shop's « Partager ma boutique » opens its sharing
+  // page; from there a product (R44 → R45), her code (R46), her poster (R47).
+  vitrine: ['lien', 'personnaliser', 'mon-produit', 'boutique-partage'],
   'mon-produit': ['lien'],
+  'boutique-partage': ['lien', 'code-boutique', 'affiche'],
+  'code-boutique': ['affiche'],
+  affiche: [],
   personnaliser: [],
   lien: ['gains'],
   // GAINS-OPP-1 — the `gains → opportunites` edge existed for ONE render site,

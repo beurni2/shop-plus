@@ -276,11 +276,14 @@ describe('RESELLER-UX-1 — the seven-item founder walk, pinned', () => {
     // mocks: the card reads ONLY the live offer, through the one `partage`
     // derivation (`vue: viewOfOffer(shareOffer)`). The property is unchanged —
     // name, client price, net and photo all come from the seam's live offer.
+    // PIN EVOLVED (REDESIGN-R4 R45): the product half of `partage` is its own
+    // derivation (`partageProduit`), since her shop's pages need no product;
+    // the same live offer feeds the same four facts.
     expect(app).toMatch(/vue: viewOfOffer\(shareOffer\)/);
-    expect(app).toMatch(/\{partage\.offre\.productName\}/);
-    expect(app).toMatch(/formatFcfa\(partage\.vue\.client\)/);
-    expect(app).toMatch(/formatFcfa\(partage\.vue\.net\)/);
-    expect(app).toMatch(/partage\.offre\.assetRefs\[0\]/);
+    expect(app).toMatch(/\{partageProduit\.offre\.productName\}/);
+    expect(app).toMatch(/formatFcfa\(partageProduit\.vue\.client\)/);
+    expect(app).toMatch(/formatFcfa\(partageProduit\.vue\.net\)/);
+    expect(app).toMatch(/partageProduit\.offre\.assetRefs\[0\]/);
     expect(app).not.toMatch(/shareOpp/);
   });
 
@@ -330,7 +333,8 @@ describe('RESELLER-UX-1 — the seven-item founder walk, pinned', () => {
     // the alternation below still names the photo-carrying spellings.
     const CLIP_WITH_PHOTO = /<Product(?:Clip\s+videoRef=\{(?:item\.videoRef|clip)\}|Photo)\s+photoUri=\{item\.assetRefs\[0\]\}/g;
     const photoSites = [
-      ...(app.match(/<Image source=\{\{ uri: (item|opp|partage\.offre)\.assetRefs\[0\] \}\}/g) ?? []),
+      // PIN EVOLVED (REDESIGN-R4 R45): the share héro reads `partageProduit.offre`.
+      ...(app.match(/<Image source=\{\{ uri: (item|opp|partageProduit\.offre)\.assetRefs\[0\] \}\}/g) ?? []),
       ...(app.match(CLIP_WITH_PHOTO) ?? []),
     ];
     expect(photoSites.length).toBeGreaterThanOrEqual(3);

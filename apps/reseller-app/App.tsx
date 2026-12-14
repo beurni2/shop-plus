@@ -14,6 +14,8 @@ import { t, tf } from './src/i18n';
 import type { LigneRetenue } from './src/sales/gains-screen';
 import { JOURNEY, START, type Screen } from './src/journey';
 import { frenchDate } from './src/share/hub';
+import { FeuilleProduits, type ProduitAPartager } from './src/share/feuille-produits';
+import { RepliPartage } from './src/share/repli-partage';
 import { QrCode } from './src/qr/QrCode';
 import { afficheQrUrl, boutiqueShareUrl, productShareUrl } from './src/qr/identity';
 import { FONTS_TO_LOAD } from './src/ui/fonts-load';
@@ -135,7 +137,9 @@ const HUBS: readonly Screen[] = ['accueil', 'opportunites', 'vitrine', 'gains', 
 
 /** Screens whose frame renders a big 28/800 title IN-CONTENT (planche) — the
  * chrome header title is suppressed for these so it isn't a duplicate. */
-const IN_CONTENT_TITLE: readonly Screen[] = ['vitrine', 'personnaliser', 'cercle', 'campnew', 'campaign', 'funding', 'reput', 'membres'];
+// REDESIGN-R4 R43 — « Faites connaître votre boutique » is too long for the
+// one-line header, so it is said in the page, where it wraps.
+const IN_CONTENT_TITLE: readonly Screen[] = ['vitrine', 'personnaliser', 'cercle', 'campnew', 'campaign', 'funding', 'reput', 'membres', 'boutique-partage'];
 
 /** REDESIGN-R4 phase 1 (R07) — each checklist row's words, by step and by
  *  state. « Partage lancé » because opening the sheet proves no delivery. */
@@ -181,6 +185,10 @@ const SCREEN_TITLE_KEY: Record<Screen, string> = {
   'profil-mdp': 'profil.mdp_titre',
   'premiere-boutique': 'depart.titre',
   'mon-produit': 'mon_produit.titre',
+  // REDESIGN-R4 phase 4 — her shop's sharing pages (R43, R46, R47).
+  'boutique-partage': 'partager.faire_connaitre',
+  'code-boutique': 'partager.code_titre',
+  affiche: 'partager.affiche_titre',
 };
 
 // BANDEAUX-RETIRÉS (2026-08-14) — SEAM-ERROR-VISIBILITY-1 and SEAM-PRESENCE-1
@@ -2164,27 +2172,59 @@ function AppSession({ fin, pile, onFin }: {
    * ONE SHARE PATH: the OS share sheet. WhatsApp, Facebook, TikTok and copy
    * all live INSIDE the sheet the system already owns — four app buttons that
    * each re-implemented one row of it were noise, and the founder called them.
+   *
+   * REDESIGN-R4 phase 4 — the shop's facts and the product's facts are two
+   * derivations now: her shop's link, code and poster need no product (R43,
+   * R46, R47), and a product's share page (R45) adds its link to them.
    */
   const partage =
-    shareOffer !== undefined && liveShop !== null && liveShop !== undefined &&
-    liveStorefront !== null && liveStorefront !== undefined
+    liveShop !== null && liveShop !== undefined && liveStorefront !== null && liveStorefront !== undefined
       ? {
-          offre: shareOffer,
-          vue: viewOfOffer(shareOffer),
           nomBoutique: liveStorefront.name,
-          lienProduit: productShareUrl(liveShop.slug, shareOffer.productVersionId),
           lienBoutique: boutiqueShareUrl(liveShop.slug),
           lienAffiche: afficheQrUrl(liveShop.slug),
           // The spoken no-scan fallback — the slug itself, said out loud.
           codeDit: liveShop.slug.toUpperCase(),
         }
       : null;
-  const partagerProduit = useCallback(async () => {
-    if (partage === null) return;
+  const partageProduit =
+    shareOffer !== undefined && partage !== null && liveShop !== null && liveShop !== undefined
+      ? {
+          offre: shareOffer,
+          vue: viewOfOffer(shareOffer),
+          lienProduit: productShareUrl(liveShop.slug, shareOffer.productVersionId),
+        }
+      : null;
+  /**
+   * R43/R46/R47 share her shop only when it exists and is online: an offline
+   * shop's link shows a cliente nothing. Otherwise the page says why, once.
+   */
+  const raisonSansPartage =
+    liveShop === null || liveStorefront === null
+      ? 'k.publier.lien_apres'
+      : enLigne === false
+        ? 'accueil.hors_ligne_titre'
+        : 'indispo.lecture_encours';
+  /**
+   * REDESIGN-R4 R48 — the sheet could not open (`Share.share` threw: no share
+   * on this phone or this platform). The page that tried keeps the link to
+   * show as text she can copy; leaving the page forgets it. A sheet she
+   * closes resolves and is no failure, so it never lands here.
+   */
+  const [partageImpossible, setPartageImpossible] = useState<{ readonly ecran: Screen; readonly lien: string } | null>(null);
+  const repliPartage = partageImpossible !== null && partageImpossible.ecran === screen ? partageImpossible.lien : null;
+  /** R44 — the product sheet over her shop's sharing page. */
+  const [choixProduit, setChoixProduit] = useState(false);
+  useEffect(() => {
+    setPartageImpossible(null);
+    setChoixProduit(false);
+  }, [screen]);
+  const partagerProduit = useCallback(async (): Promise<boolean> => {
+    if (partageProduit === null) return false;
     // A new price was signed but never read back: the price held here is the
     // old one, which her link no longer charges, so the message carries the
     // product and the link only — the link says the live price itself.
-    const prixIncertain = aRelireRef.current.has(partage.offre.productVersionId);
+    const prixIncertain = aRelireRef.current.has(partageProduit.offre.productVersionId);
     try {
       await Share.share({
         // SP2.2 — the price-validity hint rides the card the cliente RECEIVES,
@@ -2192,27 +2232,45 @@ function AppSession({ fin, pile, onFin }: {
         // (never her net), dated the day she shares, with the link named as
         // the live truth. A stale card then says so itself.
         message: [
-          tf('partager.message_produit', { nom: partage.offre.productName, url: partage.lienProduit }),
+          tf('partager.message_produit', { nom: partageProduit.offre.productName, url: partageProduit.lienProduit }),
           ...(prixIncertain
             ? []
             : [
                 tf('partager.message_prix', {
-                  amount: formatFcfa(partage.vue.client),
+                  amount: formatFcfa(partageProduit.vue.client),
                   date: frenchDate(new Date().toISOString()),
                 }),
               ]),
         ].join('\n'),
       });
+      setPartageImpossible(null);
+      return true;
     } catch {
-      // best-effort: a declined share sheet is not an error state.
+      setPartageImpossible({ ecran: 'lien', lien: partageProduit.lienProduit });
+      return false;
     }
-  }, [partage]);
-  const partagerBoutique = useCallback(async () => {
-    if (partage === null) return;
+  }, [partageProduit]);
+  const partagerBoutique = useCallback(async (): Promise<boolean> => {
+    if (partage === null) return false;
     try {
       await Share.share({ message: tf('partager.message', { url: partage.lienBoutique }) });
+      setPartageImpossible(null);
+      return true;
     } catch {
-      // best-effort: a declined share sheet is not an error state.
+      setPartageImpossible({ ecran: 'boutique-partage', lien: partage.lienBoutique });
+      return false;
+    }
+  }, [partage]);
+  /** R46 — her code and her link, nothing else. */
+  const partagerCode = useCallback(async (): Promise<boolean> => {
+    if (partage === null) return false;
+    try {
+      await Share.share({ message: tf('partager.message_code', { url: partage.lienBoutique, code: partage.codeDit }) });
+      setPartageImpossible(null);
+      return true;
+    } catch {
+      setPartageImpossible({ ecran: 'code-boutique', lien: partage.lienBoutique });
+      return false;
     }
   }, [partage]);
   const imprimerQr = useCallback(() => {
@@ -2343,7 +2401,11 @@ function AppSession({ fin, pile, onFin }: {
     setDepart(d);
     void departStore.write(d);
   };
-  /** She OPENED a share sheet: an intent, never proof anyone received it. */
+  /**
+   * She OPENED a share sheet: an intent, never proof anyone received it. Noted
+   * only once the sheet came back (sent or closed); a sheet that could not
+   * open at all (R48) is no share, so her « Partager » step stays to do.
+   */
   const noterPartage = (): void => {
     if (departAElle !== null && !departAElle.partage) ecrireDepart({ ...departAElle, partage: true });
   };
@@ -2354,11 +2416,14 @@ function AppSession({ fin, pile, onFin }: {
    */
   const partagerBoutiqueAccueil = async (): Promise<void> => {
     if (liveShop === null || liveShop === undefined) return;
-    noterPartage();
+    const lien = boutiqueShareUrl(liveShop.slug);
     try {
-      await Share.share({ message: tf('partager.message', { url: boutiqueShareUrl(liveShop.slug) }) });
+      await Share.share({ message: tf('partager.message', { url: lien }) });
+      setPartageImpossible(null);
+      noterPartage();
     } catch {
-      // best-effort: a declined share sheet is not an error state.
+      // R48 — no sheet on this phone: her link as text, under the button.
+      setPartageImpossible({ ecran: 'accueil', lien });
     }
   };
   const etapesDepart = etapesBoutique({
@@ -2670,6 +2735,23 @@ function AppSession({ fin, pile, onFin }: {
     go('lien');
     lirePrixSigne(pid);
   }, [go, lirePrixSigne]);
+  /**
+   * REDESIGN-R4 R44 — the products she can share today, by the same facts her
+   * product's page asks before it offers « Partager ce produit »: in her shop
+   * by the service's read, sold by the supply right now, and nothing waiting
+   * on her phone for it. The price is her CLIENT price, only once the signed
+   * one was read and is not waiting to be read again.
+   */
+  const produitsAPartager: readonly ProduitAPartager[] = produitsVitrine.flatMap((p) =>
+    p.offre !== undefined && p.etat.dispo === 'disponible' && p.etat.attente === null
+      ? [{
+          pid: p.pid,
+          nom: p.offre.productName,
+          photo: p.offre.assetRefs[0],
+          prix: prixSignes[p.pid] !== undefined && !aRelireRef.current.has(p.pid) ? viewOfOffer(p.offre).client : null,
+        }]
+      : [],
+  );
   const ouvrirMonProduit = useCallback((pid: string) => {
     setMonProduitId(pid);
     setMargeProduit(null);
@@ -3280,6 +3362,7 @@ function AppSession({ fin, pile, onFin }: {
                         {liveShop !== null && liveShop !== undefined && enLigne !== false ? (
                           <PrimaryButton label={t('accueil.partager_boutique')} onPress={() => { void partagerBoutiqueAccueil(); }} />
                         ) : null}
+                        {repliPartage !== null ? <RepliPartage lien={repliPartage} /> : null}
                       </>
                     ) : (
                       <Text style={styles.ledgerCardSub}>{t('accueil.sans_boutique')}</Text>
@@ -3998,9 +4081,11 @@ function AppSession({ fin, pile, onFin }: {
                         product to pick first; a closed shop offers neither
                         (the same rule as the accueil's card), and nor does
                         an empty one (R20: no sale is claimed before a product
-                        is in it). */}
+                        is in it). REDESIGN-R4 R43 — « Partager ma boutique »
+                        opens her shop's sharing page (the accueil's still
+                        opens the sheet at once). */}
                     {liveShop !== null && liveShop !== undefined && enLigne !== false && vitrineLive.length > 0 ? (
-                      <SecondaryButton label={t('accueil.partager_boutique')} onPress={() => { void partagerBoutiqueAccueil(); }} />
+                      <SecondaryButton label={t('accueil.partager_boutique')} onPress={() => go('boutique-partage')} />
                     ) : null}
                     {liveShop !== null && liveShop !== undefined && enLigne === true && vitrineLive.length > 0 ? (
                       <GhostButton
@@ -4180,12 +4265,13 @@ function AppSession({ fin, pile, onFin }: {
           </ScrollView>
         )}
 
-        {/* PARTAGER-PRO (founder, 2026-08-15) — one product, three clear sections,
-            every byte real: the cliente's card (her shop name, her price, today's
-            date), ONE share action per thing she can share (the OS sheet carries
-            WhatsApp/Facebook/copy itself), her boutique's permanent link, and the
-            QR with a printable poster behind it. The Cercle campaign hand-off
-            keeps its own card below — a gated demo surface, journalled. */}
+        {/* REDESIGN-R4 R45 — « Partager ce produit »: one product, in the
+            pack's order — the product, its price today, its link, her private
+            gain, then the ONE share action (the OS sheet carries WhatsApp,
+            Facebook and copy itself). Her shop's link, its QR and its poster
+            live on her shop's sharing pages now (R43, R46, R47). The Cercle
+            campaign hand-off keeps its own card — a gated demo surface,
+            journalled. */}
         {screen === 'lien' && (
           <ScrollView style={styles.screenScroll} contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
             {/* PRECEDENCE (verifier finding, fixed once): the campaign arm comes
@@ -4216,33 +4302,28 @@ function AppSession({ fin, pile, onFin }: {
                   <StatusChip tone="ok" label={t('share.livre_sera')} />
                 </View>
               </Card>
-            ) : partage !== null ? (
+            ) : partageProduit !== null ? (
               <>
-                {/* the client PREVIEW — what she is about to send, exactly. HER
-                    shop name, HER price, today's date. Never the net, never a
+                {/* What a cliente sees of it: never the net, never a
                     commission, never the supplier (SP-I03). */}
                 <Card>
-                  <Overline>{t('share.og_titre')}</Overline>
                   <View style={styles.shareHero}>
                     <View style={styles.artTileStripe} />
-                    {partage.offre.assetRefs[0] ? (
-                      <Image source={{ uri: partage.offre.assetRefs[0] }} style={styles.artPhoto} resizeMode="cover" />
+                    {partageProduit.offre.assetRefs[0] ? (
+                      <Image source={{ uri: partageProduit.offre.assetRefs[0] }} style={styles.artPhoto} resizeMode="cover" />
                     ) : (
-                      <Text style={styles.shareHeroGlyph}>{partage.offre.productName.slice(0, 1)}</Text>
+                      <Text style={styles.shareHeroGlyph}>{partageProduit.offre.productName.slice(0, 1)}</Text>
                     )}
                   </View>
-                  <View style={styles.shareShopRow}>
-                    <Text style={styles.shareShopName} numberOfLines={1}>{partage.nomBoutique}</Text>
-                    {enLigne === true ? <MarqueEnLigne /> : null}
-                  </View>
-                  <Text style={styles.cardTitle}>{partage.offre.productName}</Text>
-                  {aRelireRef.current.has(partage.offre.productVersionId) ? (
+                  <Text style={styles.cardTitle}>{partageProduit.offre.productName}</Text>
+                  <Overline>{t('partager.prix_actuel')}</Overline>
+                  {aRelireRef.current.has(partageProduit.offre.productVersionId) ? (
                     // the signed price was never read back: no figure at all
                     // rather than one her link no longer charges.
                     <Text style={styles.ogValidite}>{t('marge.incertain')}</Text>
                   ) : (
                     <>
-                      <Text style={styles.shareHeroPrice}>{tf('share.prix', { amount: formatFcfa(partage.vue.client) })}</Text>
+                      <Text style={styles.shareHeroPrice}>{formatFcfa(partageProduit.vue.client)}</Text>
                       {/* TODAY, because today is when she is sharing — the frozen
                           « Prix du 13 juillet » was the demo's clock, not hers. */}
                       <Text style={styles.ogValidite}>{tf('share.validite', { date: frenchDate(new Date().toISOString()) })}</Text>
@@ -4253,48 +4334,22 @@ function AppSession({ fin, pile, onFin }: {
                   </View>
                 </Card>
 
-                {/* reseller-only: her net — « jamais visible par la cliente ».
-                    Held back with the price while the signed one is unread. */}
-                {aRelireRef.current.has(partage.offre.productVersionId) ? null : (
-                  <Text style={styles.netCarte}>{tf('partager.net_carte', { amount: formatFcfa(partage.vue.net) })}</Text>
-                )}
-
-                {/* ONE action for the product. The OS sheet owns the channels. */}
-                <PrimaryButton label={t('partager.action_produit')} onPress={() => { noterPartage(); void partagerProduit(); }} />
                 <Card>
+                  <Overline>{t('partager.lien_produit')}</Overline>
                   <View style={styles.linkBox}>
-                    <Text style={styles.linkText}>{partage.lienProduit}</Text>
+                    <Text style={styles.linkText}>{partageProduit.lienProduit}</Text>
                   </View>
                   <Text style={styles.message}>{t('lien.explication')}</Text>
                 </Card>
 
-                {/* HER BOUTIQUE — the durable link: every product, one address,
-                    never changes. Its own section, its own ONE action. */}
-                <Card>
-                  <Overline>{t('partager.boutique_titre')}</Overline>
-                  <Text style={styles.message}>{t('share.bio')}</Text>
-                  <View style={styles.linkBox}>
-                    <Text style={styles.linkText}>{partage.lienBoutique}</Text>
-                  </View>
-                  <SecondaryButton label={t('partager.action_boutique')} onPress={() => { noterPartage(); void partagerBoutique(); }} />
-                </Card>
+                {/* reseller-only: her net, said as hers alone. Held back with
+                    the price while the signed one is unread. */}
+                {aRelireRef.current.has(partageProduit.offre.productVersionId) ? null : (
+                  <Text style={styles.netCarte}>{tf('partager.net_carte', { amount: formatFcfa(partageProduit.vue.net) })}</Text>
+                )}
 
-                {/* THE QR — scanned in person, or PRINTED. The poster opens in
-                    the browser: its print dialog reaches a real printer AND
-                    saves the PDF a print kiosk asks for. */}
-                <Card>
-                  <Overline>{t('share.qr_titre')}</Overline>
-                  <Text style={styles.message}>{t('share.qr_blurb')}</Text>
-                  <View style={styles.qrFrame}>
-                    <QrCode url={partage.lienBoutique} />
-                  </View>
-                  <View style={styles.qrCaption}>
-                    <Text style={styles.qrLegende}>{t('share.qr_legende')}</Text>
-                    <Text style={styles.codeStrong}>{partage.codeDit}</Text>
-                    <Text style={styles.qrRepli}>{tf('share.qr_repli', { code: partage.codeDit })}</Text>
-                  </View>
-                  <SecondaryButton label={t('share.qr_imprimer')} onPress={imprimerQr} />
-                </Card>
+                {repliPartage !== null ? <RepliPartage lien={repliPartage} /> : null}
+                <PrimaryButton label={t('partager.action_produit')} onPress={() => { void partagerProduit().then((ouvert) => { if (ouvert) noterPartage(); }); }} />
               </>
             ) : (
               /* NO LIVE PRODUCT AND NO SHOP — the honest guard. A screen that
@@ -4302,6 +4357,114 @@ function AppSession({ fin, pile, onFin }: {
                  is exactly what the founder once saw. */
               <Card>
                 <Text style={styles.message}>{t('partager.indisponible')}</Text>
+              </Card>
+            )}
+          </ScrollView>
+        )}
+
+        {/* REDESIGN-R4 R43 — « Faites connaître votre boutique »: her live
+            shop and its sharing roads, with no product to pick first. Her
+            shop's name and its real link, then the ONE share action (her
+            shop's message, exactly what the accueil sends), then a product
+            (R44 → R45), her code (R46) and her poster (R47). A shop that does
+            not exist yet, or is not online, is said in one line and offers no
+            share: its link would show a cliente nothing. */}
+        {screen === 'boutique-partage' && (
+          <ScrollView style={styles.screenScroll} contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+            <Text style={styles.screenTitle}>{t('partager.faire_connaitre')}</Text>
+            {partage !== null && enLigne === true ? (
+              <>
+                <Card>
+                  <Text style={styles.cardTitle} numberOfLines={2}>{partage.nomBoutique}</Text>
+                  <View style={styles.homeSubRow}>
+                    <MarqueEnLigne />
+                  </View>
+                  <Overline>{t('partager.lien_boutique')}</Overline>
+                  <View style={styles.linkBox}>
+                    <Text style={styles.linkText}>{partage.lienBoutique}</Text>
+                  </View>
+                </Card>
+                {repliPartage !== null ? <RepliPartage lien={repliPartage} /> : null}
+                <PrimaryButton label={t('partager.action_boutique')} onPress={() => { void partagerBoutique().then((ouvert) => { if (ouvert) noterPartage(); }); }} />
+                <SecondaryButton label={t('partager.produit_ouvrir')} onPress={() => setChoixProduit(true)} />
+                <GhostButton label={t('partager.mon_qr')} onPress={() => go('code-boutique')} />
+                <GhostButton label={t('partager.imprimer_affiche')} onPress={() => go('affiche')} />
+                {/* R44 — a tap goes to that product's share page, which reads
+                    its signed price again; the sheet keeps no choice. */}
+                <FeuilleProduits
+                  ouverte={choixProduit}
+                  produits={produitsAPartager}
+                  onChoisir={(pid) => { setChoixProduit(false); partagerDepuisCarte(pid); }}
+                  onAjouter={() => { setChoixProduit(false); toHub('opportunites'); }}
+                  onRetour={() => setChoixProduit(false)}
+                />
+              </>
+            ) : (
+              <Card>
+                <Text style={styles.message}>{t(raisonSansPartage)}</Text>
+              </Card>
+            )}
+          </ScrollView>
+        )}
+
+        {/* REDESIGN-R4 R46 — « Mon code boutique »: the code she can say out
+            loud, the QR of her real link (the existing encoder), the link
+            itself; she shares the code and the link, nothing else. */}
+        {screen === 'code-boutique' && (
+          <ScrollView style={styles.screenScroll} contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+            {partage !== null && enLigne === true ? (
+              <>
+                <Card>
+                  <View style={styles.qrCaption}>
+                    <Text style={styles.qrLegende}>{t('share.qr_legende')}</Text>
+                    <Text style={styles.codeStrong}>{partage.codeDit}</Text>
+                  </View>
+                  <View style={styles.qrFrame}>
+                    <QrCode url={partage.lienBoutique} />
+                  </View>
+                  <Text style={styles.message}>{t('share.qr_blurb')}</Text>
+                </Card>
+                <Card>
+                  <Overline>{t('partager.lien_public')}</Overline>
+                  <View style={styles.linkBox}>
+                    <Text style={styles.linkText}>{partage.lienBoutique}</Text>
+                  </View>
+                </Card>
+                {repliPartage !== null ? <RepliPartage lien={repliPartage} /> : null}
+                <PrimaryButton label={t('partager.action_code')} onPress={() => { void partagerCode().then((ouvert) => { if (ouvert) noterPartage(); }); }} />
+                <SecondaryButton label={t('partager.imprimer_affiche')} onPress={() => go('affiche')} />
+              </>
+            ) : (
+              <Card>
+                <Text style={styles.message}>{t(raisonSansPartage)}</Text>
+              </Card>
+            )}
+          </ScrollView>
+        )}
+
+        {/* REDESIGN-R4 R47 — « Mon affiche Shop+ »: her name, her QR and her
+            code, and the existing poster, which opens in the browser — its
+            print dialog reaches a real printer AND saves the PDF a print kiosk
+            asks for. Nothing is drawn or exported on the phone. */}
+        {screen === 'affiche' && (
+          <ScrollView style={styles.screenScroll} contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+            {partage !== null && enLigne === true ? (
+              <>
+                <Card>
+                  <Text style={styles.cardTitle} numberOfLines={2}>{partage.nomBoutique}</Text>
+                  <View style={styles.qrFrame}>
+                    <QrCode url={partage.lienBoutique} />
+                  </View>
+                  <View style={styles.qrCaption}>
+                    <Text style={styles.qrRepli}>{tf('share.qr_repli', { code: partage.codeDit })}</Text>
+                  </View>
+                </Card>
+                <Text style={styles.noteLine}>{t('partager.affiche_navigateur')}</Text>
+                <PrimaryButton label={t('partager.action_affiche')} onPress={imprimerQr} />
+              </>
+            ) : (
+              <Card>
+                <Text style={styles.message}>{t(raisonSansPartage)}</Text>
               </Card>
             )}
           </ScrollView>
@@ -5062,8 +5225,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   shareHeroGlyph: { color: shopColour.deep, fontFamily: DISPLAY_FAMILY, fontSize: rmax(t2.scale.heroMoney.size), fontWeight: w(t2.scale.heroMoney.wght) },
-  shareShopRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  shareShopName: { color: sharedColour.sub, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.caps.size), fontWeight: w(t2.scale.caps.wght), textTransform: 'uppercase' },
   shareHeroPrice: { color: shopColour.deep, fontFamily: DISPLAY_FAMILY, fontSize: rmax(t2.scale.heroMoney.size), fontWeight: w(t2.scale.heroMoney.wght), fontVariant: ['tabular-nums'] },
   // ── VITRINE frame (planche L239–267) — in-content header (title + name + vérifié) ──
   vitrineHead: { gap: spacing.xs },

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shopR4Colour } from '@platform/ui-tokens/shop-r4';
 
 /**
  * ═══ AFFICHE-QR, DRIVEN — the printable poster in a real browser ═══
@@ -33,6 +34,11 @@ test('the poster mounts complete: QR, link, spoken code, and a wired print butto
   // The print button: present, visible, and wired to the browser's own dialog.
   const imprimer = page.locator('[data-role="affiche-imprimer"]');
   await expect(imprimer).toBeVisible();
+  // REDESIGN-R4 R47 — the button wears the Shop+ R4 primary, read from the
+  // browser's own computed style (the poster's one colour change).
+  const hex = shopR4Colour.primary;
+  const rgb = `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)})`;
+  expect(await imprimer.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(rgb);
   await page.evaluate(() => {
     (window as unknown as { __imprime: number }).__imprime = 0;
     window.print = () => {
