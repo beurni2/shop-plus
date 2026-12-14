@@ -7,7 +7,7 @@ import { type as t2, radius } from '@platform/ui-tokens';
 import { sharedColour, shopColour } from './src/ui/couleurs';
 import { spacing, touch, interaction, dimension } from '@platform/ui-tokens/legacy';
 import { DISPLAY_FAMILY, TEXT_FAMILY, TEXT_FAMILY_BOLD } from './src/ui/faso-fonts';
-import { IconAccueil, IconChevron, IconProduits, IconGains, IconProfil, IconVitrine, IconCoche, IconVoix, IconTelephone, IconCle, IconOeil } from './src/ui/icons';
+import { IconAccueil, IconChevron, IconProduits, IconGains, IconProfil, IconVitrine, IconCoche, IconVoix, IconTelephone, IconCle, IconOeil, IconHorloge } from './src/ui/icons';
 import { formatFcfa } from './src/earnings';
 import { IS_PREVIEW } from './src/preview';
 import { t, tf } from './src/i18n';
@@ -28,6 +28,8 @@ import { FiltresVitrine, LigneProduit } from './src/ui/ligne-produit';
 import { FiltresVentes, LigneVente, SwitchVentesGains } from './src/ui/ventes-r4';
 import { comptesVentes, detailVente, filtrerVentes, ventesR4, type FiltreVentes } from './src/sales/ventes-r4';
 import { CarteIndisponible, ConfirmRetrait } from './src/ui/produit-indisponible';
+import { ConfirmAbandon, ConfirmDeconnexion, EcranEnvois, texteAction } from './src/ui/profil-r4';
+import { envoisR4, resultatVerification, resumeEnvois } from './src/offline/envois-r4';
 import { compterFiltres, dansFiltre, estIndisponible, etatProduit, type Dispo, type FiltreVitrine } from './src/vitrine/etat-produit';
 import { affinerOffres, nombreFiltres, FILTRES_AUCUNS, type FiltresOpp } from './src/vitrine/recherche';
 import { changementOffre, type ChangementOffre } from './src/vitrine/offre-changee';
@@ -44,7 +46,7 @@ import { resolveOfferSource, type Offer, type OfferFeed } from './src/vitrine/of
 import { categoriesPresentes, filtrerOffres, filtrerParSelection, labelCategorie, rayonsDuLivre, RAYONS, autresRayons } from './src/vitrine/rayons';
 import type { ResellerIdentity } from './src/identity/mint';
 import { expoIdentityStore, expoRandomBytes } from './src/identity/expoStore';
-import { FileAttente, PID_BOUTIQUE, type QueueEntry, type Titulaire } from './src/offline/queue';
+import { FileAttente, PID_BOUTIQUE, type Bilan, type QueueEntry, type Titulaire } from './src/offline/queue';
 import { expoFileAttenteStore } from './src/offline/expoStore';
 import { useVoiceNotes, VoiceCardRow, VoiceNoteSheet, voiceCardLabel, type VoiceNotesController, type VoiceRemover, type VoiceUploader } from './src/vitrine/customize/voice-sheet';
 import { noteOf } from './src/vitrine/customize/voice';
@@ -191,6 +193,7 @@ const SCREEN_TITLE_KEY: Record<Screen, string> = {
   'profil-infos': 'profil.infos_titre',
   'profil-rayons': 'profil.rayons_titre',
   'profil-mdp': 'profil.mdp_titre',
+  'profil-envois': 'profil.envois_titre',
   'premiere-boutique': 'depart.titre',
   'mon-produit': 'mon_produit.titre',
   // REDESIGN-R4 phase 4 — her shop's sharing pages (R43, R46, R47).
@@ -688,7 +691,18 @@ function ListePerdue({ onFermer }: { readonly onFermer: () => void }) {
   );
 }
 
-function AttenteBandeau({ nAttente, echecs, nomDe, rejeu, onEnvoyer, onAbandonner, boutiqueEnAttente }: {
+/**
+ * Why a send of hers stopped for good, in the sentence her own tap would have
+ * earned — except a service that kept failing: its tap sentence says « try
+ * again in a moment », and nothing ever sends this entry again.
+ */
+function raisonEchecKey(e: QueueEntry): string {
+  const r = e.failureReason ?? '';
+  if (raisonReseau(r) || r === 'supply_unavailable') return 'envois.echec_service';
+  return e.name === 'storefront.identity' ? saveRefusalToastKey(r) : publierRefusalToastKey(r);
+}
+
+function AttenteBandeau({ nAttente, echecs, nomDe, rejeu, onEnvoyer, onAbandonner, boutiqueEnAttente, onDemanderAbandonBoutique }: {
   readonly nAttente: number;
   readonly echecs: readonly QueueEntry[];
   readonly nomDe: (pid: string) => string;
@@ -698,6 +712,8 @@ function AttenteBandeau({ nAttente, echecs, nomDe, rejeu, onEnvoyer, onAbandonne
   /** REVENDEUSE-VRAIE-1 — a kept boutique change has no card of its own to
    *  carry « Annuler »; its way out lives here. */
   readonly boutiqueEnAttente: boolean;
+  /** REDESIGN-R4 R60 — her shop's kept changes are asked about before they go. */
+  readonly onDemanderAbandonBoutique: () => void;
 }) {
   if (nAttente === 0 && echecs.length === 0) return null;
   return (
@@ -720,7 +736,7 @@ function AttenteBandeau({ nAttente, echecs, nomDe, rejeu, onEnvoyer, onAbandonne
           {boutiqueEnAttente && (
             <Pressable
               style={({ pressed }) => [styles.vitrineRetirer, pressed && styles.pressed]}
-              onPress={() => onAbandonner(PID_BOUTIQUE)}
+              onPress={onDemanderAbandonBoutique}
               disabled={rejeu}
               accessibilityRole="button"
               accessibilityState={{ disabled: rejeu }}
@@ -738,7 +754,7 @@ function AttenteBandeau({ nAttente, echecs, nomDe, rejeu, onEnvoyer, onAbandonne
           {/* The SAME sentence a refused tap earns (RAISON-NOMMEE-1): the
               service's named word decides, never the wire token. */}
           <Text style={styles.noteLine}>
-            {t(e.name === 'storefront.identity' ? saveRefusalToastKey(e.failureReason ?? '') : publierRefusalToastKey(e.failureReason ?? ''))}
+            {t(raisonEchecKey(e))}
           </Text>
           <Pressable
             style={({ pressed }) => [styles.vitrineRetirer, pressed && styles.pressed]}
@@ -2412,6 +2428,8 @@ function AppSession({ fin, pile, onFin }: {
   const [entreeMode, setEntreeMode] = useState<'creer' | 'connexion'>(fin !== null ? 'connexion' : 'creer');
   /** F-46 — the coupe screen's « Vérifier à nouveau » failure sentence. */
   const [coupeMessageKey, setCoupeMessageKey] = useState<string | null>(null);
+  /** REDESIGN-R4 R62 — her « Actualiser mon accès » is being answered: the button sleeps. */
+  const [coupeVerif, setCoupeVerif] = useState(false);
   /**
    * REDESIGN-R4 phase 1 (R06, founder card 2026-12-14: « Own step, right after
    * the code ») — her rayons are no longer asked inside « Créer mon compte »:
@@ -2572,6 +2590,8 @@ function AppSession({ fin, pile, onFin }: {
     if (estSessionRefusee(reason)) void verifierSession();
     setToast(t(publierRefusalToastKey(reason)));
   };
+  /** REDESIGN-R4 R61 — « Me déconnecter ? » is open. */
+  const [deconnexionDemandee, setDeconnexionDemandee] = useState(false);
   const deconnecter = async (): Promise<void> => {
     // THE PHONE FORGETS FIRST, the wire is told after (verifier finding): the
     // act she asked for is « this phone is out », and it lands at once. The
@@ -2589,7 +2609,7 @@ function AppSession({ fin, pile, onFin }: {
   // the hub the instant she returns. Called here, before the acces early
   // return, so hook order is stable on the door → ouvert transition (the
   // rendu-entree-armee lesson).
-  const surProfil = screen === 'profil' || screen === 'profil-infos' || screen === 'profil-rayons' || screen === 'profil-mdp';
+  const surProfil = screen === 'profil' || screen === 'profil-infos' || screen === 'profil-rayons' || screen === 'profil-mdp' || screen === 'profil-envois';
   const { profil, recharger: rechargerProfil, sauver: sauverProfil } = useProfil({
     compte,
     service: compteService,
@@ -2955,14 +2975,25 @@ function AppSession({ fin, pile, onFin }: {
   /** ECRANS-REVENDEUSE-1 — « sent, not noted » is said once a session: the timer retries every 30 s on a full phone. */
   const pasNoteDit = useRef(false);
   const [rejeu, setRejeu] = useState(false);
+  /** REDESIGN-R4 R60 — the waiting send she asked to abandon, until she answers. */
+  const [abandonDemande, setAbandonDemande] = useState<string | null>(null);
+  /** REDESIGN-R4 R59 — what her last « Vérifier les envois » came to, when no toast says it. */
+  const [resultatEnvois, setResultatEnvois] = useState<string | null>(null);
+  // A question whose send has left the list is over: forgotten, or it would
+  // open by itself over her next change kept under the same key (her shop's).
+  useEffect(() => {
+    if (abandonDemande !== null && !attentes.some((e) => e.pid === abandonDemande && e.status === 'pending')) setAbandonDemande(null);
+  }, [abandonDemande, attentes]);
   const verifierSessionRef = useRef(verifierSession);
   verifierSessionRef.current = verifierSession;
-  const rejouer = useCallback(async (): Promise<void> => {
+  const rejouer = useCallback(async (): Promise<Bilan | null> => {
     const file = fileAttente.current;
-    if (file === null || service === null || identity === null || identity === undefined) return;
-    if (rejouEnCours.current || file.enAttente().length === 0) return;
+    if (file === null || service === null || identity === null || identity === undefined) return null;
+    if (rejouEnCours.current || file.enAttente().length === 0) return null;
     rejouEnCours.current = true;
     setRejeu(true);
+    // R59 — whatever her last check came to is old news once a new pass starts.
+    setResultatEnvois(null);
     try {
       /**
        * WHAT EACH DELIVERED PUBLISH CAME TO (verifier MAJOR): `published`
@@ -3041,6 +3072,7 @@ function AppSession({ fin, pile, onFin }: {
         pasNoteDit.current = true;
         setToast(t('attente.envoye_pas_note'));
       }
+      return bilan;
     } finally {
       rejouEnCours.current = false;
       setRejeu(false);
@@ -3145,30 +3177,56 @@ function AppSession({ fin, pile, onFin }: {
             }}
           />
         ) : acces.kind === 'coupe' ? (
-          <View style={styles.accesEcran}>
+          // R62 — scrolls: three facts and two buttons in long French on a small phone.
+          <ScrollView style={styles.screenScroll} contentContainerStyle={styles.accesDefile}>
             <Text style={styles.accesTitre}>{t('coupe.titre')}</Text>
             <Text style={styles.accesSous}>{t('coupe.texte')}</Text>
+            {/* REDESIGN-R4 R62 — what the pause does, as the rule says it (his
+                ruling 2026-09-17): no new sale, the sales made before go on,
+                nothing is erased. Said, never shown: the app stays closed. */}
+            <Card style={styles.profilCarte}>
+              <Text style={styles.message}>{t('coupe.nouvelles_ventes')}</Text>
+              <Text style={styles.message}>{t('coupe.ventes_avant')}</Text>
+              <Text style={styles.message}>{t('coupe.rien_efface')}</Text>
+            </Card>
             <PrimaryButton
-              label={t('coupe.reessayer')}
+              label={t(coupeVerif ? 'coupe.verification' : 'coupe.actualiser')}
+              disabled={coupeVerif}
               onPress={() => {
                 void (async () => {
                   if (compteService === null) return;
                   setCoupeMessageKey(null);
-                  const bearer = await accessCodeStore.read();
-                  // No credential to check with: this phone is out (SESSION-VIE-1).
-                  if (bearer === null) return finirSession('session.finie');
-                  const res = await compteService.session(bearer);
-                  if (res.ok) return adopterCompte(res.compte);
-                  // RAISON-NOMMEE-1 (F-46) — the check that fails SAYS so: the
-                  // book's « no session » ends the session; a dead wire is one
-                  // honest sentence under the button, never silence.
-                  if (res.reason === 'invalide') return finirSession('session.finie');
-                  setCoupeMessageKey(res.reason === 'trop_vite' ? 'compte.trop_vite' : 'compte.reseau');
+                  setCoupeVerif(true);
+                  try {
+                    const bearer = await accessCodeStore.read();
+                    // No credential to check with: this phone is out (SESSION-VIE-1).
+                    if (bearer === null) return finirSession('session.finie');
+                    const res = await compteService.session(bearer);
+                    if (res.ok) return adopterCompte(res.compte);
+                    // RAISON-NOMMEE-1 (F-46) — the check that fails SAYS so: the
+                    // book's « no session » ends the session; a dead wire is one
+                    // honest sentence under the button, never silence.
+                    if (res.reason === 'invalide') return finirSession('session.finie');
+                    setCoupeMessageKey(res.reason === 'trop_vite' ? 'compte.trop_vite' : 'compte.reseau');
+                  } finally {
+                    setCoupeVerif(false);
+                  }
                 })();
               }}
             />
             {coupeMessageKey !== null && <Text style={styles.accesMessage}>{t(coupeMessageKey)}</Text>}
-          </View>
+            {/* R62 → R61 — her way out of a paused phone, asked once. */}
+            <SecondaryButton label={t('profil.deconnexion')} onPress={() => setDeconnexionDemandee(true)} />
+            <ConfirmDeconnexion
+              ouverte={deconnexionDemandee}
+              nAttente={envoisR4(attentes).nAttente}
+              onConfirmer={() => {
+                setDeconnexionDemandee(false);
+                void deconnecter();
+              }}
+              onRester={() => setDeconnexionDemandee(false)}
+            />
+          </ScrollView>
         ) : acces.kind === 'admission' ? (
           <EcranAdmission
             code={codeSaisi}
@@ -4106,6 +4164,7 @@ function AppSession({ fin, pile, onFin }: {
                   onEnvoyer={() => void rejouer()}
                   onAbandonner={annulerAttente}
                   boutiqueEnAttente={identiteEnAttente}
+                  onDemanderAbandonBoutique={() => setAbandonDemande(PID_BOUTIQUE)}
                 />
                 {/* PAS-DE-BOUTIQUE (founder screenshot, 2026-08-13) — with no
                     shop, creating it is the step everything waits on, and the
@@ -4927,7 +4986,16 @@ function AppSession({ fin, pile, onFin }: {
             onInfos={() => go('profil-infos')}
             onRayons={() => go('profil-rayons')}
             onMdp={() => go('profil-mdp')}
-            onDeconnexion={() => { void deconnecter(); }}
+            envoisResume={
+              !fileOuverte
+                ? t(listePerdue ? 'profil.envois_perdue' : 'profil.envois_lecture')
+                : resumeEnvois(envoisR4(attentes)).map((p) => (p.n === undefined ? t(p.key) : tf(p.key, { n: String(p.n) }))).join(' ')
+            }
+            onEnvois={() => {
+              setResultatEnvois(null);
+              go('profil-envois');
+            }}
+            onDeconnexion={() => setDeconnexionDemandee(true)}
           />
         )}
         {screen === 'profil-infos' && (
@@ -4945,6 +5013,25 @@ function AppSession({ fin, pile, onFin }: {
         )}
         {screen === 'profil-mdp' && (
           <EcranProfilMdp compte={compte} profil={profil} onRecharger={rechargerProfil} onSauver={sauverProfil} onRetour={back} />
+        )}
+        {/* REDESIGN-R4 R59 — her outbox: hers only (the file shows its titulaire's entries). */}
+        {screen === 'profil-envois' && (
+          <EcranEnvois
+            envois={envoisR4(attentes)}
+            ouverte={fileOuverte}
+            perdue={listePerdue}
+            rejeu={rejeu}
+            dejaParti={(pid) => fileAttente.current?.dejaParti(pid) ?? false}
+            nomDe={nomAttente}
+            raisonKey={raisonEchecKey}
+            resultatKey={resultatEnvois}
+            onVerifier={() => {
+              setResultatEnvois(null);
+              void rejouer().then((b) => setResultatEnvois(b === null ? 'envois.resultat_pas_maintenant' : resultatVerification(b)));
+            }}
+            onAbandonner={setAbandonDemande}
+            onRetirer={annulerAttente}
+          />
         )}
         {/* REDESIGN-R4 phase 1 — R07 « Votre première boutique ». Five rows,
             each a fact the app already holds; nothing here gates anything.
@@ -5020,6 +5107,36 @@ function AppSession({ fin, pile, onFin }: {
           setFiltresOuverts(false);
         }}
         onAnnuler={() => setFiltresOuverts(false)}
+      />
+
+      {/* REDESIGN-R4 R60 — the one question before a waiting send is let go.
+          A send that leaves meanwhile closes it: nothing is left to abandon. */}
+      <ConfirmAbandon
+        action={(() => {
+          const e = abandonDemande === null ? undefined : attentes.find((x) => x.pid === abandonDemande && x.status === 'pending');
+          return e === undefined ? null : texteAction(e, nomAttente);
+        })()}
+        dejaParti={abandonDemande !== null && (fileAttente.current?.dejaParti(abandonDemande) ?? false)}
+        rejeu={rejeu}
+        onConfirmer={() => {
+          // A pass may have started since the last render: the question stays
+          // open and says so on the next one, the send untouched.
+          if (rejouEnCours.current) return;
+          const pid = abandonDemande;
+          setAbandonDemande(null);
+          if (pid !== null) annulerAttente(pid);
+        }}
+        onGarder={() => setAbandonDemande(null)}
+      />
+      {/* REDESIGN-R4 R61 — « Me déconnecter ? » before the phone forgets her session. */}
+      <ConfirmDeconnexion
+        ouverte={deconnexionDemandee}
+        nAttente={envoisR4(attentes).nAttente}
+        onConfirmer={() => {
+          setDeconnexionDemandee(false);
+          void deconnecter();
+        }}
+        onRester={() => setDeconnexionDemandee(false)}
       />
 
       {/**
@@ -5177,6 +5294,7 @@ const styles = StyleSheet.create({
   homeTagline: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size) },
   // ACCESS-GATE-1 — the entrance. Generous, centred, nothing else on it.
   accesEcran: { flex: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.xxl, gap: spacing.md },
+  accesDefile: { paddingHorizontal: spacing.lg, paddingTop: spacing.xxl, paddingBottom: spacing.xxl, gap: spacing.md },
   accesTitre: { color: sharedColour.ink, fontFamily: DISPLAY_FAMILY, fontSize: t2.scale.screen.size, fontWeight: w(t2.scale.screen.wght) },
   accesSous: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: t2.scale.pill.size },
   accesMessage: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: t2.scale.pill.size },
@@ -6411,13 +6529,16 @@ function ChoixRayons({ choisis, autres, onBasculer, desactive }: {
  * Nothing here asks her to type: the rows are the actions, « Me déconnecter »
  * is the only button — secondary, last.
  */
-function EcranProfil({ compte, profil, onRecharger, onInfos, onRayons, onMdp, onDeconnexion }: {
+function EcranProfil({ compte, profil, onRecharger, onInfos, onRayons, onMdp, envoisResume, onEnvois, onDeconnexion }: {
   compte: CompteLocal | null | undefined;
   profil: ProfilEtat;
   onRecharger: () => void;
   onInfos: () => void;
   onRayons: () => void;
   onMdp: () => void;
+  /** REDESIGN-R4 R59 — what waits on this phone, in one line. */
+  envoisResume: string;
+  onEnvois: () => void;
   /** SESSION-VIE-1 — « Me déconnecter »: her own way out, on her page. */
   onDeconnexion: () => void;
 }) {
@@ -6511,6 +6632,18 @@ function EcranProfil({ compte, profil, onRecharger, onInfos, onRayons, onMdp, on
               )}
             </Card>
           )}
+
+          {/* REDESIGN-R4 R55/R59 — the fourth door, last in the pack's order.
+              Her outbox lives on this phone, not in the book, so its door
+              stands whatever the book read came to: offline above all. */}
+          <Card style={styles.profilCarte}>
+            <RangProfil
+              icone={<IconHorloge size={dimension.iconSizePx.tab} color={shopColour.deep} />}
+              titre={t('profil.envois_titre')}
+              resume={envoisResume}
+              onPress={onEnvois}
+            />
+          </Card>
 
           {/* SESSION-VIE-1 — her way out, whatever the wire is doing (it stands
               beside the network card too: a phone that cannot reach the book
@@ -6608,6 +6741,8 @@ function EcranProfilInfos({ compte, profil, onRecharger, onSauver, onRetour }: {
           disabled={envoi || nom.trim() === '' || tel.trim() === '' || email.trim() === '' || (contactChange && mdpActuel === '')}
         />
         {envoi && <Text style={styles.accesMessage}>{t('compte.envoi')}</Text>}
+        {/* REDESIGN-R4 R56 — « Annuler »: back to the hub, nothing sent, what she typed let go. */}
+        <GhostButton label={t('profil.annuler')} onPress={onRetour} disabled={envoi} />
       </Card>
     </ScrollView>
   );
@@ -6702,6 +6837,8 @@ function EcranProfilRayons({ compte, profil, rayons, onRecharger, onSauver, onRe
           <Text style={styles.profilRangTitre}>{tf('profil.rayons_compte', { n: String(cats.length) })}</Text>
         )}
         <PrimaryButton label={t('profil.enregistrer')} onPress={enregistrer} disabled={envoi} />
+        {/* REDESIGN-R4 R57 — « Annuler »: her saved rayons stay as they were. */}
+        <GhostButton label={t('profil.annuler')} onPress={onRetour} disabled={envoi} />
       </View>
     </View>
   );
@@ -6718,6 +6855,9 @@ function EcranProfilMdp({ compte, profil, onRecharger, onSauver, onRetour }: {
 }) {
   const [mdpActuel, setMdpActuel] = useState('');
   const [mdpNouveau, setMdpNouveau] = useState('');
+  // REDESIGN-R4 R58 — the new one typed twice. The secrets live only in this
+  // leaf's state: leaving it unmounts them, and nothing writes them anywhere.
+  const [mdpConfirme, setMdpConfirme] = useState('');
   const [mdpVisible, setMdpVisible] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [msgKey, setMsgKey] = useState<string | null>(null);
@@ -6747,6 +6887,12 @@ function EcranProfilMdp({ compte, profil, onRecharger, onSauver, onRetour }: {
         <TextInput style={styles.profilInput} value={mdpActuel} onChangeText={setMdpActuel} autoCapitalize="none" autoCorrect={false} secureTextEntry={!mdpVisible} accessibilityLabel={t('profil.mdp_actuel')} editable={!envoi} />
         <Text style={styles.profilChampLabel}>{t('profil.mdp_nouveau')}</Text>
         <TextInput style={styles.profilInput} value={mdpNouveau} onChangeText={setMdpNouveau} autoCapitalize="none" autoCorrect={false} secureTextEntry={!mdpVisible} accessibilityLabel={t('profil.mdp_nouveau')} editable={!envoi} />
+        <Text style={styles.profilChampLabel}>{t('profil.mdp_confirmer')}</Text>
+        <TextInput style={styles.profilInput} value={mdpConfirme} onChangeText={setMdpConfirme} autoCapitalize="none" autoCorrect={false} secureTextEntry={!mdpVisible} accessibilityLabel={t('profil.mdp_confirmer')} editable={!envoi} />
+        {/* Said once the second one is as long as the first: never while she is still typing it. */}
+        {mdpConfirme.length >= mdpNouveau.length && mdpConfirme !== '' && mdpConfirme !== mdpNouveau && (
+          <Text style={styles.message}>{t('profil.mdp_pas_pareils')}</Text>
+        )}
         <Pressable
           onPress={() => setMdpVisible((v) => !v)}
           accessibilityRole="button"
@@ -6760,9 +6906,10 @@ function EcranProfilMdp({ compte, profil, onRecharger, onSauver, onRetour }: {
         <PrimaryButton
           label={t('profil.enregistrer')}
           onPress={enregistrer}
-          disabled={envoi || mdpActuel === '' || mdpNouveau.length < 8}
+          disabled={envoi || mdpActuel === '' || mdpNouveau.length < 8 || mdpConfirme !== mdpNouveau}
         />
         {envoi && <Text style={styles.accesMessage}>{t('compte.envoi')}</Text>}
+        <GhostButton label={t('profil.annuler')} onPress={onRetour} disabled={envoi} />
       </Card>
     </ScrollView>
   );

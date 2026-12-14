@@ -256,7 +256,8 @@ describe('her account doors meet the ceiling: the one-minute sentence, the butto
     screen.unmount();
   });
 
-  it('« Vérifier à nouveau » on the pause screen: the ceiling\'s sentence under the button, the button live; after the minute it opens the app', async () => {
+  // PIN EVOLVED (REDESIGN-R4 R62): the pause screen's button reads « Actualiser mon accès ».
+  it('« Actualiser mon accès » on the pause screen: the ceiling\'s sentence under the button, the button live; after the minute it opens the app', async () => {
     process.env['EXPO_PUBLIC_ACCESS_GATE'] = 'on';
     await seed('paused');
     const p = plafond();
@@ -278,14 +279,14 @@ describe('her account doors meet the ceiling: the one-minute sentence, the butto
     // the founder lifts the pause; her address has asked too much this minute
     etat.state = 'active';
     p.actif = true;
-    await screen.press('Vérifier à nouveau');
+    await screen.press('Actualiser mon accès');
     await attendre(screen, TROP_VITE);
     expect(p.refus.length, 'the check reached the door').toBeGreaterThan(0);
     expect(screen.shows('Votre accès est en pause'), 'the tree survived').toBe(true);
-    expect(screen.canPress('Vérifier à nouveau'), 'and stays retryable').toBe(true);
+    expect(screen.canPress('Actualiser mon accès'), 'and stays retryable').toBe(true);
 
     p.actif = false;
-    await screen.press('Vérifier à nouveau');
+    await screen.press('Actualiser mon accès');
     for (let i = 0; i < 8 && !screen.canPress('Opportunités'); i += 1) await screen.settle();
     expect(screen.canPress('Opportunités'), `after the minute: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();

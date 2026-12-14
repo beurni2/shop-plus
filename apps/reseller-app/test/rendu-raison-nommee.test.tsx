@@ -179,14 +179,15 @@ describe('RAISON-NOMMEE-1 (F-46) — the coupe screen\'s « Vérifier à nouveau
     await screen.settle();
     expect(screen.shows('Votre accès est en pause'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
 
-    await screen.press('Vérifier à nouveau');
+    // PIN EVOLVED (REDESIGN-R4 R62): the pause screen's button reads « Actualiser mon accès ».
+    await screen.press('Actualiser mon accès');
     for (let i = 0; i < 6 && !screen.shows('Pas de réseau. Réessayez dès que ça revient.'); i += 1) await screen.settle();
     expect(screen.shows('Pas de réseau. Réessayez dès que ça revient.'), 'the failed check must SAY so').toBe(true);
-    expect(screen.canPress('Vérifier à nouveau'), 'and stay retryable').toBe(true);
+    expect(screen.canPress('Actualiser mon accès'), 'and stay retryable').toBe(true);
 
     // The wire is back and the founder has lifted the pause: the check opens the app.
     livre.mort = false;
-    await screen.press('Vérifier à nouveau');
+    await screen.press('Actualiser mon accès');
     for (let i = 0; i < 8 && !screen.canPress('Opportunités'); i += 1) await screen.settle();
     expect(screen.canPress('Opportunités'), `after the lift: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();

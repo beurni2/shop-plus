@@ -3,6 +3,8 @@ import { act } from 'react-test-renderer';
 import { mountApp, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
 
+// PIN EVOLVED (REDESIGN-R4 phase 5b, R60): « Annulé. Rien n’a été envoyé. » is « Annulé. Cet envoi ne partira pas. » — a send that timed out may have landed, so « nothing was sent » could be false.
+
 /** The double as the App gets it: imported AFTER the module reset, so it is the same instance the App writes through. */
 const appareil = () => import('./doubles/expo-file-system');
 const refuserEcritures = async (n?: number): Promise<void> => (await appareil()).refuserEcritures(n);
@@ -331,7 +333,7 @@ describe('ECRANS-REVENDEUSE-1 R2 — no network AND a phone that cannot write: t
 
     await aucunRejetPerdu();
     expect(screen.shows(CHOIX_PAS_GARDE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.shows('Annulé. Rien n’a été envoyé.')).toBe(false);
+    expect(screen.shows('Annulé. Cet envoi ne partira pas.')).toBe(false);
     expect(screen.shows('En attente d’envoi'), 'the list stays as it was').toBe(true);
     expect(screen.canPress('Annuler l’ajout'), 'the way out is still there').toBe(true);
 
@@ -460,7 +462,7 @@ describe('ECRANS-REVENDEUSE-1 — what her phone could not note is told as it is
 
     await aucunRejetPerdu();
     expect(screen.shows(ANNULE_DEJA_PARTI), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.shows('Annulé. Rien n’a été envoyé.'), 'never told nothing was sent').toBe(false);
+    expect(screen.shows('Annulé. Cet envoi ne partira pas.'), 'never told nothing was sent').toBe(false);
     expect(screen.shows('En attente d’envoi'), 'it left the list').toBe(false);
     expect(w.calls.filter((c) => c.path === '/listings'), 'nothing sent again').toHaveLength(1);
     screen.unmount();

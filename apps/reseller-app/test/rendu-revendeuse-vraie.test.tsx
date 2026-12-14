@@ -3,6 +3,8 @@ import { mountApp, wire, wiredEnv, type Route } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
 import { formatFcfa } from '../src/earnings';
 
+// PIN EVOLVED (REDESIGN-R4 phase 5b, R60): « Annulé. Rien n’a été envoyé. » is « Annulé. Cet envoi ne partira pas. » — a send that timed out may have landed, so « nothing was sent » could be false.
+
 /**
  * ═══ RENDU-RÉEL — REVENDEUSE-VRAIE-1 (AUDIT-3, founder 2026-10-01 « make it be
  * 2 slices fix »): her app says what is true about her boutique ═══
@@ -488,8 +490,13 @@ describe('A-06 — a kept boutique change is never silently lost or brought back
     await phrase(screen, 'Phrase hors ligne');
     await fermerK(screen, 1);
     await screen.press('Annuler les changements');
+    // PIN EVOLVED (REDESIGN-R4 R60): her shop's kept changes are asked about first;
+    // « Garder en attente » would keep them, her answer lets them go.
+    expect(screen.shows('Abandonner cet envoi ?')).toBe(true);
+    expect(screen.shows('Les changements de votre boutique')).toBe(true);
+    await screen.press('Abandonner cet envoi');
     await laisser(screen);
-    expect(screen.shows('Annulé. Rien n’a été envoyé.')).toBe(true);
+    expect(screen.shows('Annulé. Cet envoi ne partira pas.')).toBe(true);
     expect(screen.shows('1 envoi attend sur votre téléphone')).toBe(false);
     await surPersonnaliser(screen);
     expect(screen.shows('Phrase hors ligne')).toBe(false);
@@ -497,6 +504,38 @@ describe('A-06 — a kept boutique change is never silently lost or brought back
     etat.v = 'ok';
     await laisser(screen, 6);
     expect(porte.envois.filter((e) => e['tagline'] === 'Phrase hors ligne'), 'only the failed attempt, never a replay').toHaveLength(1);
+    screen.unmount();
+  });
+
+  it('REDESIGN-R4 R60 — a question the send itself closed never comes back by itself over her next kept change', async () => {
+    const porte: Porte = { mode: 'ok', envois: [] };
+    const m = monde(porte);
+    const etat = { v: 'ok' as 'ok' | 'reseau' | 'refus_entete' };
+    wire([porteIdentite(m, porte, etat), ...m.routes]);
+    const screen = await mountApp();
+    await screen.press('Boutique');
+    await laisser(screen);
+    etat.v = 'reseau';
+    await surPersonnaliser(screen);
+    await phrase(screen, 'Phrase hors ligne');
+    await fermerK(screen, 1);
+    await screen.press('Annuler les changements');
+    await laisser(screen, 2);
+    expect(screen.shows('Abandonner cet envoi ?')).toBe(true);
+    // The network is back and her phone comes to the front: the kept change leaves while she reads the question.
+    etat.v = 'ok';
+    const { AppState } = await import('./doubles/react-native');
+    AppState.simuler('active');
+    await laisser(screen, 12);
+    expect(screen.shows('Abandonner cet envoi ?'), 'nothing left to abandon').toBe(false);
+    expect(m.stocke.sf.tagline).toBe('Phrase hors ligne');
+    // A new change, kept with no network: the old question must not open over it.
+    etat.v = 'reseau';
+    await surPersonnaliser(screen);
+    await phrase(screen, 'Deuxième phrase');
+    await laisser(screen);
+    expect(screen.texts().some((x) => x.includes('gardés') && x.includes('téléphone')), JSON.stringify(screen.texts())).toBe(true);
+    expect(screen.shows('Abandonner cet envoi ?'), JSON.stringify(screen.texts())).toBe(false);
     screen.unmount();
   });
 

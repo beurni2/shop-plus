@@ -195,6 +195,12 @@ describe('SESSION-VIE-1 — « Me déconnecter » on her page: the logout rides 
 
     expect(screen.canPress('Me déconnecter')).toBe(true);
     await screen.press('Me déconnecter');
+    // PIN EVOLVED (REDESIGN-R4 R61): the hub's button asks first, and nothing
+    // has left the phone or been forgotten before her answer.
+    expect(screen.shows('Me déconnecter ?')).toBe(true);
+    expect(fils.calls.some((c) => c.path === '/reseller/logout')).toBe(false);
+    expect((await disque()).session).not.toBeNull();
+    await screen.press('Me déconnecter', 1);
     await attendre(screen, DECONNECTEE);
 
     const sortie = fils.calls.find((c) => c.path === '/reseller/logout');
@@ -231,6 +237,7 @@ describe('SESSION-VIE-1 — « Me déconnecter » on her page: the logout rides 
 
     expect(screen.canPress('Me déconnecter')).toBe(true);
     await screen.press('Me déconnecter');
+    await screen.press('Me déconnecter', 1); // PIN EVOLVED (R61): her answer to « Me déconnecter ? »
     await attendre(screen, DECONNECTEE); // reached with the wire still hanging
     expect(fils.calls.some((c) => c.path === '/reseller/logout' && c.auth === `Bearer ${SESSION}`), 'the book was told, riding her session').toBe(true);
     expect((await disque()).session).toBeNull(); // forgotten regardless
