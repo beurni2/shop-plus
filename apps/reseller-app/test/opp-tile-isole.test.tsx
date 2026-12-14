@@ -94,8 +94,8 @@ describe('OppTile — the photograph’s shape is the tile’s own state', () =>
       void n;
       return (
         <>
-          <OppTile item={A} net={1_000} deja={false} actif={true} onOuvrir={onOuvrir} onMesure={onMesure} />
-          <OppTile item={B} net={1_000} deja={false} actif={false} onOuvrir={onOuvrir} onMesure={onMesure} />
+          <OppTile item={A} net={1_000} deja={false} attente={false} actif={true} onOuvrir={onOuvrir} onMesure={onMesure} />
+          <OppTile item={B} net={1_000} deja={false} attente={false} actif={false} onOuvrir={onOuvrir} onMesure={onMesure} />
         </>
       );
     }

@@ -228,9 +228,14 @@ export function PrimaryButton({ label, onPress, disabled }: { label: string; onP
     </Pressable>
   );
 }
-export function SecondaryButton({ label, onPress }: { label: string; onPress: () => void }) {
+export function SecondaryButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
   return (
-    <Pressable style={buttonStyle([styles.buttonBase, styles.buttonSecondary])} onPress={onPress} accessibilityRole="button">
+    <Pressable
+      style={buttonStyle([styles.buttonBase, styles.buttonSecondary, disabled === true && styles.buttonDisabled])}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+    >
       <Text style={styles.buttonSecondaryText}>{label}</Text>
     </Pressable>
   );

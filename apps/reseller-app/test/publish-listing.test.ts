@@ -236,26 +236,22 @@ describe('MONEY-SHAPE-1 item 4 — the toast that could not fail', () => {
 describe('RESELLER-UX-1 — the seven-item founder walk, pinned', () => {
   const app = readFileSync(join(__dirname, '..', 'App.tsx'), 'utf8');
 
-  it('ITEM 4 — a CONFIRMED add lands her on Ma Vitrine, after membership, never before', () => {
+  it('ITEM 4 → R17 — a CONFIRMED add says so on the product, after membership, never before', () => {
     const handler = /const publishListing = useCallback\([\s\S]*?\n  \);/.exec(app)?.[0] ?? '';
     const addIdx = handler.indexOf('vitrineCol.addToVitrine');
-    // PIN EVOLVED (FILE-ATTENTE-1, F-17b): the handler now carries TWO roads to
-    // Ma Vitrine. The CONFIRMED one is the LAST nav and still sits after the
-    // membership write; the KEPT one (a network refusal, the intent deposited
-    // on the phone) sits INSIDE the `!res.ok` block, BEFORE any membership, and
-    // is preceded by the deposit — she lands on a card that says it waits,
-    // never on a membership the service did not confirm.
-    const navIdx = handler.lastIndexOf("toHub('vitrine')");
+    // PIN EVOLVED (REDESIGN-R4 R17/R18, founder card 2026-12-14 « Show
+    // "Produit ajouté" »): no road leaves the product any more. The confirmed
+    // receipt is set AFTER the membership write, the kept road sets none, and
+    // neither navigates — the property ITEM 4 guarded (nothing claims her
+    // shop before the service confirmed) is what is pinned now.
+    const issueIdx = handler.indexOf('setIssueAjout(');
     expect(addIdx).toBeGreaterThan(-1);
-    expect(navIdx).toBeGreaterThan(addIdx); // navigate AFTER the confirmed write
-    const refusIdx = handler.indexOf('if (!res.ok)');
-    const navGarde = handler.indexOf("toHub('vitrine')");
-    expect(navGarde).toBeGreaterThan(refusIdx);
-    expect(navGarde).toBeLessThan(addIdx);
-    expect(handler.slice(refusIdx, navGarde)).toContain("deposer('listing.publish'");
-    expect(handler.slice(refusIdx, navGarde)).not.toContain('addToVitrine');
-    // and the confirmed nav is never on the refusal path — it sits after the !res.ok block
-    expect(refusIdx).toBeLessThan(navIdx);
+    expect(issueIdx).toBeGreaterThan(addIdx);
+    expect(handler).not.toContain("toHub('vitrine')");
+    const refusIdx0 = handler.indexOf('if (!res.ok)');
+    const finRefus = handler.indexOf('vitrineCol.addToVitrine');
+    expect(handler.slice(refusIdx0, finRefus)).toContain("deposer('listing.publish'");
+    expect(handler.slice(refusIdx0, finRefus)).not.toContain('setIssueAjout');
   });
 
   it('ITEM 5 — the share preview reads the LIVE offer: name, client price, net, photo', () => {
@@ -341,7 +337,9 @@ describe('RESELLER-UX-1 — the seven-item founder walk, pinned', () => {
     expect(fiche.length, 'the fiche region is EMPTY — this pin is watching nothing').toBeGreaterThan(200);
     const gagnez = fiche.indexOf("tf('opportunity.gagnez'");
     const base = fiche.indexOf("t('fiche.prix_base')");
-    const cliente = fiche.indexOf("t('fiche.prix_cliente')");
+    // PIN EVOLVED (REDESIGN-R4 R14): the cliente line is named « hors
+    // livraison » on the product page; the order it pins is unchanged.
+    const cliente = fiche.indexOf("t('fiche.prix_cliente_hl')");
     expect(gagnez).toBeGreaterThan(-1);
     expect(gagnez).toBeLessThan(base);
     expect(base).toBeLessThan(cliente);
@@ -353,6 +351,10 @@ describe('RESELLER-UX-1 — the seven-item founder walk, pinned', () => {
     // in `rendu-marge.test.tsx`; this pins the call.
     expect(app).toMatch(/onChange\(snapMarkup\(digits === '' \? 0 : Number\.parseInt\(digits, 10\), cap, 1\)\)/);
     expect(app).toMatch(/<MarkupControl/);
+    // REDESIGN-R4 R16 — on the product page the marge is typed in its sheet,
+    // through the same clamp at the franc and nothing else.
+    const feuille = readFileSync(join(__dirname, '..', 'src/ui/feuille-marge.tsx'), 'utf8');
+    expect(feuille).toMatch(/snapMarkup\(saisie, vue\.cap, 1\)/);
   });
 });
 
@@ -520,7 +522,9 @@ describe('RESELLER-UX-2 — the four-item founder walk, pinned', () => {
     //     phone, the same card in the same column (Loi 5: nothing ranked,
     //     nothing measured). A height-balancing heuristic would be prettier and
     //     would make the same catalogue render differently on two devices.
-    expect(screen).toMatch(/offresFiltrees\.filter\(\(_, i\) => i % 2 === col\)/);
+    // PIN EVOLVED (REDESIGN-R4 R11): the columns split the list she SEES —
+    // after her filters and her search — still by alternating index.
+    expect(screen).toMatch(/offresAffichees\.filter\(\(_, i\) => i % 2 === col\)/);
 
     // 6 · the odd-count ghost spacer is DELETED, not merely unused — it only
     //     ever made sense inside a row.

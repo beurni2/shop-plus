@@ -67,11 +67,17 @@ describe('RAISON-NOMMEE-1 (F-17a) — a refused publication is told in her words
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
     await screen.press('Ajouter à ma vitrine');
-    for (let i = 0; i < 8 && !screen.shows('est gardé sur votre téléphone.'); i += 1) await screen.settle();
+    // PIN EVOLVED again (redesign R18, founder card 2026-12-14 « Show "Produit
+    // ajouté" »): the kept intent is said on the product page itself, in her
+    // words; the waiting card with its cancel is one tap away.
+    for (let i = 0; i < 8 && !screen.shows('Ajout en attente'); i += 1) await screen.settle();
 
     expect(fils.calls.some((c) => c.path === '/listings' && c.method === 'POST')).toBe(true);
-    expect(screen.shows('L’ajout de Bazin riche est gardé sur votre téléphone.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Cet ajout attend le réseau. Il n’est pas encore en ligne et partira tout seul.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.texts().join(' '), 'a wire token is not a sentence (Law 6)').not.toMatch(/offline|http_\d{3}/);
+    await screen.press('Voir dans ma vitrine');
+    await screen.settle();
+    expect(screen.texts().join(' '), 'nor on Ma Vitrine').not.toMatch(/offline|http_\d{3}/);
     expect(screen.canPress('Annuler l’ajout'), 'the way out').toBe(true);
     screen.unmount();
   });
@@ -103,8 +109,12 @@ describe('RAISON-NOMMEE-1 (F-17a) — a refused publication is told in her words
     reponses.status = 500;
     reponses.json = {};
     await screen.press('Ajouter à ma vitrine');
-    for (let i = 0; i < 8 && !screen.shows('est gardé sur votre téléphone.'); i += 1) await screen.settle();
-    expect(screen.shows('L’ajout de Bazin riche est gardé sur votre téléphone.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    // R18: kept, and said on the product page; then the waiting card.
+    for (let i = 0; i < 8 && !screen.shows('Ajout en attente'); i += 1) await screen.settle();
+    expect(screen.shows('Cet ajout attend le réseau. Il n’est pas encore en ligne et partira tout seul.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.texts().join(' ')).not.toMatch(/http_\d{3}/);
+    await screen.press('Voir dans ma vitrine');
+    await screen.settle();
     expect(screen.texts().join(' ')).not.toMatch(/http_\d{3}/);
     expect(screen.shows('En attente d’envoi')).toBe(true);
     expect(fils.calls.filter((c) => c.path === '/listings').length).toBe(2);

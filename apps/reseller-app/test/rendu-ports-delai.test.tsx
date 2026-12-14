@@ -86,9 +86,16 @@ describe('PORTS-DELAI-1 (F-15) — a stalled publish ends, and the primary actio
     // way out is the waiting card's « Annuler l’ajout » on Ma Vitrine, where
     // the kept add lands her. What this pin still owns: the wait ENDS at the
     // ceiling, « Envoi en cours… » is gone, and nothing is claimed as added.
+    // PIN EVOLVED again (redesign R18, founder card 2026-12-14): the kept add
+    // leaves her on the product, which says « Ajout en attente »; « Voir dans
+    // ma vitrine » reaches the waiting card and its cancel.
+    for (let i = 0; i < 8 && !screen.canPress('Voir dans ma vitrine'); i += 1) await screen.settle();
+    expect(screen.shows('Ajout en attente'), 'the product page says it waits').toBe(true);
+    expect(screen.shows('Produit ajouté'), 'never claimed as added').toBe(false);
+    expect(screen.shows('Envoi en cours…')).toBe(false);
+    await screen.press('Voir dans ma vitrine');
     for (let i = 0; i < 8 && !screen.canPress('Annuler l’ajout'); i += 1) await screen.settle();
     expect(screen.canPress('Annuler l’ajout'), 'the way out: the kept intent, with its cancel').toBe(true);
-    expect(screen.shows('Envoi en cours…')).toBe(false);
     // …and NOTHING was recorded as added: no fabricated membership — the card
     // that landed says it WAITS.
     expect(screen.shows('Ce produit est déjà dans votre vitrine.')).toBe(false);

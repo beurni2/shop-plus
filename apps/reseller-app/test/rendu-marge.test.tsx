@@ -107,6 +107,19 @@ async function saisir(screen: Awaited<ReturnType<typeof mountApp>>, montant: str
   await screen.settle();
 }
 
+/**
+ * REDESIGN-R4 R16 — ON THE PRODUCT PAGE the figure is typed in its own sheet
+ * and applied: open « Changer le montant ajouté », type the way a thumb does
+ * (`onChangeText` only — no blur, no submit), press « Appliquer ce montant ».
+ * Ma Vitrine keeps the live field and `saisir()` above.
+ */
+async function saisirFiche(screen: Awaited<ReturnType<typeof mountApp>>, montant: string): Promise<void> {
+  await screen.press('Changer le montant ajouté');
+  await screen.type(montant, 'Vous ajoutez');
+  await screen.press('Appliquer ce montant');
+  await screen.settle();
+}
+
 /** No node may report itself adjustable — that role is the slider's signature. */
 function curseurs(screen: Awaited<ReturnType<typeof mountApp>>): number {
   return screen.tree.root.findAll(
@@ -133,7 +146,7 @@ describe('MARGE-EXACTE — the Opportunité fiche', () => {
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
 
-    await saisir(screen, '750');
+    await saisirFiche(screen, '750');
 
     expect(
       screen.shows(F('10 750')),
@@ -151,12 +164,12 @@ describe('MARGE-EXACTE — the Opportunité fiche', () => {
 
     expect(curseurs(screen), 'a slider is still on the fiche').toBe(0);
     // …and removing it did not take the control with it: an odd figure lands.
-    await saisir(screen, '1250');
+    await saisirFiche(screen, '1250');
     expect(screen.shows(F('11 250')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   });
 
-  it('the CAP still holds on the screen: an over-cap figure lands ON the 25 % ceiling', async () => {
+  it('the CAP still holds on the screen: an over-cap figure is never applied, and the ceiling is named', async () => {
     /**
      * Removing the STEP must not have removed the BOUND. `snapMarkup(_, cap, 1)`
      * still clamps to [0, cap], and this is the only place that fact is driven
@@ -170,9 +183,19 @@ describe('MARGE-EXACTE — the Opportunité fiche', () => {
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
 
-    await saisir(screen, '99999');
-    expect(screen.shows(F('12 500')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    // PIN EVOLVED (REDESIGN-R4 R16): in the sheet an over-cap figure is SAID
+    // and cannot be applied — the bound now refuses instead of clamping
+    // silently, and the page keeps the price she had. At the ceiling it lands.
+    await screen.press('Changer le montant ajouté');
+    await screen.type('99999', 'Vous ajoutez');
+    expect(screen.shows('C’est au-dessus de la limite. Baissez le montant.')).toBe(true);
     expect(screen.shows(`Vous pouvez ajouter jusqu'à ${F('2 500')}`)).toBe(true);
+    expect(screen.shows(F('109 999')), 'a price she cannot apply is shown as if she could').toBe(false);
+    expect(screen.canPress('Appliquer ce montant'), 'an over-cap figure can still be applied').toBe(false);
+    await screen.type('2500', 'Vous ajoutez');
+    await screen.press('Appliquer ce montant');
+    await screen.settle();
+    expect(screen.shows(F('12 500')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   });
 
@@ -188,7 +211,7 @@ describe('MARGE-EXACTE — the Opportunité fiche', () => {
     const screen = await mountApp();
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
-    await saisir(screen, '750');
+    await saisirFiche(screen, '750');
     await screen.press('Ajouter à ma vitrine');
 
     const publie = w.calls.filter((c) => c.method !== 'GET' && c.body !== null && 'markup' in (c.body ?? {}));
@@ -207,6 +230,12 @@ describe('MARGE-EXACTE — the Opportunité fiche', () => {
     const lu = screen.texts().join(' | ');
     expect(lu).toContain('Vous ajoutez');
     expect(lu.toLowerCase(), 'the word he asked to retire is still on the screen').not.toContain('marge');
+    // REDESIGN-R4 R16 — the sheet keeps his word too (the pack's « Votre
+    // marge » is not taken: his 2026-08-15 ruling stands).
+    await screen.press('Changer le montant ajouté');
+    const feuille = screen.texts().join(' | ');
+    expect(feuille).toContain('Ce que vous ajoutez');
+    expect(feuille.toLowerCase(), 'the sheet brought « marge » back').not.toContain('marge');
     screen.unmount();
   });
 });
@@ -306,10 +335,23 @@ describe('CLAVIER-MARGE — the field is inside the keyboard-aware shell, on bot
     const screen = await mountApp();
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
+    // PIN EVOLVED (REDESIGN-R4 R16): the product page's field is in its sheet,
+    // which yields to the keypad by itself — its buttons at the end of that
+    // same scroll, never in a bar the keypad covers.
+    await screen.press('Changer le montant ajouté');
 
-    const { contient } = await conteneurs(screen);
-    expect(contient('KeyboardAvoidingView').length, 'the money card is OUTSIDE any keyboard-aware container')
-      .toBeGreaterThan(0);
+    const { champ, contient } = await conteneurs(screen);
+    // The SHEET's own keyboard-aware view, not the app-wide one around the
+    // page: on a phone the sheet is its own window, which the page's view does
+    // not reach (the Modal double renders inline, so « some ancestor » would
+    // be satisfied by the page's — verifier minor).
+    const feuille = contient('Modal').at(-1);
+    expect(feuille, 'the field is not in the sheet').toBeDefined();
+    const kavDansFeuille = feuille!.findAll(
+      (n) => String(n.type) === 'KeyboardAvoidingView' && n.findAll((x) => x === champ).length > 0,
+      { deep: true },
+    );
+    expect(kavDansFeuille.length, 'the sheet has no keyboard-aware view of its own around the field').toBeGreaterThan(0);
 
     const scrolls = contient('ScrollView');
     expect(scrolls.length, 'the field is not on a scroll surface — it cannot be scrolled clear of the keypad')
@@ -363,6 +405,7 @@ describe('CLAVIER-MARGE — the field is inside the keyboard-aware shell, on bot
     const screen = await mountApp();
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
+    await screen.press('Changer le montant ajouté'); // PIN EVOLVED (R16): the sheet's field
 
     const { champ } = await conteneurs(screen);
     const onFocus = champ.props['onFocus'] as (() => void) | undefined;
@@ -395,7 +438,11 @@ describe('CLAVIER-MARGE — the field is inside the keyboard-aware shell, on bot
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
 
+    // PIN EVOLVED (REDESIGN-R4 R16): the thumb types in the sheet and presses
+    // « Appliquer » with the keypad still up — still no blur, no submit.
+    await screen.press('Changer le montant ajouté');
     await screen.type('750', 'Vous ajoutez');
+    await screen.press('Appliquer ce montant');
     await screen.press('Ajouter à ma vitrine');
 
     const publie = w.calls.filter((c) => c.method !== 'GET' && c.body !== null && 'markup' in (c.body ?? {}));
@@ -417,7 +464,7 @@ describe('CLAVIER-MARGE — the field is inside the keyboard-aware shell, on bot
     const screen = await mountApp();
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
-    await saisir(screen, '750');
+    await saisirFiche(screen, '750');
 
     expect(screen.texts().length, 'the tree died under the keyboard-aware shell').toBeGreaterThan(0);
     expect(screen.canPress('Ajouter à ma vitrine'), 'the primary action is not reachable after typing').toBe(true);
@@ -456,11 +503,11 @@ describe('MARGE-EFFACÉE — removing the figure removes it from the money', () 
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
 
-    await saisir(screen, '5');
+    await saisirFiche(screen, '5');
     // committed: net 1 005 (C 1 000 + M 5) · cliente 10 005
     expect(screen.shows(F('10 005')), `the 5 never landed — on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
 
-    await saisir(screen, ''); // she selects the 5 and deletes it
+    await saisirFiche(screen, ''); // she selects the 5 and deletes it
     expect(
       screen.shows(F('10 005')),
       `the erased 5 is still in the cliente price — on screen: ${JSON.stringify(screen.texts())}`,
@@ -503,12 +550,27 @@ describe('MARGE-EFFACÉE — removing the figure removes it from the money', () 
     await screen.press('Opportunités');
     await screen.press('Bazin riche');
 
-    await saisir(screen, '5');
+    // PIN EVOLVED (REDESIGN-R4 R16): in the sheet the preview follows each
+    // keystroke, and « Appliquer » pressed with the keypad up applies the
+    // erase — the 5 never rides along.
+    await saisirFiche(screen, '5');
+    await screen.press('Changer le montant ajouté');
     await screen.type('', 'Vous ajoutez'); // erase only — no submit, no blur
+    // The sheet's preview (the page behind still holds the applied 5, as it
+    // must until « Appliquer »): read between its title and its button.
+    const lu = screen.texts();
+    const apercu = lu.slice(lu.indexOf('Aperçu de votre choix'), lu.indexOf('Appliquer ce montant'));
+    expect(apercu.length, `no preview on screen: ${JSON.stringify(lu)}`).toBeGreaterThan(2);
+    expect(apercu, 'the preview kept the erased 5').not.toContain(F('10 005'));
+    expect(apercu, 'the preview kept the erased 5 in her gain').not.toContain(F('1 005'));
+    expect(apercu).toContain(F('1 000'));
+    await screen.press('Appliquer ce montant');
+    await screen.settle();
     expect(
       screen.shows(F('10 005')),
       `an un-blurred erase left the 5 committed — on screen: ${JSON.stringify(screen.texts())}`,
     ).toBe(false);
+    expect(screen.shows(F('10 000'))).toBe(true);
     screen.unmount();
   });
 });

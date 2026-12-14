@@ -56,8 +56,11 @@ export const JOURNEY: Record<Screen, readonly Screen[]> = {
   // of the cliente view reachable from Ma vitrine AND from Personnaliser. Both
   // edges go with the screen — a journey map that still names a screen nobody
   // can reach is a map that lies about the app.
-  opportunites: ['fiche'],
-  fiche: ['vitrine'],
+  // REDESIGN-R4 R13 — an empty list for HER rayons (or an empty chosen
+  // rayon) offers « Modifier mes rayons », her rayons leaf; « Retour » brings
+  // her back. R17 — « Partager ce produit » on the added receipt opens Partager.
+  opportunites: ['fiche', 'profil-rayons'],
+  fiche: ['vitrine', 'lien'],
   vitrine: ['lien', 'personnaliser'],
   personnaliser: [],
   lien: ['gains'],
