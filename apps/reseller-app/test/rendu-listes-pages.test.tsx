@@ -94,14 +94,14 @@ async function surMesGains(screen: Screen, total: number): Promise<string> {
   return lu;
 }
 
-/** Home → « Tout voir » → « Mes ventes », until `pret` reads true on what is painted. */
+/** Home → « Toutes mes ventes » → « Mes ventes », until `pret` reads true on what is painted. */
 async function surMesVentes(screen: Screen, pret: (lu: string) => boolean): Promise<string> {
-  for (let i = 0; i < 20 && !screen.canPress('Tout voir'); i += 1) await screen.settle();
-  expect(screen.canPress('Tout voir'), 'home, with the way to « Mes ventes »').toBe(true);
-  await screen.press('Tout voir');
+  for (let i = 0; i < 20 && !screen.canPress('Toutes mes ventes'); i += 1) await screen.settle();
+  expect(screen.canPress('Toutes mes ventes'), 'home, with the way to « Mes ventes »').toBe(true);
+  await screen.press('Toutes mes ventes');
   for (let i = 0; i < 60 && !pret(screen.texts().join(' | ')); i += 1) await screen.settle();
   const lu = screen.texts().join(' | ');
-  expect(screen.canPress('Tout voir'), 'this is « Mes ventes », not home still').toBe(false);
+  expect(screen.canPress('Toutes mes ventes'), 'this is « Mes ventes », not home still').toBe(false);
   return lu;
 }
 
@@ -153,8 +153,8 @@ describe('her sales, a page at a time — every one reaches both screens', () =>
 
     expect(screen.canPress('Retour'), 'the next step is still reachable').toBe(true);
     await screen.press('Retour');
-    for (let i = 0; i < 20 && !screen.canPress('Tout voir'); i += 1) await screen.settle();
-    expect(screen.canPress('Tout voir'), 'back home').toBe(true);
+    for (let i = 0; i < 20 && !screen.canPress('Toutes mes ventes'); i += 1) await screen.settle();
+    expect(screen.canPress('Toutes mes ventes'), 'back home').toBe(true);
     screen.unmount();
   });
 

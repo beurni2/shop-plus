@@ -64,6 +64,13 @@ export interface VentesReelles {
   readonly verification: boolean;
   /** The last session was refused by the feed (401) — a reason to ask the session read, never the verdict. */
   readonly refuse: boolean;
+  /** REDESIGN-R4 R10 — when her sales were last read successfully (ms since
+   *  epoch, this phone's clock), or null before the first good read. */
+  readonly luA: number | null;
+  /** R10 — a refresh she asked for: `echec` keeps the last good list and
+   *  figures on screen (a failed read never turns into zero or a blank). */
+  readonly actualisation: 'repos' | 'en_cours' | 'echec';
+  readonly actualiser: () => Promise<void>;
 }
 
 export function useVentesReelles(store: CodeStore, port: ResellerFeedPort | null = resolveResellerFeed()): VentesReelles {
@@ -73,6 +80,8 @@ export function useVentesReelles(store: CodeStore, port: ResellerFeedPort | null
   const [codePresent, setCodePresent] = useState<boolean | undefined>(undefined);
   const [verification, setVerification] = useState(false);
   const [refuse, setRefuse] = useState(false);
+  const [luA, setLuA] = useState<number | null>(null);
+  const [actualisation, setActualisation] = useState<'repos' | 'en_cours' | 'echec'>('repos');
   /**
    * A monotonic read token. Two reads can be in flight when she retries on a
    * slow connection, and only the NEWEST may write the screen — otherwise a
@@ -82,11 +91,11 @@ export function useVentesReelles(store: CodeStore, port: ResellerFeedPort | null
   const seq = useRef(0);
 
   const lire = useCallback(
-    async (theCode: string, calme = false): Promise<void> => {
+    async (theCode: string, calme = false): Promise<'ok' | 'echec' | 'refus' | 'depasse'> => {
       if (port === null) {
         setVue({ kind: 'not_configured' });
         setGains({ kind: 'non_branche' });
-        return;
+        return 'echec';
       }
       seq.current += 1;
       const mine = seq.current;
@@ -97,14 +106,15 @@ export function useVentesReelles(store: CodeStore, port: ResellerFeedPort | null
         setGains({ kind: 'chargement' });
       }
       const res = await port.mesVentes(theCode);
-      if (mine !== seq.current) return; // a newer read already answered
+      if (mine !== seq.current) return 'depasse'; // a newer read already answered
       if (!res.ok) {
-        // ...and a quiet read that failed changes nothing she sees.
-        if (calme) return;
+        // ...and a quiet read that failed changes nothing she sees. It still
+        // says WHY, so her own refresh can send a refusal to the session road.
+        if (calme) return res.reason === 'unauthorized' ? 'refus' : 'echec';
         setRefuse(res.reason === 'unauthorized');
         setVue(res.reason === 'unauthorized' ? { kind: 'refused' } : { kind: 'unreachable' });
         setGains(res.reason === 'unauthorized' ? { kind: 'refus' } : { kind: 'hors_ligne' });
-        return;
+        return res.reason === 'unauthorized' ? 'refus' : 'echec';
       }
       code.current = theCode;
       setCodePresent(true);
@@ -112,6 +122,10 @@ export function useVentesReelles(store: CodeStore, port: ResellerFeedPort | null
       setVue(vueDesVentes(res.ventes, res.incomplet, res.plafond ?? null));
       // The RAW rows — see `VentesReelles.gains` for why this cannot read `vue`.
       setGains(vueDesGains(res.ventes, res.incomplet, res.plafond ?? null));
+      setLuA(Date.now());
+      // Fresh figures: any earlier « certaines données manquent » is over.
+      setActualisation('repos');
+      return 'ok';
     },
     [port],
   );
@@ -185,6 +199,33 @@ export function useVentesReelles(store: CodeStore, port: ResellerFeedPort | null
     await lire(credential);
   }, [lire, store]);
 
+  /**
+   * REDESIGN-R4 R10 « Actualisons votre activité » — her own refresh. After a
+   * good read it is QUIET: a failure keeps the last good list and figures on
+   * screen (never a zero, never a blank) and says so with the time they were
+   * read. Before any good read there is nothing to keep, so it is the plain
+   * reload, whose failure is the honest « hors ligne » sentence.
+   */
+  const actualiser = useCallback(async (): Promise<void> => {
+    if (code.current === null) {
+      setActualisation('repos');
+      await recharger();
+      return;
+    }
+    setActualisation('en_cours');
+    const r = await lire(code.current, true);
+    if (r === 'depasse') {
+      // A newer read answered first and wrote what she sees; never leave her
+      // on « Mise à jour en cours… » with no button, whatever that read said.
+      setActualisation((a) => (a === 'en_cours' ? 'repos' : a));
+      return;
+    }
+    // A refused session is not « missing data »: the refusal flag asks the
+    // session road (SESSION-VIE-1), as every non-quiet read already does.
+    if (r === 'refus') setRefuse(true);
+    setActualisation(r === 'ok' ? 'repos' : 'echec');
+  }, [lire, recharger]);
+
   const contester = useCallback(
     async (orderId: string, texte: string): Promise<ContestResult> => {
       const theCode = code.current;
@@ -209,5 +250,8 @@ export function useVentesReelles(store: CodeStore, port: ResellerFeedPort | null
     codePresent,
     verification,
     refuse,
+    luA,
+    actualisation,
+    actualiser,
   };
 }

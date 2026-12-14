@@ -280,8 +280,8 @@ describe('one phone, two resellers — an account change is a fresh phone', () =
     await passer(s);
     await seDeconnecter(s);
     await seConnecter(s, 'bintou@example.bf');
-    // With no shop, the accueil header also names « Ma Vitrine »; the dock tab renders second.
-    await s.press('Ma Vitrine', 1);
+    // The dock tab (the R4 home has no header naming « Ma Vitrine » since REDESIGN-R4 phase 2).
+    await s.press('Ma Vitrine');
     await passer(s);
     await s.press('Personnaliser ma boutique');
     await passer(s);

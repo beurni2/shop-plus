@@ -189,14 +189,14 @@ describe('« Mes gains » — delivered, refused and refunded sales, each where 
     await moinsDeMouvement();
     wire(monde([ORDINAIRE, REFUSEE, REMBOURSEE]));
     const screen = await mountApp();
-    for (let i = 0; i < 10 && !screen.canPress('Tout voir'); i += 1) await screen.settle();
+    for (let i = 0; i < 10 && !screen.canPress('Toutes mes ventes'); i += 1) await screen.settle();
     for (let i = 0; i < 25 && !netDeVente(3_000).test(screen.texts().join(' | ')); i += 1) await screen.settle();
     const accueil = screen.texts().join(' | ');
     expect(accueil, `home previews the live sale; on screen: ${JSON.stringify(screen.texts())}`).toMatch(netDeVente(3_000));
     expect(accueil, 'home previews the live sale only').not.toMatch(netDeVente(2_500));
     expect(accueil).not.toMatch(netDeVente(1_500));
-    expect(screen.canPress('Tout voir'), 'the list is reachable from home').toBe(true);
-    await screen.press('Tout voir');
+    expect(screen.canPress('Toutes mes ventes'), 'the list is reachable from home').toBe(true);
+    await screen.press('Toutes mes ventes');
     await attendre(screen, LIGNE_REFUSEES);
     const liste = screen.texts().join(' | ');
     expect(liste, 'the refunded sale, on its own line').toContain(LIGNE_REMBOURSEES);

@@ -23,8 +23,8 @@ export type Screen =
   | 'reput'
   | 'membres'
   // PROFIL-REVENDEUR-1 (founder order 2026-08-25) — her registration data and
-  // her rayons, viewable and editable. A dock hub; the accueil header (her
-  // monogram and shop name) is the in-content road that walks the edge.
+  // her rayons, viewable and editable. A dock hub, reached by its tab
+  // (REDESIGN-R4 phase 2 retired the accueil header that also led here).
   | 'profil'
   // PROFIL-PRO-1 (founder order 2026-09-12: « make it be like a real
   // professional and well structured profile screen ») — the profile is a
@@ -43,8 +43,9 @@ export const START: Screen = 'accueil';
 
 /** Forward edges only — « Retour » pops the stack and is always available. */
 export const JOURNEY: Record<Screen, readonly Screen[]> = {
-  // PROFIL-REVENDEUR-1 — accueil → profil rides the header (monogram + name),
-  // the same gesture every phone she has held uses for « my account ».
+  // accueil → gains and accueil → profil are the hub waypoints the dock's
+  // tabs jump to (toHub): no in-content button walks them since the R4 home
+  // (REDESIGN-R4 phase 2), and they stay so each hub is reachable from START.
   // CERCLE-FERME-1 (founder, 2026-11-26: hide the demo Cercle until it is
   // built) — no edge into the Cercle: its home card is gone with it.
   accueil: ['opportunites', 'gains', 'ventes', 'profil', 'premiere-boutique'],

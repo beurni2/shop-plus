@@ -265,11 +265,15 @@ describe('WO-4.2R visual layer (reseller-app)', () => {
      * exactly that — a row, with NO horizontal padding — and his phone showed
      * « Trouver des produits à vendr ».
      */
-    const cta = /sparkleCta: \{[^}]*\}/.exec(app)?.[0] ?? '';
-    expect(cta, 'the sparkleCta style block must be found').not.toBe('');
-    expect(cta, 'a row makes the label unwrappable').not.toMatch(/flexDirection: 'row'/);
-    expect(cta, 'without horizontal padding the label touches the edge').toMatch(/paddingHorizontal: spacing\.lg/);
-    expect(app).toMatch(/sparkleCtaText: \{[^}]*textAlign: 'center'/);
+    // PIN EVOLVED (REDESIGN-R4 phase 2) — the hand-built hero is gone: the
+    // home's actions are kit buttons, whose box is pinned here instead
+    // (horizontal padding, no row of icon + text).
+    expect(app, 'the retired hero came back').not.toMatch(/sparkleCta/);
+    const kit = read('src/ui/kit.tsx');
+    const base = /buttonBase: \{[^}]*\}/.exec(kit)?.[0] ?? '';
+    expect(base, 'the kit button block must be found').not.toBe('');
+    expect(base, 'a row makes the label unwrappable').not.toMatch(/flexDirection: 'row'/);
+    expect(base, 'without horizontal padding the label touches the edge').toMatch(/paddingHorizontal: spacing\.lg/);
 
     // The zone rides a ROW (`homeSubRow`), where RN's default shrink of 0 would
     // paint a long quartier past the screen edge with no ellipsis — the very
@@ -284,7 +288,9 @@ describe('WO-4.2R visual layer (reseller-app)', () => {
      * Text in a stretch column, which wraps. The first fix removed the wrong
      * one of the two — this pin keeps the truncating slot from coming back.
      */
-    expect(app).toMatch(/<Text style=\{styles\.homeTagline\}>\{t\('accueil\.tagline'\)\}<\/Text>/);
+    // PIN EVOLVED (REDESIGN-R4 phase 2): the line under the greeting is R08's
+    // or R09's, still a plain wrapping Text, never the header's one-line slot.
+    expect(app).toMatch(/<Text style=\{styles\.homeTagline\}>\{t\(premierJour \? 'accueil\.premier_sous' : 'accueil\.sous_titre'\)\}<\/Text>/);
     expect(app, 'the accueil must not feed the one-line header slot').not.toMatch(/subtitle=\{/);
     expect(read('src/ui/kit.tsx'), 'the uncalled subtitle slot is gone with it').not.toMatch(/headerSub/);
   });

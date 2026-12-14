@@ -76,8 +76,11 @@ describe('App.tsx (token expressions) — the five sub-token controls now read t
 
   // DECOUVERTE-RETIREE-1: `vitrineToggle` left with the privée/publique toggle
   // it styled (SP-I05 amended) — four sub-token controls remain.
-  it('toutVoirPill · vitrinePersoBtn · vitrineRetirer · vitrineIconBtn', () => {
-    for (const name of ['toutVoirPill', 'vitrinePersoBtn', 'vitrineRetirer']) {
+  // PIN EVOLVED (REDESIGN-R4 phase 2): `toutVoirPill` left with the old home;
+  // its « Toutes mes ventes » is a kit GhostButton, sized by the kit.
+  it('vitrinePersoBtn · vitrineRetirer · vitrineIconBtn (toutVoirPill retired)', () => {
+    expect(app, 'the retired pill came back').not.toMatch(/toutVoirPill/);
+    for (const name of ['vitrinePersoBtn', 'vitrineRetirer']) {
       expect(bloc(name), `${name} minHeight must be the touch token`).toMatch(/minHeight: touch\.minTargetPx/);
       expect(bloc(name), `${name} still carries a spacing-sum height`).not.toMatch(/(?:min)?[Hh]eight: spacing\./);
     }

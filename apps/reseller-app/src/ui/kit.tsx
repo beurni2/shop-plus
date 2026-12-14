@@ -208,10 +208,11 @@ function buttonStyle(base: StyleProp<ViewStyle>) {
  * plum is the button; the light is a veil over it), so every scan and pin that
  * reads the primary there keeps reading it. The veil ignores touches; the
  * label, rendered after it, sits above it. The host must clip (`overflow:
- * 'hidden'`) so the veil follows the button's own radius. Built ONCE here —
- * the kit's PrimaryButton and the accueil's hero CTA both render it.
+ * 'hidden'`) so the veil follows the button's own radius. Built ONCE here,
+ * for the kit's PrimaryButton (the accueil hero that also rendered it left
+ * with the REDESIGN-R4 phase 2 home, whose filled button is a PrimaryButton).
  */
-export function LumiereBouton() {
+function LumiereBouton() {
   return <LinearGradient pointerEvents="none" colors={[shopColour.onPrimary, shopColour.primary]} style={styles.buttonLumiere} />;
 }
 export function PrimaryButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {

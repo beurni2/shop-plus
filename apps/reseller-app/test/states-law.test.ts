@@ -46,7 +46,9 @@ describe('WO-FP-SHOP states-law — every existing rendered state survives the r
     // …and the screen must actually render whatever title/hint the model chose —
     // a model that decides an empty state nobody paints is not a state.
     expect(app).toMatch(/title=\{t\(ventesReelles\.ecran\.titreKey\)\}/);
-    expect(app).toMatch(/title=\{t\(accueil\.apercuEtatKey\)\}/);
+    // PIN EVOLVED (REDESIGN-R4 phase 2): on the home the state is said inside
+    // the « Ventes à suivre » card (a card inside a card would not read).
+    expect(app).toMatch(/\{t\(accueil\.apercuEtatKey\)\}/);
   });
 
   /**

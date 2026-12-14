@@ -107,8 +107,8 @@ describe('NOM-BOUTIQUE-1 — a refused name is a sentence on her screen, never a
     const screen = await mountApp();
     await screen.settle();
     expect(screen.shows('Créez votre boutique dans « Ma Vitrine ».'), 'the walk must START from the honest absence').toBe(true);
-    // PROFIL-REVENDEUR-1: two controls answer to this label in this state; the dock tab renders second.
-    await screen.press('Ma Vitrine', 1);
+    // The dock tab (the R4 home has no header naming « Ma Vitrine » since REDESIGN-R4 phase 2).
+    await screen.press('Ma Vitrine');
     await screen.settle();
     await screen.press('Personnaliser ma boutique');
     await screen.settle();

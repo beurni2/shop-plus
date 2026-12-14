@@ -62,7 +62,6 @@ import {
   CountUpAmount,
   EmptyState,
   GhostButton,
-  LumiereBouton,
   Overline,
   PrimaryButton,
   ScreenTransition,
@@ -287,6 +286,18 @@ const compteStore = compteStoreSur(expoAccessCodeStore('reseller-compte.v1.txt')
 /** REDESIGN-R4 phase 1 (R07) — her first-shop checklist record, per account,
  *  started at her admission on this phone (src/access/premiere-boutique.ts). */
 const departStore = departStoreSur(expoAccessCodeStore('premiere-boutique.v1.txt'));
+
+/** REDESIGN-R4 R10 — when a read answered, as she reads a clock (« 14 h 05 »),
+ *  with the day too when it was not today: a phone left open overnight must
+ *  not pass yesterday's figures off as this morning's. */
+function quandLu(ms: number): { readonly heure: string; readonly jour: string | null } {
+  const d = new Date(ms);
+  const jour = frenchDate(d.toISOString());
+  return {
+    heure: `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`,
+    jour: jour === frenchDate(new Date().toISOString()) ? null : jour,
+  };
+}
 
 /**
  * MARQUE-MOT-1 (AUDIT-SHOP-2 F-78) — the mark beside her shop's name SAYS ITS
@@ -2174,10 +2185,27 @@ function AppSession({ fin, pile, onFin }: {
   const [codeSaisi, setCodeSaisi] = useState('');
   const ventesReelles = useVentesReelles(accessCodeStore);
   const accueil = ecranAccueil(ventesReelles.gains, ventesReelles.ecran);
+  // REDESIGN-R4 R08 — her first day: the shop read answered with no product
+  // in it (or no shop), AND her sales read answered with nothing at all (no
+  // sale, no held or ended one, nothing unread). Unknown is never « first
+  // day » (R10: a read that did not answer is not a zero): while either read
+  // is in flight, failed, or has no session, the daily home shows.
+  const premierJour =
+    liveStorefront !== undefined &&
+    (liveStorefront === null || liveStorefront.curatedItems.length === 0) &&
+    ventesReelles.ecran.kind === 'vide' &&
+    ventesReelles.ecran.noticeKeys.length === 0;
+  // R10 — the time of the figures she sees: only while her ladder is on screen
+  // (a later read that failed puts a sentence there, and a time beside a
+  // sentence would vouch for figures that are not shown).
+  const luAccueil =
+    ventesReelles.luA !== null && ventesReelles.gains.kind === 'echelle' ? quandLu(ventesReelles.luA) : null;
 
   /* ── RESELLER-ACCOUNTS-1d — the account at the entrance ─────────────────── */
   const compteService = useMemo<CompteServicePort | null>(() => resolveCompteService(), []);
   const [compte, setCompte] = useState<CompteLocal | null | undefined>(undefined);
+  // REDESIGN-R4 R09 — « Bonjour, {nom}. »: the name she typed on her account.
+  const nomSalut = compte?.name.trim() ?? '';
   /**
    * RAYONS-REVENDEUR-1 — her signup selection narrows the feed FIRST; the
    * chips row then lives entirely inside it (« Tout » = all of HER rayons).
@@ -2262,10 +2290,26 @@ function AppSession({ fin, pile, onFin }: {
   const noterPartage = (): void => {
     if (departAElle !== null && !departAElle.partage) ecrireDepart({ ...departAElle, partage: true });
   };
+  /**
+   * REDESIGN-R4 R09 — « Partager ma boutique » from the accueil, with no
+   * product to pick first: the OS sheet with her shop's own link, the same
+   * message the sharing screen sends. Opening the sheet is an intent.
+   */
+  const partagerBoutiqueAccueil = async (): Promise<void> => {
+    if (liveShop === null || liveShop === undefined) return;
+    noterPartage();
+    try {
+      await Share.share({ message: tf('partager.message', { url: boutiqueShareUrl(liveShop.slug) }) });
+    } catch {
+      // best-effort: a declined share sheet is not an error state.
+    }
+  };
   const etapesDepart = etapesBoutique({
     admise: compte?.state === 'active',
     boutique: liveStorefront === undefined ? undefined : liveStorefront === null ? null : { produits: liveStorefront.curatedItems.length },
-    partage: departAElle?.partage === true,
+    // REDESIGN-R4 R08 — « Préparer ma boutique » opens this list for any
+    // account; with no record of hers here, her sharing is unknown.
+    partage: departAElle === null ? undefined : departAElle.partage,
   });
   const suiteDepart = prochaineEtape(etapesDepart);
 
@@ -3076,52 +3120,16 @@ function AppSession({ fin, pile, onFin }: {
       <View style={styles.content}>
         {screen === 'accueil' && (
           <ScrollView style={styles.screenScroll} contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-            {/* ACCUEIL-PRO (founder, 2026-08-17: « remove all mocks … very
-                professional … very simple ») — the header is HER shop or an
-                honest absence. Real initial, real name, her real zone; the
-                vérifié mark ONLY when her shop is live (an unconditional badge
-                is a fake badge). While the read is in flight the row stays
-                empty — brief and honest — and a resolved « no shop yet » says
-                where the shop is created. The demo identity (« Aïcha »,
-                « Gounghin ») and the « Comment ça marche » pill — a control
-                wired to NOTHING since the day it was drawn — are gone. */}
-            {/* PROFIL-REVENDEUR-1 — the header IS the road to her profile (the
-                gesture every phone she has held uses for « my account »), which
-                is what keeps the journey map's accueil → profil edge honest. */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('profil.ouvrir')}
-              onPress={() => go('profil')}
-              style={({ pressed }) => [styles.homeHeader, pressed && styles.pressed]}
-            >
-              <View style={styles.monogram}>
-                {liveStorefront !== null && liveStorefront !== undefined ? (
-                  <Text style={styles.monogramText}>{liveStorefront.name.slice(0, 1).toUpperCase()}</Text>
-                ) : (
-                  <IconVitrine size={dimension.iconSizePx.badge} color={shopColour.deep} />
-                )}
-              </View>
-              <View style={styles.homeHeaderBody}>
-                <Text style={styles.homeTitle} numberOfLines={1}>{t('accueil.home_titre')}</Text>
-                {liveStorefront !== null && liveStorefront !== undefined ? (
-                  <View style={styles.homeSubRow}>
-                    <Text style={styles.homeSubName} numberOfLines={1}>{liveStorefront.name}</Text>
-                    {enLigne === true ? <MarqueEnLigne /> : null}
-                    {liveStorefront.zone !== '' ? (
-                      <Text style={styles.homeSubZone} numberOfLines={1}>{` · ${liveStorefront.zone}`}</Text>
-                    ) : null}
-                  </View>
-                ) : liveStorefront === null ? (
-                  <Text style={styles.homeSubZone}>{t('accueil.sans_boutique')}</Text>
-                ) : null}
-              </View>
-            </Pressable>
+            {/* REDESIGN-R4 R08 / R09 — the greeting names HER, from the name
+                she typed on her account (never a borrowed one; none typed,
+                plain « Bonjour »). The first day (R08: no product in her shop
+                and no sale yet) says what to do first instead of showing an
+                empty money card. */}
+            <Text style={styles.greeting}>
+              {premierJour ? t('accueil.premier_titre') : nomSalut !== '' ? tf('accueil.bonjour_nom', { nom: nomSalut }) : t('accueil.bonjour')}
+            </Text>
+            <Text style={styles.homeTagline}>{t(premierJour ? 'accueil.premier_sous' : 'accueil.sous_titre')}</Text>
 
-            {/* Greeting hero — « Bonjour », plain: the app knows her SHOP, not
-                her first name, and a borrowed name is worse than none. The
-                tagline is said HERE and only here: a plain Text in a stretch
-                column, so it wraps and reads whole (the header's one-line slot
-                could only ever cut it). */}
             {/* EN-LIGNE-1 — her shop is CLOSED to buyers while it is not en
                 ligne: the accueil says so first, with the one way back. */}
             {enLigne === false && liveStorefront !== null && liveStorefront !== undefined ? (
@@ -3131,108 +3139,160 @@ function AppSession({ fin, pile, onFin }: {
                 <SecondaryButton label={t('accueil.hors_ligne_action')} onPress={() => { void remettreEnLigne(); }} />
               </Card>
             ) : null}
-            {/* REDESIGN-R4 phase 1 — R07 is resumable: while her first-shop
-                list has a step left and she has not hidden it, the accueil
-                offers it back. Secondary weight: the accueil keeps its one
-                primary action. Only for an account admitted on this phone. Under
-                the closed-shop card, which the accueil says first. */}
-            {departAElle !== null && !departAElle.masque && suiteDepart !== null ? (
-              <Card>
-                <Text style={styles.cardTitle}>{t('depart.titre')}</Text>
-                <Text style={styles.profilAide}>{tf('depart.carte_compte', { n: String(etapesFaites(etapesDepart)) })}</Text>
-                <SecondaryButton label={t('depart.reprendre')} onPress={() => go('premiere-boutique')} />
-                <GhostButton label={t('depart.masquer')} onPress={() => ecrireDepart({ ...departAElle, masque: true })} />
-              </Card>
-            ) : null}
 
-            <Text style={styles.greeting}>{t('accueil.bonjour')}</Text>
-            <Text style={styles.homeTagline}>{t('accueil.tagline')}</Text>
-
-            {/* ACCUEIL-HONESTY-1 — the ledger cards, from her REAL ladder.
-                Every figure here is a sum of amounts copied off frozen quotes
-                for sales that exist; when there is no honest number the block
-                says a sentence instead of a zero. Which cards appear is
-                derived (`accueil-model.ts`), never chosen. */}
-            {accueil.gains.kind === 'chiffres' ? (
-              <View style={styles.homeStatGrid}>
-                {accueil.gains.cartes.map((c, i) => (
-                  <Card key={c.etat} style={styles.ledgerCard}>
-                    <Overline>{t(c.libelleKey)}</Overline>
-                    <Text style={i === 0 ? styles.ledgerMoney : styles.ledgerMoneyDeep}>{formatFcfa(c.netFcfa)}</Text>
-                    <Text style={styles.ledgerCardSub}>
-                      {c.compteN === undefined ? t(c.compteKey) : tf(c.compteKey, { n: c.compteN })}
-                    </Text>
+            {premierJour ? (
+              <>
+                {/* R08 — her shop to prepare: the one primary action opens her
+                    first-shop list (R07), which gates nothing. */}
+                <Card style={styles.accueilCarte}>
+                  <Text style={styles.cardTitle}>{t('accueil.preparer_titre')}</Text>
+                  {liveStorefront === null ? (
+                    <Text style={styles.ledgerCardSub}>{t('accueil.boutique_a_creer')}</Text>
+                  ) : (
+                    <Text style={styles.ledgerCardSub}>{tf('accueil.boutique_vide', { nom: liveStorefront?.name ?? '' })}</Text>
+                  )}
+                  <PrimaryButton label={t('accueil.preparer')} onPress={() => go('premiere-boutique')} />
+                </Card>
+                <Card style={styles.accueilCarte}>
+                  <Text style={styles.cardTitle}>{t('accueil.premiers_produits')}</Text>
+                  <Text style={styles.ledgerCardSub}>{t('accueil.premiers_produits_texte')}</Text>
+                  <SecondaryButton label={t('accueil.explorer')} onPress={() => go('opportunites')} />
+                </Card>
+                <Card style={styles.accueilCarte}>
+                  <Text style={styles.cardTitle}>{t('accueil.comment_titre')}</Text>
+                  {(['accueil.comment_1', 'accueil.comment_2', 'accueil.comment_3'] as const).map((k) => (
+                    <Text key={k} style={styles.ledgerCardSub}>{t(k)}</Text>
+                  ))}
+                </Card>
+              </>
+            ) : (
+              <>
+                {/* R09 — her shop first: its real name, its real state, and
+                    « Partager ma boutique » with no product to pick. While the
+                    read is in flight the card waits; a shop that is closed has
+                    no share button (the card above brings it back first). */}
+                {liveStorefront !== undefined ? (
+                  <Card style={styles.accueilCarte}>
+                    {liveStorefront !== null ? (
+                      <>
+                        <Text style={styles.cardTitle} numberOfLines={2}>{liveStorefront.name}</Text>
+                        <View style={styles.homeSubRow}>
+                          {enLigne === true ? <MarqueEnLigne /> : null}
+                          {liveStorefront.zone !== '' ? (
+                            <Text style={styles.homeSubZone} numberOfLines={1}>{liveStorefront.zone}</Text>
+                          ) : null}
+                        </View>
+                        {liveShop !== null && liveShop !== undefined && enLigne !== false ? (
+                          <PrimaryButton label={t('accueil.partager_boutique')} onPress={() => { void partagerBoutiqueAccueil(); }} />
+                        ) : null}
+                      </>
+                    ) : (
+                      <Text style={styles.ledgerCardSub}>{t('accueil.sans_boutique')}</Text>
+                    )}
                   </Card>
-                ))}
-              </View>
-            ) : (
-              <Card style={styles.ledgerSilence}>
-                <Text style={styles.cardTitle}>{t(accueil.gains.titreKey)}</Text>
-                {/* ACCESS-GATE-1 — no button to a code door, because there is
-                    no code door inside the app any more. The sentence is the
-                    whole card. */}
-                <Text style={styles.ledgerCardSub}>{t(accueil.gains.texteKey)}</Text>
-              </Card>
+                ) : null}
+                {/* REDESIGN-R4 phase 1 — R07 is resumable: while her first-shop
+                    list has a step left and she has not hidden it, the accueil
+                    offers it back. Secondary weight. Only for an account admitted
+                    on this phone. Under the closed-shop card, which the accueil
+                    says first. */}
+                {departAElle !== null && !departAElle.masque && suiteDepart !== null ? (
+                  <Card>
+                    <Text style={styles.cardTitle}>{t('depart.titre')}</Text>
+                    <Text style={styles.profilAide}>{tf('depart.carte_compte', { n: String(etapesFaites(etapesDepart)) })}</Text>
+                    <SecondaryButton label={t('depart.reprendre')} onPress={() => go('premiere-boutique')} />
+                    <GhostButton label={t('depart.masquer')} onPress={() => ecrireDepart({ ...departAElle, masque: true })} />
+                  </Card>
+                ) : null}
+
+                {/* R10 — a refresh she asked for that did not answer: the
+                    figures below are the last ones read, said with their time,
+                    never replaced by a zero or a blank. Said only while those
+                    figures ARE on screen (her ladder), never over a sentence. */}
+                {luAccueil !== null && ventesReelles.actualisation === 'echec' ? (
+                  <View style={styles.departNote}>
+                    <Text style={styles.departNoteTexte}>{t('accueil.manque_titre')}</Text>
+                    <Text style={styles.ledgerCardSub}>
+                      {luAccueil.jour === null
+                        ? tf('accueil.manque_texte', { heure: luAccueil.heure })
+                        : tf('accueil.manque_texte_le', { jour: luAccueil.jour, heure: luAccueil.heure })}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {/* ACCUEIL-HONESTY-1 — HER sales, or the feed's own honest
+                    sentence; the same net-first row « Mes ventes » paints. */}
+                <Card style={styles.accueilCarte}>
+                  <Text style={styles.cardTitle}>{t('accueil.ventes_suivre')}</Text>
+                  {accueil.apercuEtatKey !== undefined ? (
+                    <>
+                      <Text style={styles.ledgerCardSub}>{t(accueil.apercuEtatKey)}</Text>
+                      {accueil.apercuHintKey !== undefined ? <Text style={styles.ledgerCardSub}>{t(accueil.apercuHintKey)}</Text> : null}
+                    </>
+                  ) : (
+                    accueil.apercu.map((ligne) => (
+                      <Pressable key={ligne.orderId} style={({ pressed }) => [styles.homeSaleRow, pressed && styles.pressed]} onPress={() => go('ventes')} accessibilityRole="button">
+                        <View style={styles.artTile}>
+                          <View style={styles.artTileStripe} />
+                        </View>
+                        <View style={styles.homeSaleBody}>
+                          <Text style={styles.homeSaleTitle} numberOfLines={1}>
+                            {tf('ventes.net_ligne', { amount: formatFcfa(ligne.netFcfa) })}
+                          </Text>
+                          <StatusChip tone="ink" label={t(ligne.etatKey)} />
+                        </View>
+                      </Pressable>
+                    ))
+                  )}
+                  <GhostButton label={t('accueil.toutes_ventes')} onPress={() => go('ventes')} />
+                </Card>
+
+                {/* R09 — her gains are a supporting fact under her sales: each
+                    state named, from her REAL ladder (accueil-model.ts), never
+                    one running total; no honest number ⇒ the sentence. */}
+                <Card style={styles.accueilCarte}>
+                  <Text style={styles.cardTitle}>{t('accueil.gains_titre')}</Text>
+                  {accueil.gains.kind === 'chiffres' ? (
+                    accueil.gains.cartes.map((c) => (
+                      <View key={c.etat} style={styles.accueilGainRang}>
+                        <View style={styles.homeSaleBody}>
+                          <Text style={styles.accueilGainLibelle}>{t(c.libelleKey)}</Text>
+                          <Text style={styles.ledgerCardSub}>
+                            {c.compteN === undefined ? t(c.compteKey) : tf(c.compteKey, { n: c.compteN })}
+                          </Text>
+                        </View>
+                        <Text style={styles.accueilGainMontant}>{formatFcfa(c.netFcfa)}</Text>
+                      </View>
+                    ))
+                  ) : (
+                    <>
+                      <Text style={styles.accueilGainLibelle}>{t(accueil.gains.titreKey)}</Text>
+                      <Text style={styles.ledgerCardSub}>{t(accueil.gains.texteKey)}</Text>
+                    </>
+                  )}
+                  {luAccueil !== null && ventesReelles.actualisation !== 'echec' ? (
+                    <Text style={styles.profilAide}>
+                      {luAccueil.jour === null
+                        ? tf('accueil.lu_a', { heure: luAccueil.heure })
+                        : tf('accueil.lu_le', { jour: luAccueil.jour, heure: luAccueil.heure })}
+                    </Text>
+                  ) : null}
+                </Card>
+
+                {/* R10 — her own refresh (the pack's principal task for this
+                    state): once her sales have been read, or when the first
+                    read was lost to the network. After a good read it is quiet
+                    and keeps what she sees if it fails. A refused session or a
+                    phone with no session goes through the session road. */}
+                {ventesReelles.actualisation === 'en_cours' ? (
+                  <Text style={styles.noteLine}>{t('accueil.actualisation')}</Text>
+                ) : ventesReelles.luA !== null || ventesReelles.gains.kind === 'hors_ligne' ? (
+                  <GhostButton label={t('accueil.actualiser')} onPress={() => { void ventesReelles.actualiser(); }} />
+                ) : null}
+
+                <SecondaryButton label={t('accueil.explorer')} onPress={() => go('opportunites')} />
+              </>
             )}
-
-            {/* Primary CTA (founder, 2026-08-17: « the end is cut … remove the
-                little cube »). The label now stands alone in a padded, centred
-                box — the kit's own button geometry — so a long French sentence
-                wraps inside the button instead of running past its edge. */}
-            <Pressable style={({ pressed }) => [styles.sparkleCta, pressed && styles.pressed]} onPress={() => go('opportunites')} accessibilityRole="button">
-              {/* The kit's top-light (founder 2026-09-05: « make the hero match ») —
-                  the same veil every PrimaryButton carries; sparkleCta clips it. */}
-              <LumiereBouton />
-              <Text style={styles.sparkleCtaText}>{t('accueil.cta_trouver')}</Text>
-            </Pressable>
-
-            {/* Section head — « Ventes en cours » caps + « Tout voir » pill */}
-            <View style={styles.homeSectionHead}>
-              <Overline>{t('accueil.ventes_en_cours')}</Overline>
-              <Pressable style={({ pressed }) => [styles.toutVoirPill, pressed && styles.pressed]} onPress={() => go('ventes')} accessibilityRole="button">
-                <Text style={styles.toutVoirText}>{t('accueil.tout_voir')}</Text>
-              </Pressable>
-            </View>
-
-            {/* ACCUEIL-HONESTY-1 — HER sales, or the feed's own honest sentence.
-                These rows used to come from `ventesListModel()` over DEMO_SALES
-                and named customers who are not hers. A reseller surface has
-                never seen a buyer's name and does not start now (SP-I03), so
-                the row is net-first with its state chip — the same shape « Mes
-                ventes » paints, because it is the same row. */}
-            {accueil.apercuEtatKey !== undefined ? (
-              <EmptyState
-                glyph={<IconVitrine size={dimension.iconSizePx.emptyState} color={sharedColour.sub} />}
-                title={t(accueil.apercuEtatKey)}
-                {...(accueil.apercuHintKey === undefined ? {} : { hint: t(accueil.apercuHintKey) })}
-              />
-            ) : (
-              <View style={styles.homeSalesList}>
-                {accueil.apercu.map((ligne) => (
-                  <Pressable key={ligne.orderId} style={({ pressed }) => [styles.homeSaleRow, pressed && styles.pressed]} onPress={() => go('ventes')} accessibilityRole="button">
-                    <View style={styles.artTile}>
-                      <View style={styles.artTileStripe} />
-                    </View>
-                    <View style={styles.homeSaleBody}>
-                      <Text style={styles.homeSaleTitle} numberOfLines={1}>
-                        {tf('ventes.net_ligne', { amount: formatFcfa(ligne.netFcfa) })}
-                      </Text>
-                      {/* The state sits UNDER her net, never beside it: a long
-                          state (« Livraison payée — l'article se paie à la
-                          porte ») beside it took the net's whole width on a
-                          360 dp phone. */}
-                      <StatusChip tone="ink" label={t(ligne.etatKey)} />
-                    </View>
-                  </Pressable>
-                ))}
-                <Text style={styles.noteLine}>{t('accueil.apercu_suite')}</Text>
-              </View>
-            )}
-
-            {/* Astuce — the rose tip card (net before you share) */}
-            <View style={styles.astuceCard}>
-              <Text style={styles.astuceText}>{t('accueil.astuce')}</Text>
-            </View>
           </ScrollView>
         )}
 
@@ -4356,7 +4416,6 @@ const styles = StyleSheet.create({
   },
   // ── ACCUEIL frame (planche L54–110) — sizes snap to the v2 type scale (token fidelity). ──
   pressed: { opacity: interaction.pressedOpacity, transform: [{ scale: interaction.pressScale }] },
-  homeHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   monogram: {
     width: spacing.xl + spacing.lg,
     height: spacing.xl + spacing.lg,
@@ -4367,8 +4426,6 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   monogramText: { color: shopColour.onPrimary, fontFamily: DISPLAY_FAMILY, fontSize: rmax(t2.scale.row.size), fontWeight: w(t2.scale.view.wght) },
-  homeHeaderBody: { flex: 1, minWidth: 0 },
-  homeTitle: { color: sharedColour.ink, fontFamily: DISPLAY_FAMILY, fontSize: rmax(t2.scale.view.size), fontWeight: w(t2.scale.view.wght) },
   homeSubRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   enLigne: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 0 },
   enLigneMot: { color: shopColour.primary, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.pill.size), fontWeight: w(t2.scale.pill.wght) },
@@ -4378,8 +4435,6 @@ const styles = StyleSheet.create({
   homeSubZone: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size), flexShrink: 1 },
   greeting: { color: sharedColour.ink, fontFamily: DISPLAY_FAMILY, fontSize: t2.scale.screen.size, fontWeight: w(t2.scale.screen.wght) },
   homeTagline: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size) },
-  homeStatGrid: { flexDirection: 'row', gap: spacing.md },
-  ledgerCard: { flex: 1 },
   // ACCESS-GATE-1 — the entrance. Generous, centred, nothing else on it.
   accesEcran: { flex: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.xxl, gap: spacing.md },
   accesTitre: { color: sharedColour.ink, fontFamily: DISPLAY_FAMILY, fontSize: t2.scale.screen.size, fontWeight: w(t2.scale.screen.wght) },
@@ -4435,41 +4490,16 @@ const styles = StyleSheet.create({
   confianceRangee: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
   confianceTexte: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size) },
   codeInput: { minHeight: dimension.controlHeightPx.primaryButton, borderWidth: interaction.hairline.medium, borderColor: sharedColour.hairlineInput, borderRadius: rmax(radius.buttonSecondary), paddingHorizontal: spacing.lg, color: sharedColour.ink, fontFamily: DISPLAY_FAMILY, fontSize: rmax(t2.scale.view.size), fontWeight: w(t2.scale.view.wght), letterSpacing: rmax(t2.scale.view.size) * CAPS_TRACK, backgroundColor: sharedColour.paper, fontVariant: ['tabular-nums'] },
-  // ACCUEIL-HONESTY-1 — the no-figure block. Full width because it replaces
-  // BOTH cards: half a grid with one card in it would read as a figure that
-  // failed to load, which is the opposite of what it says.
+  // EN-LIGNE-1 — the closed-shop card on the accueil (it was ACCUEIL-HONESTY-1's
+  // no-figure block until the R4 home put her gains in their own card).
   ledgerSilence: { gap: spacing.xs, alignItems: 'flex-start' },
-  ledgerMoneyDeep: { color: shopColour.deep, fontFamily: DISPLAY_FAMILY, fontSize: t2.scale.cardMoney.size, fontWeight: w(t2.scale.cardMoney.wght), fontVariant: ['tabular-nums'] },
-  ledgerMoney: { color: sharedColour.ink, fontFamily: DISPLAY_FAMILY, fontSize: t2.scale.cardMoney.size, fontWeight: w(t2.scale.cardMoney.wght), fontVariant: ['tabular-nums'] },
+  // REDESIGN-R4 R08/R09 — the accueil's cards: one subject each, the card's
+  // own content gap, the button filling the card's width.
+  accueilCarte: { gap: spacing.sm },
+  accueilGainRang: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: touch.minTargetPx },
+  accueilGainLibelle: { color: sharedColour.ink, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.body.size), fontWeight: w(t2.scale.row.wght) },
+  accueilGainMontant: { color: sharedColour.ink, fontFamily: DISPLAY_FAMILY, fontSize: rmax(t2.scale.row.size), fontWeight: w(t2.scale.row.wght), fontVariant: ['tabular-nums'] },
   ledgerCardSub: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: t2.scale.pill.size },
-  // CTA-ENTIÈRE — the kit's `buttonBase` geometry (plus its own vertical
-  // padding and fill): centred, PADDED,
-  // and NOT a row. As a row with no horizontal padding, the label (flexShrink
-  // defaults to 0 in RN) could neither shrink nor wrap and was clipped
-  // mid-word at the button's edge — the founder's « the end is cut ».
-  sparkleCta: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    minHeight: touch.minTargetPx + spacing.sm,
-    borderRadius: radius.button,
-    backgroundColor: shopColour.primary,
-    overflow: 'hidden',
-  },
-  sparkleCtaText: { color: shopColour.onPrimary, fontFamily: DISPLAY_FAMILY, fontSize: rmax(t2.scale.row.size), fontWeight: w(t2.scale.row.wght), textAlign: 'center' },
-  homeSectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.sm },
-  toutVoirPill: {
-    minHeight: touch.minTargetPx,
-    borderRadius: radius.pill,
-    borderWidth: interaction.hairline.thin,
-    borderColor: sharedColour.hairlineStrong,
-    backgroundColor: sharedColour.card,
-    paddingHorizontal: spacing.md,
-    justifyContent: 'center',
-  },
-  toutVoirText: { color: sharedColour.ink, fontFamily: TEXT_FAMILY_BOLD, fontSize: t2.scale.pill.size, fontWeight: w(t2.scale.pill.wght) },
-  homeSalesList: { gap: spacing.sm },
   homeSaleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -4636,8 +4666,6 @@ const styles = StyleSheet.create({
   rowChosen: { borderColor: shopColour.primary, borderWidth: interaction.hairline.strong },
   // « Les problèmes d'abord » (frame L281) — the danger border on a problem row.
   rowProbleme: { borderColor: sharedColour.dangerBorder, borderWidth: interaction.hairline.strong },
-  astuceCard: { backgroundColor: shopColour.soft, borderRadius: radius.tile, padding: spacing.lg },
-  astuceText: { color: shopColour.deep, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size) },
   // ── PARTAGER frame (planche L193–236) — the hero share-card ──
   // PARTAGER art heights per format (planche §4 L74): card 150 · story 250 · affiche 190.
   shareHero: {

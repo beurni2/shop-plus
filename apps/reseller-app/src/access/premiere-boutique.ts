@@ -13,8 +13,10 @@
  *
  * THE RECORD IS PER ACCOUNT AND STARTS AT HER ADMISSION ON THIS PHONE. An
  * account admitted before this screen existed, or on another phone, has no
- * record, so it is never offered the list: no new gate, and no checklist
- * claiming steps it has no way to know.
+ * record: the list never opens by itself for it and the home never offers
+ * « Reprendre ». Since REDESIGN-R4 phase 2 her first-day home (R08) opens the
+ * list for any account through « Préparer ma boutique »; with no record, the
+ * one step only this phone can know (sharing) reads « À vérifier ».
  */
 
 /** What this phone remembers, beside the compte file. Never a credential. */
@@ -70,7 +72,9 @@ export interface Etape {
 export function etapesBoutique(f: {
   readonly admise: boolean;
   readonly boutique: { readonly produits: number } | null | undefined;
-  readonly partage: boolean;
+  /** `undefined`: no record of hers on this phone, so whether she shared
+   *  is unknown (« À vérifier », never « À faire »). */
+  readonly partage: boolean | undefined;
 }): readonly Etape[] {
   const perso: EtatEtape = f.boutique === undefined ? 'a_verifier' : f.boutique === null ? 'a_faire' : 'confirme';
   const produit: EtatEtape =
@@ -80,7 +84,7 @@ export function etapesBoutique(f: {
     { cle: 'acces', etat: f.admise ? 'confirme' : 'a_verifier' },
     { cle: 'perso', etat: perso },
     { cle: 'produit', etat: produit },
-    { cle: 'partage', etat: f.partage ? 'lance' : 'a_faire' },
+    { cle: 'partage', etat: f.partage === undefined ? 'a_verifier' : f.partage ? 'lance' : 'a_faire' },
   ];
 }
 

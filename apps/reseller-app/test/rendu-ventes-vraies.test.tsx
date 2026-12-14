@@ -107,19 +107,19 @@ const combien = (lu: string, mot: string): number => lu.split(mot).length - 1;
 
 /** Home, with her sales preview painted (its row carrying this net). */
 async function surAccueil(screen: Screen, ancre: RegExp): Promise<string> {
-  for (let i = 0; i < 25 && !(screen.canPress('Tout voir') && ancre.test(screen.texts().join(' | '))); i += 1) await screen.settle();
+  for (let i = 0; i < 25 && !(screen.canPress('Toutes mes ventes') && ancre.test(screen.texts().join(' | '))); i += 1) await screen.settle();
   const lu = screen.texts().join(' | ');
-  expect(screen.canPress('Tout voir'), `home, with the way to « Mes ventes »; on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+  expect(screen.canPress('Toutes mes ventes'), `home, with the way to « Mes ventes »; on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
   expect(lu, 'the preview is painted').toMatch(ancre);
   return lu;
 }
 
-/** « Tout voir » → « Mes ventes », its list painted (its row carrying this net). */
+/** « Toutes mes ventes » → « Mes ventes », its list painted (its row carrying this net). */
 async function surMesVentes(screen: Screen, ancre: RegExp): Promise<string> {
-  await screen.press('Tout voir');
-  for (let i = 0; i < 25 && !(!screen.canPress('Tout voir') && ancre.test(screen.texts().join(' | '))); i += 1) await screen.settle();
+  await screen.press('Toutes mes ventes');
+  for (let i = 0; i < 25 && !(!screen.canPress('Toutes mes ventes') && ancre.test(screen.texts().join(' | '))); i += 1) await screen.settle();
   const lu = screen.texts().join(' | ');
-  expect(screen.canPress('Tout voir'), 'this is « Mes ventes », not home still').toBe(false);
+  expect(screen.canPress('Toutes mes ventes'), 'this is « Mes ventes », not home still').toBe(false);
   expect(lu, `the list is painted; on screen: ${JSON.stringify(screen.texts())}`).toMatch(ancre);
   return lu;
 }

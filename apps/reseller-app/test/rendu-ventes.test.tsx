@@ -17,7 +17,7 @@ import { JOURNEY } from '../src/journey';
  * invents a client is worse. Both are gone, and — SEMENCE-DEMO-RETIRÉE
  * (founder, 2026-09-11) — so is the demo seed they grew from. These walks read
  * the MOUNTED tree, on the two phones that exist:
- *   1. HER phone — an admitted reseller with her session on disk: « Tout voir »
+ *   1. HER phone — an admitted reseller with her session on disk: « Toutes mes ventes »
  *      opens « Mes ventes », the list carries her REAL sale from the feed (the
  *      net line, nothing else), none of the demo bytes, and « Retour » lands home;
  *   2. a phone with NO account yet — the list says so (« Pas encore reliée à
@@ -110,21 +110,21 @@ afterEach(() => {
 });
 
 describe('VENTE-DETAIL-RETIRÉ (F-42) · SEMENCE-DEMO-RETIRÉE — « Mes ventes » stands on its own, with no demo sale behind it', () => {
-  it('HER phone: « Tout voir » opens the list with her REAL sale — the net line, the state, none of the demo bytes — and « Retour » lands home', async () => {
+  it('HER phone: « Toutes mes ventes » opens the list with her REAL sale — the net line, the state, none of the demo bytes — and « Retour » lands home', async () => {
     process.env['EXPO_PUBLIC_ACCESS_GATE'] = 'on';
     await seedAdmise();
     const fils = wire(routesAdmise);
     const screen = await mountApp();
-    for (let i = 0; i < 10 && !screen.canPress('Tout voir'); i += 1) await screen.settle();
+    for (let i = 0; i < 10 && !screen.canPress('Toutes mes ventes'); i += 1) await screen.settle();
     // The Awa here is HER name (the seeded compte), not the demo client's —
     // so the demo-byte sweep below starts once her name is accounted for.
     expect(screen.texts().join(' | '), 'the app shell opened on her session').toContain('Bonjour');
-    await screen.press('Tout voir');
+    await screen.press('Toutes mes ventes');
     await attendre(screen, NET_LIGNE);
     const lu = screen.texts().join(' | ');
     expect(lu).toContain('Mes ventes');
     // The LIST's own footer — the accueil also carries her row and the net
-    // line, so this is what proves « Tout voir » opened the list itself.
+    // line, so this is what proves « Toutes mes ventes » opened the list itself.
     expect(lu, 'the list opened, not the accueil').toContain('La suite (route, livraison) arrive avec Séra.');
     expect(lu, 'the operator-confirmed state, by name').toContain('PAYÉE');
     expect(lu, 'a linked phone never sees the no-account sentence').not.toContain(PAS_RELIEE);
@@ -142,7 +142,7 @@ describe('VENTE-DETAIL-RETIRÉ (F-42) · SEMENCE-DEMO-RETIRÉE — « Mes ventes
     const screen = await mountApp();
     await screen.settle();
     expect(screen.texts().join(' | ')).toContain('Bonjour');
-    await screen.press('Tout voir');
+    await screen.press('Toutes mes ventes');
     await screen.settle();
     const lu = screen.texts().join(' | ');
     expect(lu, `the list mounted — on screen: ${lu.slice(0, 400)}`).toContain('Mes ventes');
@@ -184,8 +184,8 @@ describe('VIE-PRIVEE-ACHETEUSE — « Mes ventes » lists every sale, though no 
       (path) => (path === '/reseller/ventes' ? { status: 200, json: { ok: true, ventes, incomplet: false } } : null),
     ]);
     const screen = await mountApp();
-    for (let i = 0; i < 10 && !screen.canPress('Tout voir'); i += 1) await screen.settle();
-    await screen.press('Tout voir');
+    for (let i = 0; i < 10 && !screen.canPress('Toutes mes ventes'); i += 1) await screen.settle();
+    await screen.press('Toutes mes ventes');
     await attendre(screen, NET_LIGNE);
     const second = NET_LIGNE.replace('2', '1').replace('500', '800');
     await attendre(screen, second);

@@ -40,6 +40,7 @@ const PAS_RELIEE = 'Pas encore reliée à votre compte';
 const HORS_LIGNE = "Vos ventes n'ont pas pu être lues.";
 const VIDE = 'Aucune vente en cours.';
 const RELOAD = 'Lecture de vos ventes';
+const PREMIER_JOUR = 'Bienvenue dans Shop+';
 
 const routesCommunes: Route[] = [
   (path) => (path === '/supply-projections' ? { status: 200, json: { offers: [], diagnostic: { status: 'ok', refusals: [] } } } : null),
@@ -84,8 +85,8 @@ describe('PORTE-VENTES-1 — an ACTIVE phone with its session on disk never read
       (path) => (path === '/reseller/ventes' ? (livreDebout ? { status: 200, json: { ok: true, ventes: [], incomplet: false } } : { status: 503, json: { ok: false, reason: 'down' } }) : null),
     ]);
     const screen = await mountApp();
-    for (let i = 0; i < 10 && !screen.canPress('Tout voir'); i += 1) await screen.settle();
-    await screen.press('Tout voir');
+    for (let i = 0; i < 10 && !screen.canPress('Toutes mes ventes'); i += 1) await screen.settle();
+    await screen.press('Toutes mes ventes');
     await attendre(screen, HORS_LIGNE);
     expect(lecturesVentes(fils), 'the launch read rode her session').toBe(1);
     expect(screen.canPress(RELOAD), `the reload button; on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -101,7 +102,7 @@ describe('PORTE-VENTES-1 — an ACTIVE phone with its session on disk never read
     screen.unmount();
   });
 
-  it('ROAD B: signup → admission in ONE app session → « Tout voir » shows her (empty) list — the feed was read with the session on disk, never « pas encore reliée »', async () => {
+  it('ROAD B: signup → admission in ONE app session → her first-day home: the feed was read with the session on disk, never « pas encore reliée »', async () => {
     const fils = wire([
       ...routesCommunes,
       (path, body) =>
@@ -123,26 +124,29 @@ describe('PORTE-VENTES-1 — an ACTIVE phone with its session on disk never read
     await screen.type(CODE, "Votre code d'accès");
     await screen.press('Valider mon accès');
     await passerLeDepart(screen);
-    for (let i = 0; i < 10 && !screen.canPress('Tout voir'); i += 1) await screen.settle();
     expect(screen.canPress('Opportunités'), 'the app shell opened').toBe(true);
-    await screen.press('Tout voir');
-    await attendre(screen, VIDE);
+    // PIN EVOLVED (REDESIGN-R4 phase 2, R08) — a new reseller with no product
+    // and no sale lands on her FIRST-DAY home, which has no sales card: the
+    // first day only shows once her sales read ANSWERED empty, so it is itself
+    // the proof the feed was read with the session. Before the fix this phone
+    // stayed « pas encore reliée », which is the daily home with that sentence.
+    await attendre(screen, PREMIER_JOUR);
     const lu = screen.texts().join(' | ');
-    expect(lu, `Mes ventes after admission: ${lu.slice(0, 600)}`).not.toContain(PAS_RELIEE);
+    expect(lu, `the home after admission: ${lu.slice(0, 600)}`).not.toContain(PAS_RELIEE);
     expect(fils.calls.some((c) => c.path === '/reseller/ventes' && c.auth === `Bearer ${SESSION}`), 'her feed was read with the session on disk').toBe(true);
     screen.unmount();
   });
 
-  it('CONTROL — the same admitted phone RELAUNCHED reads the feed at mount and shows the honest empty state', async () => {
+  it('CONTROL — the same admitted phone RELAUNCHED reads the feed at mount and shows her first-day home', async () => {
     await seedAdmise();
     const fils = wire([
       ...routesCommunes,
       (path) => (path === '/reseller/ventes' ? { status: 200, json: { ok: true, ventes: [], incomplet: false } } : null),
     ]);
     const screen = await mountApp();
-    for (let i = 0; i < 10 && !screen.canPress('Tout voir'); i += 1) await screen.settle();
-    await screen.press('Tout voir');
-    await attendre(screen, VIDE);
+    // PIN EVOLVED (REDESIGN-R4 phase 2, R08) — as in ROAD B: no product, no
+    // sale, and a read that answered, so the first-day home shows.
+    await attendre(screen, PREMIER_JOUR);
     expect(fils.calls.some((c) => c.path === '/reseller/ventes' && c.auth === `Bearer ${SESSION}`)).toBe(true);
     expect(screen.texts().join(' | ')).not.toContain(PAS_RELIEE);
     screen.unmount();
