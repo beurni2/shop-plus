@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { shopPlusTheme as theme } from '@platform/ui-tokens/legacy';
+import { shopR4Colour } from '@platform/ui-tokens/shop-r4';
 
 // DoD: "reseller shell + PWA shell boot with ui-tokens theme shop-plus".
 // This drives the real built PWA in a real Chromium.
@@ -14,15 +15,20 @@ function hexToRgb(hex: string): string {
 
 test('the PWA shell boots on the shop-plus theme, the honest card as root', async ({ page }) => {
   // RACINE-HONNETE-1 (AUDIT-SHOP-2 F-19) — the root is the card that takes her
-  // seller's link, never the demo directory. GRAND TEINT: quiet ink wordmark on
-  // warm paper.
+  // seller's link, never the demo directory.
   await page.goto('/');
   await expect(page).toHaveTitle('Shop+');
   await expect(page.locator('[data-screen="racine"]')).toBeVisible();
+  // The shell itself still boots on the shop-plus theme's tokens…
+  expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--c-paper'))).toBe(theme.colours.paper);
+  expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--c-ink'))).toBe(theme.colours.ink);
+  // …and PIN EVOLVED (REDESIGN-R4 B01, founder card « Yes, Modern Indigo »):
+  // the front-door card is system chrome, so it wears Modern Indigo — the
+  // wordmark in its primary, on its canvas — no longer the old ink on paper.
   const marque = page.locator('h1.racine-marque');
   await expect(marque).toHaveText('Shop+');
-  await expect(marque).toHaveCSS('color', hexToRgb(theme.colours.ink));
-  await expect(page.locator('body')).toHaveCSS('background-color', hexToRgb(theme.colours.paper));
+  await expect(marque).toHaveCSS('color', hexToRgb(shopR4Colour.primary));
+  await expect(page.locator('body')).toHaveCSS('background-color', hexToRgb(shopR4Colour.canvas));
   await expect(page.locator('[data-role="boutique"]')).toHaveCount(0);
 });
 
