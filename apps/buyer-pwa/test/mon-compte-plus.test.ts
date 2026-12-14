@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pwaColour, sharedColour } from '@platform/ui-tokens';
+import { shopR4Colour } from '@platform/ui-tokens/shop-r4';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { httpComptePort } from '../src/compte/port';
 import { articlesDus, articleValide, garderSession, oublierArticles, oublierSessions, retenirArticle } from '../src/compte/garde';
@@ -436,9 +436,11 @@ describe('the account stylesheet rides the tokens', () => {
     expect(src).toContain("from '@platform/ui-tokens'");
   });
 
-  it('the Faso Premium values actually reach the sheet, and the shell injects it — its old copies gone', () => {
-    expect(COMPTE_STYLES).toContain(`--cpt-profond: ${pwaColour.deep};`);
-    expect(COMPTE_STYLES).toContain(`--cpt-paper: ${sharedColour.paper};`);
+  it('the Modern Indigo values actually reach the sheet, and the shell injects it — its old copies gone', () => {
+    // PIN EVOLVED (REDESIGN-R4, was: the Faso Premium deep and paper): the
+    // account screens are Shop+'s own chrome, in the pack's Modern Indigo.
+    expect(COMPTE_STYLES).toContain(`--cpt-profond: ${shopR4Colour.primary};`);
+    expect(COMPTE_STYLES).toContain(`--cpt-paper: ${shopR4Colour.canvas};`);
     expect(main).toContain('compteStyle.textContent = COMPTE_STYLES;');
     for (const regle of ['.compte {', '.porte-tete {', '.ma-commande {', '.compte-commande {']) {
       expect(main, `${regle} still styled in the shell`).not.toContain(regle);

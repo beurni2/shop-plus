@@ -74,6 +74,32 @@ test('the boutique link of a paused reseller draws the pause card with her name 
   expect(errors).toEqual([]);
 });
 
+test('REDESIGN-R4 B06 — the pause card says an order already placed goes on, and « Actualiser la boutique » opens her shop again once she is back', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e.message ?? e)));
+  await commeInvitee(page);
+  let enPause = true;
+  let lus = 0;
+  await page.route('**/api/s/**', (route) => {
+    lus += 1;
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(enPause ? PAUSE : BOUTIQUE) });
+  });
+  await page.route('**/checkout/**', (route) => route.abort('failed'));
+  await page.goto('/?/v/aicha-4821');
+  const carte = page.locator('.vt-root[data-etat="pause"]');
+  await expect(carte).toContainText('Si vous avez déjà commandé ici, votre commande continue normalement.');
+  await expect(page.locator('[data-action="commander"]')).toHaveCount(0);
+  // The founder reactivates her; the buyer asks again from the same card.
+  enPause = false;
+  const avant = lus;
+  await carte.locator('[data-action="reessayer"]').click();
+  await expect.poll(() => lus).toBeGreaterThan(avant);
+  await expect(page.locator('.vt-root[data-etat="ready"]')).toBeVisible();
+  await expect(page.locator('.vt-root[data-etat="pause"]')).toHaveCount(0);
+  await expect(page.locator('.vt-root[data-etat="ready"]')).toContainText('Bazin riche brodé');
+  expect(errors).toEqual([]);
+});
+
 test('the product link of a paused reseller lands on the SAME pause card — no offer, no price', async ({ page }) => {
   const errors = await service(page, 'pause');
   await page.goto('/?/s/aicha-4821&pid=p1');

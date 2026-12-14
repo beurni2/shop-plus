@@ -11,6 +11,7 @@ import {
   skeleton,
   landmark,
 } from '@platform/ui-tokens/legacy';
+import { shopR4Colour, shopR4Layout, shopR4Radius, shopR4TouchTarget, shopR4Typography } from '@platform/ui-tokens/shop-r4';
 import { vitrineSlugFromPath, signedProductSlugFromPath, recordVitrineArrival, vitrineHref, deployBaseFromPath } from './vitrine-link';
 import { mountCadeau } from './cadeau';
 import { demoStorefrontPort, focusPosition, petite, resolveStorefrontPort, VitrineOffline, VitrinePause } from './vitrine/profile';
@@ -97,6 +98,12 @@ for (const [name, value] of Object.entries(theme.colours)) {
   root.style.setProperty(`--c-${name}`, value);
 }
 root.style.setProperty('--skeleton-bg', skeleton.bg);
+// REDESIGN-R4 — the Modern Indigo chrome (pack ch.3) for the GENERIC buyer
+// screens only: the front door, the account screens and system states. A
+// boutique keeps its own palette (--vt-*), never these.
+for (const [name, value] of Object.entries(shopR4Colour)) {
+  root.style.setProperty(`--r4-${name}`, value);
+}
 
 // Spacing scale 4/8/12/16/24/34.
 root.style.setProperty('--sp-xs', px(spacing.xs));
@@ -537,16 +544,27 @@ style.textContent = `
   .cd-actualiser { display: block; width: 100%; margin-top: var(--sp-lg); min-height: var(--touch); border: var(--hair-mid) solid var(--c-hairline); border-radius: var(--r-button); background: none; color: var(--c-ink); font: inherit; font-size: var(--t-label); font-weight: 700; cursor: pointer; }
 
 
-  /* RACINE-HONNETE-1 — the honest front door: one sentence, one field, one act. */
-  .racine { display: grid; gap: var(--sp-lg); }
-  .racine-tete { display: grid; gap: var(--sp-xs); }
-  .racine-marque { margin: 0; }
-  .racine-titre { margin: 0; font-size: var(--t-titleLG); font-weight: ${type.scale.titleLG.wght}; line-height: ${type.scale.titleLG.lh}; color: var(--c-ink); }
-  .racine-sous { margin: 0; font-size: var(--t-body); color: var(--c-body); line-height: ${type.scale.body.lh}; }
-  .racine-form { display: grid; gap: var(--sp-md); }
-  .racine-input[aria-invalid="true"] { border-color: var(--c-danger); }
-  .racine-refus { margin: 0; font-size: var(--t-caption); color: var(--c-danger); line-height: ${type.scale.caption.lh}; }
-  .racine-pied { margin: 0; font-size: var(--t-caption); color: var(--c-muted); line-height: ${type.scale.caption.lh}; }
+  /* RACINE-HONNETE-1 — the honest front door: one sentence, one field, one act.
+     REDESIGN-R4 B01 — dressed in the generic Modern Indigo chrome (pack ch.3):
+     cool canvas, a white card around the one field, sentence-case labels, one
+     indigo button. No boutique colour here: no boutique is open yet. */
+  body:has(.racine) { background: var(--r4-canvas); }
+  .racine { display: grid; gap: var(--sp-lg); width: 100%; max-width: ${px(shopR4Layout.buyerFormMax)}; margin-inline: auto; color: var(--r4-ink); }
+  .racine-tete { padding: 0 0 var(--sp-md); border-bottom: 1px solid var(--r4-border); }
+  .racine-marque { margin: 0; color: var(--r4-primary); font-size: ${px(shopR4Typography.section.size)}; line-height: ${px(shopR4Typography.section.line)}; letter-spacing: 0; text-transform: none; }
+  .racine-titre { margin: 0; font-size: ${px(shopR4Typography.page.size)}; line-height: ${px(shopR4Typography.page.line)}; font-weight: 700; color: var(--r4-ink); }
+  .racine-sous { margin: 0; font-size: ${px(shopR4Typography.body.size)}; line-height: ${px(shopR4Typography.body.line)}; color: var(--r4-mutedOnSoft); }
+  .racine-form { display: grid; gap: var(--sp-md); padding: var(--sp-lg); background: var(--r4-surface); border: 1px solid var(--r4-border); border-radius: ${px(shopR4Radius[2])}; }
+  .racine .field-label { font-size: ${px(shopR4Typography.label.size)}; line-height: ${px(shopR4Typography.label.line)}; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--r4-ink); }
+  .racine .field-input { min-height: ${px(shopR4TouchTarget)}; border: 1px solid var(--r4-controlBorder); border-radius: ${px(shopR4Radius[0])}; background: var(--r4-surface); color: var(--r4-ink); }
+  .racine .field-input:focus-visible { outline: var(--hair-strong) solid var(--r4-focus); outline-offset: var(--hair-strong); }
+  .racine-input[aria-invalid="true"] { border-color: var(--r4-danger); }
+  .racine .primary-action { width: 100%; min-height: ${px(shopR4TouchTarget)}; border-radius: ${px(shopR4Radius[0])}; background: var(--r4-primary); color: var(--r4-surface); font-size: ${px(shopR4Typography.body.size)}; font-weight: 600; letter-spacing: 0; text-transform: none; cursor: pointer; }
+  .racine .primary-action:active { background: var(--r4-primaryPressed); opacity: 1; }
+  .racine .primary-action:focus-visible { outline: var(--hair-strong) solid var(--r4-focus); outline-offset: var(--hair-strong); }
+  .racine-refus { margin: 0; font-size: ${px(shopR4Typography.label.size)}; line-height: ${px(shopR4Typography.label.line)}; color: var(--r4-danger); }
+  .racine .offline-banner { background: var(--r4-warningBg); color: var(--r4-warningText); border-radius: ${px(shopR4Radius[0])}; letter-spacing: 0; }
+  .racine-pied { margin: 0; font-size: ${px(shopR4Typography.meta.size)}; line-height: ${px(shopR4Typography.meta.line)}; color: var(--r4-muted); }
 `;
 document.head.appendChild(style);
 
@@ -1315,7 +1333,7 @@ if (app) {
           const portrait = sf.avatar.mode === 'photo' && sf.avatar.url ? petite(sf.avatar.url) : undefined;
           const cadrage = portrait !== undefined ? focusPosition(sf.avatar.focus) : undefined;
           return {
-            nom: sf.name, lieu: sf.zone, theme: sf.theme,
+            nom: sf.name, lieu: sf.zone,
             ...(portrait !== undefined ? { portrait } : {}),
             ...(cadrage !== undefined ? { cadrage } : {}),
             ...(r.trust.deliveredCount >= 1 ? { verifiee: true } : {}),

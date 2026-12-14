@@ -92,7 +92,7 @@ test.describe('issue 1 — every product of a big boutique reaches the buyer', (
     expect(errors).toEqual([]);
   });
 
-  test('some articles not described just now: her page shows the others AND says so, with « Réessayer »', async ({ page }) => {
+  test('some articles not described just now: her page shows the others AND says so, with « Actualiser les produits »', async ({ page }) => {
     const lus: string[] = [];
     const errors = await service(page, () => ({ ...boutique(3), products: [produit(1), produit(2)], incomplet: true }), lus);
     await page.goto(`/?/v/${SLUG}`);
@@ -100,22 +100,48 @@ test.describe('issue 1 — every product of a big boutique reaches the buyer', (
     await expect.poll(async () => (await pidsAffiches(page)).length).toBe(2);
     const note = page.locator('[data-role="vitrine-incomplet"]');
     await expect(note).toBeVisible();
+    // REDESIGN-R4 B07 — the refresh says what it refreshes.
+    await expect(note.locator('[data-action="reessayer"]')).toHaveText('Actualiser les produits');
     const avant = lus.length;
     await note.locator('[data-action="reessayer"]').click();
     await expect.poll(() => lus.length).toBeGreaterThan(avant);
     expect(errors).toEqual([]);
   });
 
-  test('a supply outage on a stocked boutique says the articles cannot show right now — never « prépare sa boutique » — and « Réessayer » asks again', async ({ page }) => {
+  test('a supply outage on a stocked boutique says the articles cannot show right now — never the empty shop\'s words — and « Actualiser les produits » asks again', async ({ page }) => {
     const lus: string[] = [];
     const errors = await service(page, () => ({ ...boutique(3), products: [], incomplet: true }), lus);
     await page.goto(`/?/v/${SLUG}`);
     const carte = page.locator('[data-role="vitrine-indisponible"]');
     await expect(carte).toBeVisible();
-    await expect(page.locator('body')).not.toContainText('prépare sa boutique');
+    // PIN EVOLVED (REDESIGN-R4 B05, was: never « prépare sa boutique »): the
+    // empty shop now says « Aucun produit disponible » — a full shop never does.
+    await expect(page.locator('body')).not.toContainText('Aucun produit disponible');
+    await expect(page.locator('body')).not.toContainText('rien en vente');
     const avant = lus.length;
     await carte.locator('[data-action="reessayer"]').click();
     await expect.poll(() => lus.length).toBeGreaterThan(avant);
+    expect(errors).toEqual([]);
+  });
+
+  test('REDESIGN-R4 B05 — an empty shop says so plainly, and « Actualiser la boutique » brings her first article the moment it is there', async ({ page }) => {
+    const lus: string[] = [];
+    let articles = 0;
+    const errors = await service(page, (url) => repondre(articles, url), lus);
+    await page.goto(`/?/v/${SLUG}`);
+    const carte = page.locator('[data-role="vitrine-vide"]');
+    await expect(carte).toContainText('Aucun produit disponible pour le moment.');
+    await expect(page.locator('.vt-tile')).toHaveCount(0);
+    // She adds her first article; the buyer asks again from the same card.
+    articles = 1;
+    const actualiser = carte.locator('[data-action="reessayer"]');
+    await expect(actualiser).toHaveText('Actualiser la boutique');
+    const avant = lus.length;
+    await actualiser.click();
+    await expect.poll(() => lus.length).toBeGreaterThan(avant);
+    await expect(page.locator('.vt-root[data-etat="ready"]')).toBeVisible();
+    await expect.poll(async () => (await pidsAffiches(page)).length).toBe(1);
+    await expect(page.locator('[data-role="vitrine-vide"]')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 });

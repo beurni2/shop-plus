@@ -235,37 +235,31 @@
  },
  {
   "key": "vit.cell_sera_sub",
-  "fr": "Rapide & sécurisée",
+  "fr": "À votre repère",
   "register": "selling",
   "screenClass": "label"
  },
  {
   "key": "vit.cell_paiement_sub",
-  "fr": "100% sécurisé",
+  "fr": "Jusqu’à la livraison",
   "register": "selling",
   "screenClass": "label"
  },
  {
   "key": "vit.cell_prix",
-  "fr": "Les meilleurs prix garantis",
+  "fr": "Prix clair",
   "register": "selling",
   "screenClass": "label"
  },
  {
   "key": "vit.cell_prix_sub",
-  "fr": "Moins cher, toujours",
+  "fr": "Livraison à part",
   "register": "selling",
   "screenClass": "label"
  },
  {
-  "key": "vit.cell_prix_court",
-  "fr": "Meilleurs prix garantis",
-  "register": "selling",
-  "screenClass": "label"
- },
- {
-  "key": "vit.livraison_2448",
-  "fr": "Livraison 24–48h · Séra vérifiée",
+  "key": "vit.livraison_sera",
+  "fr": "Livraison par Séra",
   "register": "selling",
   "screenClass": "label"
  },
@@ -499,13 +493,13 @@
  },
  {
   "key": "vit.vide_titre",
-  "fr": "Les articles arrivent.",
+  "fr": "Aucun produit disponible pour le moment.",
   "register": "selling",
   "screenClass": "status"
  },
  {
   "key": "vit.vide_corps",
-  "fr": "prépare sa boutique — gardez le lien et revenez bientôt.",
+  "fr": "n’a rien en vente pour l’instant. Gardez le lien et revenez bientôt.",
   "register": "selling",
   "screenClass": "status"
  },
@@ -1159,19 +1153,19 @@
  },
  {
   "key": "racine.titre",
-  "fr": "Votre vendeuse vous a envoyé un lien ?",
+  "fr": "Bienvenue sur Shop+",
   "register": "selling",
   "screenClass": "selling_surface"
  },
  {
   "key": "racine.sous_titre",
-  "fr": "Collez-le ici. Sa boutique s’ouvre avec ses prix.",
+  "fr": "Ouvrez le lien que votre vendeuse vous a envoyé. Sa boutique s’ouvre avec ses prix.",
   "register": "selling",
   "screenClass": "selling_surface"
  },
  {
   "key": "racine.lien_label",
-  "fr": "Le lien ou le code de la boutique",
+  "fr": "Lien ou code de la boutique",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -1183,7 +1177,7 @@
  },
  {
   "key": "racine.ouvrir",
-  "fr": "OUVRIR LA BOUTIQUE",
+  "fr": "Ouvrir cette boutique",
   "register": "selling",
   "screenClass": "label"
  },
@@ -3775,7 +3769,7 @@
  },
  {
   "key": "compte.porte.invitee_note",
-  "fr": "Sans compte, vous pouvez aussi acheter.",
+  "fr": "Vous pouvez acheter sans créer de compte.",
   "register": "selling",
   "screenClass": "status"
  },
@@ -3826,12 +3820,6 @@
   "fr": "Votre nom et votre numéro, en sécurité.",
   "register": "neutral",
   "screenClass": "status"
- },
- {
-  "key": "compte.porte.ou",
-  "fr": "ou",
-  "register": "neutral",
-  "screenClass": "label"
  },
  {
   "key": "bande.suivre",
@@ -4372,5 +4360,23 @@
   "fr": "Oui, supprimer mon compte",
   "register": "neutral",
   "screenClass": "label"
+ },
+ {
+  "key": "vit.actualiser_boutique",
+  "fr": "Actualiser la boutique",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "vit.actualiser_produits",
+  "fr": "Actualiser les produits",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "vit.pause_commandes",
+  "fr": "Si vous avez déjà commandé ici, votre commande continue normalement.",
+  "register": "neutral",
+  "screenClass": "instruction"
  }
 ]

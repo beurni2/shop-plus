@@ -1,4 +1,5 @@
-import { motion, pwaColour, radius, sharedColour, type as fp } from '@platform/ui-tokens';
+import { motion, radius, type as fp } from '@platform/ui-tokens';
+import { shopR4Colour as r4 } from '@platform/ui-tokens/shop-r4';
 
 /**
  * ═══ MON-COMPTE-PLUS — HER ACCOUNT, REDESIGNED (founder, 2026-09-25) ═══
@@ -10,19 +11,21 @@ import { motion, pwaColour, radius, sharedColour, type as fp } from '@platform/u
  * One stylesheet for every account screen (the doors, sign-up, sign-in,
  * recovery, « Mon compte » and its three lists, the edit and password and
  * delete screens) and for the bands at the head of the shell. Faso Premium,
- * read from the design tokens and never re-typed: the shared warm neutrals,
- * the PWA terracotta as the account's own accent, the two families, the type
+ * read from the design tokens and never re-typed: the two families, the type
  * scale, the radii and the fpIn motion. Spacing and touch sizes are the
  * shell's token variables. The only literal dimension is the 1px hairline
  * (the account-styles scan pins it).
  *
- * The accent is read at every site as « the boutique's, else the account's »:
- * a screen reached from a boutique's doors wears that boutique's habillage
- * (the same --vt-* the boutique paints), each boutique card in « Mon compte »
- * wears its own, and « Mon compte » itself wears the terracotta. Read at the
- * site, never through an intermediate variable: a custom property inherits
- * its computed value, so an alias resolved on an ancestor would freeze the
- * ancestor's colour into every card below it.
+ * REDESIGN-R4 (founder's R4 pack, ch.3) — every account screen and the bands
+ * at the head of the shell are GENERIC chrome, so they wear the Modern Indigo
+ * neutrals and accent (« generic account/system chrome uses Modern Indigo »),
+ * the doors included: they no longer take the boutique's habillage. Only a
+ * boutique card in « Mon compte » still wears its own boutique (its --vt-*,
+ * set on the card), which is why the accent is still read at every site as
+ * « the boutique's, else the account's ». Read at the site, never through an
+ * intermediate variable: a custom property inherits its computed value, so an
+ * alias resolved on an ancestor would freeze the ancestor's colour into every
+ * card below it.
  */
 
 const px = (n: number): string => String(n) + 'px';
@@ -44,24 +47,27 @@ const PILULE = px(S.pill.size);
 
 export const COMPTE_STYLES = `
   :root {
-    --cpt-paper: ${sharedColour.paper};
-    --cpt-card: ${sharedColour.card};
-    --cpt-ink: ${sharedColour.ink};
-    --cpt-body: ${sharedColour.body};
-    --cpt-sub: ${sharedColour.sub};
-    --cpt-hair: ${sharedColour.hairline};
-    --cpt-hair-fort: ${sharedColour.hairlineStrong};
-    --cpt-hair-champ: ${sharedColour.hairlineInput};
-    --cpt-dim: ${sharedColour.dim};
-    --cpt-ok: ${sharedColour.okFg};
-    --cpt-ok-fond: ${sharedColour.okBg};
-    --cpt-danger: ${sharedColour.dangerFg};
-    --cpt-danger-fond: ${sharedColour.dangerBg};
-    --cpt-danger-bord: ${sharedColour.dangerBorder};
-    --cpt-accent: ${pwaColour.primary};
-    --cpt-profond: ${pwaColour.deep};
-    --cpt-doux: ${pwaColour.soft};
-    --cpt-sur: ${pwaColour.onPrimary};
+    --cpt-paper: ${r4.canvas};
+    --cpt-card: ${r4.surface};
+    --cpt-ink: ${r4.ink};
+    --cpt-body: ${r4.mutedOnSoft};
+    --cpt-sub: ${r4.muted};
+    --cpt-hair: ${r4.border};
+    --cpt-hair-fort: ${r4.controlBorder};
+    --cpt-hair-champ: ${r4.controlBorder};
+    --cpt-dim: ${r4.commerceNeutral};
+    --cpt-ok: ${r4.success};
+    --cpt-ok-fond: ${r4.successBg};
+    --cpt-danger: ${r4.danger};
+    --cpt-danger-fond: ${r4.dangerBg};
+    --cpt-danger-bord: ${r4.danger};
+    --cpt-accent: ${r4.primary};
+    --cpt-profond: ${r4.primary};
+    --cpt-presse: ${r4.primaryPressed};
+    --cpt-doux: ${r4.soft};
+    --cpt-sur: ${r4.surface};
+    --cpt-info: ${r4.infoText};
+    --cpt-info-fond: ${r4.infoBg};
     --cpt-display: '${fp.families.display.name}', 'Archivo', system-ui, sans-serif;
     --cpt-texte: '${fp.families.text.name}', 'Archivo', system-ui, sans-serif;
     --cpt-ombre: 0 1px 0 var(--cpt-hair), 0 var(--sp-sm) var(--sp-xl) color-mix(in srgb, var(--cpt-ink) 6%, transparent);
@@ -380,21 +386,24 @@ export const COMPTE_STYLES = `
     border: 0; background: none; color: var(--cpt-danger);
   }
 
-  /* ── The doors (PORTE-BELLE, now on the same tokens) ── */
+  /* ── The doors (PORTE-BELLE; REDESIGN-R4 B02: calm white page, her
+     portrait or monogram and her name, then the reassurance and the three
+     doors with « Continuer sans compte » as the one filled button) ── */
   .porte-tete {
-    margin: calc(var(--sp-lg) * -1) calc(var(--sp-lg) * -1) 0;
-    padding: var(--sp-xl) var(--sp-lg);
     display: grid; justify-items: start; gap: var(--sp-sm);
-    background: ${PROFOND}; color: ${SUR};
-    border-bottom: var(--theme-strip) solid ${ACCENT};
-    border-radius: 0 0 var(--cpt-r-feuille) var(--cpt-r-feuille);
+    color: var(--cpt-ink);
   }
-  .porte-tete[data-etat="attente"] { background: var(--cpt-dim); color: var(--cpt-ink); border-bottom-color: var(--cpt-hair-fort); }
+  .porte-tete[data-etat="attente"] { color: var(--cpt-ink); }
+  .porte-note {
+    margin: 0; padding: var(--sp-md) var(--sp-lg); border-radius: var(--cpt-r-art);
+    background: var(--cpt-info-fond); color: var(--cpt-info);
+    font-size: ${CORPS}; font-weight: ${S.row.wght}; line-height: 1.45;
+  }
   .porte-identite { display: flex; align-items: center; gap: var(--sp-md); min-width: 0; }
   .porte-avatar {
     position: relative; flex: none; display: inline-grid; place-items: center;
     width: calc(var(--touch) + var(--sp-xs)); height: calc(var(--touch) + var(--sp-xs));
-    border-radius: var(--cpt-r-pilule); border: var(--hair-strong) solid ${SUR};
+    border-radius: var(--cpt-r-pilule); border: var(--hair-strong) solid var(--cpt-card);
     background: ${DOUX}; color: ${PROFOND};
     font-family: var(--cpt-display); font-size: ${VUE}; font-weight: ${S.view.wght};
   }
@@ -412,7 +421,7 @@ export const COMPTE_STYLES = `
   .porte-verifiee {
     margin: 0; min-width: 0;
     font-size: ${CAPS}; font-weight: ${S.caps.wght}; letter-spacing: ${S.caps.letterSpacing};
-    text-transform: uppercase; color: ${DOUX};
+    text-transform: uppercase; color: var(--cpt-sub);
   }
   .porte-titre {
     margin: 0; color: inherit; text-wrap: balance;
@@ -421,19 +430,7 @@ export const COMPTE_STYLES = `
   }
   .porte-sous { margin: 0; color: inherit; font-size: ${CORPS}; line-height: 1.5; }
   .porte-actions { display: grid; gap: var(--sp-md); }
-  .porte-ou {
-    margin: 0; display: flex; align-items: center; gap: var(--sp-md);
-    font-size: ${CAPS}; font-weight: ${S.caps.wght}; letter-spacing: ${S.caps.letterSpacing};
-    text-transform: uppercase; color: var(--cpt-sub);
-  }
-  .porte-ou::before, .porte-ou::after { content: ''; flex: 1; border-top: 1px solid var(--cpt-hair-fort); }
-  .porte-invitee {
-    width: 100%; min-height: calc(var(--touch) + var(--sp-xs));
-    border: 0; border-radius: var(--cpt-r-bouton2); background: var(--cpt-dim); color: var(--cpt-ink);
-    font-family: var(--cpt-texte); font-size: ${CORPS}; font-weight: ${S.row.wght}; cursor: pointer;
-  }
-  .porte-invitee:active { opacity: var(--pressed-opacity); }
-  .porte-invitee-note { margin: 0; text-align: center; font-size: ${PETIT}; line-height: 1.45; color: var(--cpt-sub); }
+  .porte .secondary-action { color: ${PROFOND}; }
   .porte-atouts {
     display: grid; gap: var(--sp-md); padding: var(--sp-lg);
     background: var(--cpt-card); border: 1px solid var(--cpt-hair); border-radius: var(--cpt-r-carte);

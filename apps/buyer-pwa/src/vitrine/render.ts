@@ -123,12 +123,12 @@ function cover(sf: Storefront): string {
  */
 export function chips(sf: Storefront, trust: VitrineTrust): string {
   const th = VITRINE_THEMES[sf.theme];
-  // FOUNDER ORDER (2026-07-28, logged in JOURNAL): the mockup's full trust row,
-  // sublines included — « Rapide & sécurisée », « 100% sécurisé », « Les
-  // meilleurs prix garantis / Moins cher, toujours ». I flagged these as
-  // commercial promises the platform does not yet measure; the founder reaffirmed
-  // them. They are HIS claims to make and they render as ordered. No review
-  // row: stars wait for the Cercle gate, where reviews are proven.
+  // The mockup's full trust row, three cells with a subline each. His July
+  // promises (« Rapide & sécurisée », « 100% sécurisé », « Les meilleurs prix
+  // garantis / Moins cher, toujours ») were taken off on his R4 card
+  // (2026-12-14, « Remove them, as in the pack »): every subline now says only
+  // what the platform does today. No review row: stars wait for the Cercle
+  // gate, where reviews are proven.
   const cell = (icon: string, label: string, sub: string): string =>
     `<div class="vt-cell"><span class="vt-cell-icon">${icon}</span><span class="vt-cell-text"><span class="vt-cell-label">${label}</span><span class="vt-cell-sub">${sub}</span></span></div>`;
   return [
@@ -323,10 +323,10 @@ function tile(p: VitrineProduct, note: ProductVoiceNote | undefined, slug: strin
   // NORTH-STAR-1 — the heart is REAL (favorites.ts) and, since
   // PANIER-VITRINE-1, so is the panier button: both device-local, both honest,
   // because a decorative chip would be a dead button. Neither renders on an
-  // épuisé — an add nobody can complete would lie. « Livraison 24–48h · Séra
-  // vérifiée » is the FOUNDER'S delivery promise (his order, logged) — flagged
-  // as unmeasured, reaffirmed, rendered as given. No WhatsApp tap on a tile
-  // since PANIER-BOUTON-1: that option lives on the buyer's own product page.
+  // épuisé — an add nobody can complete would lie. « Livraison par Séra »
+  // names who delivers, never how fast (the July « 24–48h » left on his R4
+  // card: no delivery time is guessed). No WhatsApp tap on a tile since
+  // PANIER-BOUTON-1: that option lives on the buyer's own product page.
   return [
     `<div class="${cls}" data-role="vitrine-produit" ${attrs}>`,
     `<div class="vt-artwrap">${produitArt(p, !p.inStock)}${p.inStock ? fav(p.pid) : ''}</div>`,
@@ -336,7 +336,7 @@ function tile(p: VitrineProduct, note: ProductVoiceNote | undefined, slug: strin
     `<div class="vt-tile-price"${p.inStock ? ` id="${prixId}"` : ''}><v>${fmtFcfa(p.priceFcfa)}</v></div>`,
     p.inStock ? panBouton(slug, p.pid) : '',
     '</div>',
-    p.inStock ? `<div class="vt-tile-livree">${t('vit.livraison_2448')}</div>` : '',
+    p.inStock ? `<div class="vt-tile-livree">${t('vit.livraison_sera')}</div>` : '',
     p.inStock ? renderVoiceChip(note) : '',
     '</div>',
     '</div>',
@@ -436,7 +436,7 @@ function featuredTile(p: VitrineProduct, note: ProductVoiceNote | undefined, pin
     '<div class="vt-featured-body">',
     `<span class="vt-featured-name" id="${nomId}"><v>${esc(p.name)}</v></span>`,
     `<div class="vt-featured-pricerow"><b class="vt-featured-price" id="${prixId}"><v>${fmtFcfa(p.priceFcfa)}</v></b>${panBouton(slug, p.pid)}</div>`,
-    `<span class="vt-featured-livree">${t('vit.livraison_2448')}</span>`,
+    `<span class="vt-featured-livree">${t('vit.livraison_sera')}</span>`,
     renderVoiceChip(note),
     `<span class="vt-featured-cta">${t('vit.commander')}</span>`,
     '</div>',
@@ -1197,7 +1197,7 @@ export function renderVitrineReady(
   // shown just now are SAID, never silently missing from the grid.
   if (opts.incomplet === true) {
     parts.push(
-      `<div class="vt-incomplet" data-role="vitrine-incomplet"><span>${t('vit.articles_incomplet')}</span><button type="button" class="vt-ghostbtn" data-action="reessayer">${t('vit.reessayer')}</button></div>`,
+      `<div class="vt-incomplet" data-role="vitrine-incomplet"><span>${t('vit.articles_incomplet')}</span><button type="button" class="vt-ghostbtn" data-action="reessayer">${t('vit.actualiser_produits')}</button></div>`,
     );
   }
 
@@ -1313,6 +1313,9 @@ export function renderVitrineEmpty(
       iconDevanture(40, '#8A7D6B', 1.7),
       `<div class="vt-empty-titre">${t('vit.vide_titre')}</div>`,
       `<div class="vt-empty-corps"><v>${first}</v> ${t('vit.vide_corps')}</div>`,
+      // REDESIGN-R4 B05 — the one act on an empty shop is to ask again: she
+      // may be adding her first article right now. No other shop suggested.
+      `<button type="button" class="vt-primbtn" data-action="reessayer">${t('vit.actualiser_boutique')}</button>`,
       '</div>',
       `<div class="vt-band" data-role="vitrine-bande">${tf('vit.bande', {
         lien: `<b>${t('vit.bande_lien')}</b>`,
@@ -1346,7 +1349,7 @@ export function renderVitrineIndisponible(
       iconDevanture(40, '#8A7D6B', 1.7),
       `<div class="vt-empty-titre">${t('vit.articles_indispo_titre')}</div>`,
       `<div class="vt-empty-corps">${t('vit.articles_indispo_corps')}</div>`,
-      `<button type="button" class="vt-ghostbtn" data-action="reessayer">${t('vit.reessayer')}</button>`,
+      `<button type="button" class="vt-ghostbtn" data-action="reessayer">${t('vit.actualiser_produits')}</button>`,
       '</div>',
       // AUDIT-4 B-04 — §4.1: « Livré par Séra » and « Paiement protégé » stand
       // on every buyer surface; the compact headers carry neither, so the same
@@ -1454,6 +1457,11 @@ export function renderVitrinePause(nom: string, raison?: 'hors_ligne'): string {
       `<div class="vt-picto">${iconDevanture(28, '#1C1710', 1.9)}</div>`,
       `<h3>${tf(fermee ? 'vit.ferme_titre' : 'vit.pause_titre', { nom: esc(nom) })}</h3>`,
       `<p>${t(fermee ? 'vit.ferme_corps' : 'vit.pause_corps')}</p>`,
+      // REDESIGN-R4 B06 — new purchases stop; an order already placed does
+      // not (neither ruling touches a born order). « Ma commande » above the
+      // card, when this phone holds one, is the way to it.
+      `<p data-role="pause-commandes">${t('vit.pause_commandes')}</p>`,
+      `<button type="button" class="vt-ghostbtn" data-action="reessayer">${t('vit.actualiser_boutique')}</button>`,
       `<button type="button" class="vt-ghostbtn" data-action="decouvrir">${t('vit.decouvrir')}</button>`,
       '</div>',
     ].join(''),

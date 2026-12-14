@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { VitrineViewModel } from '../src/vitrine-view';
 import { harnessProfil } from '../src/vitrine/flows';
-import { renderVitrineReady } from '../src/vitrine/render';
+import { renderVitrineEmpty, renderVitrineIndisponible, renderVitrineReady } from '../src/vitrine/render';
 import { looksLikeProductForTest, httpStorefrontPort, VitrineOffline } from '../src/vitrine/profile';
 import { toggleFavorite, resetFavoritesCache } from '../src/vitrine/favorites';
 import {
@@ -461,16 +461,20 @@ describe('NORTH-STAR-1 — the mockup layout renders; the invented numbers do no
     expect(html).not.toMatch(/best\s?seller/i);
   });
 
-  it("FOUNDER ORDER (2026-07-28): the mockup's commercial claims render as given", () => {
-    // I flagged « 24–48h », « meilleurs prix garantis » and « 100% sécurisé » as
-    // promises the platform does not yet measure; the founder reaffirmed them.
-    // His claims, his call — logged in JOURNAL. These pins hold his order in
-    // place exactly as ordered.
+  it("FOUNDER CARD (2026-12-14, « Remove them, as in the pack »): the July promises are gone, true lines in their place", () => {
+    // PIN EVOLVED (was: his 2026-07-28 order, « 24–48h », « meilleurs prix
+    // garantis », « 100% sécurisé », « Rapide & sécurisée » rendered as given).
+    // On the R4 pack he chose to drop them: no guessed delivery time, no badge
+    // the platform has not earned.
     const html = page();
-    expect(html).toContain('Livraison 24–48h · Séra vérifiée');
-    expect(html).toContain('Les meilleurs prix garantis');
-    expect(html).toContain('100% sécurisé');
-    expect(html).toContain('Rapide & sécurisée');
+    for (const promesse of ['24–48h', '24-48h', 'meilleurs prix', 'garanti', '100%', 'Rapide & sécurisée', 'Moins cher']) {
+      expect(html, promesse).not.toContain(promesse);
+    }
+    expect(html).toContain('Livraison par Séra');
+    expect(html).toContain('À votre repère');
+    expect(html).toContain('Jusqu’à la livraison');
+    expect(html).toContain('Prix clair');
+    expect(html).toContain('Livraison à part');
   });
 
   it('THE HEART IS A REAL CONTROL, wired to the wishlist action — never decoration', () => {
@@ -849,5 +853,41 @@ describe('BUYER-LIVE-WIRE-6 — offline is not a wrong link (audit F3)', () => {
     // the waiting frame leaves before either card mounts.
     expect(main).toMatch(/resolved = await port\.resolve\(signedSlug, demandes\.length > 0 \? \{ pids: demandes \} : undefined\);\s*\} catch \(e\) \{\s*retirerAttente\(\);\s*if \(e instanceof VitrinePause\) \{[^}]*mountVitrine\(app as HTMLElement, signedSlug\);\s*return;\s*\}\s*if \(!\(e instanceof VitrineOffline\)\) throw e;\s*mountVitrine\(app as HTMLElement, signedSlug, \{ etat: 'offline', raison: e\.raison, reessayer: \(\) => void monterOffre\(\) \}\);/);
     expect(flows).toMatch(/if \(harness\.reessayer !== undefined\) harness\.reessayer\(\);/);
+  });
+});
+
+/*
+ * REDESIGN-R4 B05 / B07 — the shop's honest states each carry their own way
+ * to ask again (the click itself is walked in vitrine-vraie.spec).
+ */
+describe('REDESIGN-R4 — empty and partial shops say so, and offer a refresh', () => {
+  const sfE = {
+    id: 'sf-e', resellerId: 'rs-e', slug: 'chez-awa-1', name: 'Chez Awa Mode', zone: 'Gounghin',
+    category: 'Général', tagline: '', bio: '', theme: 'foret' as const,
+    cover: { status: 'none' as const }, avatar: { mode: 'monogram' as const },
+    curatedItems: [] as string[], featuredItems: [] as string[], sections: [],
+    discoverable: true, createdAt: 'T', updatedAt: 'T',
+  };
+  const zero = { deliveredCount: 0, rating: '', reviewCount: 0, demo: false };
+  const texte = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+  it('B05 — an empty shop: no product yet, said plainly, with « Actualiser la boutique » as its one act', () => {
+    const html = renderVitrineEmpty(sfE as never, zero, { fromProduct: false });
+    expect(texte(html)).toContain('Aucun produit disponible pour le moment.');
+    expect(texte(html)).toContain('Awa n’a rien en vente pour l’instant. Gardez le lien et revenez bientôt.');
+    expect(html).toMatch(/class="vt-primbtn" data-action="reessayer">Actualiser la boutique</);
+    expect(html).not.toContain('prépare sa boutique');
+    expect(html).not.toContain('data-action="decouvrir"');
+  });
+
+  it('B07 — some articles missing: the note keeps the others and offers « Actualiser les produits »', () => {
+    const sfP = { ...sfE, curatedItems: ['pv-1', 'pv-2'] };
+    const html = renderVitrineReady(sfP as never, zero, { fromProduct: false, incomplet: true }, {}, [
+      { pid: 'pv-1', name: 'Bazin riche', priceFcfa: 9_400, inStock: true, assetRefs: [] },
+    ]);
+    expect(html).toContain('data-role="vitrine-incomplet"');
+    expect(html).toMatch(/data-action="reessayer">Actualiser les produits</);
+    const sfV = renderVitrineIndisponible(sfP as never, zero, { fromProduct: false });
+    expect(sfV).toMatch(/data-action="reessayer">Actualiser les produits</);
   });
 });

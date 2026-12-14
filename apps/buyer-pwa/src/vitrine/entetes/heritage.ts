@@ -64,7 +64,7 @@ function render(v: Vals): string {
     cell(iconShieldEnt(19, '#E6C983', 1.9), t('vit.chip_sera'), t('vit.cell_sera_sub')),
     cell(iconLockEnt(18, '#E6C983', 1.9), t('vit.chip_paiement'), t('vit.cell_paiement_sub')),
     // §2.6 — Héritage is the one style whose third label is the short form.
-    cell(iconTagEnt(18, '#E6C983', 1.9), t('vit.cell_prix_court'), t('vit.cell_prix_sub')),
+    cell(iconTagEnt(18, '#E6C983', 1.9), t('vit.cell_prix'), t('vit.cell_prix_sub')),
     '</div>',
     '</div>',
   ].join('');

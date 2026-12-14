@@ -98,6 +98,8 @@ export interface ProduitCompte {
   readonly disponible: boolean;
 }
 export interface BoutiqueCompte extends BoutiquePorte {
+  /** Each card in « Mon compte » still wears that boutique's own look. */
+  readonly theme: VitrineThemeKey;
   readonly produits: readonly ProduitCompte[];
 }
 export type LectureBoutique = BoutiqueCompte | { readonly pause: string; readonly ferme?: true } | 'hors_ligne' | 'introuvable';
@@ -106,13 +108,13 @@ const NOM_MAX = 60;
 
 /**
  * PORTE-BELLE — what the doors show of her boutique, taken from the SAME read
- * that draws the boutique (never a second one): its name, its city, its
- * habillage, and her portrait when she has one. All public boutique bytes.
+ * that draws the boutique (never a second one): its name, its city, and her
+ * portrait when she has one. All public boutique bytes. REDESIGN-R4: the doors
+ * are Shop+'s own account chrome, so they no longer wear her habillage.
  */
 export interface BoutiquePorte {
   readonly nom: string;
   readonly lieu: string;
-  readonly theme: VitrineThemeKey;
   readonly portrait?: string;
   /** Her portrait's own framing (« x% y% »), as her boutique crops it. */
   readonly cadrage?: string;
@@ -212,8 +214,7 @@ const nomAccueil = (nom: string): string => nom.replace(/^chez\s+/i, '');
  *   attente  — her boutique is still being read: a quiet placeholder, and the
  *              doors below already work;
  *   boutique — her shop's portrait or monogram, the vérifiée mark and her city
- *              (the boutique's own words), and the welcome by name, in her
- *              habillage;
+ *              (the boutique's own words), and the welcome by name;
  *   (absent) — no boutique behind these doors (a layer over a payment page,
  *              or a read that failed): the plain Shop+ welcome.
  */
@@ -263,21 +264,22 @@ const atout = (glyphe: string, titre: string, texte: string): string =>
 /**
  * The three doors come FIRST, all of them on the first screen of a small
  * phone (verifier BLOCKER: a guest road below the fold is an account wall).
- * The reasons follow, for the one who wants them; the privacy line closes the
- * screen for EVERY road — it is as true without an account as with one.
+ * REDESIGN-R4 B02: the note « you can buy without an account » comes before
+ * the doors, then « Créer mon compte » and « Me connecter » as two equal
+ * outlined doors, and « Continuer sans compte » as the ONE filled button —
+ * the pack's principal task, and the canon's « no account wall ». The reasons
+ * follow, for the one who wants them; the privacy line closes the screen for
+ * EVERY road — it is as true without an account as with one.
  */
 export function renderPorte(b?: BoutiquePorte | 'attente'): string {
   return [
     '<section class="compte porte" data-screen="compte-porte">',
     renderPorteTete(b),
+    `<p class="porte-note" data-role="porte-note">${t('compte.porte.invitee_note')}</p>`,
     '<div class="porte-actions">',
-    `<button class="primary-action" type="button" data-action="compte-vers-inscription">${t('compte.porte.creer')}</button>`,
+    `<button class="secondary-action" type="button" data-action="compte-vers-inscription">${t('compte.porte.creer')}</button>`,
     `<button class="secondary-action" type="button" data-action="compte-vers-connexion">${t('compte.porte.connecter')}</button>`,
-    `<p class="porte-ou" data-role="porte-ou" aria-hidden="true"><span>${t('compte.porte.ou')}</span></p>`,
-    // Continuing without an account is a FULL road, never a whisper (canon):
-    // a full-width button, quieter in colour only.
-    `<button class="porte-invitee" type="button" data-action="compte-invitee">${t('compte.porte.invitee')}</button>`,
-    `<p class="porte-invitee-note">${t('compte.porte.invitee_note')}</p>`,
+    `<button class="primary-action" type="button" data-action="compte-invitee">${t('compte.porte.invitee')}</button>`,
     '</div>',
     '<div class="porte-atouts" data-role="porte-atouts">',
     `<p class="porte-atouts-titre">${t('compte.porte.atouts_titre')}</p>`,
@@ -290,14 +292,6 @@ export function renderPorte(b?: BoutiquePorte | 'attente'): string {
     prive(),
     '</section>',
   ].join('');
-}
-
-/** Her boutique's habillage on the doors — the same `--vt-*` variables the
- *  boutique itself wears (the theme is already one of the closed set: the
- *  storefront read validates it at the wire). */
-function peindrePorte(section: Element | null, b: BoutiquePorte | 'attente' | undefined): void {
-  if (!(section instanceof HTMLElement) || b === undefined || b === 'attente') return;
-  applyTheme(section, b.theme);
 }
 
 export function renderInscription(): string {
@@ -705,10 +699,6 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
       : ecran === 'mot-de-passe' ? renderMotDePasse()
       : renderProfil(profil ?? 'chargement', extra.note, opts.enCalque === true);
     cablerTelephone();
-    // Her boutique's look carries from its doors to the forms they open.
-    if (ecran === 'porte' || ecran === 'inscription' || ecran === 'connexion' || ecran === 'recuperation') {
-      peindrePorte(main.querySelector('[data-screen]'), boutique);
-    }
     if (ecran === 'profil' && profil === null) void lireProfil(extra.note);
     else if (ecran === 'profil') {
       void lireCommandes();
@@ -1042,14 +1032,9 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
   // doors below never waited for it.
   const poserBoutique = (b: BoutiquePorte | undefined): void => {
     boutique = b !== undefined && b.nom !== '' ? b : undefined;
-    const ecran = main.querySelector('[data-screen]');
-    if (['compte-inscription', 'compte-connexion', 'compte-recuperation'].includes(ecran?.getAttribute('data-screen') ?? '')) {
-      peindrePorte(ecran, boutique);
-    }
     const tete = main.querySelector('[data-role="porte-tete"]');
     if (tete === null) return;
     tete.outerHTML = renderPorteTete(boutique);
-    peindrePorte(main.querySelector('[data-screen="compte-porte"]'), boutique);
   };
   void opts.boutique?.then(poserBoutique, () => poserBoutique(undefined));
 }
