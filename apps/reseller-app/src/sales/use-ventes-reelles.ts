@@ -20,7 +20,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { resolveResellerFeed, type ContestResult, type ResellerFeedPort } from './feed-service';
+import { resolveResellerFeed, type ContestResult, type FeedVente, type ResellerFeedPort } from './feed-service';
 import { vueDesVentes, type FeedVue } from './feed-model';
 import { ecranDesVentes, type VentesEcran } from './feed-screen';
 import { vueDesGains, type GainsVue } from './gains-model';
@@ -71,6 +71,13 @@ export interface VentesReelles {
    *  figures on screen (a failed read never turns into zero or a blank). */
   readonly actualisation: 'repos' | 'en_cours' | 'echec';
   readonly actualiser: () => Promise<void>;
+  /**
+   * REDESIGN-R4 R49/R50 — the rows of the last good read, as the wire sent
+   * them, and whether that read was whole (not partial, not stopped at its
+   * ceiling). Null before any good read, and again after a read that failed
+   * out loud: her list and a sale's page are built from these and nothing else.
+   */
+  readonly lues: { readonly rows: readonly FeedVente[]; readonly complet: boolean } | null;
 }
 
 export function useVentesReelles(store: CodeStore, port: ResellerFeedPort | null = resolveResellerFeed()): VentesReelles {
@@ -82,6 +89,7 @@ export function useVentesReelles(store: CodeStore, port: ResellerFeedPort | null
   const [refuse, setRefuse] = useState(false);
   const [luA, setLuA] = useState<number | null>(null);
   const [actualisation, setActualisation] = useState<'repos' | 'en_cours' | 'echec'>('repos');
+  const [lues, setLues] = useState<VentesReelles['lues']>(null);
   /**
    * A monotonic read token. Two reads can be in flight when she retries on a
    * slow connection, and only the NEWEST may write the screen — otherwise a
@@ -111,6 +119,7 @@ export function useVentesReelles(store: CodeStore, port: ResellerFeedPort | null
         // ...and a quiet read that failed changes nothing she sees. It still
         // says WHY, so her own refresh can send a refusal to the session road.
         if (calme) return res.reason === 'unauthorized' ? 'refus' : 'echec';
+        setLues(null);
         setRefuse(res.reason === 'unauthorized');
         setVue(res.reason === 'unauthorized' ? { kind: 'refused' } : { kind: 'unreachable' });
         setGains(res.reason === 'unauthorized' ? { kind: 'refus' } : { kind: 'hors_ligne' });
@@ -122,6 +131,7 @@ export function useVentesReelles(store: CodeStore, port: ResellerFeedPort | null
       setVue(vueDesVentes(res.ventes, res.incomplet, res.plafond ?? null));
       // The RAW rows — see `VentesReelles.gains` for why this cannot read `vue`.
       setGains(vueDesGains(res.ventes, res.incomplet, res.plafond ?? null));
+      setLues({ rows: res.ventes, complet: !res.incomplet && res.plafond === undefined });
       setLuA(Date.now());
       // Fresh figures: any earlier « certaines données manquent » is over.
       setActualisation('repos');
@@ -192,6 +202,7 @@ export function useVentesReelles(store: CodeStore, port: ResellerFeedPort | null
     // disk; the reload asks the store before it asks the door.
     const credential = code.current ?? (await store.read().catch(() => null));
     if (credential === null || credential === '') {
+      setLues(null);
       setVue({ kind: 'locked' });
       setGains({ kind: 'verrouille' });
       return;
@@ -253,5 +264,6 @@ export function useVentesReelles(store: CodeStore, port: ResellerFeedPort | null
     luA,
     actualisation,
     actualiser,
+    lues,
   };
 }

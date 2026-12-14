@@ -38,7 +38,8 @@ const CODE = 'SPA-1111-2222-3333-4444';
 const COMPTE = { accountId: 'rs-7777', name: 'Awa Traoré', state: 'active' } as const;
 const PAS_RELIEE = 'Pas encore reliée à votre compte';
 const HORS_LIGNE = "Vos ventes n'ont pas pu être lues.";
-const VIDE = 'Aucune vente en cours.';
+/** PIN EVOLVED (redesign R4 phase 5a, R52): « Mes ventes » with no sale at all is her first-sale page. */
+const VIDE = 'Pas encore de vente';
 const RELOAD = 'Lecture de vos ventes';
 const PREMIER_JOUR = 'Bienvenue dans Shop+';
 

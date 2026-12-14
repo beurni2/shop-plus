@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountApp, wire, wiredEnv, type Route } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
 
+// PIN EVOLVED (REDESIGN-R4 phase 5a, R49/R53): the « Gains » tab is « Ventes »; « Mes gains » is the switch on its screen.
 /**
  * RENDU-RÉEL — his card of 2026-12-14, « Yes, « Boutique » as in the pack »:
  * her « Ma Vitrine » tab is « Boutique », and the app says « ma boutique »
@@ -65,7 +66,7 @@ describe('« Boutique » — his tab name, and « ma boutique » in her words', 
     const screen = await mountApp();
 
     expect(screen.canPress('Ma Vitrine'), 'the old tab name is gone').toBe(false);
-    for (const hub of ['Accueil', 'Opportunités', 'Boutique', 'Gains', 'Profil'] as const) {
+    for (const hub of ['Accueil', 'Opportunités', 'Boutique', 'Ventes', 'Profil'] as const) {
       await screen.press(hub);
       expect(screen.texts().join(' | ').toLowerCase(), `${hub} still says « vitrine »`).not.toContain('vitrine');
     }

@@ -178,17 +178,23 @@ describe('her net keeps its room: on both sale rows the state sits under it', ()
   // the net, « Livraison payée — l'article se paie à la porte » left her net
   // no room at all on a 360 dp phone.
   const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
-  for (const [ligne, net] of [['ligne', 'homeSaleTitle'], ['item', 'oppNet']] as const) {
-    it(`the ${ligne === 'ligne' ? 'home' : '« Mes ventes »'} row draws its chip inside the row body, after the net`, () => {
-      const chip = app.indexOf(`<StatusChip tone="ink" label={t(${ligne}.etatKey)} />`);
+  // PIN EVOLVED (REDESIGN-R4 phase 5a, R49): the « Mes ventes » row is now its
+  // own component (src/ui/ventes-r4.tsx); the same anatomy is asserted there.
+  const rangee = readFileSync(new URL('../src/ui/ventes-r4.tsx', import.meta.url), 'utf8');
+  for (const [nom, src, chipSrc, corpsSrc, net] of [
+    ['home', app, '<StatusChip tone="ink" label={t(ligne.etatKey)} />', '<View style={styles.homeSaleBody}>', 'styles.homeSaleTitle'],
+    ['« Mes ventes »', rangee, '<StatusChip tone={vente.ton} label={t(vente.etatKey)} />', '<View style={S.texte}>', 'S.gain'],
+  ] as const) {
+    it(`the ${nom} row draws its chip inside the row body, after the net`, () => {
+      const chip = src.indexOf(chipSrc);
       expect(chip, 'the chip is drawn').toBeGreaterThan(-1);
-      const corps = app.lastIndexOf('<View style={styles.homeSaleBody}>', chip);
+      const corps = src.lastIndexOf(corpsSrc, chip);
       expect(corps, 'the row body precedes the chip').toBeGreaterThan(-1);
-      const entre = app.slice(corps, chip);
+      const entre = src.slice(corps, chip);
       const ouvertes = (entre.match(/<View\b[^>]*[^/]>/g) ?? []).length;
       const fermees = (entre.match(/<\/View>/g) ?? []).length;
       expect(ouvertes - fermees, 'the row body is still open where the chip is drawn').toBeGreaterThan(0);
-      expect(entre.includes(`styles.${net}`), 'the net is drawn before the chip, in the same body').toBe(true);
+      expect(entre.includes(net), 'the net is drawn before the chip, in the same body').toBe(true);
     });
   }
   it('a chip label wraps inside its chip instead of running past it', () => {

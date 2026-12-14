@@ -159,8 +159,11 @@ describe('VENTE-DETAIL-RETIRÉ (F-42) · SEMENCE-DEMO-RETIRÉE — « Mes ventes
     screen.unmount();
   });
 
-  it('the map has no edge past the list, the App renders no block for a sale detail, and the demo seed is gone', () => {
-    expect(JOURNEY.ventes).toEqual([]);
+  // PIN EVOLVED (REDESIGN-R4 phase 5a, R50): a sale's page is back, built from
+  // her real row only (src/sales/ventes-r4.ts `detailVente`, walked in
+  // rendu-ventes-r4); the retired demo detail and its seed stay gone.
+  it('the list walks to a sale page built from her real row only, never the retired demo detail, and the demo seed is gone', () => {
+    expect(JOURNEY.ventes).toEqual(['vente', 'boutique-partage']);
     expect(Object.keys(JOURNEY)).not.toContain('vente_detail');
     const app = readFileSync(join(import.meta.dirname, '..', 'App.tsx'), 'utf8');
     expect(app).not.toMatch(/vente_detail|demoDetail\(|sales\/ventes'/);

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountApp, wire, wiredEnv, type Route } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
 
+// PIN EVOLVED (REDESIGN-R4 phase 5a, R49/R53): the « Gains » tab is « Ventes »; « Mes gains » is the switch on its screen.
 /**
  * RENDU-RÉEL — BANDEAUX-RETIRÉS (founder order 2026-08-14):
  * « On Shop+ remove the demo banner at bottom ».
@@ -59,7 +60,7 @@ describe('BANDEAUX-RETIRÉS — the strip is gone from every hub, and every hub 
     wire(routes);
     const screen = await mountApp();
 
-    for (const hub of ['Accueil', 'Opportunités', 'Boutique', 'Gains'] as const) {
+    for (const hub of ['Accueil', 'Opportunités', 'Boutique', 'Ventes'] as const) {
       await screen.press(hub);
       const texts = screen.texts().join(' | ');
       for (const gone of RETIRÉ) {
@@ -69,7 +70,7 @@ describe('BANDEAUX-RETIRÉS — the strip is gone from every hub, and every hub 
       // the five tab labels the bar always provides.
       const own = screen
         .texts()
-        .filter((t) => !['Accueil', 'Opportunités', 'Boutique', 'Cercle', 'Gains'].includes(t));
+        .filter((t) => !['Accueil', 'Opportunités', 'Boutique', 'Cercle', 'Ventes'].includes(t));
       expect(own.length, `${hub} rendered no content of its own`).toBeGreaterThan(2);
     }
     screen.unmount();

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountApp, wire, wiredEnv, type Route } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
 
+// PIN EVOLVED (REDESIGN-R4 phase 5a, R49/R53): the « Gains » tab is « Ventes »; « Mes gains » is the switch on its screen.
 /**
  * ═══ RENDU-RÉEL — « Mes gains »: the locked figure's count-up stops with the screen ═══
  *
@@ -86,8 +87,8 @@ describe('« Mes gains » — the locked figure stops counting when she leaves t
     await seedAdmise();
     wire(routes);
     const screen = await mountApp();
-    for (let i = 0; i < 10 && !screen.canPress('Gains'); i += 1) await screen.settle();
-    await screen.press('Gains');
+    for (let i = 0; i < 10 && !screen.canPress('Ventes'); i += 1) await screen.settle();
+    await screen.press('Ventes'); await screen.press('Mes gains');
     for (let i = 0; i < 25 && !screen.shows(HERO); i += 1) await screen.settle();
     expect(screen.shows(HERO), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     await screen.settle();

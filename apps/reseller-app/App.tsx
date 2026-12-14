@@ -25,12 +25,14 @@ import { PhotoGallery } from './src/ui/photo-gallery';
 import { FeuilleMarge } from './src/ui/feuille-marge';
 import { FeuilleFiltres } from './src/ui/feuille-filtres';
 import { FiltresVitrine, LigneProduit } from './src/ui/ligne-produit';
+import { FiltresVentes, LigneVente, SwitchVentesGains } from './src/ui/ventes-r4';
+import { comptesVentes, detailVente, filtrerVentes, ventesR4, type FiltreVentes } from './src/sales/ventes-r4';
 import { CarteIndisponible, ConfirmRetrait } from './src/ui/produit-indisponible';
 import { compterFiltres, dansFiltre, estIndisponible, etatProduit, type Dispo, type FiltreVitrine } from './src/vitrine/etat-produit';
 import { affinerOffres, nombreFiltres, FILTRES_AUCUNS, type FiltresOpp } from './src/vitrine/recherche';
 import { changementOffre, type ChangementOffre } from './src/vitrine/offre-changee';
 import { ProductClip, ProductPhoto } from './src/ui/product-clip';
-import { vignetteSaufHero } from './src/vitrine/vignette';
+import { vignette, vignetteSaufHero } from './src/vitrine/vignette';
 import { cadreRatio, CADRE_DEFAUT } from './src/ui/cadre';
 import { choisirClipActif } from './src/ui/clip-actif';
 import { DuotoneTile } from './src/ui/signature';
@@ -133,7 +135,9 @@ const navColor = (active: boolean): string => (active ? shopColour.deep : shared
  * CERCLE-FERME-1, founder 2026-11-26: the Cercle hub has no door at all — its
  * six screens stay mounted under the SP9 scoped override and no tab, row or
  * card opens them). Tabs are waypoint resets, never journey edges. */
-const HUBS: readonly Screen[] = ['accueil', 'opportunites', 'vitrine', 'gains', 'profil'];
+// REDESIGN-R4 R49/R53 — « Mes ventes » and « Mes gains » are the two views of
+// one dock tab: each is a hub, and the switch on top jumps between them.
+const HUBS: readonly Screen[] = ['accueil', 'opportunites', 'vitrine', 'ventes', 'gains', 'profil'];
 
 /** Screens whose frame renders a big 28/800 title IN-CONTENT (planche) — the
  * chrome header title is suppressed for these so it isn't a duplicate. */
@@ -175,7 +179,11 @@ const SCREEN_TITLE_KEY: Record<Screen, string> = {
   lien: 'lien.title',
   // Hub — brand in the header; the big « Gains » title lands in-content (frame L644).
   gains: 'app.title',
-  ventes: 'ventes.titre',
+  // REDESIGN-R4 R49 — a hub now: the brand in the header, « Mes ventes » in-content.
+  ventes: 'app.title',
+  // R50/R54 — leaves carry their own name in the header, as her profile's do.
+  vente: 'ventes.detail_titre',
+  'gain-retenu': 'gains.retenu_titre',
   // Hub — brand in the header; the big « Mon profil » title lands in-content.
   profil: 'app.title',
   // PROFIL-PRO-1 — each leaf carries its own name in the header (one task,
@@ -758,9 +766,12 @@ function AttenteBandeau({ nAttente, echecs, nomDe, rejeu, onEnvoyer, onAbandonne
 function LienProcheLigne({
   ligne,
   contester,
+  avecMontant = true,
 }: {
   ligne: LigneRetenue;
   contester: (orderId: string, texte: string) => Promise<{ ok: true } | { ok: false; reason: string }>;
+  /** R54 names the amount with the sale it belongs to, above this card. */
+  avecMontant?: boolean;
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [texte, setTexte] = useState('');
@@ -779,7 +790,7 @@ function LienProcheLigne({
   };
   return (
     <View style={styles.champ}>
-      <Text style={styles.gainsMontant}>{formatFcfa(ligne.netFcfa)}</Text>
+      {avecMontant ? <Text style={styles.gainsMontant}>{formatFcfa(ligne.netFcfa)}</Text> : null}
       {ligne.baseKeys.map((k) => (
         <Text key={k} style={styles.message}>{t(k)}</Text>
       ))}
@@ -908,6 +919,10 @@ function AppSession({ fin, pile, onFin }: {
   const [margeProduit, setMargeProduit] = useState<string | null>(null);
   const [signatureEnCours, setSignatureEnCours] = useState<string | null>(null);
   const [erreurMarge, setErreurMarge] = useState<string | null>(null);
+  // REDESIGN-R4 phase 5a — the filter on her sales (R49) and the sale whose
+  // page is open (R50, and R54 for a held one).
+  const [filtreVentes, setFiltreVentes] = useState<FiltreVentes>('toutes');
+  const [venteOuverte, setVenteOuverte] = useState<string | null>(null);
   const [issueAjout, setIssueAjout] = useState<{ readonly pid: string; readonly titre: string; readonly phrase: string } | null>(null);
   const [ficheChangee, setFicheChangee] = useState<{ readonly pid: string; readonly c: ChangementOffre } | null>(null);
   const [shareId, setShareId] = useState<string | null>(null);
@@ -1789,6 +1804,14 @@ function AppSession({ fin, pile, onFin }: {
     const garde = attentes.find((e) => e.pid === pid)?.payload['nom'];
     return typeof garde === 'string' ? garde : t('vitrine.produit_sans_nom');
   };
+  // REDESIGN-R4 R49/R50 — the product a sale was for, when this phone knows
+  // it (today's supply, or a name it kept); otherwise none, never a guess.
+  const produitVendu = (pid: string): { readonly nom: string | null; readonly photo: string | undefined } => {
+    const o = offers.find((x) => x.productVersionId === pid);
+    return { nom: o?.productName ?? nomsConnus.current[pid]?.nom ?? null, photo: o?.assetRefs[0] ?? nomsConnus.current[pid]?.photo };
+  };
+  const ouvrirVente = useCallback((orderId: string) => { setVenteOuverte(orderId); go('vente'); }, [go]);
+  const ouvrirRetenue = useCallback((orderId: string) => { setVenteOuverte(orderId); go('gain-retenu'); }, [go]);
   const monProduit = produitsVitrine.find((p) => p.pid === monProduitId);
   // A product that left her shop (a removal the service confirmed, or a kept
   // add she cancelled) closes its page: she is back on her list, where the
@@ -2299,6 +2322,12 @@ function AppSession({ fin, pile, onFin }: {
   const [codeSaisi, setCodeSaisi] = useState('');
   const ventesReelles = useVentesReelles(accessCodeStore);
   const accueil = ecranAccueil(ventesReelles.gains, ventesReelles.ecran);
+  // REDESIGN-R4 R49 — her sales as rows, from the rows of the last good read.
+  const lignesVentes = useMemo(() => (ventesReelles.lues === null ? [] : ventesR4(ventesReelles.lues.rows)), [ventesReelles.lues]);
+  const comptesDesVentes = comptesVentes(lignesVentes, ventesReelles.lues?.complet === true);
+  const venteLue = venteOuverte === null ? undefined : ventesReelles.lues?.rows.find((r) => r.orderId === venteOuverte);
+  const detailOuvert = venteLue === undefined ? null : detailVente(venteLue);
+  const retenueOuverte = venteOuverte === null ? undefined : ventesReelles.gains.retenues.find((r) => r.orderId === venteOuverte);
   // REDESIGN-R4 R08 — her first day: the shop read answered with no product
   // in it (or no shop), AND her sales read answered with nothing at all (no
   // sale, no held or ended one, nothing unread). Unknown is never « first
@@ -4490,24 +4519,27 @@ function AppSession({ fin, pile, onFin }: {
           </ScrollView>
         )}
 
-        {/* SP6.1 — « MES GAINS » ON REAL DATA. This screen used to render
-            `enAttenteNet()`, `payeSemaine()` and `gainsCards()` — all three
-            from the DEMO model over DEMO_SALES, which meant it showed a « Payé
-            cette semaine » figure on a platform where nothing has ever been
-            paid out. Every figure below is a sum of nets copied from frozen
-            quotes, sorted onto the eight settlement states of the plan by
-            `gains-model.ts`, which cannot express a payout at all. */}
+        {/* SP6.1 — « MES GAINS » ON REAL DATA. Every figure below is a sum of
+            nets copied from frozen quotes, sorted onto the eight settlement
+            states of the plan by `gains-model.ts`, which cannot express a
+            payout at all. REDESIGN-R4 R53 — the « Mes ventes / Mes gains »
+            switch on top; her reserved gain stays the one hero (his card
+            « Keep her gain first »); the seven other steps sit as rows in one
+            card, each with its amount or « Pas encore », none hidden (R53:
+            the steps keep their distinctions); a held sale's row opens its
+            own page (R54). No « Voir mes ventes » button: the switch already
+            goes there (GAINS-OPP-1: two roads to one place read as a stray). */}
         {screen === 'gains' && (
           <ScrollView style={styles.screenScroll} contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-            <Text style={styles.screenTitle}>{t(ventesReelles.gains.titreKey)}</Text>
+            <Text style={styles.screenTitle}>{t('gains.title')}</Text>
+            <SwitchVentesGains vue="gains" onChoisir={() => toHub('ventes')} />
+            {ventesReelles.gains.kind !== 'echelle' && (
+              <Text style={styles.accueilGainLibelle}>{t(ventesReelles.gains.titreKey)}</Text>
+            )}
             {ventesReelles.gains.sousTitreKey !== undefined && (
               <Text style={styles.oppSub}>{t(ventesReelles.gains.sousTitreKey)}</Text>
             )}
-            {/* GAINS-OPP-1 — the second line of the five non-ladder states.
-                Removing the stray button left four of them (locked · refused ·
-                not-yet-open · offline) as a bare title on an empty screen, and
-                « Mes gains » alone tells her nothing about why nothing is
-                there. Same words « Mes ventes » shows for the same states. */}
+            {/* GAINS-OPP-1 — the second line of the five non-ladder states. */}
             {ventesReelles.gains.hintKey !== undefined && (
               <Text style={styles.noteLine}>{t(ventesReelles.gains.hintKey)}</Text>
             )}
@@ -4518,128 +4550,271 @@ function AppSession({ fin, pile, onFin }: {
               </Text>
             ))}
 
-            {/* THE LADDER. Reachable rungs carry her net in the money face;
-                the six that no fact can reach yet stay quiet and SAY so —
-                never a 0 FCFA, which would read as « you earned nothing »
-                rather than « this step does not exist yet ». */}
-            {ventesReelles.gains.paliers.map((p) => (
-              /* ONE HERO, AND IT IS « LOCKED » (§5: one primary thing per
-                 screen, hierarchy ruthless). There is deliberately NO total on
-                 this screen — a running total is what an ACCOUNT has, and Shop+
-                 keeps none — so the hero is instead the one figure that is
-                 unambiguously, settledly HERS: the net on
-                 sales whose payment the provider confirmed. Projected is not
-                 hers yet; the six dormant rungs hold nothing. The hero is
-                 therefore a true number, not a composed one. */
-              <Card
-                key={p.etat}
-                style={p.etat === 'Locked' ? styles.gainsHeroCard : p.enSommeil ? styles.gainsPalierSommeil : undefined}
-              >
-                {p.etat === 'Locked' ? (
-                  <CountUpAmount label={t(p.titreKey)} amount={p.netFcfa} template={t('gains.hero_montant')} onAccent />
-                ) : (
-                  <>
-                    <Overline>{t(p.titreKey)}</Overline>
-                    {p.enSommeil ? (
-                      <Text style={styles.gainsSommeilMontant}>{t('gains.pas_encore')}</Text>
-                    ) : (
-                      <Text style={styles.gainsMontant}>{formatFcfa(p.netFcfa)}</Text>
-                    )}
-                  </>
-                )}
+            {/* THE ONE HERO, « Gain réservé pour vous »: the net on sales whose
+                payment the provider confirmed. There is deliberately NO total
+                on this screen — a running total is what an ACCOUNT has. */}
+            {ventesReelles.gains.paliers.filter((p) => p.etat === 'Locked').map((p) => (
+              <Card key={p.etat} style={styles.gainsHeroCard}>
+                <CountUpAmount label={t(p.titreKey)} amount={p.netFcfa} template={t('gains.hero_montant')} onAccent />
                 <Text style={styles.gainsCompte}>
                   {p.compteN === undefined ? t(p.compteKey) : tf(p.compteKey, { n: p.compteN })}
                 </Text>
-                <Text style={styles.message}>{p.enSommeil ? t('gains.etape_absente') : t(p.texteKey)}</Text>
-                {p.enSommeil && <Text style={styles.gainsCompte}>{t(p.texteKey)}</Text>}
-                {/* RELATED-PARTY-1 — the held sales themselves, each with its basis and its one action. */}
-                {p.etat === 'Held' && !p.enSommeil &&
-                  ventesReelles.gains.retenues.map((r) => (
-                    <LienProcheLigne key={r.orderId} ligne={r} contester={ventesReelles.contester} />
-                  ))}
+                <Text style={styles.message}>{t(p.texteKey)}</Text>
               </Card>
             ))}
+
+            {/* THE OTHER STEPS. Reachable ones carry her net; the ones no fact
+                can reach yet SAY so — never a 0 FCFA, which would read as « you
+                earned nothing » rather than « this step does not exist yet ». */}
+            {ventesReelles.gains.kind === 'echelle' && (
+              <Card style={styles.accueilCarte}>
+                <Text style={styles.cardTitle}>{t('gains.etats_titre')}</Text>
+                {ventesReelles.gains.paliers.filter((p) => p.etat !== 'Locked').map((p) => (
+                  <View key={p.etat} style={p.enSommeil ? styles.gainsPalierSommeil : undefined}>
+                    <View style={styles.accueilGainRang}>
+                      <View style={styles.homeSaleBody}>
+                        <Text style={styles.accueilGainLibelle}>{t(p.titreKey)}</Text>
+                        <Text style={styles.ledgerCardSub}>
+                          {p.enSommeil ? t('gains.etape_absente') : p.compteN === undefined ? t(p.compteKey) : tf(p.compteKey, { n: p.compteN })}
+                        </Text>
+                        <Text style={styles.ledgerCardSub}>{t(p.texteKey)}</Text>
+                      </View>
+                      {p.enSommeil ? (
+                        <Text style={styles.ledgerCardSub}>{t('gains.pas_encore')}</Text>
+                      ) : (
+                        <Text style={styles.accueilGainMontant}>{formatFcfa(p.netFcfa)}</Text>
+                      )}
+                    </View>
+                    {/* RELATED-PARTY-1 — each held sale opens its own page (R54), where its basis and her one action live. */}
+                    {p.etat === 'Held' && !p.enSommeil &&
+                      ventesReelles.gains.retenues.map((r) => {
+                        const row = ventesReelles.lues?.rows.find((x) => x.orderId === r.orderId);
+                        return (
+                          <GhostButton
+                            key={r.orderId}
+                            label={row === undefined ? t('ventes.attention_voir_pourquoi') : tf('gains.retenue_ouvrir', { nom: produitVendu(row.productVersionId).nom ?? t('ventes.produit_inconnu'), jour: frenchDate(row.createdAt) })}
+                            onPress={() => ouvrirRetenue(r.orderId)}
+                          />
+                        );
+                      })}
+                  </View>
+                ))}
+              </Card>
+            )}
 
             {ventesReelles.gains.kind === 'hors_ligne' && (
               <SecondaryButton label={t('ventes.reel_chargement')} onPress={() => { void ventesReelles.recharger(); }} />
             )}
-            {/* GAINS-OPP-1 (founder-found 2026-08-05: « When I tap on gains
-                screen I see opportunité there »). A « Les opportunités » button
-                used to sit here unconditionally — a NOUN, not an action, on the
-                money screen, going somewhere the dock already reaches in one
-                tap from this very screen (`gains` is in HUBS, so the TabBar is
-                always on-screen here). Two routes to one place, and the nearer
-                one is permanently visible: the button read as a stray piece of
-                another screen, which is exactly how he read it.
-                §5: one primary action per screen, secondary actions whisper —
-                and « Mes gains » already has its one thing to say, the settled
-                net in the hero. */}
           </ScrollView>
         )}
 
-        {/* RF-1c — « MES VENTES » ON REAL DATA (founder order 2026-08-02).
-            This screen used to render `ventesListModel()` — the DEMO model,
-            whose hardcoded rows carry `en_route`, `livrée` and `problème`,
-            states no part of this platform can prove. She was reading a
-            delivery story nobody had verified. Every state below comes from
-            `ecranDesVentes`, which is pure, exhaustively tested, and says
-            « livrée » only for a sale Séra validated. */}
-        {screen === 'ventes' && (
-          ventesReelles.ecran.kind === 'liste' ? (
+        {/* RF-1c — « MES VENTES » ON REAL DATA (founder order 2026-08-02):
+            every state comes from the feed and says « livrée » only for a sale
+            Séra validated. REDESIGN-R4 R49 — the dock's first view: the switch,
+            the filters (counts only when the read is whole), and one row per
+            sale with her gain first; a sale that stopped, was refunded or is
+            held is a row of its own under « Incidents », with no figure (R51
+            on its page says why). R52 — the first-sale card only when the read
+            answered whole with nothing in it: a partial read is never « no sale ». */}
+        {screen === 'ventes' && (() => {
+          const e = ventesReelles.ecran;
+          const lu = (e.kind === 'liste' || e.kind === 'vide') && ventesReelles.lues !== null;
+          const notices = e.noticeKeys.filter((k) => k === 'ventes.reel_incomplet' || k === 'ventes.plafond' || k === 'ventes.reel_non_confirmees');
+          return (
             <FlatList
               style={styles.screenScroll}
-              data={ventesReelles.ecran.lignes}
-              keyExtractor={(l) => l.orderId}
+              data={lu ? filtrerVentes(lignesVentes, filtreVentes) : []}
+              keyExtractor={(v) => v.orderId}
               initialNumToRender={6}
               windowSize={5}
               showsVerticalScrollIndicator={false}
               contentContainerStyle={styles.scrollList}
               ListHeaderComponent={
-                ventesReelles.ecran.noticeKeys.length === 0 ? undefined : (
-                  <Card style={styles.problemeEncart}>
-                    {ventesReelles.ecran.noticeKeys.map((k) => (
-                      <Text key={k} style={styles.message}>{ventesReelles.ecran.noticeParams[k] === undefined ? t(k) : tf(k, ventesReelles.ecran.noticeParams[k]!)}</Text>
+                <View>
+                  <Text style={styles.screenTitle}>{t('ventes.titre')}</Text>
+                  <SwitchVentesGains vue="ventes" onChoisir={() => toHub('gains')} />
+                  {!lu ? (
+                    <>
+                      <EmptyState
+                        glyph={<IconVitrine size={dimension.iconSizePx.emptyState} color={sharedColour.sub} />}
+                        title={t(e.titreKey)}
+                        {...(e.hintKey === undefined ? {} : { hint: t(e.hintKey) })}
+                      />
+                      {e.kind === 'hors_ligne' && (
+                        <SecondaryButton label={t('ventes.reel_chargement')} onPress={() => { void ventesReelles.recharger(); }} />
+                      )}
+                    </>
+                  ) : null}
+                  {lu && notices.length > 0 ? (
+                    <Card style={styles.problemeEncart}>
+                      {notices.map((k) => (
+                        <Text key={k} style={styles.message}>{e.noticeParams[k] === undefined ? t(k) : tf(k, e.noticeParams[k]!)}</Text>
+                      ))}
+                    </Card>
+                  ) : null}
+                  {lu && lignesVentes.length > 0 ? (
+                    <FiltresVentes actif={filtreVentes} comptes={comptesDesVentes} onChoisir={setFiltreVentes} />
+                  ) : null}
+                </View>
+              }
+              ListEmptyComponent={
+                !lu ? undefined : lignesVentes.length > 0 ? (
+                  <View style={styles.vitrineFiltreVide}>
+                    <Text style={styles.noteLine}>{t(ventesReelles.lues?.complet === true ? 'ventes.filtre_vide' : 'ventes.filtre_vide_partiel')}</Text>
+                    <GhostButton label={t('ventes.filtre_toutes')} onPress={() => setFiltreVentes('toutes')} />
+                  </View>
+                ) : ventesReelles.lues?.complet === true && ventesReelles.lues.rows.length === 0 ? (
+                  <View>
+                    <EmptyState
+                      glyph={<IconVitrine size={dimension.iconSizePx.emptyState} color={sharedColour.sub} />}
+                      title={t('ventes.premiere_titre')}
+                      hint={t('ventes.premiere_texte')}
+                    />
+                    <PrimaryButton label={t('ventes.premiere_partager')} onPress={() => go('boutique-partage')} />
+                    <GhostButton label={t('ventes.premiere_produits')} onPress={() => toHub('vitrine')} />
+                  </View>
+                ) : undefined
+              }
+              renderItem={({ item }) => {
+                const p = produitVendu(item.pid);
+                return <LigneVente vente={item} nom={p.nom} photo={p.photo} jour={frenchDate(item.createdAt)} onOuvrir={ouvrirVente} />;
+              }}
+              ListFooterComponent={lu && e.kind === 'liste' && e.suiteSera ? <Text style={styles.noteLine}>{t('ventes.reel_suite')}</Text> : undefined}
+            />
+          );
+        })()}
+
+        {/* REDESIGN-R4 R50 — one of her sales, from its row and nothing else:
+            her gain first, then the facts the row proves (the wire has no
+            buyer, no supplier, no address and no payout, so none is shown).
+            R51 — a sale that stopped, was refunded or is held says why, here,
+            with « Actualiser la vente »; a held one leads to its page (R54). */}
+        {screen === 'vente' && (
+          <ScrollView style={styles.screenScroll} contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+            {detailOuvert === null ? (
+              <Card style={styles.accueilCarte}>
+                <Text style={styles.message}>
+                  {ventesReelles.ecran.kind === 'liste' || ventesReelles.ecran.kind === 'vide' ? t('ventes.detail_absente') : t(ventesReelles.ecran.titreKey)}
+                </Text>
+                {ventesReelles.ecran.kind === 'hors_ligne' && (
+                  <SecondaryButton label={t('ventes.reel_chargement')} onPress={() => { void ventesReelles.recharger(); }} />
+                )}
+              </Card>
+            ) : (() => {
+              const d = detailOuvert;
+              const p = produitVendu(d.pid);
+              const titre = p.nom ?? t('ventes.produit_inconnu');
+              return (
+                <>
+                  <Card style={styles.accueilCarte}>
+                    <View style={styles.oppRow}>
+                      {p.photo !== undefined ? (
+                        <Image source={{ uri: vignette(p.photo) }} style={styles.venteDetailPhoto} resizeMode="cover" />
+                      ) : (
+                        <View style={styles.artTile}>
+                          <View style={styles.artTileStripe} />
+                        </View>
+                      )}
+                      <View style={styles.homeSaleBody}>
+                        <Text style={styles.accueilGainLibelle} numberOfLines={2}>{titre}</Text>
+                        <Text style={styles.ledgerCardSub}>{tf('ventes.ligne_date', { jour: frenchDate(d.createdAt) })}</Text>
+                      </View>
+                    </View>
+                  </Card>
+                  <Card style={styles.accueilCarte}>
+                    {/* A held amount is never headed « Votre gain »: it is set aside, not hers while the check runs (§6.5). */}
+                    <Overline>{t(d.gain.kind === 'retenu' ? 'ventes.ligne_retenue' : 'ventes.detail_gain')}</Overline>
+                    {d.gain.kind === 'net' ? (
+                      <>
+                        <Text style={styles.gainsMontant}>{formatFcfa(d.gain.netFcfa)}</Text>
+                        <Text style={styles.gainsCompte}>{t(d.gain.etapeKey)}</Text>
+                      </>
+                    ) : d.gain.kind === 'retenu' ? (
+                      <>
+                        <Text style={styles.gainsMontant}>{formatFcfa(d.gain.netFcfa)}</Text>
+                        <Text style={styles.gainsCompte}>{t('gains.held_titre')}</Text>
+                        <Text style={styles.message}>{t('ventes.gain_retenu')}</Text>
+                      </>
+                    ) : (
+                      <Text style={styles.message}>{t('ventes.gain_aucun')}</Text>
+                    )}
+                  </Card>
+                  {d.attention !== undefined ? (
+                    <View style={styles.departNote}>
+                      <Text style={styles.departNoteTexte}>{t(d.attention.titreKey)}</Text>
+                      <Text style={styles.message}>{t(d.attention.texteKey)}</Text>
+                      {d.attention.retenue ? (
+                        <GhostButton label={t('ventes.attention_voir_pourquoi')} onPress={() => go('gain-retenu')} />
+                      ) : null}
+                      {ventesReelles.actualisation === 'echec' ? (
+                        <Text style={styles.ledgerCardSub}>{t('accueil.manque_titre')}</Text>
+                      ) : null}
+                      <SecondaryButton
+                        label={t('ventes.actualiser_vente')}
+                        onPress={() => { void ventesReelles.actualiser(); }}
+                        disabled={ventesReelles.actualisation === 'en_cours'}
+                      />
+                    </View>
+                  ) : null}
+                  <Card style={styles.accueilCarte}>
+                    <Text style={styles.cardTitle}>{t('ventes.faits_titre')}</Text>
+                    {d.faits.map((f) => (
+                      <View key={f.libelleKey} style={styles.venteFait}>
+                        <Text style={styles.ledgerCardSub}>{t(f.libelleKey)}</Text>
+                        <Text style={styles.accueilGainLibelle}>{t(f.valeurKey)}</Text>
+                      </View>
                     ))}
                   </Card>
-                )
-              }
-              renderItem={({ item }) => (
-                <View style={styles.venteRowGroup}>
-                  <View style={styles.oppRow}>
-                    <View style={styles.artTile}>
-                      <View style={styles.artTileStripe} />
-                    </View>
-                    <View style={styles.homeSaleBody}>
-                      {/* Net first, always (SP-I04/SP-I12). No buyer name: a
-                          reseller surface has never seen one and does not
-                          start now. */}
-                      <Text style={styles.oppNet}>{tf('ventes.net_ligne', { amount: formatFcfa(item.netFcfa) })}</Text>
-                      {/* Under the net, as on the home rows: a long state never takes the net's room. */}
-                      <StatusChip tone="ink" label={t(item.etatKey)} />
-                    </View>
-                  </View>
-                </View>
-              )}
-              ListFooterComponent={ventesReelles.ecran.suiteSera ? <Text style={styles.noteLine}>{t('ventes.reel_suite')}</Text> : undefined}
-            />
-          ) : (
-            <ScrollView style={styles.screenScroll} contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-              <EmptyState
-                glyph={<IconVitrine size={dimension.iconSizePx.emptyState} color={sharedColour.sub} />}
-                title={t(ventesReelles.ecran.titreKey)}
-                {...(ventesReelles.ecran.hintKey === undefined ? {} : { hint: t(ventesReelles.ecran.hintKey) })}
-              />
-              {ventesReelles.ecran.noticeKeys.map((k) => (
-                <Text key={k} style={styles.noteLine}>{ventesReelles.ecran.noticeParams[k] === undefined ? t(k) : tf(k, ventesReelles.ecran.noticeParams[k]!)}</Text>
-              ))}
-              {ventesReelles.ecran.kind === 'hors_ligne' && (
-                <SecondaryButton label={t('ventes.reel_chargement')} onPress={() => { void ventesReelles.recharger(); }} />
-              )}
-              {ventesReelles.ecran.kind === 'vide' && (
-                <PrimaryButton label={t('ventes.vide_action')} onPress={() => go('vitrine')} />
-              )}
-            </ScrollView>
-          )
+                  <PrimaryButton label={t('ventes.detail_voir_gains')} onPress={() => go('gains')} />
+                </>
+              );
+            })()}
+          </ScrollView>
+        )}
+
+        {/* REDESIGN-R4 R54 — one held gain: the sale it belongs to and the
+            amount set aside, the reason the order gave, where the check
+            stands, and her one sentence to contest it (RELATED-PARTY-1). No
+            date, no forfeit, no payout promise: the order says none of those. */}
+        {screen === 'gain-retenu' && (
+          <ScrollView style={styles.screenScroll} contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            {retenueOuverte === undefined ? (
+              <Card style={styles.accueilCarte}>
+                <Text style={styles.message}>
+                  {ventesReelles.gains.kind === 'echelle' ? t('gains.retenu_absent') : t(ventesReelles.gains.titreKey)}
+                </Text>
+                {ventesReelles.gains.kind === 'hors_ligne' && (
+                  <SecondaryButton label={t('ventes.reel_chargement')} onPress={() => { void ventesReelles.recharger(); }} />
+                )}
+              </Card>
+            ) : (() => {
+              const r = retenueOuverte;
+              const row = ventesReelles.lues?.rows.find((x) => x.orderId === r.orderId);
+              const p = row === undefined ? null : produitVendu(row.productVersionId);
+              return (
+                <>
+                  <Card style={styles.accueilCarte}>
+                    <Overline>{t('gains.retenu_vente')}</Overline>
+                    <Text style={styles.accueilGainLibelle} numberOfLines={2}>{p?.nom ?? t('ventes.produit_inconnu')}</Text>
+                    {row !== undefined ? (
+                      <Text style={styles.ledgerCardSub}>{tf('ventes.ligne_date', { jour: frenchDate(row.createdAt) })}</Text>
+                    ) : null}
+                    <Text style={styles.gainsMontant}>{formatFcfa(r.netFcfa)}</Text>
+                    {/* A check that ended in a violation is not « en attente » any more. */}
+                    <Text style={styles.gainsCompte}>{t(r.etat === 'refusee' ? 'gains.retenu_non_verse' : 'gains.held_titre')}</Text>
+                  </Card>
+                  <Card style={styles.accueilCarte}>
+                    <Overline>{t('gains.retenu_motif')}</Overline>
+                    {r.etat === 'a_contester' ? <Text style={styles.message}>{t('gains.retenu_en_cours')}</Text> : null}
+                    <LienProcheLigne key={r.orderId} ligne={r} contester={ventesReelles.contester} avecMontant={false} />
+                  </Card>
+                  {row !== undefined ? (
+                    <GhostButton label={t('gains.retenu_voir_vente')} onPress={() => go('vente')} />
+                  ) : null}
+                </>
+              );
+            })()}
+          </ScrollView>
         )}
 
         {/* VITRINE PUBLIQUE — APERÇU CLIENTE (frame L714–740): read-only, the
@@ -4868,7 +5043,8 @@ function AppSession({ fin, pile, onFin }: {
             { key: 'accueil', icon: <IconAccueil size={dimension.iconSizePx.tab} color={navColor(screen === 'accueil')} />, label: t('nav.tab_accueil'), active: screen === 'accueil', onPress: () => toHub('accueil') },
             { key: 'opportunites', icon: <IconProduits size={dimension.iconSizePx.tab} color={navColor(screen === 'opportunites')} />, label: t('nav.tab_opportunites'), active: screen === 'opportunites', onPress: () => toHub('opportunites') },
             { key: 'vitrine', icon: <IconVitrine size={dimension.iconSizePx.tab} color={navColor(screen === 'vitrine')} />, label: t('nav.tab_vitrine'), active: screen === 'vitrine', onPress: () => toHub('vitrine') },
-            { key: 'gains', icon: <IconGains size={dimension.iconSizePx.tab} color={navColor(screen === 'gains')} />, label: t('nav.tab_gains'), active: screen === 'gains', onPress: () => toHub('gains') },
+            // REDESIGN-R4 R49 — « Ventes »: her sales first, « Mes gains » one tap away on the same tab.
+            { key: 'ventes', icon: <IconGains size={dimension.iconSizePx.tab} color={navColor(screen === 'ventes' || screen === 'gains')} />, label: t('nav.tab_ventes'), active: screen === 'ventes' || screen === 'gains', onPress: () => toHub('ventes') },
             { key: 'profil', icon: <IconProfil size={dimension.iconSizePx.tab} color={navColor(screen === 'profil')} />, label: t('nav.tab_profil'), active: screen === 'profil', onPress: () => toHub('profil') },
           ]}
         />
@@ -5060,6 +5236,9 @@ const styles = StyleSheet.create({
   // REDESIGN-R4 R08/R09 — the accueil's cards: one subject each, the card's
   // own content gap, the button filling the card's width.
   accueilCarte: { gap: spacing.sm },
+  // REDESIGN-R4 R50 — the sale's product photograph (as on her rows) and one fact per line.
+  venteDetailPhoto: { width: touch.minTargetPx + spacing.lg, height: touch.minTargetPx + spacing.lg, borderRadius: rmax(radius.buttonSecondary), backgroundColor: shopColour.soft },
+  venteFait: { gap: spacing.xs, paddingVertical: spacing.xs, borderBottomWidth: interaction.hairline.thin, borderBottomColor: sharedColour.hairline },
   accueilGainRang: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: touch.minTargetPx },
   accueilGainLibelle: { color: sharedColour.ink, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.body.size), fontWeight: w(t2.scale.row.wght) },
   accueilGainMontant: { color: sharedColour.ink, fontFamily: DISPLAY_FAMILY, fontSize: rmax(t2.scale.row.size), fontWeight: w(t2.scale.row.wght), fontVariant: ['tabular-nums'] },

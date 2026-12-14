@@ -43,11 +43,13 @@ describe('WO-FP-SHOP states-law — every existing rendered state survives the r
   it('EMPTY — the ventes empty state (title + hint + a way forward), decided in the model and painted by the screen', () => {
     expect(feedScreen).toMatch(/titreKey: 'ventes\.vide_titre'/);
     expect(feedScreen).toMatch(/hintKey: 'ventes\.vide_hint'/);
-    // the way forward is an ACTION, so it stays in the screen
-    expect(app).toMatch(/label=\{t\('ventes\.vide_action'\)\}/);
+    // the way forward is an ACTION, so it stays in the screen. PIN EVOLVED
+    // (REDESIGN-R4 R52): her first-sale card's two ways forward.
+    expect(app).toMatch(/label=\{t\('ventes\.premiere_partager'\)\}/);
+    expect(app).toMatch(/label=\{t\('ventes\.premiere_produits'\)\}/);
     // …and the screen must actually render whatever title/hint the model chose —
     // a model that decides an empty state nobody paints is not a state.
-    expect(app).toMatch(/title=\{t\(ventesReelles\.ecran\.titreKey\)\}/);
+    expect(app).toMatch(/title=\{t\(e\.titreKey\)\}/);
     // PIN EVOLVED (REDESIGN-R4 phase 2): on the home the state is said inside
     // the « Ventes à suivre » card (a card inside a card would not read).
     expect(app).toMatch(/\{t\(accueil\.apercuEtatKey\)\}/);

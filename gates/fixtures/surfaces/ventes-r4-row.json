@@ -1,0 +1,6 @@
+{
+  "surface": "ventes-r4-row",
+  "moneyFieldsInRenderOrder": [
+    "resellerNet"
+  ]
+}

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountApp, wire, wiredEnv, type Screen } from './rendu';
 import { installAnimationFrame } from './doubles/animation-frame';
 
+// PIN EVOLVED (REDESIGN-R4 phase 5a, R49/R53): the « Gains » tab is « Ventes »; « Mes gains » is the switch on its screen.
 /**
  * ONE PHONE, TWO RESELLERS — AN ACCOUNT CHANGE IS A FRESH PHONE.
  *
@@ -302,7 +303,7 @@ describe('one phone, two resellers — an account change is a fresh phone', () =
     m.etat.ventesBEnPanne = 1;
     await seDeconnecter(s);
     await seConnecter(s, 'bintou@example.bf');
-    await s.press('Gains');
+    await s.press('Ventes'); await s.press('Mes gains');
     await passer(s);
     // Q3: the read that fired by itself failed, and the way out is there.
     expect(s.canPress('Lecture de vos ventes'), JSON.stringify(s.texts().slice(0, 12))).toBe(true);

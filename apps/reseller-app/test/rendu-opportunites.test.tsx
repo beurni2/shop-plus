@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountApp, wire, wiredEnv, type Route } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
 
+// PIN EVOLVED (REDESIGN-R4 phase 5a, R49/R53): the « Gains » tab is « Ventes »; « Mes gains » is the switch on its screen.
 /**
  * ═══ RENDU-RÉEL — OPPORTUNITÉS, DRIVEN (OPPORTUNITÉS-BLANC) ═══
  *
@@ -180,7 +181,7 @@ describe('OPPORTUNITÉS-BLANC — the white ground did not cost her the screen',
     // rendu-profil). Same law as the others: asserted on content the tab bar
     // cannot provide.
     await screen.press('Profil');
-    const profilTexts = screen.texts().filter((t) => !['Accueil','Opportunités','Boutique','Gains','Profil'].includes(t));
+    const profilTexts = screen.texts().filter((t) => !['Accueil','Opportunités','Boutique','Ventes','Profil'].includes(t));
     expect(profilTexts.length, `profil must render its OWN content: ${JSON.stringify(screen.texts())}`).toBeGreaterThan(2);
 
     // GAINS — asserted on its OWN heading, not on `texts().length > 0`, which
@@ -191,7 +192,7 @@ describe('OPPORTUNITÉS-BLANC — the white ground did not cost her the screen',
     // actually renders it, not as I first assumed it would.
     // GAINS — the hint string ALSO renders on accueil (double-check verifier),
     // so the step additionally proves we LEFT accueil: its greeting is gone.
-    await screen.press('Gains');
+    await screen.press('Ventes'); await screen.press('Mes gains');
     expect(screen.shows("Vos ventes s'afficheront ici"), `gains: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.texts().join(' ')).not.toContain('Bonjour');
 

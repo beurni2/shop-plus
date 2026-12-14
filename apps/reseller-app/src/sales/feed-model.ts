@@ -134,7 +134,7 @@ const ETAT_LIVRAISON_PAYEE_KEY = 'ventes.etat_livraison_payee';
 /** The furthest fact proven, and nothing beyond it. Read newest first: Séra's
  *  validated delivery outranks Boutik+'s news, and readiness implies
  *  acceptance, so `readyAt` wins over `acceptedAt`. */
-function etatKeyPour(r: FeedVente): string {
+export function etatKeyPour(r: FeedVente): string {
   if (r.livree === true) return ETAT_LIVREE_KEY;
   if (r.readyAt !== undefined) return ETAT_PRETE_KEY;
   if (r.acceptedAt !== undefined) return ETAT_PREPARATION_KEY;

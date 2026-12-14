@@ -20,7 +20,8 @@ import { installAnimationFrame } from './doubles/animation-frame';
  *   · delivered and validated by Séra → « LIVRÉE PAR SÉRA ».
  * The new line replaces ONLY the « PAYÉE » fallback: a later step proven
  * (« EN PRÉPARATION », « PRÊTE ») reads as it always did, and an ended or held
- * sale leaves the list as before.
+ * sale shows no figure (since redesign R4 phase 5a it is a row of its own,
+ * with words where the figure would be).
  *
  * WHAT IT MAY NEVER CLAIM: appearance — see `test/doubles/react-native.tsx`.
  */
@@ -47,8 +48,11 @@ const PAYEE = 'PAYÉE';
 const LIVREE_PAR_SERA = 'LIVRÉE PAR SÉRA';
 const EN_PREPARATION = 'EN PRÉPARATION';
 const PRETE = 'PRÊTE';
-const LIGNE_REFUSEE = '1 vente arrêtée avant la livraison : pas de gain sur cette vente.';
-const LIGNE_RETENUE = "1 vente liée à une vérification : son gain n'est pas compté ici. Voyez « Mes gains ».";
+/** PIN EVOLVED (redesign R4 phase 5a, R49): an ended or held sale is now its own row, with no figure. */
+const SANS_GAIN = 'Pas de gain sur cette vente';
+const GAIN_DE_COTE = 'Gain mis de côté pour une vérification';
+const ARRETEE = 'ARRÊTÉE AVANT LA LIVRAISON';
+const EN_VERIFICATION = 'EN VÉRIFICATION';
 
 const routesCommunes: Route[] = [
   (path) =>
@@ -103,9 +107,20 @@ async function moinsDeMouvement(): Promise<void> {
 const montant = (n: number): string =>
   String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '[\\s\\u202f\\u00a0]') + '(?:[\\s\\u00a0]| \\| )FCFA';
 
-/** One sale's row as both screens print it: « + 2 000 FCFA net », then its chip. */
+/** One sale's row as home's preview prints it: « + 2 000 FCFA net », then its chip. */
 const ligne = (net: number, chip: string): RegExp =>
   new RegExp(`\\+[\\s\\u202f\\u00a0]${montant(net)}[\\s\\u202f\\u00a0]net \\| ${chip}(?: \\||$)`);
+
+/**
+ * PIN EVOLVED (redesign R4 phase 5a, R49): one row of « Mes ventes » — her
+ * gain first, then the product and the day, then its chip.
+ */
+const ligneListe = (net: number, chip: string): RegExp =>
+  new RegExp(`\\+[\\s\\u202f\\u00a0]${montant(net)}[\\s\\u202f\\u00a0]net \\| [^|]+ \\| Commande du [^|]+ \\| ${chip}(?: \\||$)`);
+
+/** An ended or held sale's row: words where a figure would be, then the product, the day, its chip. */
+const ligneSansChiffre = (mots: string, chip: string): RegExp =>
+  new RegExp(`${mots} \\| [^|]+ \\| Commande du [^|]+ \\| ${chip}(?: \\||$)`);
 
 const combien = (lu: string, mot: string): number => lu.split(mot).length - 1;
 
@@ -159,17 +174,17 @@ describe('a sale whose article is still to be paid at the door is never called �
 
     // « Mes ventes »: every sale, each with its own chip.
     const liste = await surMesVentes(screen, 5_000);
-    expect(liste, 'the door sale whose article is not paid yet').toMatch(ligne(2_000, LIVRAISON_PAYEE));
-    expect(liste, 'the sale paid in full').toMatch(ligne(3_000, PAYEE));
-    expect(liste, 'the door sale paid at the door').toMatch(ligne(4_000, PAYEE));
-    expect(liste, 'the delivered door sale').toMatch(ligne(5_000, LIVREE_PAR_SERA));
+    expect(liste, 'the door sale whose article is not paid yet').toMatch(ligneListe(2_000, LIVRAISON_PAYEE));
+    expect(liste, 'the sale paid in full').toMatch(ligneListe(3_000, PAYEE));
+    expect(liste, 'the door sale paid at the door').toMatch(ligneListe(4_000, PAYEE));
+    expect(liste, 'the delivered door sale').toMatch(ligneListe(5_000, LIVREE_PAR_SERA));
     expect(combien(liste, LIVRAISON_PAYEE), 'one door line').toBe(1);
     expect(combien(liste, PAYEE), 'two « PAYÉE », both truly paid').toBe(2);
     expect(combien(liste, LIVREE_PAR_SERA)).toBe(1);
     screen.unmount();
   });
 
-  it('a later step proven still reads as it did; a door sale that ended or is held still leaves the list', async () => {
+  it('a later step proven still reads as it did; a door sale that ended or is held shows no figure', async () => {
     await seedAdmise();
     await moinsDeMouvement();
     const acceptee = { ...PORTE_DUE, orderId: 'ord-lvp-0011', createdAt: '2026-12-07T11:00:00.000Z', resellerNet: 2_100, acceptedAt: '2026-12-07T11:10:00.000Z' };
@@ -181,13 +196,15 @@ describe('a sale whose article is still to be paid at the door is never called �
     await surAccueil(screen, 2_100);
     const liste = await surMesVentes(screen, 2_200);
 
-    expect(liste, 'accepted by the supplier: « EN PRÉPARATION », as before').toMatch(ligne(2_100, EN_PREPARATION));
-    expect(liste, 'ready: « PRÊTE », as before').toMatch(ligne(2_200, PRETE));
+    expect(liste, 'accepted by the supplier: « EN PRÉPARATION », as before').toMatch(ligneListe(2_100, EN_PREPARATION));
+    expect(liste, 'ready: « PRÊTE », as before').toMatch(ligneListe(2_200, PRETE));
     expect(combien(liste, LIVRAISON_PAYEE), 'the door line replaces only « PAYÉE »').toBe(0);
-    expect(liste, 'the ended sale is no row').not.toMatch(new RegExp(`\\+[\\s\\u202f\\u00a0]${montant(2_300)}`));
-    expect(liste, 'the ended sale, said on its own line').toContain(LIGNE_REFUSEE);
-    expect(liste, 'the held sale is no row').not.toMatch(new RegExp(`\\+[\\s\\u202f\\u00a0]${montant(2_400)}`));
-    expect(liste, 'the held sale, said on its own line').toContain(LIGNE_RETENUE);
+    // PIN EVOLVED (redesign R4 phase 5a, R49): an ended or held sale is a row
+    // of its own, under « Incidents »; it still shows no figure for her gain.
+    expect(liste, 'the ended sale shows no figure').not.toMatch(new RegExp(`\\+[\\s\\u202f\\u00a0]${montant(2_300)}`));
+    expect(liste, 'the ended sale, a row that says it carries no gain').toMatch(ligneSansChiffre(SANS_GAIN, ARRETEE));
+    expect(liste, 'the held sale shows no figure').not.toMatch(new RegExp(`\\+[\\s\\u202f\\u00a0]${montant(2_400)}`));
+    expect(liste, 'the held sale, a row that says its gain is set aside').toMatch(ligneSansChiffre(GAIN_DE_COTE, EN_VERIFICATION));
     screen.unmount();
   });
 });

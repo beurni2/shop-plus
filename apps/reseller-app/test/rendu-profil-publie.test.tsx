@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountApp, wire, wiredEnv, type Route } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
 
+// PIN EVOLVED (REDESIGN-R4 phase 5a, R49/R53): the « Gains » tab is « Ventes »; « Mes gains » is the switch on its screen.
 /**
  * RENDU-RÉEL — PROFIL-PUBLIÉ (AUDIT-SHOP-2 F-43): the published channel is
  * not an aperçu. Since ACCES-ARME-2 it is the delivery road to real resellers
@@ -23,10 +24,10 @@ import { resetFiles } from './doubles/expo-file-system';
  */
 
 const BANDEAU = 'Aperçu — bac à sable';
-const HUBS = ['Accueil', 'Opportunités', 'Boutique', 'Gains'] as const;
+const HUBS = ['Accueil', 'Opportunités', 'Boutique', 'Ventes'] as const;
 /** The bar's five labels (Cercle is retired; Profil is a tab), so « own content »
  *  cannot be met by chrome alone — the title and « ← Retour » are two. */
-const ONGLETS = ['Accueil', 'Opportunités', 'Boutique', 'Gains', 'Profil'];
+const ONGLETS = ['Accueil', 'Opportunités', 'Boutique', 'Ventes', 'Profil'];
 /** A string only the fiche renders — the grid already shows the product's name. */
 const FICHE = 'Ajouter à ma boutique';
 

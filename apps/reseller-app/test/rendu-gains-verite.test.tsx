@@ -3,6 +3,7 @@ import { mountApp, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
 import { installAnimationFrame } from './doubles/animation-frame';
 
+// PIN EVOLVED (REDESIGN-R4 phase 5a, R49/R53): the « Gains » tab is « Ventes »; « Mes gains » is the switch on its screen.
 /**
  * ═══ RENDU-RÉEL — « Mes gains » shows each sale at the rung the server records ═══
  *
@@ -105,8 +106,8 @@ async function attendreMontant(screen: Screen, n: number): Promise<string> {
 }
 
 async function surMesGains(screen: Screen): Promise<void> {
-  for (let i = 0; i < 10 && !screen.canPress('Gains'); i += 1) await screen.settle();
-  await screen.press('Gains');
+  for (let i = 0; i < 10 && !screen.canPress('Ventes'); i += 1) await screen.settle();
+  await screen.press('Ventes'); await screen.press('Mes gains');
   await attendre(screen, 'Gain réservé pour vous');
 }
 
@@ -152,7 +153,8 @@ describe('« Mes gains » — delivered, refused and refunded sales, each where 
     await surMesGains(screen);
     const lu = await attendreMontant(screen, 3_000);
 
-    expect(lu, 'the delivered rung is awake, by name, with her net').toMatch(new RegExp(`Prêt à être versé \\| ${montant(4_000).source}`));
+    // PIN EVOLVED (REDESIGN-R4 R53): one row per step — its name, its count, what it means, then her net.
+    expect(lu, 'the delivered rung is awake, by name, with her net').toMatch(new RegExp(`Prêt à être versé \\| 1 vente \\| [^|]+ \\| ${montant(4_000).source}`));
     expect(lu, 'the locked hero never adds the delivered, refused or refunded nets').not.toMatch(montant(7_000));
     expect(lu).not.toMatch(montant(5_500));
     expect(lu).not.toMatch(montant(4_500));
@@ -178,8 +180,8 @@ describe('« Mes gains » — delivered, refused and refunded sales, each where 
     expect(screen.texts().join(' | '), 'home shows the delivered net').toMatch(montant(4_000));
     expect(screen.shows(LIGNE_REFUSEES), 'this is home, not « Mes gains » still').toBe(false);
     // …and from home she can open « Mes gains » again.
-    expect(screen.canPress('Gains')).toBe(true);
-    await screen.press('Gains');
+    expect(screen.canPress('Ventes')).toBe(true);
+    await screen.press('Ventes'); await screen.press('Mes gains');
     await attendre(screen, LIGNE_REFUSEES);
     screen.unmount();
   });
@@ -197,9 +199,13 @@ describe('« Mes gains » — delivered, refused and refunded sales, each where 
     expect(accueil).not.toMatch(netDeVente(1_500));
     expect(screen.canPress('Toutes mes ventes'), 'the list is reachable from home').toBe(true);
     await screen.press('Toutes mes ventes');
-    await attendre(screen, LIGNE_REFUSEES);
+    // PIN EVOLVED (REDESIGN-R4 R49): each ended sale is a row of its own under
+    // « Incidents », saying it carries no gain, with its own chip — no notice line.
+    await attendre(screen, 'ARRÊTÉE AVANT LA LIVRAISON');
     const liste = screen.texts().join(' | ');
-    expect(liste, 'the refunded sale, on its own line').toContain(LIGNE_REMBOURSEES);
+    expect(liste, 'the refunded sale, on its own row').toContain('REMBOURSÉE');
+    expect(liste.split('Pas de gain sur cette vente').length - 1, 'both ended sales say they carry no gain').toBe(2);
+    expect(liste, 'the incident filter counts them').toContain('Incidents (2)');
     expect(liste, 'nobody is « checking » a refunded sale').not.toContain(NOUS_VERIFIONS);
     expect(liste.split('PAYÉE').length - 1, 'one paid chip: the live sale').toBe(1);
     expect(liste).toMatch(netDeVente(3_000));

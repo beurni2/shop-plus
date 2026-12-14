@@ -264,12 +264,6 @@
   "screenClass": "general"
  },
  {
-  "key": "nav.tab_gains",
-  "fr": "Gains",
-  "register": "neutral",
-  "screenClass": "general"
- },
- {
   "key": "share.og_titre",
   "fr": "Ce que verra votre cliente",
   "register": "selling",
@@ -388,12 +382,6 @@
   "fr": "Partagez votre boutique — c'est elle qui remplit cette page.",
   "register": "selling",
   "screenClass": "selling_surface"
- },
- {
-  "key": "ventes.vide_action",
-  "fr": "Voir ma boutique",
-  "register": "selling",
-  "screenClass": "label"
  },
  {
   "key": "ventes.etat_payee",
@@ -5128,5 +5116,365 @@
   "fr": "Garder le produit",
   "register": "selling",
   "screenClass": "label"
+ },
+ {
+  "key": "nav.tab_ventes",
+  "fr": "Ventes",
+  "register": "neutral",
+  "screenClass": "general"
+ },
+ {
+  "key": "ventes.filtre_toutes",
+  "fr": "Toutes",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.filtre_en_cours",
+  "fr": "En cours",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.filtre_livrees",
+  "fr": "Livrées",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.filtre_incidents",
+  "fr": "Incidents",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.filtre_vide",
+  "fr": "Aucune vente ici pour le moment.",
+  "register": "selling",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.produit_inconnu",
+  "fr": "Produit vendu",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.ouvrir_vente",
+  "fr": "{gain}, {nom}, {etat}. Ouvrir la vente.",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.ligne_date",
+  "fr": "Commande du {jour}",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.ligne_sans_gain",
+  "fr": "Pas de gain sur cette vente",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.ligne_retenue",
+  "fr": "Gain mis de côté pour une vérification",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.etat_arretee",
+  "fr": "ARRÊTÉE AVANT LA LIVRAISON",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.etat_remboursee",
+  "fr": "REMBOURSÉE",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.etat_retenue",
+  "fr": "EN VÉRIFICATION",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.premiere_titre",
+  "fr": "Pas encore de vente",
+  "register": "selling",
+  "screenClass": "selling_surface"
+ },
+ {
+  "key": "ventes.premiere_texte",
+  "fr": "Vos ventes apparaîtront ici après confirmation.",
+  "register": "selling",
+  "screenClass": "selling_surface"
+ },
+ {
+  "key": "ventes.premiere_partager",
+  "fr": "Partager ma boutique",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.premiere_produits",
+  "fr": "Voir mes produits",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.detail_titre",
+  "fr": "Détails de la vente",
+  "register": "neutral",
+  "screenClass": "general"
+ },
+ {
+  "key": "ventes.detail_gain",
+  "fr": "Votre gain sur cette vente",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.gain_aucun",
+  "fr": "Pas de gain sur cette vente.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.gain_retenu",
+  "fr": "Ce gain est mis de côté pendant une vérification. Il n’est pas compté tant qu’elle dure.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.faits_titre",
+  "fr": "Faits de cette vente",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.fait_paiement",
+  "fr": "Paiement",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.fait_preparation",
+  "fr": "Préparation",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.fait_livraison",
+  "fr": "Livraison",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.fait_versement",
+  "fr": "Versement",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.fait_paiement_confirme",
+  "fr": "Confirmé",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.fait_paiement_rembourse",
+  "fr": "Remboursé à la cliente",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.fait_paiement_attente",
+  "fr": "Pas encore confirmé",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.fait_preparation_prete",
+  "fr": "Colis prêt chez le fournisseur",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.fait_preparation_en_cours",
+  "fr": "Commencée par le fournisseur",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.fait_preparation_rien",
+  "fr": "Pas encore de nouvelles du fournisseur",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.fait_livraison_livree",
+  "fr": "Livrée par Séra",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.fait_livraison_arretee",
+  "fr": "Arrêtée avant la livraison",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.fait_livraison_aucune",
+  "fr": "Pas de livraison confirmée",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.fait_livraison_pas_encore",
+  "fr": "Pas encore",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.fait_versement_absent",
+  "fr": "Les versements ne sont pas encore en place.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.detail_voir_gains",
+  "fr": "Voir mes gains",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.detail_absente",
+  "fr": "Cette vente n’est plus dans ce que nous avons lu. Revenez à vos ventes pour les relire.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.attention_arretee_titre",
+  "fr": "Cette vente s’est arrêtée",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.attention_arretee_texte",
+  "fr": "Elle s’est arrêtée avant la livraison : pas de gain sur cette vente.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.attention_remboursee_titre",
+  "fr": "Cette vente a été remboursée",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.attention_remboursee_texte",
+  "fr": "La cliente a été remboursée : pas de gain sur cette vente.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.attention_retenue_titre",
+  "fr": "Ce gain est en vérification",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.attention_voir_pourquoi",
+  "fr": "Voir pourquoi",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.actualiser_vente",
+  "fr": "Actualiser la vente",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "gains.etats_titre",
+  "fr": "Vos gains selon leur étape",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "gains.retenue_ouvrir",
+  "fr": "Voir pourquoi : {nom}, vente du {jour}",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "gains.retenu_titre",
+  "fr": "Un gain est retenu",
+  "register": "money",
+  "screenClass": "general"
+ },
+ {
+  "key": "gains.retenu_vente",
+  "fr": "Vente concernée",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "gains.retenu_motif",
+  "fr": "Pourquoi",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "gains.retenu_en_cours",
+  "fr": "La vérification est en cours. Si cette vente est normale, dites-le-nous.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "gains.retenu_voir_vente",
+  "fr": "Voir la vente concernée",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "gains.retenu_absent",
+  "fr": "Cette vente n’est plus en vérification dans ce que nous avons lu.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.etat_non_versee",
+  "fr": "GAIN NON VERSÉ",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.fait_preparation_aucune",
+  "fr": "Pas de préparation confirmée",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.attention_non_versee_titre",
+  "fr": "Vérification terminée",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "ventes.filtre_vide_partiel",
+  "fr": "Aucune vente ici dans ce que nous avons pu lire.",
+  "register": "selling",
+  "screenClass": "status"
+ },
+ {
+  "key": "gains.retenu_non_verse",
+  "fr": "Gain non versé",
+  "register": "money",
+  "screenClass": "status"
  }
 ]
