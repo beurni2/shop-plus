@@ -192,7 +192,7 @@ async function ouvrir(): Promise<Screen> {
   rn.AccessibilityInfo.isReduceMotionEnabled = async () => true;
   wire(routes);
   const screen = await mountApp();
-  await attendre(screen, () => screen.canPress('Tout voir'));
+  await attendre(screen, () => screen.canPress('Toutes mes ventes'));
   return screen;
 }
 
@@ -220,7 +220,7 @@ describe('her net comes first where she reads her money', () => {
     expect(accueil, JSON.stringify(screen.texts())).toContain('resellerNet');
     expect(new Set(accueil), 'every figure on home is her net').toEqual(new Set(['resellerNet']));
 
-    await screen.press('Tout voir');
+    await screen.press('Toutes mes ventes');
     await attendre(screen, () => chiffres(screen.texts()).length > 0);
     const ordre = champs(screen.texts(), CHAMPS_VENTE);
     expect(ordre, JSON.stringify(screen.texts())).toEqual(['resellerNet']);
@@ -231,8 +231,8 @@ describe('her net comes first where she reads her money', () => {
 
     expect(screen.canPress('← Retour'), 'she can leave the list').toBe(true);
     await screen.press('← Retour');
-    await attendre(screen, () => screen.canPress('Tout voir'));
-    expect(screen.canPress('Tout voir'), 'back on home').toBe(true);
+    await attendre(screen, () => screen.canPress('Toutes mes ventes'));
+    expect(screen.canPress('Toutes mes ventes'), 'back on home').toBe(true);
     screen.unmount();
   });
 

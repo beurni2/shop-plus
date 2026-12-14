@@ -12,9 +12,10 @@ import { resetFiles } from './doubles/expo-file-system';
  * was the IDENTITY — « Aïcha », the « Gounghin » quartier, an unconditional
  * vérifié badge — plus a « Comment ça marche » pill wired to nothing and the
  * Cercle card's « 214 membres » demo count. These walks read the MOUNTED tree:
- *   1. the header is HER shop — name, zone, the badge only when live;
+ *   1. the shop card is HER shop — name, zone, the badge only when live
+ *      (REDESIGN-R4 phase 2: the header became R09's shop card);
  *   2. no shop resolved → an honest sentence, NO badge, NO borrowed name;
- *   3. the one primary action still reaches the product grid;
+ *   3. « Explorer les produits » still reaches the product grid;
  *   4. no door into the demo Cercle: the SP9 screens stay mounted under the
  *      founder's scoped override, but nothing on the home screen opens them
  *      (founder, 2026-11-26: hide it until the Cercle is built);
@@ -172,11 +173,13 @@ beforeEach(() => {
 });
 
 describe('ACCUEIL-PRO — the first screen carries real bytes or honest silence', () => {
-  it('the header is HER shop: real name, real zone, the vérifié mark — none of the demo identity', async () => {
+  it('the shop card is HER shop: real name, real zone, the vérifié mark — none of the demo identity', async () => {
+    // PIN EVOLVED (REDESIGN-R4 phase 2, R09) — the header is now the shop
+    // card under the greeting; the zone stands on its own line, no « · ».
     const screen = await surAccueil();
     const lu = screen.texts().join(' | ');
-    expect(lu, `her real shop name leads the header — on screen: ${lu.slice(0, 400)}`).toContain(NOM);
-    expect(lu, 'her real zone rides the name').toContain('· Ouagadougou');
+    expect(lu, `her real shop name leads the shop card — on screen: ${lu.slice(0, 400)}`).toContain(NOM);
+    expect(screen.texts(), 'her real zone rides the name').toContain('Ouagadougou');
     expect(lu, 'the plain greeting renders').toContain('Bonjour');
     /**
      * THE MOCKS, ABSENT BY THEIR BYTES: the demo reseller's first name, her
@@ -207,10 +210,7 @@ describe('ACCUEIL-PRO — the first screen carries real bytes or honest silence'
     expect(lu, 'no mark, no word either').not.toContain('En ligne');
     // Ma Vitrine's header holds the same law — its badge sites are SEPARATE
     // JSX from the accueil's, so this walk must stand on that screen too.
-    // PROFIL-REVENDEUR-1: with no shop, the accueil header (now the pressable
-    // road to her profile) carries the « … dans « Ma Vitrine ». » sentence, so
-    // the label matches TWO controls; the dock tab renders second.
-    await screen.press('Ma Vitrine', 1);
+    await screen.press('Ma Vitrine');
     await screen.settle();
     expect(screen.texts().join(' | ')).not.toContain('Aïcha');
     expect(
@@ -254,9 +254,12 @@ describe('ACCUEIL-PRO — the first screen carries real bytes or honest silence'
     screen.unmount();
   });
 
-  it('the one primary action reaches the product grid', async () => {
+  it('« Explorer les produits » reaches the product grid', async () => {
+    // PIN EVOLVED (REDESIGN-R4 phase 2, R09) — « Trouver des produits à
+    // vendre » became the pack's « Explorer les produits »; on the daily home
+    // the filled button is « Partager ma boutique » (the R09 preview).
     const screen = await surAccueil();
-    await screen.press('Trouver des produits à vendre');
+    await screen.press('Explorer les produits');
     await screen.settle();
     expect(screen.shows('Bazin riche'), `the grid did not open: ${JSON.stringify(screen.texts().slice(0, 20))}`).toBe(true);
     screen.unmount();
@@ -354,15 +357,18 @@ describe('ACCUEIL-PRO — the first screen carries real bytes or honest silence'
       'the cube is back on the button (the dock tab is the only one allowed)',
     ).toHaveLength(1);
     // The tagline was printed TWICE — once as header chrome, once under
-    // « Bonjour ». One screen, one sentence.
-    const fois = screen.texts().filter((s) => s.includes('Choisissez de beaux produits')).length;
-    expect(fois, 'the tagline is printed more than once').toBe(1);
-    // …and the primary action still says its whole sentence, and still works.
-    expect(screen.canPress('Trouver des produits à vendre')).toBe(true);
+    // « Bonjour ». One screen, one sentence. PIN EVOLVED (REDESIGN-R4 phase
+    // 2): the line under the greeting is now R09's « Votre activité, au même
+    // endroit. », and the old tagline is gone with its key.
+    const fois = screen.texts().filter((s) => s.includes('Votre activité, au même endroit.')).length;
+    expect(fois, 'the line under the greeting is printed more than once').toBe(1);
+    expect(screen.texts().join(' | ')).not.toContain('Choisissez de beaux produits');
+    // …and the way to the products still says its whole sentence.
+    expect(screen.canPress('Explorer les produits')).toBe(true);
     screen.unmount();
   });
 
-  it('no door into the demo Cercle — with no account and with one — and the primary action still works', async () => {
+  it('no door into the demo Cercle — with no account and with one — and the way to the products still works', async () => {
     for (const avecCompte of [false, true]) {
       resetFiles();
       if (avecCompte) await seedCompte();
@@ -371,8 +377,8 @@ describe('ACCUEIL-PRO — the first screen carries real bytes or honest silence'
       expect(screen.canPress('Mon Cercle'), `a Cercle door on the home screen (compte: ${String(avecCompte)})`).toBe(false);
       expect(screen.shows('Mon Cercle')).toBe(false);
       expect(screen.shows('Vendez ensemble, dans votre quartier.')).toBe(false);
-      // The one primary action still says its whole sentence, and still lands.
-      await screen.press('Trouver des produits à vendre');
+      // The way to the products still says its whole sentence, and still lands.
+      await screen.press('Explorer les produits');
       await screen.settle();
       expect(screen.shows('Bazin riche'), `the primary action did not reach the products: ${JSON.stringify(screen.texts().slice(0, 12))}`).toBe(true);
       screen.unmount();
@@ -483,10 +489,7 @@ describe('ACCUEIL-PRO — the first screen carries real bytes or honest silence'
     await screen.settle();
     expect(screen.shows('Créez votre boutique dans « Ma Vitrine ».'), 'the walk must START from the honest absence').toBe(true);
 
-    // PROFIL-REVENDEUR-1: the honest-absence sentence sits INSIDE the header,
-    // which is now the pressable road to her profile — two controls answer to
-    // this label in this state; the dock tab renders second.
-    await screen.press('Ma Vitrine', 1);
+    await screen.press('Ma Vitrine');
     await screen.settle();
     await screen.press('Personnaliser ma boutique');
     await screen.settle();

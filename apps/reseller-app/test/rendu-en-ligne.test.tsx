@@ -198,7 +198,7 @@ describe('EN-LIGNE-1 — her app tells the truth about a closed shop, and opens 
     ]);
     const screen = await mountApp();
     await screen.settle();
-    await screen.press('Ma Vitrine', 1);
+    await screen.press('Ma Vitrine');
     await screen.settle();
     await screen.press('Personnaliser ma boutique');
     await screen.settle();

@@ -132,8 +132,10 @@ describe('ENTREE-POLI-1 — the card, by token', () => {
     const kit = stripComments(readFileSync(join(appDir, 'src/ui/kit.tsx'), 'utf8'));
     expect(kit).toContain("import { LinearGradient } from 'expo-linear-gradient';");
     // The veil is built ONCE (`LumiereBouton`) and rendered by the primary
-    // button — and by the accueil hero (founder: « make the hero match »).
-    const lumiereFn = kit.slice(kit.indexOf('export function LumiereBouton('), kit.indexOf('export function PrimaryButton('));
+    // button. PIN EVOLVED (REDESIGN-R4 phase 2): the accueil hero that also
+    // rendered it is gone, so the veil is the kit's own and is not exported.
+    const lumiereFn = kit.slice(kit.indexOf('function LumiereBouton('), kit.indexOf('export function PrimaryButton('));
+    expect(kit).not.toContain('export function LumiereBouton(');
     expect(lumiereFn).toMatch(/<LinearGradient pointerEvents="none" colors=\{\[shopColour\.onPrimary, shopColour\.primary\]\} style=\{styles\.buttonLumiere\} \/>/);
     const bouton = kit.slice(kit.indexOf('export function PrimaryButton('), kit.indexOf('export function SecondaryButton('));
     expect(bouton).toMatch(/<LumiereBouton \/>\s*<Text style=\{styles\.buttonPrimaryText\}>/);
@@ -142,13 +144,11 @@ describe('ENTREE-POLI-1 — the card, by token', () => {
     // the style-block pin below stayed green (the verifier's catch).
     expect(bouton).toContain('styles.buttonPrimaryHote');
     expect(styleOf(kit, 'buttonPrimary')).toContain('backgroundColor: shopColour.primary');
-    // The hero: the same veil as the FIRST child of its Pressable, and its
-    // style clips it — otherwise the veil paints square corners over the plum.
+    // No hand-built veil outside the kit: the R4 home's filled buttons are
+    // kit PrimaryButtons, so every plum button carries the light the same way.
     const src = app();
-    expect(src).toMatch(/styles\.sparkleCta, pressed && styles\.pressed\]\} onPress=\{\(\) => go\('opportunites'\)\} accessibilityRole="button">\s*(?:\{\}\s*)?<LumiereBouton \/>\s*<Text style=\{styles\.sparkleCtaText\}>/);
-    expect(styleOf(src, 'sparkleCta')).toContain("overflow: 'hidden'");
-    expect(styleOf(src, 'sparkleCta')).toContain('backgroundColor: shopColour.primary');
-    expect((src.match(/<LumiereBouton \/>/g) ?? []).length, 'the hero is the ONE place outside the kit that renders the veil').toBe(1);
+    expect(src, 'a veil rendered outside the kit').not.toMatch(/<LumiereBouton \/>|LinearGradient/);
+    expect(src, 'the retired hero style').not.toMatch(/sparkleCta/);
     const lumiere = styleOf(kit, 'buttonLumiere');
     expect(lumiere).toContain('StyleSheet.absoluteFill');
     expect(lumiere).toContain('interaction.pressedOpacity');

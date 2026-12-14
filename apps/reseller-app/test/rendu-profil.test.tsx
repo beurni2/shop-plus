@@ -299,14 +299,17 @@ describe('PROFIL-PRO-1 — the hub is an INDEX: who she is, four doors with what
     screen.unmount();
   }, 20_000); // the file's first full-app mount pays the cold import (~2 s alone, past 5 s on a loaded runner): the house budget for a full-app walk (rendu-file-attente)
 
-  it('the accueil header (monogram + name) walks the journey edge to the same hub', async () => {
+  it('the dock tab « Profil » reaches the same hub (the accueil header road left with the R4 home)', async () => {
+    // PIN EVOLVED (REDESIGN-R4 phase 2): R09 has no header (monogram + name);
+    // her name is in the greeting, and the profile is the dock's tab.
     await seedCompte();
     const serveur = profilInitial();
     wire(routes(serveur));
     const screen = await mountApp();
 
-    expect(screen.canPress('Voir mon profil')).toBe(true);
-    await screen.press('Voir mon profil');
+    expect(screen.canPress('Voir mon profil')).toBe(false);
+    expect(screen.shows('Bonjour, Awa Traoré.'), `her name greets her: ${JSON.stringify(screen.texts().slice(0, 8))}`).toBe(true);
+    await screen.press('Profil');
     expect(screen.shows('Mon profil')).toBe(true);
     expect(screen.canPress('Mes informations')).toBe(true);
     screen.unmount();

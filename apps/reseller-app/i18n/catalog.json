@@ -24,12 +24,6 @@
   "screenClass": "label"
  },
  {
-  "key": "accueil.tagline",
-  "fr": "Choisissez de beaux produits, partagez votre lien, gagnez votre part.",
-  "register": "selling",
-  "screenClass": "selling_surface"
- },
- {
   "key": "opportunites.title",
   "fr": "Les opportunités",
   "register": "neutral",
@@ -318,12 +312,6 @@
   "screenClass": "selling_surface"
  },
  {
-  "key": "accueil.home_titre",
-  "fr": "Ma vitrine",
-  "register": "neutral",
-  "screenClass": "label"
- },
- {
   "key": "accueil.bonjour",
   "fr": "Bonjour",
   "register": "selling",
@@ -332,24 +320,6 @@
  {
   "key": "accueil.cta_trouver",
   "fr": "Trouver des produits à vendre",
-  "register": "selling",
-  "screenClass": "selling_surface"
- },
- {
-  "key": "accueil.ventes_en_cours",
-  "fr": "Ventes en cours",
-  "register": "neutral",
-  "screenClass": "label"
- },
- {
-  "key": "accueil.tout_voir",
-  "fr": "Tout voir",
-  "register": "neutral",
-  "screenClass": "label"
- },
- {
-  "key": "accueil.astuce",
-  "fr": "Astuce : le prix cliente = prix de base + ce que vous ajoutez. Vous voyez toujours votre gain net avant de partager.",
   "register": "selling",
   "screenClass": "selling_surface"
  },
@@ -380,6 +350,162 @@
  {
   "key": "accueil.hors_ligne_fait",
   "fr": "Votre boutique est en ligne. Vos clientes peuvent commander.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "accueil.bonjour_nom",
+  "fr": "Bonjour, {nom}.",
+  "register": "selling",
+  "screenClass": "selling_surface"
+ },
+ {
+  "key": "accueil.sous_titre",
+  "fr": "Votre activité, au même endroit.",
+  "register": "neutral",
+  "screenClass": "general"
+ },
+ {
+  "key": "accueil.premier_titre",
+  "fr": "Bienvenue dans Shop+",
+  "register": "selling",
+  "screenClass": "selling_surface"
+ },
+ {
+  "key": "accueil.premier_sous",
+  "fr": "Préparez votre boutique, puis choisissez vos premiers produits.",
+  "register": "selling",
+  "screenClass": "selling_surface"
+ },
+ {
+  "key": "accueil.preparer_titre",
+  "fr": "Ma boutique à préparer",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "accueil.boutique_vide",
+  "fr": "{nom} attend ses premiers produits.",
+  "register": "neutral",
+  "screenClass": "general"
+ },
+ {
+  "key": "accueil.boutique_a_creer",
+  "fr": "Votre boutique n’est pas encore créée. Suivez les étapes, une à une.",
+  "register": "neutral",
+  "screenClass": "general"
+ },
+ {
+  "key": "accueil.preparer",
+  "fr": "Préparer ma boutique",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "accueil.premiers_produits",
+  "fr": "Premiers produits",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "accueil.premiers_produits_texte",
+  "fr": "Choisissez des produits à vendre chez nos fournisseurs.",
+  "register": "selling",
+  "screenClass": "selling_surface"
+ },
+ {
+  "key": "accueil.explorer",
+  "fr": "Explorer les produits",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "accueil.comment_titre",
+  "fr": "Comment vendre",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "accueil.comment_1",
+  "fr": "Choisissez un produit et fixez votre prix.",
+  "register": "selling",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "accueil.comment_2",
+  "fr": "Partagez votre lien avec vos clientes.",
+  "register": "selling",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "accueil.comment_3",
+  "fr": "Séra livre la cliente. Vous suivez la vente ici.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "accueil.partager_boutique",
+  "fr": "Partager ma boutique",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "accueil.ventes_suivre",
+  "fr": "Ventes à suivre",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "accueil.toutes_ventes",
+  "fr": "Toutes mes ventes",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "accueil.gains_titre",
+  "fr": "Mes gains",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "accueil.lu_a",
+  "fr": "Mis à jour à {heure}.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "accueil.lu_le",
+  "fr": "Mis à jour le {jour} à {heure}.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "accueil.manque_titre",
+  "fr": "Certaines données manquent",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "accueil.manque_texte",
+  "fr": "Voici les derniers chiffres connus, lus à {heure}.",
+  "register": "money",
+  "screenClass": "general"
+ },
+ {
+  "key": "accueil.manque_texte_le",
+  "fr": "Voici les derniers chiffres connus, lus le {jour} à {heure}.",
+  "register": "money",
+  "screenClass": "general"
+ },
+ {
+  "key": "accueil.actualiser",
+  "fr": "Actualiser mon activité",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "accueil.actualisation",
+  "fr": "Mise à jour en cours…",
   "register": "neutral",
   "screenClass": "status"
  },
@@ -3006,12 +3132,6 @@
   "screenClass": "general"
  },
  {
-  "key": "accueil.apercu_suite",
-  "fr": "Voir tout dans « Mes ventes »",
-  "register": "neutral",
-  "screenClass": "label"
- },
- {
   "key": "acces.titre",
   "fr": "Bienvenue sur Shop+",
   "register": "selling",
@@ -3194,12 +3314,6 @@
  {
   "key": "profil.titre",
   "fr": "Mon profil",
-  "register": "neutral",
-  "screenClass": "label"
- },
- {
-  "key": "profil.ouvrir",
-  "fr": "Voir mon profil",
   "register": "neutral",
   "screenClass": "label"
  },
