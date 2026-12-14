@@ -1,3 +1,4 @@
+import { act } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountApp, wire, wiredEnv, type Route, type Wire } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
@@ -187,6 +188,82 @@ describe('RECOMMENCER — the address follows the name, in one confirmed tap', (
     expect(fils.calls.filter((c) => c.method === 'POST')).toHaveLength(0);
     // The quiet action is back — she can change her mind later.
     expect(screen.canPress('Recommencer ma boutique')).toBe(true);
+    screen.unmount();
+  });
+});
+
+/**
+ * ═══ REDESIGN-R4 R40 — the reset is a dialog that names its exact scope ═══
+ *
+ * The scope it may claim is the code's: App's `recommencer` creates the new
+ * shop from the old one's name, zone and category only (the service gives
+ * every other field its default — storefront-core `decideCreate`), deletes
+ * nothing, and the old address keeps answering. Her sales are not named: the
+ * new shop rides a new reseller id. These walk the dialog on the mounted
+ * screen; the wire is the witness that only the confirm sends anything.
+ */
+describe('R40 — « Repartir avec une nouvelle adresse ? », a dialog over Personnaliser', () => {
+  const dialogue = (screen: Awaited<ReturnType<typeof surK1>>['screen']) =>
+    screen.tree.root.findAll((x) => (x.type as unknown) === 'Modal' && x.findAll((y) => y.props['children'] === 'Repartir avec une nouvelle adresse ?').length > 0)[0];
+
+  it('opens from the quiet action and shows her shop, its current link, « Ce qui change » and « Ce qui est gardé » — nothing sent', async () => {
+    const { screen, fils } = await surK1();
+    expect(dialogue(screen), 'CONTROL — no dialog before the tap').toBeUndefined();
+    await screen.press('Recommencer ma boutique');
+    expect(dialogue(screen), 'the dialog is on screen').toBeDefined();
+    const lu = screen.texts();
+    const i = (f: string): number => lu.findIndex((x) => x.includes(f));
+    // The parent record: the name the new address is made from, and today's link.
+    expect(i(NOM)).toBeGreaterThan(-1);
+    expect(i(`https://shop-plus.pages.dev/v/${OLD_SLUG}`), JSON.stringify(lu.slice(-20))).toBeGreaterThan(-1);
+    // What changes, then what is kept — in that order, each line on screen.
+    const change = ['Ce qui change', 'Une nouvelle adresse, tirée du nom de votre boutique.', 'Vos photos, vos couleurs et votre en-tête repartent de zéro.', 'Votre phrase d’accueil, votre présentation, vos produits à la une et vos notes vocales aussi.', 'Vos produits seront à réajouter depuis « Opportunités ».'];
+    const garde = ['Ce qui est gardé', 'Le nom de votre boutique et son quartier.', 'L’ancien lien continuera d’ouvrir l’ancienne page.'];
+    for (const l of [...change, ...garde]) expect(i(l), l).toBeGreaterThan(-1);
+    expect(i('Ce qui change')).toBeLessThan(i('Ce qui est gardé'));
+    // It never speaks of sales or orders: this phone cannot promise where they go.
+    const dansLeDialogue = dialogue(screen)!.findAll((y) => typeof y.props['children'] === 'string').map((y) => String(y.props['children']));
+    expect(dansLeDialogue.length, 'CONTROL — the dialog’s own strings are read').toBeGreaterThan(8);
+    expect(dansLeDialogue.filter((x) => /vente|commande/i.test(x))).toEqual([]);
+    expect(screen.canPress('Oui, changer d’adresse')).toBe(true);
+    expect(fils.calls.filter((c) => c.method === 'POST'), 'opening the dialog sends nothing').toHaveLength(0);
+    screen.unmount();
+  });
+
+  it('« Garder mon adresse » closes the dialog with nothing on the wire', async () => {
+    const { screen, fils } = await surK1();
+    await screen.press('Recommencer ma boutique');
+    await screen.press('Garder mon adresse');
+    expect(dialogue(screen), 'the dialog is closed').toBeUndefined();
+    expect(fils.calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+    expect(screen.canPress('Recommencer ma boutique')).toBe(true);
+    screen.unmount();
+  });
+
+  it('the phone’s Back closes it exactly like « Garder mon adresse »', async () => {
+    const { screen, fils } = await surK1();
+    await screen.press('Recommencer ma boutique');
+    const d = dialogue(screen);
+    expect(typeof d?.props['onRequestClose'], 'the dialog answers the phone’s Back').toBe('function');
+    await act(async () => {
+      (d!.props['onRequestClose'] as () => void)();
+    });
+    await screen.settle();
+    expect(dialogue(screen)).toBeUndefined();
+    expect(fils.calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+    screen.unmount();
+  });
+
+  it('confirming closes the dialog and runs today’s act: unpublish OLD, one create, publish NEW', async () => {
+    const { screen, fils } = await surK1();
+    await screen.press('Recommencer ma boutique');
+    await screen.press('Oui, changer d’adresse');
+    await screen.settle();
+    expect(dialogue(screen), 'the dialog leaves once she confirms').toBeUndefined();
+    expect(fils.calls.filter((c) => c.path === `/storefronts/${OLD_ID}/unpublish`)).toHaveLength(1);
+    const creates = fils.calls.filter((c) => c.path === '/storefronts' && c.method === 'POST');
+    expect(creates).toHaveLength(1);
+    expect(fils.calls.filter((c) => c.path === `/storefronts/${String(creates[0]!.body?.['id'])}/publish`)).toHaveLength(1);
     screen.unmount();
   });
 });

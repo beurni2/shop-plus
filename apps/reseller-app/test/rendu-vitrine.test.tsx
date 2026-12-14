@@ -629,6 +629,9 @@ describe('VOIX-PRODUIT — the note the shop holds', () => {
     expect(screen.canPress('Supprimer'), 'the remove control must be there and live').toBe(true);
 
     await screen.press('Supprimer');
+    // PIN EVOLVED (REDESIGN-R4 R42): « Supprimer » asks first; the call site is now « Oui, supprimer », and the question alone sends nothing.
+    expect(w.calls.filter((c) => /\/voice\/remove$/.test(c.path)), 'the question alone must send nothing').toEqual([]);
+    await screen.press('Oui, supprimer');
     await screen.settle();
 
     const remove = w.calls.filter((c) => /\/voice\/remove$/.test(c.path) && c.method === 'POST');
@@ -780,7 +783,8 @@ describe('VOIX-PRODUIT — record → stop → Publier, on the real screen', () 
       'pressing Écouter on the fresh take never started the player',
     ).toContain(`play:${audio.PRISE_URI}`);
 
-    await screen.press('Publier');
+    // PIN EVOLVED (REDESIGN-R4 R41): the take's principal is now « Garder cette présentation » — the same publish, pending first, live only on the service's url.
+    await screen.press('Garder cette présentation');
     await screen.settle();
     await screen.settle();
 

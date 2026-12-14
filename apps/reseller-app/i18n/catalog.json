@@ -2053,13 +2053,13 @@
  },
  {
   "key": "k.voix.avant_publier",
-  "fr": "Écoutez avant de publier",
+  "fr": "Écoutez-la avant de la garder",
   "register": "selling",
   "screenClass": "instruction"
  },
  {
   "key": "k.voix.publier",
-  "fr": "Publier",
+  "fr": "Garder cette présentation",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -2994,12 +2994,6 @@
   "screenClass": "label"
  },
  {
-  "key": "k.recommencer.corps",
-  "fr": "Votre boutique garde son nom et reçoit une nouvelle adresse, tirée de ce nom. Vos produits seront à réajouter depuis « Opportunités ». L\u2019ancien lien continuera d\u2019ouvrir l\u2019ancienne page.",
-  "register": "neutral",
-  "screenClass": "status"
- },
- {
   "key": "k.recommencer.confirmer",
   "fr": "Oui, changer d\u2019adresse",
   "register": "neutral",
@@ -3010,6 +3004,60 @@
   "fr": "Garder mon adresse",
   "register": "neutral",
   "screenClass": "label"
+ },
+ {
+  "key": "k.recommencer.adresse",
+  "fr": "Votre adresse aujourd’hui",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.recommencer.change_titre",
+  "fr": "Ce qui change",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.recommencer.change_adresse",
+  "fr": "Une nouvelle adresse, tirée du nom de votre boutique.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.recommencer.change_apparence",
+  "fr": "Vos photos, vos couleurs et votre en-tête repartent de zéro.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.recommencer.change_textes",
+  "fr": "Votre phrase d’accueil, votre présentation, vos produits à la une et vos notes vocales aussi.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.recommencer.change_produits",
+  "fr": "Vos produits seront à réajouter depuis « Opportunités ».",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.recommencer.garde_titre",
+  "fr": "Ce qui est gardé",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.recommencer.garde_nom",
+  "fr": "Le nom de votre boutique et son quartier.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.recommencer.garde_lien",
+  "fr": "L’ancien lien continuera d’ouvrir l’ancienne page.",
+  "register": "neutral",
+  "screenClass": "status"
  },
  {
   "key": "k.recommencer.compte",
@@ -4339,13 +4387,55 @@
  },
  {
   "key": "k.voix.toast_limite",
-  "fr": "Une minute, c’est la limite. Votre note est gardée : écoutez-la, puis publiez.",
+  "fr": "Une minute, c’est la limite. Votre note s’arrête là : écoutez-la, puis gardez-la.",
   "register": "neutral",
   "screenClass": "status"
  },
  {
   "key": "k.voix.toast_trop_longue",
   "fr": "Note trop longue. Refaites-la en moins d’une minute.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.voix.titre_presenter",
+  "fr": "Présenter ce produit",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.voix.titre_presentation",
+  "fr": "Votre présentation vocale",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.voix.remplacer",
+  "fr": "Remplacer",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.voix.supprimer_question",
+  "fr": "Vos clientes ne l’entendront plus sur la fiche de l’article.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.voix.supprimer_oui",
+  "fr": "Oui, supprimer",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.voix.supprimer_garder",
+  "fr": "Garder",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "k.voix.ancienne_reste",
+  "fr": "Vos clientes entendent toujours l’ancienne, tant que vous ne gardez pas la nouvelle.",
   "register": "neutral",
   "screenClass": "status"
  },

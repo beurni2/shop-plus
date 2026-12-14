@@ -10,7 +10,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_VOICE_NOTES, NONE_NOTE, cancelRecording, createDemoRecorder, deleteNote, failPublish, fmtVoiceDuration, fusionnerNotesStockees, noteOf, publishNote, readyNote, startRecording, stopRecording, type ProductVoiceNotes, type ProductVoiceStatus } from '../src/vitrine/customize/voice';
+import { DEFAULT_VOICE_NOTES, NONE_NOTE, cancelRecording, createDemoRecorder, deleteNote, dropTake, failPublish, fmtVoiceDuration, fusionnerNotesStockees, noteOf, noteStockee, publishNote, readyNote, startRecording, stopRecording, type ProductVoiceNotes, type ProductVoiceStatus } from '../src/vitrine/customize/voice';
 
 const TAKE = { url: null, durationMs: 8_000 };
 
@@ -64,7 +64,7 @@ describe('re-record and delete are possible from any kept state', () => {
     const pending = publishNote(recorded, 'p1');
     expect('p1' in deleteNote(pending, 'p1')).toBe(false);
     const recording = startRecording(DEFAULT_VOICE_NOTES, 'p1');
-    expect('p1' in cancelRecording(recording, 'p1')).toBe(false); // cancel drops the in-progress take
+    expect('p1' in cancelRecording(recording, 'p1', {})).toBe(false); // cancel drops the in-progress take (the shop holds no note)
   });
 });
 
@@ -304,5 +304,78 @@ describe('VOIX-LIMITE-1 — the cap and the named refusal', () => {
     for (const r of ['offline', 'http_502', 'not_confirmed', 'storefront_absent', 'unsupported_type', '']) {
       expect(voixRefusToastKey(r), r).toBe('k.voix.toast_echec');
     }
+  });
+});
+
+/**
+ * REDESIGN-R4 R41/R42 — A TAKE THAT ENDS WITHOUT THE SERVICE'S YES GIVES BACK
+ * THE NOTE HER SHOP STILL SERVES.
+ *
+ * Before: a replacement take overwrote her live note on the phone, and
+ * « Annuler » (or an interrupted take, or a take with no file) deleted the pid —
+ * her screen said « no note » while buyers still heard the old one. These pin
+ * the pure half: every road that drops a take returns to the shop's latest
+ * read for that pid, validated exactly as the merge validates, and to « none »
+ * only when the shop holds nothing playable.
+ */
+describe('R41/R42 — dropping a take returns to what the shop serves', () => {
+  const URL_LIVE = 'https://media.test/voice/live.m4a';
+  const LIVE = { status: 'ready', url: URL_LIVE, durationMs: 8_000 } as const;
+  const PRISE = { url: 'file:///take.m4a', durationMs: 5_000 };
+  const live = (): ProductVoiceNotes => fusionnerNotesStockees({}, { p1: LIVE });
+
+  it('CONTROL — the replacement take really did overwrite the live note on the phone', () => {
+    const rec = startRecording(live(), 'p1');
+    expect(noteOf(rec, 'p1')).toEqual({ status: 'recording', url: null, durationMs: 0 });
+  });
+
+  it('cancel while recording, WITH a live note: the same live note comes back', () => {
+    const rec = startRecording(live(), 'p1');
+    expect(noteOf(cancelRecording(rec, 'p1', { p1: LIVE }), 'p1')).toEqual(LIVE);
+  });
+
+  it('cancel while recording, WITHOUT a live note: no note (an empty read, no read, a malformed row)', () => {
+    const rec = startRecording(DEFAULT_VOICE_NOTES, 'p1');
+    for (const stockees of [{}, undefined, null, { p1: { status: 'ready', url: '', durationMs: 1 } }, { p1: { status: 'pending', url: URL_LIVE, durationMs: 1 } }, { p2: LIVE }]) {
+      expect('p1' in cancelRecording(rec, 'p1', stockees), JSON.stringify(stockees)).toBe(false);
+    }
+  });
+
+  it('drop a RECORDED take, with and without a live note — the take goes, the shop’s note stays', () => {
+    const avec = stopRecording(startRecording(live(), 'p1'), 'p1', PRISE);
+    expect(noteOf(avec, 'p1').status).toBe('recorded');
+    expect(noteOf(dropTake(avec, 'p1', { p1: LIVE }), 'p1')).toEqual(LIVE);
+    const sans = stopRecording(startRecording(DEFAULT_VOICE_NOTES, 'p1'), 'p1', PRISE);
+    expect('p1' in dropTake(sans, 'p1', {})).toBe(false);
+  });
+
+  it('drop is ONLY for a recorded take — any other state is untouched, by identity', () => {
+    const rec = startRecording(DEFAULT_VOICE_NOTES, 'p1');
+    expect(dropTake(rec, 'p1', { p1: LIVE })).toBe(rec);
+    const pending = publishNote(stopRecording(rec, 'p1', PRISE), 'p1');
+    expect(dropTake(pending, 'p1', { p1: LIVE })).toBe(pending);
+    const pret = live();
+    expect(dropTake(pret, 'p1', {})).toBe(pret);
+    expect(cancelRecording(pret, 'p1', {})).toBe(pret);
+  });
+
+  it('only the asked pid moves — another product’s live note is never touched', () => {
+    const deux = startRecording(fusionnerNotesStockees({}, { p1: LIVE, p2: LIVE }), 'p1');
+    const apres = cancelRecording(deux, 'p1', { p1: LIVE, p2: LIVE });
+    expect(apres['p2']).toBe(deux['p2']);
+  });
+
+  it('a FAILED upload of a replacement keeps the take (`recorded`), never the old note and never none', () => {
+    const pending = publishNote(stopRecording(startRecording(live(), 'p1'), 'p1', PRISE), 'p1');
+    expect(noteOf(failPublish(pending, 'p1'), 'p1')).toEqual({ status: 'recorded', ...PRISE });
+  });
+
+  it('noteStockee reads one pid with the merge’s own rule — and never an inherited key', () => {
+    expect(noteStockee({ p1: LIVE }, 'p1')).toEqual(LIVE);
+    expect(noteStockee({ p1: LIVE }, 'p2')).toBeNull();
+    expect(noteStockee({ p1: { ...LIVE, durationMs: -1 } }, 'p1')).toBeNull();
+    expect(noteStockee({ p1: LIVE }, '')).toBeNull();
+    expect(noteStockee({}, 'constructor')).toBeNull();
+    expect(noteStockee('nonsense', 'p1')).toBeNull();
   });
 });
