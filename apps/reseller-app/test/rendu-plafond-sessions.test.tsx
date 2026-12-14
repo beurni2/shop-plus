@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { passerLeDepart } from './depart';
 import { mountApp, wire, wiredEnv, type Route, type Wire } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
 import { MAX_FAUTES } from '../src/offline/queue';
@@ -16,7 +17,7 @@ import { MAX_FAUTES } from '../src/offline/queue';
  *     ceiling again — more times than the outbox tolerates service faults —
  *     stays waiting and counts nothing, never « N’a pas pu partir »; once the
  *     minute passes, « Envoyer maintenant » sends it and her shop shows it;
- *   · « Ouvrir » (admission), « Vérifier à nouveau » (the pause screen) and
+ *   · « Valider mon accès » (admission), « Vérifier à nouveau » (the pause screen) and
  *     « Enregistrer » (her information) answered by the ceiling: she reads the
  *     one-minute sentence, the tree survives, the button stays pressable, and
  *     once the minute passes the same button takes her to the next step;
@@ -207,7 +208,7 @@ async function seed(state: 'pending_access' | 'paused' | 'active'): Promise<void
 }
 
 describe('her account doors meet the ceiling: the one-minute sentence, the button live, the next step after the minute', () => {
-  it('« Ouvrir »: the ceiling\'s sentence, the door still there and pressable; after the minute « Ouvrir » opens the app', async () => {
+  it('« Valider mon accès »: the ceiling\'s sentence, the door still there and pressable; after the minute « Valider mon accès » opens the app', async () => {
     process.env['EXPO_PUBLIC_ACCESS_GATE'] = 'on';
     await seed('pending_access');
     const p = plafond();
@@ -226,19 +227,20 @@ describe('her account doors meet the ceiling: the one-minute sentence, the butto
       },
     ]);
     const screen = await mountApp();
-    await attendre(screen, 'Encore un pas');
+    await attendre(screen, 'Votre accès Shop+');
     await screen.type('SPA-1111-2222-3333-4444', "Votre code d'accès");
 
     p.actif = true;
-    await screen.press('Ouvrir');
+    await screen.press('Valider mon accès');
     await screen.settle();
     expect(p.refus, 'the port was called').toEqual(['/reseller/admission']);
     await attendre(screen, TROP_VITE);
-    expect(screen.shows('Encore un pas'), 'the tree survived; she is still at the door').toBe(true);
-    expect(screen.canPress('Ouvrir'), 'the act stays').toBe(true);
+    expect(screen.shows('Votre accès Shop+'), 'the tree survived; she is still at the door').toBe(true);
+    expect(screen.canPress('Valider mon accès'), 'the act stays').toBe(true);
 
     p.actif = false;
-    await screen.press('Ouvrir');
+    await screen.press('Valider mon accès');
+    await passerLeDepart(screen);
     for (let i = 0; i < 8 && !screen.canPress('Opportunités'); i += 1) await screen.settle();
     expect(w.calls.filter((c) => c.path === '/reseller/admission')).toHaveLength(2);
     expect(screen.canPress('Opportunités'), `after the minute: ${JSON.stringify(screen.texts())}`).toBe(true);

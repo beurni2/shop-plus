@@ -28,7 +28,7 @@ const ANCIEN_CODE = 'SP-ABCD-EFGH-IJKL-MNOP';
 const SESSION = 'SPS-AAAA-BBBB-CCCC-DDDD';
 const COMPTE = { accountId: 'rs-7777', name: 'Awa Traoré', state: 'active' } as const;
 const PORTE_COMPTE = 'Créer mon compte';
-const PORTE_ADMISSION = 'Encore un pas';
+const PORTE_ADMISSION = 'Votre accès Shop+';
 
 const routes: Route[] = [
   (path) =>
@@ -71,6 +71,7 @@ describe('CODES-EFFACES-1 — an old code left on the phone opens nothing and le
     await ecrire('reseller-feed-code.v1.txt', ANCIEN_CODE);
     const fils = wire(routes);
     const screen = await mountApp();
+    await screen.press('Commencer'); // REDESIGN-R4 phase 1 — the welcome (R01) comes first on a fresh phone
     for (let i = 0; i < 5; i += 1) await screen.settle();
 
     expect(screen.shows(PORTE_COMPTE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);

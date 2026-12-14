@@ -86,7 +86,9 @@ describe('RESELLER-ACCOUNTS-1d — the decision, on account state', () => {
 
 describe('ACCESS-GATE-1 — the app has exactly one door, and it is the entrance', () => {
   it('the gate renders BEFORE the app shell and short-circuits it', () => {
-    const gate = app.indexOf("if (acces.kind !== 'ouvert')");
+    // REDESIGN-R4 phase 1 — the same branch also holds R06, her rayons step
+    // right after her code (founder card 2026-12-14), still before the shell.
+    const gate = app.indexOf("if (acces.kind !== 'ouvert' || (rayonsDepart && compte !== null && compte !== undefined))");
     const shell = app.indexOf('<TabBar');
     expect(gate, 'the gate branch must exist').toBeGreaterThan(-1);
     expect(shell, 'the dock must exist').toBeGreaterThan(-1);
@@ -98,6 +100,7 @@ describe('ACCESS-GATE-1 — the app has exactly one door, and it is the entrance
     // sentence. All four doors mount inside the gate branch, before the shell.
     expect(app).toMatch(/<EcranCompte\b/);
     expect(app).toMatch(/<EcranAdmission\b/);
+    expect(app).toMatch(/<EcranRayonsDepart\b/);
     expect(app).toMatch(/t\('coupe\.titre'\)/);
   });
 

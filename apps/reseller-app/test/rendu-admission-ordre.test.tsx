@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { passerLeDepart } from './depart';
 import { mountApp, wire, wiredEnv, type Route } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
 
@@ -7,13 +8,13 @@ import { resetFiles } from './doubles/expo-file-system';
  * refresh can no longer close the door AFTER she was admitted ═══
  *
  * The audit WALKED the bug (walk B): `/reseller/session` held on a barrier; she
- * typed her code, « Ouvrir » → admitted, « Opportunités » pressable, disk
+ * typed her code, « Valider mon accès » → admitted, « Opportunités » pressable, disk
  * `active`; the barrier released with the OLD answer (`pending_access`) → the
  * admission screen came back and the disk read `pending_access`. The only way
  * out was killing the app — on the onboarding road of every new reseller on a
  * 2G phone.
  *
- * The four questions: the tree survives the late answer · « Ouvrir » is
+ * The four questions: the tree survives the late answer · « Valider mon accès » is
  * present, pressable and wired · the act that fires by itself (the launch
  * refresh) can no longer undo hers · she stays on the next screen.
  *
@@ -25,7 +26,7 @@ import { resetFiles } from './doubles/expo-file-system';
 const SESSION = 'SPS-AAAA-BBBB-CCCC-DDDD';
 const CODE = 'SPA-1111-2222-3333-4444';
 const COMPTE = { accountId: 'rs-7777', name: 'Awa Traoré', state: 'pending_access' } as const;
-const PORTE_ADMISSION = 'Encore un pas';
+const PORTE_ADMISSION = 'Votre accès Shop+';
 
 async function seedEnAttente(): Promise<void> {
   const { expoAccessCodeStore } = await import('../src/sales/code-store');
@@ -78,7 +79,7 @@ afterEach(() => {
 });
 
 describe('ADMISSION-ORDRE-1 — the admission she just made outranks the refresh that started before it', () => {
-  it('session read held → code typed → « Ouvrir » admits her → the held read answers pending_access → she STAYS in, disk stays active', async () => {
+  it('session read held → code typed → « Valider mon accès » admits her → the held read answers pending_access → she STAYS in, disk stays active', async () => {
     await seedEnAttente();
     const fils = wire(routes);
     const barriere = barriereSurSession();
@@ -89,7 +90,8 @@ describe('ADMISSION-ORDRE-1 — the admission she just made outranks the refresh
     expect(fils.calls.some((c) => c.path === '/reseller/session'), 'the launch refresh left the phone').toBe(true);
 
     await screen.type(CODE, "Votre code d'accès");
-    await screen.press('Ouvrir');
+    await screen.press('Valider mon accès');
+    await passerLeDepart(screen);
     for (let i = 0; i < 10 && !screen.canPress('Opportunités'); i += 1) await screen.settle();
     expect(fils.calls.some((c) => c.path === '/reseller/admission')).toBe(true);
     expect(screen.canPress('Opportunités'), `after admission: ${JSON.stringify(screen.texts())}`).toBe(true);

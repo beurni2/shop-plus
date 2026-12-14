@@ -71,6 +71,7 @@ describe('LIMITE-REVENDEUSE-1 — the entrance meets the ceiling', () => {
     await seedTelephone();
     const fils = wire(routes(429, 429));
     const screen = await mountApp();
+    await screen.press('Commencer'); // REDESIGN-R4 phase 1 — the welcome (R01) comes first on a fresh phone
     expect(screen.shows(PORTE_COMPTE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
 
     // She signs up — real fields, real button — and the door's ceiling refuses.

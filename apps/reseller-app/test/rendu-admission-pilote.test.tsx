@@ -14,7 +14,7 @@ import { resetFiles } from './doubles/expo-file-system';
  * the road that outlived the ceiling: a 403 at the door IS the founder's
  * pause — the coupe screen, « paused » on her disk, and the way to check
  * again. It mounts the REAL App over the REAL compte port with only
- * `globalThis.fetch` faked, presses the real « Ouvrir », and asks the four
+ * `globalThis.fetch` faked, presses the real « Valider mon accès », and asks the four
  * questions: did the tree survive · was the port CALLED · what does she read
  * · can she get to the next step.
  *
@@ -25,7 +25,7 @@ const SESSION = 'SPS-AAAA-BBBB-CCCC-DDDD';
 const CODE = 'SPA-1111-2222-3333-4444';
 const COMPTE = { accountId: 'rs-7777', name: 'Awa', state: 'pending_access' } as const;
 const PHRASE_PAUSE = 'Votre accès est en pause';
-const PORTE = 'Encore un pas';
+const PORTE = 'Votre accès Shop+';
 
 async function seedPending(): Promise<void> {
   const { expoAccessCodeStore } = await import('../src/sales/code-store');
@@ -60,7 +60,7 @@ afterEach(() => {
 });
 
 describe('the admission door when the book answers 403', () => {
-  it('« Ouvrir » reaches the port; the founder\'s pause lands as the pause: the coupe screen, « paused » on disk, and a way to check again', async () => {
+  it('« Valider mon accès » reaches the port; the founder\'s pause lands as the pause: the coupe screen, « paused » on disk, and a way to check again', async () => {
     await seedPending();
     const fils = wire(routes({ status: 403, json: { ok: false, reason: 'access_paused' } }));
     const screen = await mountApp();
@@ -68,7 +68,7 @@ describe('the admission door when the book answers 403', () => {
     // The door rendered from the pending compte on disk.
     expect(screen.shows(PORTE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     await screen.type(CODE, "Votre code d'accès");
-    await screen.press('Ouvrir');
+    await screen.press('Valider mon accès');
     await screen.settle();
 
     // 1. the port was CALLED, with her code — not a dead button.
@@ -92,7 +92,7 @@ describe('the admission door when the book answers 403', () => {
     const screen = await mountApp();
     expect(screen.shows(PORTE)).toBe(true);
     await screen.type(CODE, "Votre code d'accès");
-    await screen.press('Ouvrir');
+    await screen.press('Valider mon accès');
     await screen.settle();
 
     expect(screen.shows(PHRASE_PAUSE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);

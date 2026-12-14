@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { passerLeDepart } from './depart';
 import { mountApp, wire, wiredEnv, type Route } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
 
@@ -32,7 +33,7 @@ import { resetFiles } from './doubles/expo-file-system';
 const SESSION = 'SPS-AAAA-BBBB-CCCC-DDDD';
 const CODE = 'SPA-1111-2222-3333-4444';
 const PORTE_COMPTE = 'Créer mon compte';
-const PORTE_ADMISSION = 'Encore un pas';
+const PORTE_ADMISSION = 'Votre accès Shop+';
 
 /** His live device-era shop, as the wire serves it today (resellerId rs-4242). */
 function ancienneBoutique() {
@@ -104,6 +105,7 @@ describe('ACCES-ARME-1 — the armed first-run, entrance to open app, one mount'
     await seedTelephoneDuFondateur();
     const fils = wire(routes());
     const screen = await mountApp();
+    await screen.press('Commencer'); // REDESIGN-R4 phase 1 — the welcome (R01) comes first on a fresh phone
 
     // THE PORTE — armed, no compte: the entrance, and nothing of the app shell.
     expect(screen.shows(PORTE_COMPTE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -124,8 +126,11 @@ describe('ACCES-ARME-1 — the armed first-run, entrance to open app, one mount'
 
     // He enters the code he minted on his console.
     await screen.type(CODE, "Votre code d'accès");
-    await screen.press('Ouvrir');
+    await screen.press('Valider mon accès');
     await screen.settle();
+    // Her rayons and her first-shop list come next (R06, R07): passed here,
+    // walked in rendu-depart.
+    await passerLeDepart(screen);
 
     // 1. the admission port was CALLED, with his code, RIDING his session —
     //    the a2a fact, invisible to any source scan.
