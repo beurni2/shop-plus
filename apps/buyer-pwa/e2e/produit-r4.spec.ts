@@ -154,6 +154,75 @@ test.describe('B09 — the photos', () => {
     expect(errors).toEqual([]);
   });
 
+  test('opened from the keyboard with the photo scrolled off the screen, Échap brings her back to the same scroll, not to the photo', async ({ page }) => {
+    const errors = await service(page, () => boutique({ inStock: true }));
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.goto(`/?/s/${SLUG}&pid=p1`);
+    await expect(page.locator(C1)).toBeVisible();
+    const cadre = page.locator('[data-action="photo-galerie"]');
+    const bas = await cadre.evaluate((el) => el.getBoundingClientRect().bottom + window.scrollY);
+    await page.evaluate((y) => window.scrollTo(0, y + 20), bas);
+    const avant = await page.evaluate(() => window.scrollY);
+    expect(avant, 'the page is tall enough to scroll the photo away').toBe(Math.round(bas + 20));
+    await cadre.evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-role="galerie"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-role="galerie"]')).toHaveCount(0);
+    await expect(cadre).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBe(avant);
+    expect(errors).toEqual([]);
+  });
+
+  test('phone Back closes the photos and leaves her on the product; closing them with « Fermer » leaves no extra Back step', async ({ page }) => {
+    const errors = await service(page, () => boutique({ inStock: true }));
+    await page.goto(`/?/s/${SLUG}&pid=p1`);
+    await expect(page.locator(C1)).toBeVisible();
+    const adresse = page.url();
+    const longueur = await page.evaluate(() => history.length);
+    await page.locator('[data-action="photo-galerie"]').click();
+    await expect(page.locator('[data-role="galerie"]')).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('[data-role="galerie"]')).toHaveCount(0);
+    await expect(page.locator(C1)).toBeVisible();
+    expect(page.url()).toBe(adresse);
+    // Opened again and closed by its button: the step it added is taken back.
+    await page.locator('[data-action="photo-galerie"]').click();
+    await page.locator('[data-action="galerie-fermer"]').click();
+    await expect(page.locator('[data-role="galerie"]')).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => (history.state as { galerieProduit?: boolean } | null)?.galerieProduit ?? false)).toBe(false);
+    expect(await page.evaluate(() => history.length)).toBe(longueur + 1);
+    await expect(page.locator(C1)).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('a redraw under the open photos (a toast ending) keeps the keyboard inside them', async ({ page }) => {
+    // A phone that refuses to play gives a toast; its end redraws the page.
+    await page.addInitScript(() => {
+      HTMLMediaElement.prototype.play = function play(): Promise<void> {
+        return Promise.reject(new DOMException('NotAllowedError', 'NotAllowedError'));
+      };
+    });
+    const errors = await service(page, () => boutique({ inStock: true }));
+    await page.goto(`/?/s/${SLUG}&pid=p1`);
+    await page.locator('[data-role="voix"] [data-action="voix-lire"]').click();
+    await expect(page.locator('.cl-toast')).toBeVisible();
+    await page.locator('[data-action="photo-galerie"]').click();
+    const galerie = page.locator('[data-role="galerie"]');
+    await page.keyboard.press('ArrowRight');
+    await expect(galerie.locator('[data-role="galerie-compteur"]')).toHaveText('2 sur 2');
+    // « Suivante » is off at the last photo, so the focus went to « Fermer »;
+    // Tab moves it to « Précédente ».
+    await expect(galerie.locator('[data-action="galerie-fermer"]')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(galerie.locator('[data-action="galerie-precedente"]')).toBeFocused();
+    await expect(page.locator('.cl-toast')).toHaveCount(0, { timeout: 6000 });
+    await expect(galerie.locator('[data-action="galerie-precedente"]')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(galerie).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   test('the keyboard opens them from the photo, and a swipe turns the page', async ({ page }) => {
     const errors = await service(page, () => boutique({ inStock: true }));
     await page.goto(`/?/s/${SLUG}&pid=p1`);
@@ -238,6 +307,22 @@ test.describe('B10 — her voice note', () => {
     await expect(page.locator('.cl-toast')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
+
+  test('while it plays, opening and closing the photos (two redraws) keeps « Pause », and the next tap pauses', async ({ page }) => {
+    const errors = await service(page, () => boutique({ inStock: true }));
+    await page.goto(`/?/s/${SLUG}&pid=p1`);
+    const lire = page.locator('[data-role="voix"] [data-action="voix-lire"]');
+    await lire.click();
+    await expect(lire).toHaveAttribute('aria-label', 'Pause');
+    await page.locator('[data-action="photo-galerie"]').click();
+    await page.locator('[data-action="galerie-fermer"]').click();
+    await expect(page.locator('[data-role="galerie"]')).toHaveCount(0);
+    await expect(lire).toHaveAttribute('aria-label', 'Pause');
+    await lire.click();
+    await expect(lire).toHaveAttribute('aria-label', 'Écouter la note vocale');
+    await expect(page.locator('.cl-toast')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
 });
 
 test.describe('B11 — a product she cannot buy right now', () => {
@@ -247,7 +332,7 @@ test.describe('B11 — a product she cannot buy right now', () => {
     const c1 = page.locator(C1);
     await expect(c1).toBeVisible();
     await expect(c1).toContainText('Achat impossible pour le moment.');
-    await expect(c1).toContainText('Ses autres articles sont dans sa boutique.');
+    await expect(c1).toContainText('Vous pouvez voir sa boutique.');
     await expect(c1.locator('[data-action="commander"]')).toHaveCount(0);
     const voir = c1.locator('.cl-cta-c1[data-action="voir-boutique"]');
     await expect(voir).toHaveText('Voir la boutique');

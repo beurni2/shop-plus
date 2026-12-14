@@ -755,8 +755,14 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       : (lecture ? iconPause(16) : iconPlay(16));
     // REDESIGN-R4 B10 — the NAME follows the glyph: while her note plays the
     // control says « Pause », and at rest it gets its own label back.
+    // A button named by its own visible words (the payment screen's « Écouter
+    // la note… ») keeps them: its name must stay the words she reads.
     if (lecture) {
-      if (el.dataset['repos'] === undefined) el.dataset['repos'] = el.getAttribute('aria-label') ?? '';
+      if (el.dataset['repos'] === undefined) {
+        const repos = el.getAttribute('aria-label');
+        if (repos === null) return;
+        el.dataset['repos'] = repos;
+      }
       el.setAttribute('aria-label', VOIX.pause);
     } else if (el.dataset['repos'] !== undefined) {
       el.setAttribute('aria-label', el.dataset['repos']);
@@ -2359,6 +2365,14 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     // (a toast alone triggers one), and cutting her own note because a chip
     // moved would be its own defect. The face is re-applied instead.
     const noteEnCours = noteAudio !== null && !noteAudio.paused;
+    // REDESIGN-R4 B10 — the seller's note gets the same care: a redraw while
+    // it plays (the photos opening or closing, a toast) rebuilt her button at
+    // rest, and the next tap restarted the note instead of pausing it.
+    const voixEnCours = voixAudio !== null && !voixAudio.paused && voixHote !== null ? voixHote.getAttribute('data-action') : null;
+    // REDESIGN-R4 B09 — a redraw under the open photos (a toast ending) must
+    // not drop the keyboard's focus out of the dialog onto the page beneath.
+    const actif = state.galerie !== null && typeof document !== 'undefined' ? document.activeElement : null;
+    const actifGalerie = actif?.closest('[data-role="galerie"]') != null ? actif.getAttribute('data-action') : null;
     if (state.screen === 'C1' && !state.loading && state.refus === null) prixPageVu = true;
     container.innerHTML = [
       '<div class="cl-status"></div>',
@@ -2379,6 +2393,18 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     if (noteEnCours && noteAudio !== null) {
       noteGlyphe(true);
       noteHorloge(fmtSecondes(noteAudio.currentTime));
+    }
+    if (voixEnCours !== null && voixAudio !== null) {
+      const bouton = container.querySelector<HTMLElement>(`[data-action="${voixEnCours}"]`);
+      if (bouton !== null) {
+        voixHote = bouton;
+        voixGlyphe(bouton, true);
+        voixHorloge(fmtSecondes(voixAudio.currentTime));
+      }
+    }
+    if (actifGalerie !== null) {
+      const ici = container.querySelector<HTMLButtonElement>(`[data-role="galerie"] [data-action="${actifGalerie}"]`);
+      (ici !== null && !ici.disabled ? ici : container.querySelector<HTMLElement>('[data-action="galerie-fermer"]'))?.focus();
     }
     if (ecranPeint !== null && state.screen !== ecranPeint) {
       container.querySelector<HTMLElement>('.cl-stage')?.focus({ preventScroll: true });
@@ -2428,12 +2454,31 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
    * Focus goes to « Fermer » when it opens and back to the photo when it
    * closes, so she lands where she was.
    */
+  // Phone Back closes the photos and leaves her on the product: opening them
+  // adds one history step (same address), the way the account overlay does.
+  let galerieEnHistoire = false;
+  const histoire = typeof window !== 'undefined' && typeof window.history?.pushState === 'function';
+  const surRetourGalerie = (): void => {
+    galerieEnHistoire = false;
+    window.removeEventListener('popstate', surRetourGalerie);
+    if (state.galerie !== null) fermerGalerie();
+  };
   function ouvrirGalerie(idx: number): void {
     state.galerie = idx;
     render();
+    if (histoire && !galerieEnHistoire) {
+      window.history.pushState({ galerieProduit: true }, '');
+      galerieEnHistoire = true;
+      window.addEventListener('popstate', surRetourGalerie);
+    }
     container.querySelector<HTMLElement>('[data-action="galerie-fermer"]')?.focus();
   }
   function fermerGalerie(): void {
+    if (galerieEnHistoire) {
+      galerieEnHistoire = false;
+      window.removeEventListener('popstate', surRetourGalerie);
+      window.history.back();
+    }
     state.galerie = null;
     render();
     // preventScroll: she comes back to the exact place she left, not to

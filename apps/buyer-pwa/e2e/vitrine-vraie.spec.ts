@@ -219,9 +219,6 @@ test.describe('issues 4, 6 and 17 — a link that is not (or no longer) an artic
     const carte = page.locator('[data-role="article-indisponible"]');
     await expect(carte).toBeVisible();
     await expect(carte.locator('[data-action="voir-boutique"]')).toBeVisible();
-    // REDESIGN-R4 B11 — her boutique is the principal act; « Réessayer » the quiet second.
-    await expect(carte.locator('.vt-primbtn')).toHaveAttribute('data-action', 'voir-boutique');
-    await expect(carte.locator('.vt-ghostbtn')).toHaveAttribute('data-action', 'reessayer');
     // « Réessayer » is wired: it asks the service for THIS article again (verifier m3).
     const avant = lus.filter((l) => l.includes('pid=p2')).length;
     await carte.locator('[data-action="reessayer"]').click();

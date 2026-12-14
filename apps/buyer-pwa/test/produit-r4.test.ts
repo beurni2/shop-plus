@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderC1, renderGalerie } from '../src/cliente/screens';
+import { renderC1, renderGalerie, renderSheet } from '../src/cliente/screens';
 import { clienteProduit } from '../src/cliente/seed';
 import { CLIENTE_STYLES } from '../src/cliente/styles';
 import { renderArticleAbsent } from '../src/vitrine/render';
@@ -36,6 +36,13 @@ describe('B08 — the product page', () => {
     expect(texte).not.toContain('inspectez');
   });
 
+  it('« Vos protections » says nothing untrue for a buyer who paid everything first', () => {
+    const texte = visible(renderSheet());
+    expect(texte).toContain('Vous vérifiez à la porte');
+    expect(texte).not.toContain('avant de payer');
+    expect(texte).not.toContain('Payez seulement');
+  });
+
   it('offers « Commander » enabled, and nothing to refresh', () => {
     expect(html).toMatch(/<button class="cl-cta cl-cta-c1" data-action="commander">/);
     expect(html).not.toContain('actualiser-offre');
@@ -57,7 +64,9 @@ describe('B11 — épuisé: no « Commander », her boutique first, then « Actu
     expect(actualiser).toBeGreaterThan(voir);
     const texte = visible(html);
     expect(texte).toContain('Achat impossible pour le moment.');
-    expect(texte).toContain('Ses autres articles sont dans sa boutique.');
+    // True even for a one-article boutique: no promise of « other articles ».
+    expect(texte).toContain('Vous pouvez voir sa boutique.');
+    expect(texte).not.toContain('autres articles');
   });
 });
 
@@ -79,24 +88,26 @@ describe('B09 — the photos', () => {
     expect(CLIENTE_STYLES).toMatch(/\.cl-galerie-fermer \{\s*min-height: 48px;/);
     expect(CLIENTE_STYLES).toMatch(/\.cl-galerie-nav \{\s*min-height: 48px;/);
     expect(CLIENTE_STYLES).toMatch(/\.cl-voix-play \{\s*width: 48px; height: 48px;/);
+    expect(CLIENTE_STYLES).toMatch(/\.cl-c1-actualiser \{[^}]*min-height: 48px;/);
   });
 });
 
-describe('B11 / B12 — the shop link to an article that is not on sale', () => {
+describe('B12 — the shop link to an article no longer on sale (and its read-fault sibling)', () => {
   it('B12: the pack title, her name in the sentence, and only her boutique to go to', () => {
     const html = renderArticleAbsent('retire', 'Chez Aïcha Mode');
     expect(html).toContain('<h3>Ce produit n’est plus proposé.</h3>');
-    expect(visible(html)).toContain('Chez Aïcha Mode ne vend plus cet article.');
+    expect(visible(html)).toContain('Chez Aïcha Mode ne vend plus cet article. Vous pouvez voir sa boutique.');
     expect(html.match(/data-action="/g)).toHaveLength(1);
     expect(html).toContain('class="vt-primbtn" data-action="voir-boutique"');
   });
 
-  it('B11: her boutique is the principal act, « Réessayer » the quiet second', () => {
+  it('a read that failed just now (not B11): « Réessayer » first, as its sentence asks; her boutique second', () => {
     const html = renderArticleAbsent('indisponible', 'Chez Aïcha Mode');
-    const voir = html.indexOf('class="vt-primbtn" data-action="voir-boutique"');
-    const reessayer = html.indexOf('class="vt-ghostbtn" data-action="reessayer"');
-    expect(voir).toBeGreaterThan(-1);
-    expect(reessayer).toBeGreaterThan(voir);
+    const reessayer = html.indexOf('class="vt-primbtn" data-action="reessayer"');
+    const voir = html.indexOf('class="vt-ghostbtn" data-action="voir-boutique"');
+    expect(reessayer).toBeGreaterThan(-1);
+    expect(voir).toBeGreaterThan(reessayer);
+    expect(visible(html)).toContain('Réessayez dans un instant.');
   });
 
   it('escapes the name it is given', () => {

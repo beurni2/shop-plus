@@ -190,7 +190,7 @@ describe('RESELLER-UX-2 — C1 photo gallery', () => {
     );
     expect(flow).toMatch(/function ouvrirGalerie\(idx: number\): void \{\s*\n\s*state\.galerie = idx;\s*\n\s*render\(\);/);
     expect(flow).toMatch(/case 'galerie-fermer':\s*\n\s*fermerGalerie\(\); return;/);
-    expect(flow).toMatch(/function fermerGalerie\(\): void \{\s*\n\s*state\.galerie = null;\s*\n\s*render\(\);/);
+    expect(flow).toMatch(/function fermerGalerie\(\): void \{[\s\S]{0,300}?\n\s*state\.galerie = null;\s*\n\s*render\(\);/);
     expect(flow).toContain("case 'galerie-precedente':");
     expect(flow).toContain("case 'galerie-suivante':");
     // the overlay renders from state, beside the sheet/toasts overlays

@@ -326,7 +326,7 @@ export const CLIENTE_STYLES = `
   .cl-cta-c1 { font-size: 16.5px; }
   .cl-cta-off { background: #DDD5C3; color: #8A7D6B; box-shadow: none; cursor: default; }
   /* REDESIGN-R4 B11 — the épuisé page's quiet second act, full width under her boutique. */
-  .cl-c1-actualiser { display: block; width: 100%; }
+  .cl-c1-actualiser { display: block; width: 100%; min-height: 48px; }
   .cl-footnote { margin-top: 10px; text-align: center; font-size: 11.5px; color: #6F6355; }
 
   /* ══ C-STEP — en-tête d'étape ══ */
