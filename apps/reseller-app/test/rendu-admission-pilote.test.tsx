@@ -79,7 +79,8 @@ describe('the admission door when the book answers 403', () => {
     // 2. the tree survived and she reads the pause…
     expect(screen.shows(PHRASE_PAUSE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     // 3. …with the way to check again, and
-    expect(screen.canPress('Vérifier à nouveau')).toBe(true);
+    // PIN EVOLVED (REDESIGN-R4 R62): the pause screen's button reads « Actualiser mon accès ».
+    expect(screen.canPress('Actualiser mon accès')).toBe(true);
     // 4. her disk says what the book said.
     expect(await etatSurDisque()).toBe('paused');
 

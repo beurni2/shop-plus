@@ -3,6 +3,8 @@ import { act } from 'react-test-renderer';
 import { mountApp, wire, wiredEnv, type Route, type Wire } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
 
+// PIN EVOLVED (REDESIGN-R4 phase 5b, R60): « Annulé. Rien n’a été envoyé. » is « Annulé. Cet envoi ne partira pas. » — a send that timed out may have landed, so « nothing was sent » could be false.
+
 /**
  * ═══ FILE-ATTENTE-1 (AUDIT-SHOP-2 F-17b) — MA VITRINE WITH NO NETWORK, DRIVEN ═══
  *
@@ -339,7 +341,7 @@ describe('FILE-ATTENTE-1 — « Ajouter à ma vitrine » with no network is KEPT
     await screen.press('Ouvrir Bazin riche');
     await screen.press('Annuler l’ajout');
     await screen.settle();
-    expect(screen.shows('Annulé. Rien n’a été envoyé.')).toBe(true);
+    expect(screen.shows('Annulé. Cet envoi ne partira pas.')).toBe(true);
     expect(screen.shows('Mes produits'), 'back on her list').toBe(true);
     expect(screen.shows('Bazin riche'), 'the card left with the intent').toBe(false);
     net.mort = false;

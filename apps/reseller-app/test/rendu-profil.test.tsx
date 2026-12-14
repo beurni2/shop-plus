@@ -618,10 +618,13 @@ describe('PROFIL-PRO-1 — « Mot de passe »: masked, one eye for both, a wrong
     await screen.press('Profil');
     await screen.press('Mot de passe');
 
+    // PIN EVOLVED (REDESIGN-R4 R58): the new one is typed twice — three fields, one eye for all.
     const mdp = () =>
-      champs(screen).filter((i) => ['Votre mot de passe actuel', 'Nouveau mot de passe (8 lettres ou plus)'].includes(String(i.props['accessibilityLabel'])));
-    expect(mdp(), 'the two password fields').toHaveLength(2);
-    expect(champs(screen), 'nothing else to type on this leaf').toHaveLength(2);
+      champs(screen).filter((i) =>
+        ['Votre mot de passe actuel', 'Nouveau mot de passe (8 lettres ou plus)', 'Retapez le nouveau mot de passe'].includes(String(i.props['accessibilityLabel'])),
+      );
+    expect(mdp(), 'the three password fields').toHaveLength(3);
+    expect(champs(screen), 'nothing else to type on this leaf').toHaveLength(3);
     for (const c of mdp()) expect(c.props['secureTextEntry'], 'masked by default').toBe(true);
     await screen.press('Voir');
     for (const c of mdp()) expect(c.props['secureTextEntry'], 'revealed on her tap').toBe(false);
@@ -634,17 +637,25 @@ describe('PROFIL-PRO-1 — « Mot de passe »: masked, one eye for both, a wrong
     expect(lectures(fils), 'nothing posted beyond the read').toHaveLength(1);
 
     await screen.type('toute-neuve-99', 'Nouveau mot de passe (8 lettres ou plus)');
+    // R58 — a second typing that differs never arms the save, and says so once it is as long.
+    await screen.type('toute-neuve-98', 'Retapez le nouveau mot de passe');
+    expect(screen.canPress('Enregistrer'), 'two different new words never arm the save').toBe(false);
+    expect(screen.shows('Les deux nouveaux mots de passe ne sont pas pareils.')).toBe(true);
+    expect(lectures(fils), 'nothing posted beyond the read').toHaveLength(1);
+    await screen.type('toute-neuve-99', 'Retapez le nouveau mot de passe');
+    expect(screen.shows('Les deux nouveaux mots de passe ne sont pas pareils.')).toBe(false);
     await screen.press('Enregistrer');
     expect(screen.shows("Ce n'est pas votre mot de passe actuel. Vérifiez et réessayez.")).toBe(true);
     // The way out: the fields are still editable and the action still fires.
     expect(screen.canPress('Enregistrer')).toBe(true);
-    expect(valeurs(screen)).toEqual(['pas-le-bon-8', 'toute-neuve-99']);
+    expect(valeurs(screen)).toEqual(['pas-le-bon-8', 'toute-neuve-99', 'toute-neuve-99']);
 
     drapeaux.refuserMdp = false;
     await screen.type(MDP, 'Votre mot de passe actuel');
     await screen.press('Enregistrer');
     const lues = lectures(fils);
     expect(lues).toHaveLength(3);
+    // The wire body is the same two fields as before: the second typing never leaves the phone.
     expect(lues[2]!.body).toEqual({ currentPassword: MDP, newPassword: 'toute-neuve-99' });
     expect(screen.shows('Mot de passe changé.')).toBe(true);
     expect(screen.shows('Mon profil')).toBe(true);

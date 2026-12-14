@@ -33,6 +33,8 @@ export type Screen =
   | 'profil-infos'
   | 'profil-rayons'
   | 'profil-mdp'
+  // REDESIGN-R4 phase 5b — R59 « État de synchronisation »: her outbox, from the hub.
+  | 'profil-envois'
   // REDESIGN-R4 phase 1 (R07) — « Votre première boutique »: the first-shop
   // checklist. Opened by itself right after her admission on this phone, and
   // from the accueil's « Reprendre » card while she has not hidden it. It
@@ -121,10 +123,11 @@ export const JOURNEY: Record<Screen, readonly Screen[]> = {
   // CERCLE-FERME-1 (founder, 2026-11-26) — her page's Cercle row is closed
   // too: the six Cercle screens above stay mounted under the SP9 scoped
   // override, and no touch reaches them until the gate opens.
-  profil: ['profil-infos', 'profil-rayons', 'profil-mdp'],
+  profil: ['profil-infos', 'profil-rayons', 'profil-mdp', 'profil-envois'],
   'profil-infos': [],
   'profil-rayons': [],
   'profil-mdp': [],
+  'profil-envois': [],
   // R07 — its one primary action opens the first step she has not done:
   // Personnaliser, then a product from Opportunités, then Partager.
   'premiere-boutique': ['personnaliser', 'opportunites', 'boutique-partage'],

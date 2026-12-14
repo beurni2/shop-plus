@@ -4531,7 +4531,7 @@
  },
  {
   "key": "attente.annule",
-  "fr": "Annulé. Rien n’a été envoyé.",
+  "fr": "Annulé. Cet envoi ne partira pas.",
   "register": "neutral",
   "screenClass": "status"
  },
@@ -5475,6 +5475,294 @@
   "key": "gains.retenu_non_verse",
   "fr": "Gain non versé",
   "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "profil.envois_titre",
+  "fr": "État de synchronisation",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "profil.envois_rien",
+  "fr": "Rien n’attend sur ce téléphone.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "profil.envois_un",
+  "fr": "1 envoi attend sur ce téléphone.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "profil.envois_n",
+  "fr": "{n} envois attendent sur ce téléphone.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "profil.envois_echec_un",
+  "fr": "1 envoi n’a pas pu partir.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "profil.envois_echec_n",
+  "fr": "{n} envois n’ont pas pu partir.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "profil.annuler",
+  "fr": "Annuler",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "profil.mdp_confirmer",
+  "fr": "Retapez le nouveau mot de passe",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "profil.mdp_pas_pareils",
+  "fr": "Les deux nouveaux mots de passe ne sont pas pareils. Vérifiez-les.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "envois.note",
+  "fr": "Vos envois en attente sont gardés sur ce téléphone, sous votre compte. Ils partent tout seuls dès que le réseau passe.",
+  "register": "neutral",
+  "screenClass": "general"
+ },
+ {
+  "key": "envois.carte_titre",
+  "fr": "Envois de ce compte",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "envois.vide",
+  "fr": "Rien n’attend sur ce téléphone.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "envois.section_ajouts",
+  "fr": "Ajouts en attente",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "envois.section_retraits",
+  "fr": "Retraits en attente",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "envois.section_boutique",
+  "fr": "Changements de boutique en attente",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "envois.section_echecs",
+  "fr": "Échecs à vérifier",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "envois.action_ajout",
+  "fr": "Ajout de {nom}",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "envois.action_retrait",
+  "fr": "Retrait de {nom}",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "envois.etat_attente",
+  "fr": "En attente",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "envois.etat_deja_parti",
+  "fr": "Déjà arrivé",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "envois.abandonner",
+  "fr": "Abandonner",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "envois.abandonner_a11y",
+  "fr": "Abandonner : {action}",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "envois.retirer_a11y",
+  "fr": "Retirer de la liste : {action}",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "envois.verifier",
+  "fr": "Vérifier les envois",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "envois.resultat_reseau",
+  "fr": "Le réseau ne passe pas. Vos envois attendent toujours sur ce téléphone.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "envois.resultat_service",
+  "fr": "Le service n’a pas répondu. Vos envois attendent toujours sur ce téléphone.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "envois.abandon_titre",
+  "fr": "Abandonner cet envoi ?",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "envois.abandon_texte",
+  "fr": "Cet envoi ne partira pas.",
+  "register": "neutral",
+  "screenClass": "general"
+ },
+ {
+  "key": "envois.abandon_deja_parti",
+  "fr": "Cet envoi est déjà arrivé : ce changement est fait. Il sera seulement retiré de la liste.",
+  "register": "neutral",
+  "screenClass": "general"
+ },
+ {
+  "key": "envois.abandon_pendant_envoi",
+  "fr": "Un envoi est en cours. Réessayez dans un instant.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "envois.abandon_confirmer",
+  "fr": "Abandonner cet envoi",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "envois.abandon_garder",
+  "fr": "Garder en attente",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "deconnexion.titre",
+  "fr": "Me déconnecter ?",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "deconnexion.session",
+  "fr": "Votre session sera fermée sur ce téléphone.",
+  "register": "neutral",
+  "screenClass": "general"
+ },
+ {
+  "key": "deconnexion.attente_un",
+  "fr": "1 envoi attend encore. Il reste gardé pour vous sur ce téléphone et partira quand vous vous reconnecterez ici.",
+  "register": "neutral",
+  "screenClass": "general"
+ },
+ {
+  "key": "deconnexion.attente_n",
+  "fr": "{n} envois attendent encore. Ils restent gardés pour vous sur ce téléphone et partiront quand vous vous reconnecterez ici.",
+  "register": "neutral",
+  "screenClass": "general"
+ },
+ {
+  "key": "deconnexion.rester",
+  "fr": "Rester connectée",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "coupe.nouvelles_ventes",
+  "fr": "Pendant la pause, votre boutique ne prend pas de nouvelle commande.",
+  "register": "neutral",
+  "screenClass": "general"
+ },
+ {
+  "key": "coupe.ventes_avant",
+  "fr": "Les ventes faites avant la pause suivent leur cours.",
+  "register": "neutral",
+  "screenClass": "general"
+ },
+ {
+  "key": "coupe.rien_efface",
+  "fr": "Rien n’est effacé : quand l’accès revient, votre boutique revient comme avant.",
+  "register": "neutral",
+  "screenClass": "general"
+ },
+ {
+  "key": "coupe.actualiser",
+  "fr": "Actualiser mon accès",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "coupe.verification",
+  "fr": "Vérification…",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "profil.envois_lecture",
+  "fr": "Lecture de la liste…",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "profil.envois_perdue",
+  "fr": "La liste n’a pas pu être relue sur ce téléphone.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "envois.etat_service",
+  "fr": "En attente : le service n’a pas encore répondu",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "envois.echec_service",
+  "fr": "Le service n’a pas pu le prendre, après plusieurs essais. Il ne repartira pas : refaites ce changement si vous le voulez toujours.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "envois.resultat_pas_maintenant",
+  "fr": "Pas possible pour le moment. Vos envois attendent toujours sur ce téléphone.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "envois.resultat_telephone",
+  "fr": "Votre téléphone n’a pas pu noter la réponse. Vos envois attendent toujours sur ce téléphone.",
+  "register": "neutral",
   "screenClass": "status"
  }
 ]

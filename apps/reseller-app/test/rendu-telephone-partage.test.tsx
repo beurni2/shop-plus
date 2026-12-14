@@ -158,6 +158,10 @@ async function seDeconnecter(s: Screen): Promise<void> {
   await passer(s);
   await s.press('Me déconnecter');
   await passer(s);
+  // PIN EVOLVED (REDESIGN-R4 R61): « Me déconnecter ? » asks first; her answer signs her out.
+  expect(s.shows('Me déconnecter ?'), JSON.stringify(s.texts())).toBe(true);
+  await s.press('Me déconnecter', 1);
+  await passer(s);
   // Q1: the tree survived the tap, and the entrance says why she is here.
   expect(s.shows('Vous êtes bien déconnectée'), JSON.stringify(s.texts())).toBe(true);
 }
@@ -427,6 +431,7 @@ describe('one phone, two resellers — an account change is a fresh phone', () =
     await s.press('Retour');
     await passer(s);
     await s.press('Me déconnecter');
+    await s.press('Me déconnecter', 1); // PIN EVOLVED (R61): her answer to « Me déconnecter ? »
     await passer(s);
     expect(s.shows('Vous êtes bien déconnectée'), JSON.stringify(s.texts())).toBe(true);
     await seConnecter(s, 'bintou@example.bf');
