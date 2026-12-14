@@ -1299,7 +1299,9 @@ export function renderVitrineEmpty(
    *  thing the key swaps; the dashed empty card and the bande never change. */
   entete: EnteteKey = 'classique',
 ): string {
-  const first = esc(sf.name.replace(/^Chez\s+/i, '').split(' ')[0] ?? sf.name);
+  // Her whole shop name, as she wrote it: a first word alone turned « Le
+  // Grenier de Fati » into « Le ».
+  const nom = `<v>${esc(sf.name)}</v>`;
   return wrap(
     [
       renderEntete(
@@ -1312,7 +1314,7 @@ export function renderVitrineEmpty(
       '<div class="vt-empty" data-role="vitrine-vide">',
       iconDevanture(40, '#8A7D6B', 1.7),
       `<div class="vt-empty-titre">${t('vit.vide_titre')}</div>`,
-      `<div class="vt-empty-corps"><v>${first}</v> ${t('vit.vide_corps')}</div>`,
+      `<div class="vt-empty-corps">${tf('vit.vide_corps', { nom })}</div>`,
       // REDESIGN-R4 B05 — the one act on an empty shop is to ask again: she
       // may be adding her first article right now. No other shop suggested.
       `<button type="button" class="vt-primbtn" data-action="reessayer">${t('vit.actualiser_boutique')}</button>`,

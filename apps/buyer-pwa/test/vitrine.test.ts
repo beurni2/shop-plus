@@ -471,7 +471,7 @@ describe('NORTH-STAR-1 — the mockup layout renders; the invented numbers do no
       expect(html, promesse).not.toContain(promesse);
     }
     expect(html).toContain('Livraison par Séra');
-    expect(html).toContain('À votre repère');
+    expect(html).toContain('Au repère choisi');
     expect(html).toContain('Jusqu’à la livraison');
     expect(html).toContain('Prix clair');
     expect(html).toContain('Livraison à part');
@@ -874,7 +874,9 @@ describe('REDESIGN-R4 — empty and partial shops say so, and offer a refresh', 
   it('B05 — an empty shop: no product yet, said plainly, with « Actualiser la boutique » as its one act', () => {
     const html = renderVitrineEmpty(sfE as never, zero, { fromProduct: false });
     expect(texte(html)).toContain('Aucun produit disponible pour le moment.');
-    expect(texte(html)).toContain('Awa n’a rien en vente pour l’instant. Gardez le lien et revenez bientôt.');
+    expect(texte(html)).toContain('Gardez le lien de Chez Awa Mode et revenez bientôt.');
+    // the whole name, never its first word alone (« Le Grenier de Fati » ⇒ never « Le »)
+    expect(texte(renderVitrineEmpty({ ...sfE, name: 'Le Grenier de Fati' } as never, zero, { fromProduct: false }))).toContain('Gardez le lien de Le Grenier de Fati et revenez bientôt.');
     expect(html).toMatch(/class="vt-primbtn" data-action="reessayer">Actualiser la boutique</);
     expect(html).not.toContain('prépare sa boutique');
     expect(html).not.toContain('data-action="decouvrir"');

@@ -87,7 +87,7 @@ test('REDESIGN-R4 B06 — the pause card says an order already placed goes on, a
   await page.route('**/checkout/**', (route) => route.abort('failed'));
   await page.goto('/?/v/aicha-4821');
   const carte = page.locator('.vt-root[data-etat="pause"]');
-  await expect(carte).toContainText('Si vous avez déjà commandé ici, votre commande continue normalement.');
+  await expect(carte).toContainText('Si vous avez déjà payé une commande ici, elle continue.');
   await expect(page.locator('[data-action="commander"]')).toHaveCount(0);
   // The founder reactivates her; the buyer asks again from the same card.
   enPause = false;
@@ -97,6 +97,29 @@ test('REDESIGN-R4 B06 — the pause card says an order already placed goes on, a
   await expect(page.locator('.vt-root[data-etat="ready"]')).toBeVisible();
   await expect(page.locator('.vt-root[data-etat="pause"]')).toHaveCount(0);
   await expect(page.locator('.vt-root[data-etat="ready"]')).toContainText('Bazin riche brodé');
+  expect(errors).toEqual([]);
+});
+
+test('REDESIGN-R4 B06 — « Voir mes commandes »: an order she already paid keeps its « Ma commande » band over the pause card, and it opens her tracking', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e.message ?? e)));
+  await commeInvitee(page);
+  const commande = { orderId: 'ord-quote-pause-1', buyerRef: 'REF-PAUSE-1', at: '2026-12-14T08:00:00.000Z', payee: true };
+  await page.addInitScript((c) => localStorage.setItem('sp-commande:v1', JSON.stringify(c)), commande);
+  await page.route('**/api/s/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PAUSE) }));
+  await page.route('**/checkout/**', (route) => {
+    const url = route.request().url();
+    if (url.includes('/checkout/order/') && !/\/remise$/.test(url)) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ orderId: commande.orderId, state: 'confirmed', amountPaidAtCheckout: 13_000, amountDueAtDelivery: 0, doorLeg: 'none' }) });
+    }
+    return route.fulfill({ status: 404, contentType: 'application/json', body: '{"ok":false}' });
+  });
+  await page.goto('/?/v/aicha-4821');
+  await expect(page.locator('.vt-root[data-etat="pause"]')).toContainText('Si vous avez déjà payé une commande ici, elle continue.');
+  const bande = page.locator('[data-role="ma-commande"]');
+  await expect(bande).toBeVisible();
+  await bande.click();
+  await expect(page.locator('[data-screen="C7"]')).toBeVisible();
   expect(errors).toEqual([]);
 });
 

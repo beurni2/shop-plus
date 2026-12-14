@@ -197,11 +197,11 @@ describe('ENTETES-F — the frozen honesty rules, per style, on executed output'
       // the fake-proof ban: nothing resembling the mockups' « +1,2k clientes »
       expect(html).not.toMatch(/clientes satisfaites/i);
       expect(html).not.toMatch(/1[,.]?2\s?k/i);
-      // strip markup + the platform's payment subline: no digit remains
-      const copy = visible(html).split(t('vit.cell_paiement_sub')).join(' ');
+      // strip markup: no digit remains (no trust label carries one since his R4 card)
+      const copy = visible(html);
       expect(copy).not.toMatch(/\d/);
       // negative control — the same extractor DOES find real history
-      const withHistory = visible(head(key, BASE, F1)).split(t('vit.cell_paiement_sub')).join(' ');
+      const withHistory = visible(head(key, BASE, F1));
       expect(withHistory).toMatch(/128/);
       expect(withHistory).not.toMatch(/4,9/);
     });

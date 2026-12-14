@@ -195,16 +195,15 @@ describe('ENTETES-A — the frozen honesty rules hold, per style, on executed ou
       // Shop+ law 5 — and the visuals' « +1,2k clientes satisfaites » does not exist
       expect(html).not.toMatch(/clientes satisfaites/i);
       expect(html).not.toMatch(/1[,.]?2\s?k/i);
-      // THE REAL PROOF: strip the markup and the platform's own payment subline
-      // label, and NO DIGIT is left — a shop with no history shows no number.
-      const copy = visible(html).split(t('vit.cell_paiement_sub')).join(' ');
+      // THE REAL PROOF: strip the markup and NO DIGIT is left — a shop with no
+      // history shows no number. (The July « 100% sécurisé » subline used to be
+      // exempted here; since his R4 card no label carries a digit, so nothing is.)
+      const copy = visible(html);
       expect(copy).not.toMatch(/\d/);
       // NEGATIVE CONTROL — the same extractor on the SAME style with real
       // history DOES find her numbers. Without this line the assertion above
       // would pass just as happily on a broken extractor that always returns ''.
-      const withHistory = visible(head(key, WITH_COVER, REAL))
-        .split(t('vit.cell_paiement_sub'))
-        .join(' ');
+      const withHistory = visible(head(key, WITH_COVER, REAL));
       expect(withHistory).toMatch(/12/);
       expect(withHistory).not.toMatch(/4,8/);
     });

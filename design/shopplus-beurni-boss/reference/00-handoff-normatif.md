@@ -219,7 +219,7 @@ Les chaînes suivantes sont immuables, accents et capitalisation compris :
 - « {rating} · {N} avis »
 - « Livraison Séra vérifiée & scellée »
 - « Paiement protégé »
-- « Les meilleurs prix garantis »
+- « Prix clair » (remplace « Les meilleurs prix garantis », retiré sur la décision du fondateur du 2026-12-14 : pas de promesse que la plateforme ne mesure pas)
 - « Bienvenue »
 - « Shop+ »
 

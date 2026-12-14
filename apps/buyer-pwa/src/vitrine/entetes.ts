@@ -23,8 +23,7 @@
  *      renders only when the buyer arrived from a product page; share then
  *      slides one notch over — exactly the contract's `shR3` / `shR5`.
  *
- * The trust-row labels are reproduced WORD FOR WORD from the catalog (§2.6);
- * Héritage is the one style whose third label is the short form.
+ * The trust-row labels are reproduced WORD FOR WORD from the catalog (§2.6).
  *
  * `'classique'` is NOT one of the five: it delegates to the existing hero+chips
  * and must stay byte-identical, so it is dispatched straight back to render.ts.

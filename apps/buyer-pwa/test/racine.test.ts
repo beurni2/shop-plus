@@ -75,8 +75,9 @@ describe('renderRacine — one sentence, one field, one act; offline is a design
     expect(html.match(/class="primary-action"/g)).toHaveLength(1);
     expect(html).toMatch(/data-role="racine-refus" role="alert" hidden/);
     // PIN EVOLVED (REDESIGN-R4 B01): the pack's title and its sentence-case label.
-    expect(html).toContain('Bienvenue sur Shop+');
-    expect(html).toContain('Ouvrez le lien que votre vendeuse vous a envoyé.');
+    expect(html).toContain('Ouvrez le lien de votre vendeuse');
+    expect(html).toContain('Collez-le ici, ou tapez le code de sa boutique.');
+    expect(html).toContain('placeholder="ex. AICHA-4821"');
     expect(html).toContain('>Ouvrir cette boutique</button>');
     // the band is always in the tree (it follows the network live) — hidden while online
     expect(html).toMatch(/data-role="offline" hidden>/);

@@ -235,7 +235,7 @@
  },
  {
   "key": "vit.cell_sera_sub",
-  "fr": "À votre repère",
+  "fr": "Au repère choisi",
   "register": "selling",
   "screenClass": "label"
  },
@@ -499,7 +499,7 @@
  },
  {
   "key": "vit.vide_corps",
-  "fr": "n’a rien en vente pour l’instant. Gardez le lien et revenez bientôt.",
+  "fr": "Gardez le lien de {nom} et revenez bientôt.",
   "register": "selling",
   "screenClass": "status"
  },
@@ -1153,13 +1153,13 @@
  },
  {
   "key": "racine.titre",
-  "fr": "Bienvenue sur Shop+",
+  "fr": "Ouvrez le lien de votre vendeuse",
   "register": "selling",
   "screenClass": "selling_surface"
  },
  {
   "key": "racine.sous_titre",
-  "fr": "Ouvrez le lien que votre vendeuse vous a envoyé. Sa boutique s’ouvre avec ses prix.",
+  "fr": "Collez-le ici, ou tapez le code de sa boutique. Elle s’ouvre avec ses prix.",
   "register": "selling",
   "screenClass": "selling_surface"
  },
@@ -1171,7 +1171,7 @@
  },
  {
   "key": "racine.lien_placeholder",
-  "fr": "Collez le lien, ou tapez le code (ex. AICHA-4821)",
+  "fr": "ex. AICHA-4821",
   "register": "neutral",
   "screenClass": "instruction"
  },
@@ -4375,7 +4375,7 @@
  },
  {
   "key": "vit.pause_commandes",
-  "fr": "Si vous avez déjà commandé ici, votre commande continue normalement.",
+  "fr": "Si vous avez déjà payé une commande ici, elle continue.",
   "register": "neutral",
   "screenClass": "instruction"
  }

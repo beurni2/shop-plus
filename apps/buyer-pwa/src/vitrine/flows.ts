@@ -755,6 +755,29 @@ export function mountVitrine(
 
   load(SKELETON_MS, true);
 
+  // REDESIGN-R4 B07 — « Actualiser les produits » on a shop that shows SOME of
+  // her articles asks again WITHOUT the skeleton: what she sees stays on the
+  // screen while the read runs, and a read that cannot answer leaves it there
+  // (the note stays, the button answers again). Only a real answer redraws —
+  // her fuller shop, or the pause card if the shop stopped selling meanwhile.
+  let actualisation = false;
+  const actualiserEnPlace = (bouton: Element): void => {
+    if (actualisation) return;
+    actualisation = true;
+    bouton.setAttribute('aria-busy', 'true');
+    bouton.setAttribute('aria-disabled', 'true');
+    void resolveWithStyle()
+      .then((resolved) => {
+        if (resolved !== 'offline') render('ready', resolved);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        actualisation = false;
+        bouton.removeAttribute('aria-busy');
+        bouton.removeAttribute('aria-disabled');
+      });
+  };
+
   // GEO-CARTE-PRO — the carte face's quartier/repère are MIRRORS of the real
   // sheet fields (the ones `liste-valider` reads, standing behind the face):
   // every keystroke writes through at once, so ANY road out of the face —
@@ -890,6 +913,7 @@ export function mountVitrine(
     } else if (action === 'reessayer') {
       // LIEN-HORS-LIGNE-1 — the signed road retries ITS road; the vitrine its own.
       if (harness.reessayer !== undefined) harness.reessayer();
+      else if (target.closest('[data-role="vitrine-incomplet"]') !== null) actualiserEnPlace(target);
       else load(RETRY_MS, false);
     } else if (action === 'decouvrir') {
       // RACINE-HONNETE-1 — the honest root (paste another link), under the

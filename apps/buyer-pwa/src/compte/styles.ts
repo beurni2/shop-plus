@@ -63,7 +63,6 @@ export const COMPTE_STYLES = `
     --cpt-danger-bord: ${r4.danger};
     --cpt-accent: ${r4.primary};
     --cpt-profond: ${r4.primary};
-    --cpt-presse: ${r4.primaryPressed};
     --cpt-doux: ${r4.soft};
     --cpt-sur: ${r4.surface};
     --cpt-info: ${r4.infoText};
@@ -76,7 +75,6 @@ export const COMPTE_STYLES = `
     --cpt-r-art: ${px(radius.art.max)};
     --cpt-r-bouton: ${px(radius.button)};
     --cpt-r-bouton2: ${px(radius.buttonSecondary.max)};
-    --cpt-r-feuille: ${px(radius.sheet)};
     --cpt-r-pilule: ${px(radius.pill)};
   }
 
@@ -393,7 +391,6 @@ export const COMPTE_STYLES = `
     display: grid; justify-items: start; gap: var(--sp-sm);
     color: var(--cpt-ink);
   }
-  .porte-tete[data-etat="attente"] { color: var(--cpt-ink); }
   .porte-note {
     margin: 0; padding: var(--sp-md) var(--sp-lg); border-radius: var(--cpt-r-art);
     background: var(--cpt-info-fond); color: var(--cpt-info);

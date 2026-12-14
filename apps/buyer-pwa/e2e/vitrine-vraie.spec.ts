@@ -108,6 +108,45 @@ test.describe('issue 1 — every product of a big boutique reaches the buyer', (
     expect(errors).toEqual([]);
   });
 
+  test('REDESIGN-R4 B07 — « Actualiser les produits » keeps what she sees while it asks; a failed ask leaves her page; a full answer brings the rest', async ({ page }) => {
+    const errors = await service(page, () => ({ ...boutique(3), products: [produit(1), produit(2)], incomplet: true }));
+    let lus = 0;
+    let suite: 'debut' | 'echec' | 'complet' = 'debut';
+    // Registered after the helper's route, so this one answers.
+    await page.route('**/api/s/**', async (route) => {
+      lus += 1;
+      if (suite === 'debut') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...boutique(3), products: [produit(1), produit(2)], incomplet: true }) });
+      } else if (suite === 'echec') {
+        await route.abort('internetdisconnected');
+      } else {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...boutique(3), products: [produit(1), produit(2), produit(3)] }) });
+      }
+    });
+    await page.goto(`/?/v/${SLUG}`);
+    const note = page.locator('[data-role="vitrine-incomplet"]');
+    await expect(note).toBeVisible();
+    await expect.poll(async () => (await pidsAffiches(page)).length).toBe(2);
+    // The ask fails: her two articles and the note are still there, never the offline card.
+    suite = 'echec';
+    let avant = lus;
+    await note.locator('[data-action="reessayer"]').click();
+    await expect.poll(() => lus).toBeGreaterThan(avant);
+    await expect(note.locator('[data-action="reessayer"]')).not.toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('.vt-root[data-etat="ready"]')).toBeVisible();
+    await expect(page.locator('.vt-root[data-etat="offline"]')).toHaveCount(0);
+    await expect.poll(async () => (await pidsAffiches(page)).length).toBe(2);
+    await expect(note).toBeVisible();
+    // The ask answers in full: the third article arrives and the note leaves.
+    suite = 'complet';
+    avant = lus;
+    await note.locator('[data-action="reessayer"]').click();
+    await expect.poll(() => lus).toBeGreaterThan(avant);
+    await expect.poll(async () => (await pidsAffiches(page)).length).toBe(3);
+    await expect(page.locator('[data-role="vitrine-incomplet"]')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   test('a supply outage on a stocked boutique says the articles cannot show right now — never the empty shop\'s words — and « Actualiser les produits » asks again', async ({ page }) => {
     const lus: string[] = [];
     const errors = await service(page, () => ({ ...boutique(3), products: [], incomplet: true }), lus);
