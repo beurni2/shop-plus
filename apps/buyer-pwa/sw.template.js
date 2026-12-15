@@ -39,7 +39,7 @@
  *     deleting it. Only content-addressed names are copied forward — a
  *     chunk's bytes can never change under its name.
  *   · The ICONS are kept on first fetch, never precached (the install counts
- *     in her first visit's 320 KB; the page draws none), in their own
+ *     in her first visit's 340 KB; the page draws none), in their own
  *     version's cache only.
  *   · Fixed-name files (index.html, the manifest, the faces) are
  *     fetched with `cache: 'no-cache'`: the browser REVALIDATES with the

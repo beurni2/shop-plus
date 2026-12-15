@@ -1276,8 +1276,12 @@ if (app) {
     // and the published site never answers them at all. The reseller's own
     // preview levers (`entete`, `apercu-nu`) are not state and stay.
     const leviers = !isRealVitrinePath && !sitePublie;
-    const monterBoutique = (portLecture?: StorefrontProfilePort): void => mountVitrine(app as HTMLElement, vitrineSlug, {
+    const monterBoutique = (
+      portLecture?: StorefrontProfilePort,
+      compte?: { readonly prenom: () => string | undefined; readonly ouvrir: () => void },
+    ): void => mountVitrine(app as HTMLElement, vitrineSlug, {
       ...(portLecture !== undefined ? { port: portLecture } : {}),
+      ...(compte !== undefined ? { compte } : {}),
       etat: leviers && etatParam && (VIT_ETATS as readonly string[]).includes(etatParam) ? (etatParam as VitrineEtat) : undefined,
       profil: harnessProfil(isRealVitrinePath, profilParam),
       fromProduct: leviers && params.get('demo-vitrine-depuis') === 'produit',
@@ -1326,7 +1330,7 @@ if (app) {
         port: comptePort,
         local: localStorageOrUndefined(),
         onglet: sessionStorageOrUndefined(),
-        monterBoutique: () => monterBoutique(portPartage),
+        monterBoutique: (compte) => monterBoutique(portPartage, compte),
         boutique: premiere.then((r) => {
           if (r === undefined) return undefined;
           const sf = r.storefront;

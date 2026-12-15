@@ -344,9 +344,13 @@ test('FRIEND — the banner renders the liste, an offert wish offers nothing, an
 
   // « Tout mettre au panier » fills the device-local shelf ONLY with the
   // ungiven, in-stock wish — p1 is offert, p3 is épuisé.
+  // PIN EVOLVED (REDESIGN-R4 B03/B14): her shelf is the « Mon panier » page.
   await page.locator('[data-action="liste-tout-panier"]').click();
-  await expect(page.locator('[data-role="vitrine-panier"]')).toBeVisible();
-  await expect(page.locator('[data-role="panier-article"]')).toHaveCount(1);
+  await expect(page.locator('[data-action="ouvrir-panier"] .vt-action-n')).toHaveText('1');
+  await page.locator('[data-action="ouvrir-panier"]').click();
+  await expect(page.locator('[data-role="vitrine-couche"] [data-role="panier-article"]')).toHaveCount(1);
+  await page.locator('[data-role="vitrine-couche"] .vt-couche-retour').click();
+  await expect(page.locator('[data-role="vitrine-couche"]')).toHaveCount(0);
 
   // THE NEXT STEP EXISTS: the card opens THAT product's own fiche, the
   // liste token riding so the order can name it.

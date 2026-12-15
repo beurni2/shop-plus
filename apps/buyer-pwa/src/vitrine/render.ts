@@ -29,6 +29,8 @@ import {
   iconBag,
   iconHeart,
   iconLock,
+  iconPersonne,
+  iconCroix,
   iconPin,
   iconStar,
   iconTag,
@@ -501,6 +503,9 @@ export interface VitrineRenderOpts {
    *  came for leads the page. Absent, her articles lead and the creator's
    *  invitation follows the first of them. */
   readonly listeEnTete?: boolean;
+  /** REDESIGN-R4 B03 — present only where an account road exists (the real
+   *  boutique link with a configured service): « Mon compte » joins the row. */
+  readonly compte?: CompteRendu | undefined;
   // PANIER-BOUTON-1 (founder 2026-09-20) retired CONTACT-WHATSAPP-2's tile
   // chip: the boutique grid carries no WhatsApp tap; the option lives on the
   // buyer's own product page (CONTACT-WHATSAPP-1, cliente/screens.ts), so the
@@ -508,57 +513,235 @@ export interface VitrineRenderOpts {
 }
 
 /**
- * PANIER-VITRINE-1 — the band's content: her saved articles for THIS boutique,
- * in the order she added, each card opening its own product page (per-product
- * checkout — §SP9's « no combined cart » holds by construction) with a
- * « retirer » chip riding the same `panier` action as the tile chip. NO TOTAL
- * anywhere: a sum would imply a combined purchase that does not exist. A
- * saved pid absent from the current catalog renders nothing (it may return);
- * an épuisé renders veiled with no product action, the grid's own convention.
- * Exported so flows can refresh the slot in place after a toggle.
+ * REDESIGN-R4 B03 — the boutique's three compact actions, under her header:
+ * « Mon compte » (only where an account road exists — the caller hands
+ * `compte` down), « Coups de cœur » and « Mon panier », each with its real
+ * count. They replace the PANIER-VITRINE-1 band above the showcase and the
+ * tall « Mon compte » band at the top of the shell: her shelf and her account
+ * are one tap away, and her articles lead the page (pack ch.6: « compact
+ * contextual actions », no tall banners before merchandise).
+ *
+ * `sf` null ⇒ a shop with no shelf to show (her pause): the account alone.
+ * Her first name is a server byte — escaped, and spoken only to a screen
+ * reader beside « Mon compte » (the pastille shows its first letter).
  */
-export function renderPanierBand(sf: Storefront, described?: readonly VitrineProduct[]): string {
-  const saved = panierOf(sf.slug);
-  if (saved.length === 0) return '';
-  const catalogue = orderedProducts(sf, undefined, described);
-  const parPid = new Map(catalogue.map((p) => [p.pid, p]));
-  const articles = saved
-    .map((pid) => parPid.get(pid))
-    .filter((p): p is VitrineProduct => p !== undefined);
-  if (articles.length === 0) return '';
-  const cartes = articles.map((p) => {
-    const dispo = p.inStock;
-    return [
-      `<div class="vt-pan-card${dispo ? '' : ' vt-pan-card-epuise'}" data-role="panier-article">`,
-      `<button class="vt-pan-vis"${dispo ? ` data-action="produit" data-pid="${esc(p.pid)}"` : ' aria-disabled="true" disabled'}>`,
-      `<div class="vt-pan-art">${tileArt(!dispo, p.assetRefs)}</div>`,
-      `<div class="vt-pan-name"><v>${esc(p.name)}</v></div>`,
-      `<div class="vt-pan-price"><v>${fmtFcfa(p.priceFcfa)}</v></div>`,
-      '</button>',
-      `<button class="vt-pan-retirer" data-action="panier" data-pid="${esc(p.pid)}" aria-label="${t('vit.panier_retirer_aria')}">×</button>`,
-      '</div>',
-    ].join('');
-  });
-  /**
-   * PAYER-TOUT-1 (founder ruling 2026-09-22) — two or more articles she can
-   * buy ⇒ ONE button pays them together: one payment, each article still its
-   * own order and its own parcel. No total here: the service states it on the
-   * payment screens, once her destination is known. One article ⇒ no button —
-   * its own page is the road, exactly as before.
-   */
-  // The SAME list the tap sends — one source for the count and the payment.
-  const aPayer = pidsAPayer(sf, described);
-  const payer =
-    aPayer.length >= 2 && aPayer.length <= PANIER_PAYER_MAX
-      ? `<button class="vt-panier-payer" data-action="panier-payer">${tf('vit.panier_payer_tout', { n: String(aPayer.length) })}</button>`
-      : '';
+export interface CompteRendu {
+  readonly prenom?: string | undefined;
+}
+
+export function renderActionsBoutique(
+  sf: Storefront | null,
+  described?: readonly VitrineProduct[],
+  compte?: CompteRendu,
+): string {
+  const boutons: string[] = [];
+  if (compte !== undefined) {
+    const prenom = compte.prenom !== undefined && compte.prenom !== '' ? compte.prenom : undefined;
+    const pastille = prenom !== undefined ? esc(prenom.charAt(0).toUpperCase()) : iconPersonne(15, 'currentColor', 2);
+    boutons.push(
+      `<button type="button" class="vt-action vt-action-compte" data-action="compte" data-role="mon-compte"${prenom === undefined ? ' data-invitee=""' : ''}>` +
+        `<span class="vt-action-haut"><span class="vt-action-pastille" aria-hidden="true">${pastille}</span></span>` +
+        `<span class="vt-action-mot">${t('compte.bande.titre')}</span>` +
+        (prenom !== undefined ? `<span class="vt-sr">, <v>${esc(prenom)}</v></span>` : '') +
+        '</button>',
+    );
+  }
+  if (sf !== null) {
+    const nFavoris = compteur(favorisIci(sf, described).length);
+    const nPanier = compteur(panierOf(sf.slug).length);
+    boutons.push(
+      `<button type="button" class="vt-action" data-action="ouvrir-favoris" aria-haspopup="dialog">` +
+        `<span class="vt-action-haut">${iconHeart(16, 'currentColor', 1.9)}${nFavoris.vu}</span><span class="vt-action-mot">${t('vit.actions_favoris')}</span>${nFavoris.dit}</button>`,
+      `<button type="button" class="vt-action" data-action="ouvrir-panier" aria-haspopup="dialog">` +
+        `<span class="vt-action-haut">${iconBag(16, 'currentColor', 1.9)}${nPanier.vu}</span><span class="vt-action-mot">${t('vit.panier_titre')}</span>${nPanier.dit}</button>`,
+    );
+  }
+  if (boutons.length === 0) return '';
+  return `<div class="vt-actions" data-role="vitrine-actions">${boutons.join('')}</div>`;
+}
+
+/** The count a chip carries: the digit for the eye beside its icon, and the
+ *  words for a screen reader AFTER the chip's word (« Mon panier, 2 articles »).
+ *  Zero carries nothing. */
+function compteur(n: number): { readonly vu: string; readonly dit: string } {
+  if (n === 0) return { vu: '', dit: '' };
+  const mots = n === 1 ? t('vit.actions_un_article') : tf('vit.actions_n_articles', { n: String(n) });
+  return { vu: `<span class="vt-action-n" aria-hidden="true"><v>${n}</v></span>`, dit: `<span class="vt-sr">, ${mots}</span>` };
+}
+
+/**
+ * B13 — her coups de cœur HERE: the articles of this boutique whose heart is
+ * on, in her curation order. D04 holds (pack ch.6): the heart stays ONE
+ * « gardé » per product on this phone — the page names exactly that, the
+ * articles of this boutique she kept on this phone, and never claims the
+ * hearts belong to this shop.
+ */
+export function favorisIci(sf: Storefront, described?: readonly VitrineProduct[]): VitrineProduct[] {
+  return orderedProducts(sf, undefined, described).filter((p) => isFavorite(p.pid));
+}
+
+/** The full-page layer both pages share: « Retour », her title, then the page. */
+function couche(kind: 'panier' | 'favoris', titre: string, corps: string): string {
   return [
-    '<div class="vt-panier" data-role="vitrine-panier">',
-    `<div class="vt-panier-head">${iconBag(15, '#6F6355', 1.9)}<span class="vt-panier-titre">${t('vit.panier_titre')}</span><span class="vt-panier-compte">· <v>${articles.length}</v></span></div>`,
-    `<div class="vt-panier-row">${cartes.join('')}</div>`,
-    payer,
+    // tabindex -1: a tap on its plain words keeps the focus inside the page, so
+    // Échap and the Tab loop still answer.
+    `<div class="vt-couche" data-role="vitrine-couche" data-couche="${kind}" role="dialog" aria-modal="true" aria-labelledby="vt-couche-titre" tabindex="-1">`,
+    '<div class="vt-couche-tete">',
+    `<button type="button" class="vt-couche-retour" data-action="couche-fermer">${iconBack(17, 'currentColor', 2.1)}<span>${t('vit.retour_aria')}</span></button>`,
+    '</div>',
+    `<h2 class="vt-couche-titre" id="vt-couche-titre" tabindex="-1">${titre}</h2>`,
+    corps,
     '</div>',
   ].join('');
+}
+
+/** One article row: its photo, name and this boutique's price, opening its own page. */
+function ligne(p: VitrineProduct, etat: string, retirer: string, ouvrable: boolean, role: string): string {
+  return [
+    `<li class="vt-ligne${ouvrable ? '' : ' vt-ligne-fermee'}" data-role="${role}" data-pid="${esc(p.pid)}">`,
+    `<button type="button" class="vt-ligne-vis"${ouvrable ? ` data-action="produit" data-pid="${esc(p.pid)}"` : ' aria-disabled="true" disabled'}>`,
+    `<span class="vt-ligne-art">${tileArt(!p.inStock, p.assetRefs)}</span>`,
+    '<span class="vt-ligne-mots">',
+    `<span class="vt-ligne-nom"><v>${esc(p.name)}</v></span>`,
+    `<span class="vt-ligne-prix"><v>${fmtFcfa(p.priceFcfa)}</v></span>`,
+    etat,
+    '</span>',
+    '</button>',
+    retirer,
+    '</li>',
+  ].join('');
+}
+
+/**
+ * B14 « Mon panier » — with B15 (« Votre panier a changé ») and B16 (empty)
+ * inline. Her saved articles for THIS boutique, in her order, each with its
+ * price and whether it can be bought now. NO TOTAL (PANIER-VITRINE-1): the
+ * only total is the service's, on the payment screens. Nothing leaves her
+ * panier by itself (pack B15): an épuisé article stays, tagged; one the
+ * boutique no longer lists stays as one plain line she can remove; the pay
+ * button names exactly how many it pays.
+ *
+ * `incomplet` — the read could not describe all of her articles just now: an
+ * unknown pid may simply not have loaded, so it is never called « plus
+ * proposé » on such a read (the B07 law: a failed read is not an absence).
+ */
+export function renderCouchePanier(sf: Storefront, described?: readonly VitrineProduct[], incomplet = false): string {
+  const saved = panierOf(sf.slug);
+  if (saved.length === 0) {
+    return couche(
+      'panier',
+      t('vit.panier_vide_titre'),
+      [
+        `<p class="vt-couche-corps" data-role="panier-vide">${t('vit.panier_vide_corps')}</p>`,
+        `<button type="button" class="vt-primbtn" data-action="couche-fermer">${t('vit.voir_les_produits')}</button>`,
+      ].join(''),
+    );
+  }
+  const parPid = new Map(orderedProducts(sf, undefined, described).map((p) => [p.pid, p]));
+  const dejaPayes = pidsPayes(sf.slug, localStorageOrUndefined());
+  const aPayer = pidsAPayer(sf, described);
+  let epuises = 0;
+  let absents = 0;
+  let nonCharges = 0;
+  const lignes: string[] = [];
+  for (const pid of saved) {
+    const p = parPid.get(pid);
+    if (p === undefined) {
+      if (incomplet) {
+        nonCharges += 1;
+        continue;
+      }
+      absents += 1;
+      lignes.push(
+        `<li class="vt-ligne vt-ligne-absente" data-role="panier-absent" data-pid="${esc(pid)}"><span class="vt-ligne-absente-mots">${t('vit.panier_absent')}</span>` +
+          `<button type="button" class="vt-ghostbtn vt-ligne-absente-retirer" data-action="panier" data-pid="${esc(pid)}">${t('vit.panier_retirer')}</button></li>`,
+      );
+      continue;
+    }
+    const paye = dejaPayes.has(pid);
+    // An article she already ordered is not « a change » in her panier, even
+    // when it now reads épuisé: its row says « Déjà commandé », and the money
+    // moment stays calm.
+    if (!p.inStock && !paye) epuises += 1;
+    const etat = paye
+      ? `<span class="vt-ligne-etat" data-etat="commande">${t('vit.panier_etat_commande')}</span>`
+      : p.inStock
+        ? `<span class="vt-ligne-etat" data-etat="dispo">${t('vit.panier_etat_dispo')}</span>`
+        : `<span class="vt-ligne-etat vt-ligne-etat-epuise" data-etat="epuise">${t('vit.panier_etat_epuise')}</span>`;
+    const retirer = `<button type="button" class="vt-ligne-retirer" data-action="panier" data-pid="${esc(pid)}" aria-label="${tf('vit.panier_retirer_nom_aria', { nom: esc(p.name) })}">${iconCroix(14, 'currentColor', 2.4)}</button>`;
+    // PAYER-TOUT-1 — an article her phone records as ordered is never offered
+    // for payment again, so its row does not open its purchase page either.
+    lignes.push(ligne(p, etat, retirer, p.inStock && !paye, 'panier-article'));
+  }
+  const changes = epuises + absents;
+  const alerte =
+    changes > 0
+      ? `<div class="vt-couche-alerte" data-role="panier-change" role="status"><strong>${t('vit.panier_change_titre')}</strong>` +
+        `<span>${changes === 1 ? t('vit.panier_change_un') : tf('vit.panier_change_plusieurs', { n: String(changes) })}</span></div>`
+      : '';
+  const pasCharges = nonCharges > 0 ? `<p class="vt-couche-corps" data-role="panier-non-charges">${t('vit.panier_non_charges')}</p>` : '';
+  /**
+   * PAYER-TOUT-1 (founder ruling 2026-09-22) kept as the pack's « Vérifier »:
+   * two to ten articles she can buy ⇒ one button pays them together, naming
+   * the count; one ⇒ its own page is the road; more than ten ⇒ the service's
+   * bound said plainly, never a button that would be refused.
+   */
+  let suite: string;
+  if (aPayer.length >= 2 && aPayer.length <= PANIER_PAYER_MAX) {
+    suite =
+      `<button type="button" class="vt-primbtn" data-action="panier-payer">${tf('vit.panier_payer_tout', { n: String(aPayer.length) })}</button>` +
+      `<button type="button" class="vt-ghostbtn vt-couche-second" data-action="couche-fermer">${t('vit.continuer_achats')}</button>`;
+  } else if (aPayer.length === 1) {
+    suite =
+      `<button type="button" class="vt-primbtn" data-action="produit" data-pid="${esc(aPayer[0]!)}">${t('vit.panier_ouvrir_article')}</button>` +
+      `<button type="button" class="vt-ghostbtn vt-couche-second" data-action="couche-fermer">${t('vit.continuer_achats')}</button>`;
+  } else if (aPayer.length > PANIER_PAYER_MAX) {
+    suite =
+      `<p class="vt-couche-corps" data-role="panier-trop">${tf('vit.panier_trop', { max: String(PANIER_PAYER_MAX) })}</p>` +
+      `<button type="button" class="vt-primbtn" data-action="couche-fermer">${t('vit.continuer_achats')}</button>`;
+  } else {
+    suite = `<button type="button" class="vt-primbtn" data-action="couche-fermer">${t('vit.voir_les_produits')}</button>`;
+  }
+  return couche(
+    'panier',
+    t('vit.panier_titre'),
+    [
+      alerte,
+      `<ul class="vt-couche-liste" data-role="panier-liste">${lignes.join('')}</ul>`,
+      pasCharges,
+      `<p class="vt-couche-note">${t('vit.panier_note')}</p>`,
+      suite,
+    ].join(''),
+  );
+}
+
+/** B13 « Mes coups de cœur » — this boutique's articles she kept on this phone. */
+export function renderCoucheFavoris(sf: Storefront, described?: readonly VitrineProduct[]): string {
+  const ici = favorisIci(sf, described);
+  if (ici.length === 0) {
+    return couche(
+      'favoris',
+      t('vit.favoris_titre'),
+      [
+        `<p class="vt-couche-corps" data-role="favoris-vide">${t('vit.favoris_vide')}</p>`,
+        `<button type="button" class="vt-primbtn" data-action="couche-fermer">${t('vit.voir_les_produits')}</button>`,
+      ].join(''),
+    );
+  }
+  const lignes = ici.map((p) => {
+    const etat = p.inStock ? '' : `<span class="vt-ligne-etat vt-ligne-etat-epuise" data-etat="epuise">${t('vit.panier_etat_epuise')}</span>`;
+    const retirer = `<button type="button" class="vt-ligne-retirer vt-ligne-coeur" data-action="favori" data-pid="${esc(p.pid)}" aria-pressed="true" aria-label="${tf('vit.favoris_retirer_aria', { nom: esc(p.name) })}">${iconHeart(16, 'currentColor', 1.9)}</button>`;
+    return ligne(p, etat, retirer, p.inStock, 'favori-article');
+  });
+  return couche(
+    'favoris',
+    t('vit.favoris_titre'),
+    [
+      `<ul class="vt-couche-liste" data-role="favoris-liste">${lignes.join('')}</ul>`,
+      `<p class="vt-couche-note">${t('vit.favoris_note')}</p>`,
+      `<button type="button" class="vt-ghostbtn vt-couche-second" data-action="couche-fermer">${t('vit.retour_boutique')}</button>`,
+    ].join(''),
+  );
 }
 
 /** The service pays at most ten articles at once (its fan-out bound). */
@@ -1193,6 +1376,11 @@ export function renderVitrineReady(
     parts.push(`<div class="vt-presentation" data-role="vitrine-presentation"><v>${esc(sf.bio)}</v></div>`);
   }
 
+  // REDESIGN-R4 B03 — her account, her coups de cœur and her panier, one
+  // compact row under the header (the slot lets a tap refresh the counts in
+  // place without re-rendering the page under a playing voice note).
+  parts.push(`<div data-role="vitrine-actions-slot">${renderActionsBoutique(sf, described, opts.compte)}</div>`);
+
   // VITRINE-VRAIE-1 (AUDIT-3 B-01) — articles she lists that could not be
   // shown just now are SAID, never silently missing from the grid.
   if (opts.incomplet === true) {
@@ -1210,14 +1398,6 @@ export function renderVitrineReady(
   // waits under the first of them (one primary action above the fold).
   const listeSlot = '<div data-role="vitrine-liste-slot"></div>';
   if (opts.listeEnTete === true) parts.push(listeSlot);
-
-  // PANIER-VITRINE-1 — HER shelf, back where she left it (founder order
-  // 2026-08-22): rendered from the device-local store on every load, above the
-  // seller's showcase because a returning buyer's first question is « où en
-  // étais-je ? ». The slot always renders so a tap can refresh the band in
-  // place; an empty panier renders nothing inside it (honest silence, not an
-  // empty box).
-  parts.push(`<div data-role="vitrine-panier-slot">${renderPanierBand(sf, described)}</div>`);
 
   // « PRODUIT À LA UNE » — ≤ 2 pinned, never an out-of-stock article. When she
   // pinned NOTHING (K5), the page still leads with her FIRST in-stock article —
@@ -1311,6 +1491,9 @@ export function renderVitrineEmpty(
         { compact: true, fromProduct: opts.fromProduct },
         topBar({ back: opts.fromProduct, accent: VITRINE_THEMES[sf.theme].accent }),
       ),
+      // REDESIGN-R4 B05 — her account and what she kept stay reachable on an
+      // empty shop (a kept article may be the one that left).
+      `<div data-role="vitrine-actions-slot">${renderActionsBoutique(sf, [], opts.compte)}</div>`,
       '<div class="vt-empty" data-role="vitrine-vide">',
       iconDevanture(40, '#8A7D6B', 1.7),
       `<div class="vt-empty-titre">${t('vit.vide_titre')}</div>`,
@@ -1347,6 +1530,9 @@ export function renderVitrineIndisponible(
         { compact: true, fromProduct: opts.fromProduct },
         topBar({ back: opts.fromProduct, accent: VITRINE_THEMES[sf.theme].accent }),
       ),
+      // B07 — no article described just now: her account stays one tap away;
+      // her shelf waits for a read that can describe it.
+      `<div data-role="vitrine-actions-slot">${renderActionsBoutique(null, undefined, opts.compte)}</div>`,
       '<div class="vt-empty" data-role="vitrine-indisponible">',
       iconDevanture(40, '#8A7D6B', 1.7),
       `<div class="vt-empty-titre">${t('vit.articles_indispo_titre')}</div>`,
@@ -1453,7 +1639,7 @@ export function renderVitrineInvalid(): string {
  * not-found card's (the root card takes another link). Her name is a server
  * byte and travels through `esc`.
  */
-export function renderVitrinePause(nom: string, raison?: 'hors_ligne'): string {
+export function renderVitrinePause(nom: string, raison?: 'hors_ligne', compte?: CompteRendu): string {
   // EN-LIGNE-1 (founder ruling 2026-10-02) — the same designed card for a shop
   // that is not en ligne, saying so in its own words.
   const fermee = raison === 'hors_ligne';
@@ -1467,6 +1653,9 @@ export function renderVitrinePause(nom: string, raison?: 'hors_ligne'): string {
       // not (neither ruling touches a born order). « Ma commande » above the
       // card, when this phone holds one, is the way to it.
       `<p data-role="pause-commandes">${t('vit.pause_commandes')}</p>`,
+      // REDESIGN-R4 B06 — her account (« Mes commandes ») stays reachable on a
+      // resting shop; nothing to buy, so no shelf.
+      renderActionsBoutique(null, undefined, compte),
       `<button type="button" class="vt-ghostbtn" data-action="reessayer">${t('vit.actualiser_boutique')}</button>`,
       `<button type="button" class="vt-ghostbtn" data-action="decouvrir">${t('vit.decouvrir')}</button>`,
       '</div>',

@@ -12,14 +12,13 @@ import { monterCompte, type BoutiquePorte, type EcranCompte, type LectureBoutiqu
  * A boutique link opens on the three doors (create an account · sign in ·
  * continue without one) unless she is already signed in on this phone or
  * already chose « Continuer sans compte » in this tab. Past the doors the
- * boutique mounts exactly as before, with ONE quiet band at the head of the
- * shell — « Mon compte » — which opens her profile, or the doors again for a
- * guest who changes her mind.
+ * boutique mounts exactly as before; « Mon compte » (REDESIGN-R4 B03) is the
+ * first of the boutique's compact actions under her header, opening her
+ * profile, or the doors again for a guest who changes her mind.
  *
  * The order bands (« Ma commande », « Mes articles », and « Mes commandes »
  * when the phone keeps two or more — COMMANDES-GARDEES-1) are hers too and are
- * never removed by this step: they stay at the head, the account band under
- * them.
+ * never removed by this step: they stay at the head of the shell.
  */
 
 export const BANDES_COMMANDE: ReadonlySet<string> = new Set(['ma-commande', 'mes-articles', 'mes-commandes']);
@@ -28,8 +27,10 @@ export interface OptsEntree {
   readonly port: ComptePort;
   readonly local: Storage | undefined;
   readonly onglet: Storage | undefined;
-  /** Mounts the boutique into the shell, exactly as the road did before accounts. */
-  readonly monterBoutique: () => void;
+  /** Mounts the boutique into the shell. REDESIGN-R4 B03: « Mon compte » rides
+   *  in the boutique's own compact row (under her header) — it is handed her
+   *  first name, read at each draw, and what the chip opens. */
+  readonly monterBoutique: (compte: { readonly prenom: () => string | undefined; readonly ouvrir: () => void }) => void;
   /** COMPTE-CLIENTE-2 / PORTE-BELLE — her boutique, from the SAME read that draws it. */
   readonly boutique?: Promise<BoutiquePorte | undefined>;
   /** « Mes commandes » — open one order's tracking (with its door's key, when her account kept one). */
@@ -115,8 +116,10 @@ export function monterEntreeCompte(app: HTMLElement, opts: OptsEntree): void {
       return;
     }
     vider();
-    opts.monterBoutique();
-    placerBande(app, bande(g?.prenom, ouvrirCompte));
+    opts.monterBoutique({
+      prenom: () => sessionActive(opts.local, opts.onglet)?.prenom,
+      ouvrir: () => ouvrirCompte(sessionActive(opts.local, opts.onglet) !== undefined ? 'profil' : 'porte'),
+    });
   }
 
   suivre();

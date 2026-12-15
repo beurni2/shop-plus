@@ -211,6 +211,11 @@ async function ouvrir(page: Page, livre: Livre, chemin = '/?/v/aicha-4821', avan
 
 const boutique = (page: Page) => page.locator('[data-role="vitrine-identity"]');
 const bande = (page: Page) => page.locator('[data-role="mon-compte"]');
+/** REDESIGN-R4 B03 — on her boutique a guest's « Mon compte » chip carries no name and opens the doors. */
+const invitee = async (page: Page): Promise<void> => {
+  await expect(bande(page)).toHaveAttribute('data-invitee', '');
+  await expect(bande(page)).toContainText('Mon compte');
+};
 const action = (page: Page, a: string) => page.locator(`[data-action="${a}"]`);
 const champ = (page: Page, c: string) => page.locator(`[data-champ="${c}"]`);
 
@@ -231,7 +236,7 @@ test('the doors open on a real boutique link; « Continuer sans compte » opens 
   await expect(page.locator('[data-screen="compte-porte"]')).toContainText('La vendeuse ne les voit pas');
   await action(page, 'compte-invitee').click();
   await expect(boutique(page)).toContainText('Chez Aïcha Mode');
-  await expect(bande(page)).toContainText('Se connecter');
+  await invitee(page);
   // The next step is reachable: a product tile carries her to the offer.
   await expect(page.locator('[data-action="produit"][data-pid="p1"]').first()).toBeVisible();
   // Opening the link again in the same tab does not ask again. (A reload on
@@ -348,7 +353,7 @@ test('a new password needs the old one; then she signs out and is a guest again'
   const session = await page.evaluate(() => JSON.parse(localStorage.getItem('sp-compte:v1') ?? '{}').session as string);
   await action(page, 'compte-deconnecter').click();
   await expect(boutique(page)).toContainText('Chez Aïcha Mode');
-  await expect(bande(page)).toContainText('Se connecter');
+  await invitee(page);
   expect(await page.evaluate(() => localStorage.getItem('sp-compte:v1'))).toBeNull();
   await expect.poll(() => livre.appels.at(-1)).toEqual({ chemin: 'logout', bearer: session, corps: {} });
   expect(livre.sessions.has(session)).toBe(false);
@@ -451,7 +456,7 @@ for (const [nom, bloquer] of [
     const erreurs = await ouvrir(page, livre);
     await action(page, 'compte-invitee').click();
     await expect(boutique(page)).toContainText('Chez Aïcha Mode');
-    await expect(bande(page)).toContainText('Se connecter');
+    await invitee(page);
     await bande(page).click();
     await action(page, 'compte-vers-inscription').click();
     await sInscrire(page);
@@ -461,7 +466,7 @@ for (const [nom, bloquer] of [
     await expect(page.locator('[data-info="firstName"]')).toHaveText('Awa');
     expect(livre.appels.filter((a) => a.chemin === 'signup')).toHaveLength(1);
     await action(page, 'compte-deconnecter').click();
-    await expect(bande(page)).toContainText('Se connecter');
+    await invitee(page);
     expect(erreurs).toEqual([]);
   });
 }
@@ -780,7 +785,7 @@ test('« Supprimer mon compte »: her password first; then she is a guest, and t
   await champ(page, 'currentPassword').fill('grain-de-nere');
   await action(page, 'compte-supprimer').click();
   await expect(boutique(page)).toContainText('Chez Aïcha Mode');
-  await expect(bande(page)).toContainText('Se connecter');
+  await invitee(page);
   expect(livre.comptes.has('70123456')).toBe(false);
   expect(await page.evaluate(() => localStorage.getItem('sp-compte:v1'))).toBeNull();
   expect(erreurs).toEqual([]);
@@ -1466,7 +1471,8 @@ test('COMMANDES-GARDEES-1 — « Mes commandes » survives the doors and « Mon 
     await lectures(page, {});
   });
   const liste = page.locator('[data-role="mes-commandes"]');
-  const ordre = () => page.evaluate(() => Array.from(document.querySelector('#app')?.children ?? []).map((e) => e.getAttribute('data-role') ?? e.tagName));
+  // PIN EVOLVED (REDESIGN-R4 B03): « Mon compte » is a chip in the boutique's row now, so a shell child HOLDING it counts as its place.
+  const ordre = () => page.evaluate(() => Array.from(document.querySelector('#app')?.children ?? []).map((e) => (e.querySelector('[data-role="mon-compte"]') !== null ? 'mon-compte' : e.getAttribute('data-role') ?? e.tagName)));
   await expect(page.locator('[data-screen="compte-porte"]')).toBeVisible();
   await expect(liste).toContainText('2');
   // Past the doors: the band is still there, and above « Mon compte ».
@@ -1558,10 +1564,10 @@ test('MON-COMPTE-PLUS — « Mon compte » shows her panier and her coups de cœ
   livre.articles.set('70123456', { panier: [art('mariam-1203', 'm1'), art('aicha-4821', 'p1')], favoris: [art('aicha-4821', 'p2')] });
   const erreurs = await ouvrir(page, livre, '/?/v/aicha-4821', () => deuxBoutiques(page));
   await expect(boutique(page)).toContainText('Chez Aïcha Mode');
-  // The band: her initial in its round, « Mon compte » above her first name.
-  await expect(bande(page).locator('.bande-pastille')).toHaveText('A');
-  await expect(bande(page).locator('.bande-surtitre')).toHaveText('Mon compte');
-  await expect(bande(page).locator('.bande-nom')).toHaveText('Awa');
+  // PIN EVOLVED (REDESIGN-R4 B03): the boutique's « Mon compte » chip shows her initial in its round; her first name is said to a screen reader.
+  await expect(bande(page).locator('.vt-action-pastille')).toHaveText('A');
+  await expect(bande(page).locator('.vt-action-mot')).toHaveText('Mon compte');
+  await expect(bande(page).locator('.vt-sr')).toHaveText(', Awa');
   await bande(page).click();
   const panier = page.locator('[data-role="compte-panier"]');
   await expect(panier.locator('article.compte-boutique')).toHaveCount(2);
@@ -1625,14 +1631,14 @@ test('MON-COMPTE-SEULE — a guest\'s taps reach nobody, and signing in joins no
   await coeur(page, 'p2').click();
   await page.waitForTimeout(400);
   expect(livre.appels.filter((c) => c.chemin === 'articles'), 'a guest\'s taps went to an account').toEqual([]);
-  // The guest's band says what it opens.
-  await expect(bande(page).locator('.bande-nom')).toHaveText('Se connecter');
+  // PIN EVOLVED (REDESIGN-R4 B03): the guest's chip reads « Mon compte », as the pack's row does, and opens the doors.
+  await invitee(page);
   await bande(page).click();
   await action(page, 'compte-vers-connexion').click();
   await champ(page, 'phone').pressSequentially('70123456');
   await champ(page, 'password').fill('grain-de-nere');
   await action(page, 'compte-connecter').click();
-  await expect(bande(page).locator('.bande-nom')).toHaveText('Awa');
+  await expect(bande(page).locator('.vt-sr')).toHaveText(', Awa');
   await page.waitForTimeout(600);
   expect(livre.appels.filter((c) => c.chemin === 'articles' && Array.isArray(c.corps['operations'])), 'what the phone kept as a guest joined her account').toEqual([]);
   // Now signed in, what she keeps IS hers: the other article, kept now, reaches her account alone.
@@ -1704,14 +1710,14 @@ test('MON-COMPTE-PLUS — a shared phone: what Awa kept while signed in never jo
   await expect.poll(() => livre.articles.get('70123456')).toEqual({ panier: [art('aicha-4821', 'p1')], favoris: [art('aicha-4821', 'p2')] });
   await bande(page).click();
   await action(page, 'compte-deconnecter').click();
-  await expect(bande(page)).toContainText('Se connecter');
+  await invitee(page);
   // Mariam signs in on her own phone.
   await bande(page).click();
   await action(page, 'compte-vers-connexion').click();
   await champ(page, 'phone').pressSequentially('76543210');
   await champ(page, 'password').fill('karite-du-soir');
   await action(page, 'compte-connecter').click();
-  await expect(bande(page).locator('.bande-nom')).toHaveText('Mariam');
+  await expect(bande(page).locator('.vt-sr')).toHaveText(', Mariam');
   await page.waitForTimeout(600);
   expect(livre.articles.get('76543210')?.panier ?? [], 'Awa\'s panier joined Mariam\'s account').toEqual([]);
   expect(livre.articles.get('76543210')?.favoris ?? [], 'Awa\'s heart joined Mariam\'s account').toEqual([]);

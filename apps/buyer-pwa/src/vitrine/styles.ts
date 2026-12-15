@@ -17,7 +17,8 @@ export const VITRINE_STYLES = `
      buttons now, reachable by keyboard and switch access. This hands each the
      bare box the span had; the rules below then style it exactly as before.
      FIRST in the sheet on purpose: same specificity, so every later rule wins. */
-  .vt-fav, .vt-tile-pan, .vt-tile-voix, .vt-ghostbtn, .vt-primbtn, .vt-head-link {
+  .vt-fav, .vt-tile-pan, .vt-tile-voix, .vt-ghostbtn, .vt-primbtn, .vt-head-link,
+  .vt-action, .vt-couche-retour, .vt-ligne-vis, .vt-ligne-retirer {
     -webkit-appearance: none; appearance: none; box-sizing: content-box;
     margin: 0; padding: 0; border: 0; background: none;
     font: inherit; color: inherit; letter-spacing: inherit; text-align: inherit; text-transform: inherit;
@@ -258,28 +259,19 @@ export const VITRINE_STYLES = `
   .vt-tile-pan.vt-pan-on::before { background: #FFFFFF; box-shadow: inset 0 0 0 2px var(--vt-accent); }
   .vt-pan-on svg path { fill: currentColor; stroke: currentColor; }
 
-  /* PANIER-VITRINE-1 — her shelf: a quiet band, a horizontal row of small
-     cards. It whispers (the page's primary action stays the seller's
-     showcase); it disappears entirely when empty. */
-  .vt-panier { margin-top: 18px; }
+  /* PANIER-VITRINE-1's row of small cards — now the friend's liste band's
+     (her panier lives on its own page, REDESIGN-R4 B14, below). */
   .vt-panier-head { display: flex; align-items: center; gap: 8px; }
   .vt-panier-titre {
     font-family: 'Sora', 'Inter', sans-serif; font-weight: 700; font-size: 13px;
     letter-spacing: .08em; text-transform: uppercase; color: #1C1710;
   }
-  .vt-panier-compte { font-size: 13px; color: #6F6355; }
   .vt-panier-row {
     display: flex; gap: 10px; margin-top: 10px;
     overflow-x: auto; -webkit-overflow-scrolling: touch;
     scrollbar-width: none; padding-bottom: 4px;
   }
   .vt-panier-row::-webkit-scrollbar { display: none; }
-  /* PAYER-TOUT-1 — the band's one primary action: her kept articles, paid at once. */
-  .vt-panier-payer {
-    display: block; width: 100%; min-height: 48px; margin-top: 12px; padding: 12px 16px;
-    border: none; border-radius: 14px; background: var(--vt-deep); color: var(--vt-on);
-    font: inherit; font-size: 15px; font-weight: 700; line-height: 1.3; cursor: pointer;
-  }
   .vt-pan-card {
     position: relative; flex: none; width: 128px;
     background: #FFFFFF; border-radius: 14px; overflow: hidden;
@@ -298,20 +290,6 @@ export const VITRINE_STYLES = `
     margin: 8px 10px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .vt-pan-price { font-size: 12.5px; font-weight: 700; color: #1C1710; margin: 2px 10px 0; }
-  /* 44px touch floor (verifier MAJOR — the miss-cost was opening the product
-     underneath): the BUTTON is 44px; the visible disc stays 30px, drawn by the
-     pseudo-element behind the ×. */
-  .vt-pan-retirer {
-    position: absolute; top: 0; right: 0; z-index: 1;
-    width: 44px; height: 44px; border: 0; background: none;
-    display: inline-flex; align-items: center; justify-content: center;
-    color: #6F6355; font-size: 16px; line-height: 1; cursor: pointer;
-  }
-  .vt-pan-retirer::before {
-    content: ''; position: absolute; z-index: -1;
-    width: 30px; height: 30px; border-radius: 99px;
-    background: #FFFFFF; box-shadow: 0 1px 3px rgba(28,22,15,.14);
-  }
 
   /* LISTE-ENVIES-1 — the wishlist. The creator's row whispers (the boutique's
      primary action stays the seller's showcase); the FRIEND's banner leads,
@@ -877,6 +855,105 @@ export const VITRINE_STYLES = `
     font-size: 18px; font-weight: 800;
   }
   .vt-empty-corps { margin-top: 6px; max-width: 270px; font-size: 13px; line-height: 20.8px; color: #6F6355; }
+
+  /* REDESIGN-R4 B03 — her three compact actions under the header: one
+     outlined chip each, the icon (and its count on a small disc) above the
+     word, so « Coups de cœur » keeps one line on a 360px phone. Labels still
+     wrap rather than cut (long French on a 320px phone). */
+  .vt-actions { display: flex; gap: 8px; margin-top: 14px; }
+  .vt-action {
+    box-sizing: border-box; flex: 1 1 0; min-width: 0; min-height: 48px; padding: 7px 6px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    background: #FFFFFF; border: 1px solid #E5DCC9; border-radius: 14px;
+    font-family: 'Bricolage Grotesque', sans-serif;
+    font-size: 12.5px; font-weight: 700; line-height: 1.15; color: #1C1710;
+    text-align: center; cursor: pointer;
+  }
+  .vt-action-haut { display: inline-flex; align-items: center; gap: 5px; }
+  .vt-action:active { transform: scale(.97); }
+  .vt-action-haut > svg { flex: none; color: var(--vt-accent); }
+  .vt-action-pastille {
+    flex: none; width: 24px; height: 24px; border-radius: 99px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--vt-deep); color: var(--vt-on); font-size: 12px; font-weight: 800;
+  }
+  .vt-action-n {
+    flex: none; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--vt-deep); color: var(--vt-on); font-size: 11.5px; font-weight: 800;
+  }
+  /* Words for a screen reader only (her name on « Mon compte », a count's « articles »). */
+  .vt-sr {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+  }
+  .vt-state .vt-actions { width: 100%; max-width: 300px; }
+
+  /* REDESIGN-R4 B13/B14 — her coups de cœur and her panier: a page laid OVER
+     the boutique (her place in it stays underneath), in the boutique's own
+     white and accents. Under the toast (10), so « Retiré » still shows. */
+  .vt-couche {
+    position: fixed; inset: 0; z-index: 9; overflow-y: auto; overscroll-behavior: contain;
+    background: #FFFFFF; outline: none;
+    padding: max(8px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
+  }
+  .vt-couche > * { max-width: 480px; margin-left: auto; margin-right: auto; }
+  .vt-couche-tete { display: flex; align-items: center; min-height: 52px; }
+  .vt-couche-retour {
+    min-height: 48px; padding: 0 14px 0 6px;
+    display: inline-flex; align-items: center; gap: 6px;
+    border-radius: 14px; font-size: 14.5px; font-weight: 700; color: #1C1710; cursor: pointer;
+  }
+  .vt-couche-titre {
+    display: block; margin-top: 6px; outline: none;
+    font-family: 'Bricolage Grotesque', sans-serif;
+    font-size: 26px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.15; color: #1C1710;
+  }
+  .vt-couche-alerte {
+    margin-top: 16px; padding: 12px 14px; border-radius: 14px;
+    background: #FFF4E5; border: 1px solid #F1D7B0;
+    display: flex; flex-direction: column; gap: 4px;
+    font-size: 13.5px; line-height: 1.45; color: #6B3E0A;
+  }
+  .vt-couche-alerte strong { font-weight: 800; }
+  .vt-couche-liste { list-style: none; padding: 0; margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .vt-ligne {
+    display: flex; align-items: stretch; overflow: hidden;
+    background: #FFFFFF; border: 1px solid #EFE7D8; border-radius: 16px;
+  }
+  .vt-ligne-vis {
+    flex: 1; min-width: 0; padding: 10px;
+    display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer;
+  }
+  .vt-ligne-fermee .vt-ligne-vis { cursor: default; }
+  /* the parent clips (the grid's no-fixed-art-height law, as .vt-pan-art). */
+  .vt-ligne-art { flex: none; width: 64px; height: 64px; border-radius: 12px; overflow: hidden; }
+  /* at 64px the tile's words do not fit: the row's own line says « Épuisé ». */
+  .vt-ligne-art .vt-sansphoto-caps, .vt-ligne-art .vt-tampon { display: none; }
+  .vt-ligne-mots { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .vt-ligne-nom { font-size: 14.5px; font-weight: 700; line-height: 1.3; color: #1C1710; }
+  .vt-ligne-prix { font-size: 13.5px; font-weight: 700; color: #1C1710; }
+  .vt-ligne-etat { font-size: 12.5px; font-weight: 600; color: #2F6B4F; }
+  .vt-ligne-etat-epuise { color: #9A4A12; }
+  .vt-ligne-etat[data-etat="commande"] { color: #6F6355; }
+  .vt-ligne-retirer {
+    flex: none; width: 48px; min-height: 48px; border-left: 1px solid #EFE7D8;
+    display: flex; align-items: center; justify-content: center; color: #6F6355; cursor: pointer;
+  }
+  .vt-ligne-coeur { color: #B4544B; }
+  .vt-ligne-coeur svg path { fill: currentColor; }
+  .vt-ligne-absente {
+    align-items: center; gap: 12px; padding: 10px 10px 10px 14px;
+    background: #FCF9F2; border-style: dashed;
+    font-size: 13.5px; line-height: 1.45; color: #4A3F33;
+  }
+  .vt-ligne-absente-mots { flex: 1; }
+  .vt-couche .vt-ligne-absente-retirer { margin-top: 0; height: 48px; padding: 0 16px; flex: none; }
+  .vt-couche-corps { margin-top: 12px; font-size: 14.5px; line-height: 1.5; color: #4A3F33; }
+  .vt-couche-note { margin-top: 14px; font-size: 13px; line-height: 1.5; color: #6F6355; }
+  .vt-couche .vt-primbtn, .vt-couche .vt-couche-second { box-sizing: border-box; width: 100%; }
+  .vt-couche .vt-primbtn { margin-top: 20px; }
+  .vt-couche .vt-couche-second { margin-top: 10px; }
 
   /* C-TOAST — toast encre (Boutik+ §2). */
   .vt-toast {

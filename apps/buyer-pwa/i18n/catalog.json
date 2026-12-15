@@ -294,12 +294,6 @@
   "screenClass": "label"
  },
  {
-  "key": "vit.panier_retirer_aria",
-  "fr": "Retirer du panier",
-  "register": "selling",
-  "screenClass": "label"
- },
- {
   "key": "vit.panier_ajoute",
   "fr": "Dans votre panier, sur ce téléphone",
   "register": "neutral",
@@ -4382,6 +4376,156 @@
  {
   "key": "cl.c1.actualiser",
   "fr": "Actualiser",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "vit.actions_favoris",
+  "fr": "Coups de cœur",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "vit.actions_un_article",
+  "fr": "1 article",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "vit.actions_n_articles",
+  "fr": "{n} articles",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "vit.favoris_titre",
+  "fr": "Mes coups de cœur",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "vit.favoris_note",
+  "fr": "Les articles de cette boutique que vous avez gardés sur ce téléphone.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "vit.favoris_vide",
+  "fr": "Touchez le cœur d’un article pour le garder ici.",
+  "register": "selling",
+  "screenClass": "status"
+ },
+ {
+  "key": "vit.favoris_retirer_aria",
+  "fr": "Retirer {nom} de mes coups de cœur",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "vit.panier_vide_titre",
+  "fr": "Votre panier est vide",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "vit.panier_vide_corps",
+  "fr": "Ajoutez un produit de cette boutique.",
+  "register": "selling",
+  "screenClass": "status"
+ },
+ {
+  "key": "vit.voir_les_produits",
+  "fr": "Voir les produits",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "vit.panier_change_titre",
+  "fr": "Votre panier a changé",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "vit.panier_change_un",
+  "fr": "Un article ne peut pas être acheté pour le moment.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "vit.panier_change_plusieurs",
+  "fr": "{n} articles ne peuvent pas être achetés pour le moment.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "vit.panier_etat_dispo",
+  "fr": "Disponible",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "vit.panier_etat_epuise",
+  "fr": "Épuisé pour le moment",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "vit.panier_etat_commande",
+  "fr": "Déjà commandé",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "vit.panier_absent",
+  "fr": "Un article n’est plus proposé par cette boutique.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "vit.panier_non_charges",
+  "fr": "Certains articles n’ont pas chargé. Ils restent dans votre panier.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "vit.panier_retirer",
+  "fr": "Retirer",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "vit.panier_retirer_nom_aria",
+  "fr": "Retirer {nom} du panier",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "vit.panier_note",
+  "fr": "La livraison et le total s’affichent avant le paiement.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "vit.panier_ouvrir_article",
+  "fr": "Ouvrir l’article",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "vit.panier_trop",
+  "fr": "Vous pouvez payer {max} articles au plus en une fois. Retirez des articles pour les payer ensemble.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "vit.continuer_achats",
+  "fr": "Continuer mes achats",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "vit.retour_boutique",
+  "fr": "Retour à la boutique",
   "register": "neutral",
   "screenClass": "label"
  }

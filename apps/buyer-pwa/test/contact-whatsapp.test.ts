@@ -143,10 +143,11 @@ describe('the boutique grid carries NO WhatsApp tap — with or without a served
     const render = readFileSync(new URL('../src/vitrine/render.ts', import.meta.url), 'utf8');
     const opts = render.slice(render.indexOf('export interface VitrineRenderOpts'), render.indexOf('}', render.indexOf('export interface VitrineRenderOpts')));
     expect(opts).not.toContain('whatsapp?:');
-    // …and mountVitrine hands the READY render (not only the empty one) the
-    // one option that is left — the digits never ride into the grid again.
+    // …and mountVitrine hands the READY render (not only the empty one) its
+    // options — the digits never ride into the grid again. PIN EVOLVED
+    // (REDESIGN-R4 B03): the account chip's name joins them, never a number.
     const flows = readFileSync(new URL('../src/vitrine/flows.ts', import.meta.url), 'utf8');
-    expect(flows).toMatch(/renderVitrineReady\(\s*sf!,\s*resolu!\.trust,\s*(?:\/\/[^\n]*\n\s*)*\{ fromProduct, incomplet, listeEnTete: listeToken !== undefined \},\s*resolu!\.notes/);
+    expect(flows).toMatch(/renderVitrineReady\(\s*sf!,\s*resolu!\.trust,\s*(?:\/\/[^\n]*\n\s*)*\{ fromProduct, incomplet, listeEnTete: listeToken !== undefined, compte: compteRendu\(\) \},\s*resolu!\.notes/);
     expect(flows).not.toContain('whatsapp: resolu');
     expect(flows).not.toContain("action === 'whatsapp'");
   });

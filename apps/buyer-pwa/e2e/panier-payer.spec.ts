@@ -22,15 +22,24 @@ test('DEMO · boutique → « Payer les 2 articles ensemble » → one payment �
   await page.goto('/?demo-vitrine=aicha-4821');
   await expect(page.locator('.vt-root[data-etat="ready"]')).toBeVisible();
   // One article kept: no pay-together button (its own page is the road).
+  // PIN EVOLVED (REDESIGN-R4 B14): the pay button lives on her panier page,
+  // opened from « Mon panier » under the header — no longer on a band.
   const boutons = page.locator('.vt-tile .vt-tile-pan');
+  const monPanier = page.locator('[data-action="ouvrir-panier"]');
+  const pagePanier = page.locator('[data-role="vitrine-couche"][data-couche="panier"]');
   await boutons.nth(0).click();
-  await expect(page.locator('[data-role="vitrine-panier"]')).toBeVisible();
+  await monPanier.click();
+  await expect(pagePanier).toBeVisible();
   await expect(page.locator('[data-action="panier-payer"]')).toHaveCount(0);
-  // Two kept ⇒ ONE button naming the count, and still no total on the band.
+  await expect(pagePanier.locator('.vt-primbtn')).toHaveText('Ouvrir l’article');
+  await pagePanier.locator('.vt-couche-retour').click();
+  await expect(pagePanier).toHaveCount(0);
+  // Two kept ⇒ ONE button naming the count, and still no total on the page.
   await boutons.nth(1).click();
+  await monPanier.click();
   const payer = page.locator('[data-action="panier-payer"]');
   await expect(payer).toHaveText('Payer les 2 articles ensemble');
-  await expect(page.locator('[data-role="vitrine-panier"]')).not.toContainText('Total');
+  await expect(pagePanier).not.toContainText('Total');
 
   // THE NEXT STEP EXISTS: the panier's own first screen, on the signed road.
   await payer.click();
@@ -365,6 +374,7 @@ test('REAL · SP6 · the collection timed out, then was confirmed late: paying t
   // Her boutique still offers the two articles together, and the button is wired.
   await page.goto(`${BASE}/?demo-vitrine=aicha-4821`);
   await expect(page.locator('.vt-root[data-etat="ready"]')).toBeVisible();
+  await page.locator('[data-action="ouvrir-panier"]').click();
   const ensemble = page.locator('[data-action="panier-payer"]');
   await expect(ensemble).toHaveText('Payer les 2 articles ensemble');
   await Promise.all([page.waitForURL(/\/s\/aicha-4821\?panier=/), ensemble.click()]);

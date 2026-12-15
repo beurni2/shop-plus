@@ -22,6 +22,14 @@ const SVG = (
 const stroke = (color: string, width: number, joins = true): string =>
   `fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round"${joins ? ' stroke-linejoin="round"' : ''}`;
 
+/** Person — a guest's « Mon compte » pastille (REDESIGN-R4 B03). */
+export const iconPersonne = (size: number, color: string, width: number): string =>
+  SVG(size, '<circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path>', stroke(color, width));
+
+/** Cross — « retirer » on a panier row (REDESIGN-R4 B14), drawn, never a glyph character. */
+export const iconCroix = (size: number, color: string, width: number): string =>
+  SVG(size, '<path d="M6 6l12 12M18 6L6 18"></path>', stroke(color, width, false));
+
 /** Check mark — the verified/confirmation glyph (planche path, all sizes). */
 export const iconCheck = (size: number, color: string, width: number): string =>
   SVG(size, '<path d="M5 12.5l4.5 4.5L19 7.5"></path>', stroke(color, width));

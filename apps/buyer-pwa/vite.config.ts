@@ -20,7 +20,7 @@ import { defineConfig, transformWithEsbuild, type Plugin, type ResolvedConfig } 
  * use instead. The faces and the manifest stay precached (see the template's
  * docblock for why the faces must). The icons are NOT precached: the install
  * runs on her first visit, so every byte it fetches counts against the
- * founder's 320 KB, and the page never draws an icon — each is kept the first
+ * founder's 340 KB, and the page never draws an icon — each is kept the first
  * time it is fetched instead. The VERSION hashes every file the worker may
  * serve, precached or not, so a re-subset face, a changed icon or a changed
  * lazy chunk rolls the cache.
@@ -65,7 +65,7 @@ function coquilleHorsLigne(): Plugin {
       const gabarit = readFileSync(resolve(config.root, 'sw.template.js'), 'utf8');
       const rempli = gabarit.replace('__VERSION__', version).replace('__PRECACHE__', JSON.stringify(fichiers));
       // Shipped minified, by the esbuild Vite already carries: the worker is
-      // fetched on her first visit, so its comments would count in her 320 KB.
+      // fetched on her first visit, so its comments would count in her 340 KB.
       // A classic script's top-level names are kept by the transform, so the
       // budget gate still reads PRECACHE by name in the built file.
       const { code } = await transformWithEsbuild(rempli, 'sw.js', { minify: true });

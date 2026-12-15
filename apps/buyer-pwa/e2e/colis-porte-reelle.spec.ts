@@ -50,6 +50,7 @@ async function jusquAuColis(page: Page, retenir?: (method: string, path: string)
     await sac.click();
     await expect(sac).toHaveAttribute('aria-pressed', 'true');
   }
+  await page.locator('[data-action="ouvrir-panier"]').click();
   await page.locator('[data-action="panier-payer"]').click();
   // Her basket link; this preview server has no deep-path restore (the Pages host does), so it opens in the form the host hands the app.
   await page.waitForURL(new RegExp(`/s/${pont.slug}\\?panier=`));
