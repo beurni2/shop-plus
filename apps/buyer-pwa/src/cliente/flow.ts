@@ -2374,6 +2374,14 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     const actif = state.galerie !== null && typeof document !== 'undefined' ? document.activeElement : null;
     const actifGalerie = actif?.closest('[data-role="galerie"]') != null ? actif.getAttribute('data-action') : null;
     if (state.screen === 'C1' && !state.loading && state.refus === null) prixPageVu = true;
+    // REDESIGN-R4 B09 — a redraw keeps the photo she already has. The frame
+    // takes its height from the photo (CADRE-C1), and a fresh <img> is short
+    // until the phone finds the picture again: on a slow phone that came AFTER
+    // the photos closed and the browser put her back, so the page grew above
+    // her and she landed one frame-difference lower (PR checks, twice). The
+    // same decoded node, put back when its markup is unchanged, never shrinks.
+    const photoAvant = container.querySelector<HTMLImageElement>('img.cl-photo-img');
+    const photoGardee = photoAvant !== null && photoAvant.complete && photoAvant.naturalWidth > 0 ? photoAvant : null;
     container.innerHTML = [
       '<div class="cl-status"></div>',
       '<div class="cl-lisere"></div>',
@@ -2390,6 +2398,10 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         : '',
       renderToasts(state.toasts),
     ].join('');
+    if (photoGardee !== null) {
+      const neuve = container.querySelector('img.cl-photo-img');
+      if (neuve !== null && neuve.outerHTML === photoGardee.outerHTML) neuve.replaceWith(photoGardee);
+    }
     if (noteEnCours && noteAudio !== null) {
       noteGlyphe(true);
       noteHorloge(fmtSecondes(noteAudio.currentTime));

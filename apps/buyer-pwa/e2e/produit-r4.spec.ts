@@ -192,6 +192,28 @@ test.describe('B09 — the photos', () => {
     expect(errors).toEqual([]);
   });
 
+  test('opening and closing the photos keeps the very photo the page had: a slow phone never shows a short frame that moves her place', async ({ page }) => {
+    // The PR checks' red, twice: on the runner the page's photo was drawn
+    // fresh when the photos closed, sat short until the picture came back, and
+    // the page grew above her after the browser had put her back (+40 px).
+    // Here the browser always finds it at once, so the walk asserts the cause
+    // instead: the page keeps the same, already-loaded photo (a DOM fact).
+    const errors = await service(page, () => boutique({ inStock: true }));
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.goto(`/?/s/${SLUG}&pid=p1`);
+    await expect(page.locator(C1)).toBeVisible();
+    await photoArrivee(page);
+    await page.evaluate(() => { (document.querySelector('img.cl-photo-img') as HTMLImageElement & { gardee?: boolean }).gardee = true; });
+    const cadre = page.locator('[data-action="photo-galerie"]');
+    await cadre.evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-role="galerie"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-role="galerie"]')).toHaveCount(0);
+    expect(await page.evaluate(() => (document.querySelector('img.cl-photo-img') as HTMLImageElement & { gardee?: boolean }).gardee === true), 'the same photo, not one drawn fresh').toBe(true);
+    expect(errors).toEqual([]);
+  });
+
   test('phone Back closes the photos and leaves her on the product; closing them with « Fermer » leaves no extra Back step', async ({ page }) => {
     const errors = await service(page, () => boutique({ inStock: true }));
     await page.goto(`/?/s/${SLUG}&pid=p1`);
