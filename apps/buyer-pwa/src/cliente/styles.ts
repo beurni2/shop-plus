@@ -127,7 +127,10 @@ export const CLIENTE_STYLES = `
   /* Under very large text the words themselves may wrap rather than run under the shield. */
   .cl-veri { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; }
   .cl-veri-txt { white-space: normal; min-width: 0; }
-  .cl-voir { flex: none; }
+  /* R4 sizes: once « Voir la boutique » drops to its own line, the lower edge
+     of its 44px hit area reaches past the header, under the photo's top. It
+     stays on top there, so the thumb still meets it at its bottom edge. */
+  .cl-voir { flex: none; position: relative; z-index: 1; }
   .cl-veri-check { color: var(--vt-accent); display: inline-flex; flex: none; }
   /* CONFIANCE-LISIBLE-1 (AUDIT-SHOP-2 F-56) — every control on the buyer flow
      is a ≥ 44px target. « Voir » keeps its 12px face inside the identity row:
