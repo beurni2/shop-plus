@@ -25,6 +25,9 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, findNodeHandle, type ImageStyle, type ScrollViewInstance, type TextInputInstance, type TextStyle, type ViewStyle } from 'react-native';
+// R4 sizes — this full-screen sheet keeps clear of the phone's bars: React
+// Native's own SafeAreaView pads iOS only, and Android draws edge to edge.
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { t, tf } from '../../i18n';
 import { pwaColour } from '@platform/ui-tokens';
@@ -983,7 +986,7 @@ function K1({ sf, th, onBack, go, onPublishOnline, onRecommencer, onRemettreEnLi
 function FeuilleRecommencer({ ouverte, nom, adresse, onConfirmer, onGarder }: { ouverte: boolean; nom: string; adresse: string; onConfirmer: () => void; onGarder: () => void }) {
   return (
     <Modal visible={ouverte} transparent={false} animationType="slide" onRequestClose={onGarder}>
-      <View style={S.couleursPage}>
+      <SafeAreaView style={S.couleursPage}>
         <ScrollView contentContainerStyle={S.couleursCorps}>
           <Text style={S.vSheetTitle}>{t('k.recommencer.titre')}</Text>
           <Card>
@@ -1008,7 +1011,7 @@ function FeuilleRecommencer({ ouverte, nom, adresse, onConfirmer, onGarder }: { 
             <GhostButton label={t('k.recommencer.annuler')} onPress={onGarder} />
           </View>
         </ScrollView>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }
@@ -1645,7 +1648,7 @@ function FeuilleCouleurs({ ouverte, actuelle, enAttente, refus, onAppliquer, onA
 function CorpsCouleurs({ actuelle, enAttente, refus, envoi, onAppliquer, onAnnuler }: { actuelle: VitrineThemeKey; enAttente: boolean; refus: string | null; envoi: boolean; onAppliquer: (k: VitrineThemeKey) => void; onAnnuler: () => void }) {
   const [choix, setChoix] = useState<VitrineThemeKey>(actuelle);
   return (
-    <View style={S.couleursPage}>
+    <SafeAreaView style={S.couleursPage}>
       <ScrollView contentContainerStyle={S.couleursCorps}>
         <Text style={S.vSheetTitle}>{t('k.couleurs.titre')}</Text>
         <Text style={S.subTitle}>{t('k.couleurs.aide')}</Text>
@@ -1701,7 +1704,7 @@ function CorpsCouleurs({ actuelle, enAttente, refus, envoi, onAppliquer, onAnnul
           {!envoi ? <GhostButton label={t('k.annuler')} onPress={onAnnuler} /> : null}
         </View>
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 

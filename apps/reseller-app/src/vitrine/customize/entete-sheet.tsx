@@ -1,5 +1,8 @@
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Modal, PanResponder, Pressable, Text, View } from 'react-native';
+// R4 sizes — the sheet's card runs to the bottom edge; this keeps its last
+// button above Android's buttons bar (the app draws edge to edge).
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { t } from '../../i18n';
 import { apercuEnteteUrl } from '../../qr/identity';
 import { K_RAW_STYLES as S } from './k-styles';
@@ -266,6 +269,8 @@ export function EnteteApercuSheet({
           >
             <Text style={S.ctaText}>{t('k.entete.appliquer')}</Text>
           </Pressable>
+          {/* R4 sizes — grows by the phone's bottom bar, inside the card's fill. */}
+          <SafeAreaView edges={['bottom']} />
         </Animated.View>
       </Pressable>
     </Modal>

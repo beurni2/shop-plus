@@ -28,6 +28,9 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Modal, PanResponder, Pressable, ScrollView, Text, View, type LayoutChangeEvent, type TextStyle, type ViewStyle } from 'react-native';
+// R4 sizes — the sheet's card runs to the bottom edge; this keeps its last
+// button above Android's buttons bar (the app draws edge to edge).
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { t } from '../../i18n';
 import { focusOf, headerStyleOf, type PhotoFocus, type Storefront } from './storefront';
 import {
@@ -215,6 +218,8 @@ export function FramingSheet({ visible, kind, sf, onSave, onClose }: FramingShee
               {saved !== undefined && <GhostButton label={t('k.cadrage.reinitialiser')} onPress={() => onSave(kind, null)} />}
             </View>
           </ScrollView>
+          {/* R4 sizes — grows by the phone's bottom bar, inside the card's fill. */}
+          <SafeAreaView edges={['bottom']} />
         </Pressable>
       </Pressable>
     </Modal>

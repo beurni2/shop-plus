@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { FlatList, Image, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+// R4 sizes — this full-screen sheet keeps clear of the phone's bars: React
+// Native's own SafeAreaView pads iOS only, and Android draws edge to edge.
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { type as t2, radius } from '@platform/ui-tokens';
 import { sharedColour } from './couleurs';
 import { spacing, interaction, touch } from '@platform/ui-tokens/legacy';
@@ -72,7 +75,7 @@ export function PhotoGallery({
   };
   return (
     <Modal visible={product !== null} transparent={false} animationType="fade" onRequestClose={onClose}>
-      <View style={S.field}>
+      <SafeAreaView style={S.field}>
         <View style={S.topRow}>
           <Text style={S.title} numberOfLines={1}>
             {product?.name ?? ''}
@@ -117,7 +120,7 @@ export function PhotoGallery({
             <Text style={S.closeText}>{t('galerie.suivante')}</Text>
           </Pressable>
         ) : null}
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }

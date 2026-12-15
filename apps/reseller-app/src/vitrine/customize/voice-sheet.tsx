@@ -13,6 +13,9 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle, type ViewStyle } from 'react-native';
+// R4 sizes — the sheet's card runs to the bottom edge; this keeps its last
+// button above Android's buttons bar (the app draws edge to edge).
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { t, tf } from '../../i18n';
 import { sharedColour, shopColour } from '../../ui/couleurs';
@@ -626,6 +629,8 @@ export function VoiceNoteSheet({
               </Pressable>
             </ScrollView>
           )}
+          {/* R4 sizes — grows by the phone's bottom bar, inside the card's fill. */}
+          <SafeAreaView edges={['bottom']} />
         </Pressable>
       </Pressable>
     </Modal>

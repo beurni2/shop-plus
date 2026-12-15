@@ -185,7 +185,14 @@ describe('the approved dependencies (founder rulings) — nothing else', () => {
     // RN-safe root entry, no intra-family dep, no native surface: a FIRST-PARTY
     // canon package like ui-tokens, not a third-party dependency.
     expect(pkg.dependencies['@platform/taxonomy']).toMatch(/^git\+https:\/\/github\.com\/beurni2\/platform-contracts\.git#[0-9a-f]{40}&path:packages\/taxonomy$/);
-    // the only deps beyond the pre-WO set are exactly these thirteen
+    // R4 SIZES — react-native-safe-area-context, FOUNDER CARD 2026-12-15 « Yes,
+    // add it », put to him with the cost (« a new dependency »): React Native's
+    // own SafeAreaView pads iOS only, and Android draws edge to edge, so the app
+    // sat under the status bar and the buttons bar. ~5.11.1 is what
+    // `expo/bundledNativeModules.json` pins for SDK 58 (read, not guessed):
+    // Expo Go ships its native half, so it reaches his phone over the air.
+    expect(pkg.dependencies['react-native-safe-area-context']).toBe('~5.11.1');
+    // the only deps beyond the pre-WO set are exactly these fourteen
     const before = new Set([
       '@platform/ui-tokens', 'expo', 'expo-status-bar', 'expo-updates', 'react', 'react-native',
     ]);
@@ -195,16 +202,16 @@ describe('the approved dependencies (founder rulings) — nothing else', () => {
       '@shop-plus/reseller-money',
       'expo-audio', 'expo-crypto', 'expo-file-system', 'expo-font', 'expo-haptics',
       'expo-image-manipulator', 'expo-image-picker', 'expo-linear-gradient', 'expo-video',
-      'react-native-svg', 'react-native-webview',
+      'react-native-safe-area-context', 'react-native-svg', 'react-native-webview',
     ]);
     // …and NO third-party runtime dep sneaks in under cover of the workspace one.
-    // The two `react-native-*` names are ENUMERATED, not pattern-matched: a
+    // The three `react-native-*` names are ENUMERATED, not pattern-matched: a
     // prefix rule would silently admit the next community module someone adds,
     // and admitting a native dependency is exactly the decision that must stay
     // the founder's rather than a regex's. `@platform/*` is the canon family
     // consumed from platform-contracts at a pinned sha (ui-tokens sits in the
     // pre-WO set for the same reason) — first-party, like the workspace one.
-    const NON_EXPO_ALLOWED = new Set(['react-native-svg', 'react-native-webview']);
+    const NON_EXPO_ALLOWED = new Set(['react-native-safe-area-context', 'react-native-svg', 'react-native-webview']);
     for (const d of added) {
       expect(d.startsWith('@shop-plus/') || d.startsWith('@platform/') || d.startsWith('expo') || NON_EXPO_ALLOWED.has(d), d).toBe(true);
     }

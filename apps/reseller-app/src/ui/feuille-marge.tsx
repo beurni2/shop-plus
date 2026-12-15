@@ -12,6 +12,9 @@ import {
   type ScrollViewInstance,
   type TextInputInstance,
 } from 'react-native';
+// R4 sizes — this full-screen sheet keeps clear of the phone's bars: React
+// Native's own SafeAreaView pads iOS only, and Android draws edge to edge.
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { type as t2, radius } from '@platform/ui-tokens';
 import { spacing, touch, interaction } from '@platform/ui-tokens/legacy';
 import { sharedColour, shopColour } from './couleurs';
@@ -108,6 +111,7 @@ function Corps({
   const vue = marginBreakdown(ouverte.base, ouverte.commission, saisie);
   const trop = saisie > vue.cap;
   return (
+    <SafeAreaView style={S.page}>
     <KeyboardAvoidingView style={S.page} behavior={Platform.OS === 'ios' ? undefined : 'height'}>
       <ScrollView
         ref={scroll}
@@ -165,6 +169,7 @@ function Corps({
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 

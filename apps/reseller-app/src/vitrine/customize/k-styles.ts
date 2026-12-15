@@ -356,7 +356,10 @@ export const K_RAW_STYLES = {
      `entScene` is a fixed 300 band rather than a fraction of the sheet: the
      header it shows is the top of a real page, and a stage that changed height
      between styles would read as the styles being different sizes. */
-  entScene: { height: 430, marginTop: spacing.md, borderRadius: radius.tile, overflow: 'hidden', backgroundColor: K_SANS_JETON.sable },
+  /* R4 sizes — the stage GIVES WAY on a short phone: at 430 high it pushed
+     « Appliquer » below the sheet's 86 % ceiling, out of reach. It keeps 430
+     wherever that fits, so the styles still read the same size side by side. */
+  entScene: { height: 430, flexShrink: 1, marginTop: spacing.md, borderRadius: radius.tile, overflow: 'hidden', backgroundColor: K_SANS_JETON.sable },
   entGrip: { paddingBottom: spacing.xs },
   entWeb: { flex: 1, backgroundColor: K_SANS_JETON.sable },
   entOverlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 18, backgroundColor: K_SANS_JETON.sable },

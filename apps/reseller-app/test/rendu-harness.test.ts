@@ -11,6 +11,7 @@ import * as audioDouble from './doubles/expo-audio';
 import * as videoDouble from './doubles/expo-video';
 import * as simpleDouble from './doubles/expo-simple';
 import * as gradientDouble from './doubles/expo-linear-gradient';
+import * as safeAreaDouble from './doubles/react-native-safe-area-context';
 
 /**
  * ═══ RENDU-RÉEL — the harness holds ITSELF to the mock-certification law ═══
@@ -72,6 +73,7 @@ const DOUBLED: readonly { readonly spec: string; readonly mod: Record<string, un
   { spec: 'expo-image-picker', mod: simpleDouble as unknown as Record<string, unknown> },
   { spec: 'expo-image-manipulator', mod: simpleDouble as unknown as Record<string, unknown> },
   { spec: 'expo-linear-gradient', mod: gradientDouble as unknown as Record<string, unknown> },
+  { spec: 'react-native-safe-area-context', mod: safeAreaDouble as unknown as Record<string, unknown> },
 ];
 
 describe('every double is CERTIFIED to what the app imports', () => {

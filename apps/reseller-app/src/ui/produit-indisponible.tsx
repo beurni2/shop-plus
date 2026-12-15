@@ -17,6 +17,9 @@
  * screen like the other sheets: the palette has no veil colour of its own.
  */
 import { Modal, StyleSheet, Text, View } from 'react-native';
+// R4 sizes — this full-screen sheet keeps clear of the phone's bars: React
+// Native's own SafeAreaView pads iOS only, and Android draws edge to edge.
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { type as t2, radius } from '@platform/ui-tokens';
 import { spacing } from '@platform/ui-tokens/legacy';
 import { sharedColour } from './couleurs';
@@ -97,7 +100,7 @@ export function ConfirmRetrait({
     // Back does not close it while the removal is being sent (the amount
     // sheet's rule): the answer comes to the page she is on.
     <Modal visible={nom !== null} transparent={false} animationType="slide" onRequestClose={envoi ? () => undefined : onGarder}>
-      <View style={S.voile}>
+      <SafeAreaView style={S.voile}>
         <Card style={S.dialogue}>
           <Text style={S.titre}>{t('retrait.titre')}</Text>
           {nom !== null ? <Text style={S.nom} numberOfLines={2}>{nom}</Text> : null}
@@ -108,7 +111,7 @@ export function ConfirmRetrait({
             {!envoi ? <GhostButton label={t('retrait.garder')} onPress={onGarder} /> : null}
           </View>
         </Card>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }
