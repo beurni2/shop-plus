@@ -3516,6 +3516,18 @@
   "screenClass": "label"
  },
  {
+  "key": "cl.c7.titre_preparation",
+  "fr": "Votre colis est en préparation",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c7.titre_pret",
+  "fr": "Votre colis est prêt",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
   "key": "cl.c7.titre_remboursement",
   "fr": "Remboursement en cours",
   "register": "money",

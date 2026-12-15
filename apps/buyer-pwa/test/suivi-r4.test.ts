@@ -28,8 +28,10 @@ const primaires = (html: string): string[] => [...html.matchAll(CTA)].map((m) =>
 const titre = (html: string): string => /data-role="titre-suivi">([^<]*)</.exec(html)?.[1] ?? '';
 
 describe('B43/B44/B46 — the title follows the proven step, never ahead of it', () => {
-  it('steps 1-3 « Suivre ma commande », 4 en route, 5 arrived', () => {
-    for (const step of [1, 2, 3]) expect(titre(renderC7({ ...REEL, step }))).toBe('Suivre ma commande');
+  it('step 1 « Suivre ma commande », 2 in preparation, 3 ready, 4 en route, 5 arrived', () => {
+    expect(titre(renderC7({ ...REEL, step: 1 }))).toBe('Suivre ma commande');
+    expect(titre(renderC7({ ...REEL, step: 2 }))).toBe('Votre colis est en préparation');
+    expect(titre(renderC7({ ...REEL, step: 3 }))).toBe('Votre colis est prêt');
     expect(titre(renderC7({ ...REEL, step: 4 }))).toBe('Votre colis est en route');
     expect(titre(renderC7({ ...REEL, step: 5 }))).toBe('Votre livreur est arrivé');
   });
@@ -49,10 +51,9 @@ describe('B43/B44/B46 — the title follows the proven step, never ahead of it',
 describe('B43 — each proven step carries the time the service recorded it', () => {
   const ici = new Date(2026, 11, 15, 10, 42);
   const a = (h: number, m: number, jour = 15): string => new Date(2026, 11, jour, h, m).toISOString();
-  it('hh:mm today, « jj/mm hh:mm » another day, nothing for a time that does not parse', () => {
+  it('hh:mm today, « jj/mm hh:mm » another day', () => {
     expect(heureDuFait(a(10, 18), ici)).toBe('10:18');
     expect(heureDuFait(a(9, 5, 14), ici)).toBe('14/12 09:05');
-    expect(heureDuFait('pas une date', ici)).toBe('');
     expect(heureLocale(new Date(2026, 0, 1, 7, 3))).toBe('07:03');
   });
   it('a time stands only beside a step the marks prove — never an estimate for one ahead', () => {
@@ -65,19 +66,23 @@ describe('B43 — each proven step carries the time the service recorded it', ()
     // no marks ⇒ no time anywhere (the harness and a first read that failed)
     expect(renderC7({ ...REEL, step: 4 })).not.toContain('heure-etape');
   });
-  it('over a refund the last proven step is ticked beside its time, and none is « maintenant »', () => {
+  it('over a refund the step it stopped in keeps the time it began, never a tick, and none is « maintenant »', () => {
     const marques = { acceptedAt: a(10, 12), readyAt: a(10, 18), departedAt: a(10, 35), arrivedAt: a(10, 52) };
     const html = renderC7({ ...REEL, step: 5, marques, remboursement: { etat: 'en_cours', montant: 11_500 } });
-    expect(html.match(/cl-tl-dot-done/g)).toHaveLength(5);
+    expect(html.match(/cl-tl-dot-done/g)).toHaveLength(4);
     expect(html.match(/data-role="heure-etape"/g)).toHaveLength(4);
     expect(html).not.toContain('cl-now-badge');
-    // without a refund the arrival is « maintenant », not ticked
-    expect(renderC7({ ...REEL, step: 5, marques }).match(/cl-tl-dot-done/g)).toHaveLength(4);
+    // an article not available at step 2: « Préparée » was begun, never finished
+    const indispo = renderC7({ ...REEL, step: 2, marques: { acceptedAt: a(10, 12) }, remboursement: { etat: 'en_cours', montant: 12_500, motif: 'indisponible' } });
+    expect(indispo.match(/cl-tl-dot-done/g)).toHaveLength(1);
   });
 });
 
 describe('B43/B57 — how fresh the facts are', () => {
+  afterEach(() => vi.useRealTimers());
   it('« Dernière actualisation » states the last answered read, and a failed read keeps it', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 15, 11, 0));
     const luA = new Date(2026, 11, 15, 10, 42).getTime();
     const html = renderC7({ ...REEL, luA });
     expect(html).toContain(`data-role="derniere-lecture">Dernière actualisation : 10:42<`);
@@ -85,6 +90,17 @@ describe('B43/B57 — how fresh the facts are', () => {
     expect(panne).toContain('data-role="suivi-hors-portee"');
     expect(panne).toContain('Dernière actualisation : 10:42');
     expect(renderC7(REEL)).not.toContain('derniere-lecture');
+  });
+  it('a last read from another day says its day: old facts never pass for fresh ones', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 16, 8, 5));
+    const luA = new Date(2026, 11, 15, 23, 50).getTime();
+    expect(renderC7({ ...REEL, luA, horsPortee: true })).toContain('Dernière actualisation : 15/12 23:50');
+  });
+  it('a read failed while the door leads: the refresh is offered at once, quietly (B57)', () => {
+    const html = renderC7({ ...REEL, step: 5, voirCode: true, porte: true, horsPortee: true });
+    expect(primaires(html)).toEqual(['porte']);
+    expect(html).toContain('class="cl-c7-btn cl-c7-plus" data-action="verifier-suivi"');
   });
 });
 
@@ -262,7 +278,9 @@ function serviceScripte(script: ScriptSuivi): (quartier: string) => Promise<Quot
     orderId: 'ord-suivi-1',
     state: 'confirmed',
     amountPaidAtCheckout: script.doorLeg === 'none' ? 12_500 : 1_000,
-    amountDueAtDelivery: script.doorLeg === 'none' ? 0 : 11_500,
+    // The ORDER's own figure, on purpose not the quote's (11 500): what her
+    // tracking states at the door must be the one the service recorded.
+    amountDueAtDelivery: script.doorLeg === 'none' ? 0 : 11_350,
     buyerRef: 'ref-suivi-1',
     doorLeg: script.doorLeg,
     ...script.marques,
@@ -431,7 +449,7 @@ describe('B43/B44/B57 — the tracking page, driven on the real flow', () => {
     const script = nouveau('due');
     const c = monter(script);
     await jusquAuSuivi(c, 'B');
-    expect(c.innerHTML).toContain('data-role="reste-porte">À payer à la livraison : 11 500 FCFA<');
+    expect(c.innerHTML).toContain('data-role="reste-porte">À payer à la livraison : 11 350 FCFA<');
     script.doorLeg = 'paid';
     await vi.advanceTimersByTimeAsync(2_500);
     expect(c.innerHTML).not.toContain('reste-porte');

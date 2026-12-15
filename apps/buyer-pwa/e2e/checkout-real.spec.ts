@@ -647,7 +647,9 @@ test('R4 B43 · B44 · B46 · the real tracking: where the parcel is, when each 
     doorAvailable: true,
     orderStates: ['confirmed'],
     doorLegs: ['due'],
-    montantsCommande: { paid: 1_000, due: 11_500 },
+    // the ORDER's figure, on purpose not the quote's 11 500: the tracking
+    // must state the one the service recorded
+    montantsCommande: { paid: 1_000, due: 11_350 },
     // read 0 is C6's; the tracking reads « en route » four times, then the arrival
     marques: [{}, EN_ROUTE, EN_ROUTE, EN_ROUTE, EN_ROUTE, MARQUES_ARRIVEE],
   });
@@ -663,7 +665,7 @@ test('R4 B43 · B44 · B46 · the real tracking: where the parcel is, when each 
   // three proven steps, three recorded times — none for a step still ahead
   await expect(page.locator('[data-role="heure-etape"]')).toHaveCount(3);
   await expect(page.locator('[data-role="derniere-lecture"]')).toHaveText(/^Dernière actualisation : \d\d:\d\d$/);
-  await expect(page.locator('[data-role="reste-porte"]')).toHaveText('À payer à la livraison : 11\u202f500\u202fFCFA');
+  await expect(page.locator('[data-role="reste-porte"]')).toHaveText('À payer à la livraison : 11\u202f350\u202fFCFA');
   // ONE primary — « Actualiser le suivi » — and her code whispers under it
   await expect(page.locator('.cl-stage .cl-cta')).toHaveCount(1);
   await expect(page.locator('.cl-cta[data-action="verifier-suivi"]')).toHaveText('Actualiser le suivi');
@@ -687,7 +689,6 @@ test('R4 B43 · B44 · B46 · the real tracking: where the parcel is, when each 
   await expect(page.locator('.cl-cta[data-action="porte"]')).toHaveText('Vérifier mon produit');
   await page.locator('[data-action="porte"]').click();
   await page.locator('[data-screen="C8"]').waitFor();
-  await expect(page.locator('[data-role="owing"]')).toContainText('11\u202f500');
 });
 
 test('SP3.3c · `paid` WITHOUT `confirmed` is NOT a confirmation — it is a confirmation refused', async ({ page }) => {

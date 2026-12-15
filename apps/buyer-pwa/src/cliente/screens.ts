@@ -2817,25 +2817,25 @@ export interface C7State {
   /**
    * VRAI-SUIVI — the REAL path. `reel: true` kills the simulation lever
    * unconditionally (a real buyer must never see « Simuler », whatever the
-   * `demo` flag says) and turns the screen's facts server-fed: the order id
-   * in the corner, the derived step, the code affordance at arrival.
+   * `demo` flag says) and turns the screen's facts server-fed: the order
+   * reference, the derived step, the code affordance, the refresh.
    */
   readonly reel?: boolean | undefined;
-  /** The order's own id, when a server has named one — the corner chip. No
-   *  id ⇒ no chip: the CMD-2417 literal is dead, nothing invents a number. */
+  /** The order's own id, when a server has named one — « Réf. » on the order
+   *  card. No id ⇒ no reference: nothing invents a number. */
   readonly commande?: string | undefined;
   /** The order is not yet `livree` ⇒ « Voir mon code » (CODE-VISIBLE,
    *  2026-08-13 — the flow no longer waits on the arrival fact; the remise
    *  route stays the only authority on whether a code is answered). */
   readonly voirCode?: boolean | undefined;
   /**
-   * May « Je suis à la porte » be offered at step 5? `false` when no door
+   * May « Vérifier mon produit » be offered at step 5? `false` when no door
    * charge can be started (a re-entry on a phone that kept no holder for this
    * order) — a button whose action cannot complete is a false affordance.
    * Absent ⇒ offered (the demo and the in-flow real path, as before).
    */
   readonly porte?: boolean | undefined;
-  /** The automatic reads stopped ⇒ she gains « Vérifier à nouveau ». */
+  /** The automatic reads stopped ⇒ the refresh stays offered, if quietly. */
   readonly relance?: boolean | undefined;
   /** The LAST read did not reach the service — said, never swallowed. */
   readonly horsPortee?: boolean | undefined;
@@ -2944,11 +2944,10 @@ export function referenceCourte(orderId: string): string {
 /**
  * REDESIGN-R4 B43 — the time a mark was RECORDED, as she reads a clock: « 10:18 »
  * today, « 14/12 10:18 » another day. The instant is the server's; only how
- * it is shown is the phone's. An instant that does not parse shows nothing.
+ * it is shown is the phone's (the port keeps only marks that parse).
  */
 export function heureDuFait(iso: string, maintenant: Date = new Date()): string {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
   const hm = heureLocale(d);
   const memeJour = d.getFullYear() === maintenant.getFullYear() && d.getMonth() === maintenant.getMonth() && d.getDate() === maintenant.getDate();
   return memeJour ? hm : `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${hm}`;
@@ -2972,6 +2971,8 @@ function titreC7(s: C7State): string {
   if (r !== undefined) return r.etat === 'fait' ? t('cl.c7.titre_rembourse') : r.etat === 'rien' ? REMBOURSEMENT.rienOverline : t('cl.c7.titre_remboursement');
   if (s.step === 5) return t('cl.c7.titre_porte');
   if (s.step === 4) return t('cl.c7.titre_route');
+  if (s.step === 3) return t('cl.c7.titre_pret');
+  if (s.step === 2) return t('cl.c7.titre_preparation');
   return t('cl.c7.titre');
 }
 
@@ -3010,10 +3011,10 @@ export function renderC7(s: C7State): string {
           ? `<button class="cl-cta cl-cta-door" data-action="voir-code">${SUIVI.voirCode}</button>`
           : reel ? actualiser(t('cl.c7.actualiser')) : '';
   const codeCalme = code && !primaire.includes('data-action="voir-code"');
-  // The automatic reads stopped while another action leads: asking again
-  // stays one quiet tap away (the run-of-refusals escape, never lost).
-  const relanceCalme = reel && s.relance === true && !primaire.includes('data-action="verifier-suivi"');
-  const produit = s.produit !== undefined && s.produit.nom !== '' ? s.produit : undefined;
+  // A read failed, or the automatic reads stopped, while another action
+  // leads: asking again stays one quiet tap away (B57, never lost).
+  const relanceCalme = reel && (s.relance === true || s.horsPortee === true) && !primaire.includes('data-action="verifier-suivi"');
+  const produit = s.produit;
   const ref = s.commande !== undefined && s.commande !== '' ? s.commande : undefined;
   const maintenant = new Date();
   return [
@@ -3043,11 +3044,11 @@ export function renderC7(s: C7State): string {
     `<div class="cl-tl-titre">${t('cl.c7.suivi_titre')}</div>`,
     SUIVI_STEPS.map((st, i) => {
       const n = i + 1;
+      const done = n < s.step;
       // REMBOURSEMENT-2 (verifier MAJOR) — over a refund the delivery is over:
       // the steps it truly passed stay ticked, and none is « maintenant ». The
-      // last proven step was passed too (B43: its time now stands beside it, and
-      // a time beside an empty dot would contradict itself).
-      const done = n < s.step || (rembourse && n === s.step);
+      // step it stopped in was begun, never finished: no tick, only the time
+      // it began (B43).
       const current = n === s.step && !rembourse;
       const dot = done
         ? `<div class="cl-tl-dot cl-tl-dot-done">${iconCheck(11, 3.4)}</div>`
@@ -3076,7 +3077,7 @@ export function renderC7(s: C7State): string {
     // B43/B57 — how fresh these facts are: the last time the service answered,
     // kept as it was when a read fails, so a stale screen says it is one.
     s.luA !== undefined
-      ? `<div class="cl-c7-frais" data-role="derniere-lecture">${tf('cl.c7.actualise', { heure: heureLocale(new Date(s.luA)) })}</div>`
+      ? `<div class="cl-c7-frais" data-role="derniere-lecture">${tf('cl.c7.actualise', { heure: heureDuFait(new Date(s.luA).toISOString(), maintenant) })}</div>`
       : '',
     // B44 — what is still owed at her door, the order's own figure (B41's line).
     s.reste !== undefined && s.reste > 0 && !rembourse

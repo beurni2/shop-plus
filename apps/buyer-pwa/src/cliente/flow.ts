@@ -407,7 +407,7 @@ interface FlowState {
   /** The code the REMISE ROUTE answered — the only code the real C9 can show.
    *  null until the service hands one over (post-arrival, by its design). */
   codeRemise: string | null;
-  /** The C7 ladder ran out ⇒ « Vérifier à nouveau » on the tracking. */
+  /** The C7 ladder ran out ⇒ the refresh stays offered on the tracking. */
   suiviRelance: boolean;
   /** The LAST tracking read did not reach the service. Same law as C6's
    *  `horsPortee`: it says nothing about the delivery, ever. */
@@ -484,7 +484,7 @@ export const SUIVI_LIVRAISON_MS: readonly number[] = [2_000, 3_000, 5_000, 8_000
  * The hold added above is only safe while the reads can land. Three in a row
  * means the service is not answering for this order, and continuing would be a
  * poll every twenty seconds, for ever, on a screen with no control on it and on
- * her paid data. At three the ladder stops and « Vérifier à nouveau » returns —
+ * her paid data. At three the ladder stops and « Actualiser le suivi » waits —
  * one request, on her choice. A single read that lands resets the count.
  */
 export const SUIVI_ECHECS_AVANT_PAUSE = 3;
@@ -3499,8 +3499,13 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
          * It was dead for one commit: SUIVI-VIVANT made the ladder hold and
          * deleted the only `suiviRelance = true`, so `renderC7` could not emit
          * this action and a screen whose reads all failed had no control on it
-         * at all. The run-of-refusals rule raises the flag again, which is what
-         * puts « Vérifier à nouveau » back under her thumb.
+         * at all. REDESIGN-R4 B43 offers « Actualiser le suivi » for the whole
+         * live delivery; the run-of-refusals flag keeps it in reach while
+         * another action leads.
+         *
+         * One read she asked for may cross a watch read already on the wire:
+         * that one is dropped by the generation (one extra request, never a
+         * second watch).
          *
          * It resumes at the HELD rung, not at the top: the ladder's early rungs
          * are for a parcel that has just started moving, and an order she has

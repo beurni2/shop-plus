@@ -272,7 +272,7 @@ const ECRANS = {
   'cl.c6.retour_boutique': M('neutral', L()),
   // C7 — the tracking (and the demo lever)
   'cl.c7.titre': M('neutral', L()), 'cl.c7.reference': M('neutral', L(['{ref}'])), 'cl.c7.probleme': M('money', S()), 'cl.c7.maintenant': M('neutral', L()), 'cl.c7.porte': M('money', L()),
-  'cl.c7.signaler': M('money', L()), 'cl.c7.titre_route': M('neutral', L()), 'cl.c7.titre_porte': M('neutral', L()),
+  'cl.c7.signaler': M('money', L()), 'cl.c7.titre_route': M('neutral', L()), 'cl.c7.titre_porte': M('neutral', L()), 'cl.c7.titre_preparation': M('neutral', L()), 'cl.c7.titre_pret': M('neutral', L()),
   'cl.c7.titre_remboursement': M('money', L()), 'cl.c7.titre_rembourse': M('money', L()), 'cl.c7.suivi_titre': M('neutral', L()),
   'cl.c7.actualise': M('neutral', L(['{heure}'])), 'cl.c7.actualiser': M('neutral', L()), 'cl.c7.actualiser_remboursement': M('money', L()),
   'cl.c7.actualisation': M('neutral', L()), 'cl.demo.simuler': M('neutral', L(['{etape}'])), 'cl.demo.etape_preparee': M('neutral', L()),
