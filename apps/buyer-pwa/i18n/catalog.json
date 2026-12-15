@@ -355,13 +355,13 @@
  },
  {
   "key": "vit.bande",
-  "fr": "Le prix à payer est celui de la {lien} du produit.",
+  "fr": "Le prix à payer est celui de la {lien}.",
   "register": "money",
   "screenClass": "status"
  },
  {
   "key": "vit.bande_lien",
-  "fr": "page signée",
+  "fr": "page du produit",
   "register": "money",
   "screenClass": "label"
  },
@@ -427,13 +427,13 @@
  },
  {
   "key": "vit.article_retire_titre",
-  "fr": "{nom} ne vend plus cet article.",
+  "fr": "Ce produit n’est plus proposé.",
   "register": "selling",
   "screenClass": "status"
  },
  {
   "key": "vit.article_retire_corps",
-  "fr": "Ses autres articles vous attendent dans sa boutique.",
+  "fr": "{nom} ne vend plus cet article. Vous pouvez voir sa boutique.",
   "register": "selling",
   "screenClass": "status"
  },
@@ -2772,14 +2772,8 @@
   "screenClass": "general"
  },
  {
-  "key": "cl.c1.page_signee",
-  "fr": "PAGE SIGNÉE",
-  "register": "money",
-  "screenClass": "label"
- },
- {
-  "key": "cl.c1.prix_signe_epuise",
-  "fr": "Le prix reste signé — il reviendra tel quel si le stock revient.",
+  "key": "cl.c1.achat_impossible",
+  "fr": "Achat impossible pour le moment.",
   "register": "money",
   "screenClass": "status"
  },
@@ -2821,19 +2815,19 @@
  },
  {
   "key": "cl.c1.livre_par_sera",
-  "fr": "Livré par Séra, à votre repère",
+  "fr": "Livré par Séra, au repère choisi",
   "register": "selling",
   "screenClass": "status"
  },
  {
   "key": "cl.c1.paiement_protege",
-  "fr": "Paiement protégé — inspectez avant de payer",
+  "fr": "Paiement protégé jusqu’à la livraison",
   "register": "money",
   "screenClass": "status"
  },
  {
   "key": "cl.c1.epuise_carte",
-  "fr": "Ce produit est épuisé pour le moment. Revenez voir sa boutique — elle ajoute souvent de nouveaux articles.",
+  "fr": "Ce produit est épuisé pour le moment. Vous pouvez voir sa boutique.",
   "register": "selling",
   "screenClass": "selling_surface"
  },
@@ -3499,13 +3493,13 @@
  },
  {
   "key": "cl.c2.inspecter_titre",
-  "fr": "Vous inspectez avant de payer",
+  "fr": "Vous vérifiez à la porte",
   "register": "money",
   "screenClass": "label"
  },
  {
   "key": "cl.c2.inspecter_detail",
-  "fr": "Ouvrez le colis à la porte. Prenez 2 à 4 minutes. Payez seulement si c’est bon.",
+  "fr": "Ouvrez le colis à la porte. Prenez 2 à 4 minutes. S’il n’est pas comme promis, refusez-le.",
   "register": "money",
   "screenClass": "status"
  },
@@ -4378,5 +4372,17 @@
   "fr": "Si vous avez déjà payé une commande ici, elle continue.",
   "register": "neutral",
   "screenClass": "instruction"
+ },
+ {
+  "key": "cl.c1.voir_la_boutique",
+  "fr": "Voir la boutique",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c1.actualiser",
+  "fr": "Actualiser",
+  "register": "neutral",
+  "screenClass": "label"
  }
 ]

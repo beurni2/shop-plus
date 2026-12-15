@@ -219,7 +219,7 @@ export const CLIENTE_STYLES = `
   /* ══ C-VOIX — lecteur note vocale (§2) ══ */
   .cl-voix { margin-top: 14px; display: flex; align-items: center; gap: 12px; background: #FFFFFF; border: 1px solid #EDE4D3; border-radius: 18px; padding: 11px 14px; box-shadow: 0 1px 2px rgba(28,22,15,.04); }
   .cl-voix-play {
-    width: 44px; height: 44px; border-radius: 99px; border: none; flex: none;
+    width: 48px; height: 48px; border-radius: 99px; border: none; flex: none;
     background: var(--vt-accent); color: var(--vt-on);
     display: flex; align-items: center; justify-content: center;
     box-shadow: 0 10px 22px -10px rgba(var(--vt-sh),.55);
@@ -325,6 +325,8 @@ export const CLIENTE_STYLES = `
   .cl-cta:active { transform: scale(.98); }
   .cl-cta-c1 { font-size: 16.5px; }
   .cl-cta-off { background: #DDD5C3; color: #8A7D6B; box-shadow: none; cursor: default; }
+  /* REDESIGN-R4 B11 — the épuisé page's quiet second act, full width under her boutique. */
+  .cl-c1-actualiser { display: block; width: 100%; min-height: 48px; }
   .cl-footnote { margin-top: 10px; text-align: center; font-size: 11.5px; color: #6F6355; }
 
   /* ══ C-STEP — en-tête d'étape ══ */
@@ -950,7 +952,12 @@ export const CLIENTE_STYLES = `
     padding: 4px 10px; border-radius: 999px; letter-spacing: .2px;
     font-variant-numeric: tabular-nums;
   }
-  .cl-galerie {
+  /* REDESIGN-R4 B09 — the .cl-root prefix, as for the map face: the gallery
+     is a direct child of main, where the legacy kill rule « main.cl-root > div »
+     (display: block) outranked one class. The column never formed, so the
+     photo stopped at its own size and the buttons rode up under it instead of
+     sitting at the bottom (found by the swipe walk: a 1px-high scene). */
+  .cl-root .cl-galerie {
     position: fixed; inset: 0; z-index: 60; background: #1C1710;
     display: flex; flex-direction: column;
   }
@@ -962,25 +969,34 @@ export const CLIENTE_STYLES = `
   @media (prefers-reduced-motion: no-preference) { .cl-photo-img.cl-diapo { animation: clFade .35s ease; } }
   .cl-galerie-top {
     display: flex; align-items: center; justify-content: space-between;
-    gap: 12px; padding: 16px 16px 10px;
+    gap: 12px; padding: max(16px, env(safe-area-inset-top)) 16px 10px;
   }
   .cl-galerie-titre {
     color: #F4EFE6; font-family: var(--clt); font-size: 14px; font-weight: 700;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .cl-galerie-fermer {
-    min-height: 44px; padding: 0 16px; border-radius: 12px;
+    min-height: 48px; padding: 0 16px; border-radius: 12px;
     background: none; border: 1.5px solid #F4EFE6; color: #F4EFE6;
     font-family: var(--clt); font-size: 13px; font-weight: 700; cursor: pointer;
   }
-  .cl-galerie-scene { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
+  /* REDESIGN-R4 B09 — a sideways swipe belongs to the gallery (next / previous
+     photo), so the browser keeps only vertical pan and pinch here; otherwise it
+     would claim the gesture and cancel the pointer before it ends. Nothing in
+     the scene can be selected either: a swipe made with a mouse selected the
+     photo, and the next swipe then DRAGGED that selection, which cancels the
+     pointer — the page did not turn. */
+  .cl-galerie-scene {
+    flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0;
+    touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none;
+  }
   .cl-galerie-img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
   .cl-galerie-bas {
     display: flex; align-items: center; justify-content: space-between;
-    gap: 12px; padding: 10px 16px 22px;
+    gap: 12px; padding: 10px 16px max(22px, env(safe-area-inset-bottom));
   }
   .cl-galerie-nav {
-    min-height: 44px; padding: 0 14px; border-radius: 12px;
+    min-height: 48px; padding: 0 14px; border-radius: 12px;
     background: none; border: 1.5px solid #F4EFE6; color: #F4EFE6;
     font-family: var(--clt); font-size: 13px; font-weight: 700; cursor: pointer;
   }

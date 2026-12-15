@@ -497,6 +497,12 @@ capture copy-lint-inline-refus-negative-attribut fail node scripts/gates/copy-li
 log "gate: French Voice — NEGATIVE (T4: a bare ASCII phrase in a const, rendered through an expression, must fail)"
 capture copy-lint-inline-refus-negative-litteral-nu fail node scripts/gates/copy-lint-inline-refus.mjs --source gates/fixtures/negative/copy-lint-inline-refus/source/litteral-nu.ts
 
+log "gate: French Voice — the DOM's key names where the code COMPARES a key (gallery Échap / Entrée) are not copy (must pass)"
+capture copy-lint-inline-refus-nom-de-touche-compare pass node scripts/gates/copy-lint-inline-refus.mjs --source gates/fixtures/negative/copy-lint-inline-refus/source/nom-de-touche-compare.ts
+
+log "gate: French Voice — NEGATIVE (the same key name SHOWN as a label: T4 still sees it, must fail)"
+capture copy-lint-inline-refus-negative-nom-de-touche-libelle fail node scripts/gates/copy-lint-inline-refus.mjs --source gates/fixtures/negative/copy-lint-inline-refus/source/nom-de-touche-libelle.ts
+
 log "gate: French Voice — NEGATIVE (a call naming a key the catalog does not have, must fail)"
 capture copy-lint-inline-refus-negative-cle-inconnue fail node scripts/gates/copy-lint-inline-refus.mjs --source gates/fixtures/negative/copy-lint-inline-refus/source/cle-inconnue.ts
 

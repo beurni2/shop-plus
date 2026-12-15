@@ -183,10 +183,14 @@ describe('RESELLER-UX-2 — C1 photo gallery', () => {
     const flow = readFileSync(join(import.meta.dirname, '..', 'src/cliente/flow.ts'), 'utf8');
     // DIAPO-C1 (SP2.3): the tap opens the gallery on the photo the frame shows
     // (the clip leads when there is one) and ends the show first.
+    // PIN EVOLVED (REDESIGN-R4 B09): opening and closing go through one helper
+    // each, which also moves the focus (into the gallery, then back to the photo).
     expect(flow).toMatch(
-      /case 'photo-galerie':[\s\S]{0,400}?arreterDiapo\(\);\s*\n\s*state\.galerie = state\.diapo; render\(\); return;/,
+      /case 'photo-galerie':[\s\S]{0,400}?arreterDiapo\(\);\s*\n\s*ouvrirGalerie\(state\.diapo\); return;/,
     );
-    expect(flow).toMatch(/case 'galerie-fermer':\s*\n\s*state\.galerie = null; render\(\); return;/);
+    expect(flow).toMatch(/function ouvrirGalerie\(idx: number\): void \{\s*\n\s*state\.galerie = idx;\s*\n\s*render\(\);/);
+    expect(flow).toMatch(/case 'galerie-fermer':\s*\n\s*fermerGalerie\(\); return;/);
+    expect(flow).toMatch(/function fermerGalerie\(\): void \{[\s\S]{0,300}?\n\s*state\.galerie = null;\s*\n\s*render\(\);/);
     expect(flow).toContain("case 'galerie-precedente':");
     expect(flow).toContain("case 'galerie-suivante':");
     // the overlay renders from state, beside the sheet/toasts overlays

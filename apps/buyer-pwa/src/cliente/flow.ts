@@ -484,6 +484,10 @@ export const SUIVI_ECHECS_AVANT_PAUSE = 3;
 export const RENDUS_INTERVALLE_MS = 4_000;
 export const RENDUS_LECTURES_MAX = 90;
 
+/** How far a finger must travel across the open gallery before it counts as
+ *  a swipe to the next photo; a shorter move is a tap or a shaky thumb. */
+export const GLISSE_MIN_PX = 48;
+
 /** The wait before read `etape`, holding at the last rung instead of running
  *  out. Exported so a test can pin « it never stops » by value. */
 export function attenteLivraison(etape: number): number {
@@ -749,6 +753,20 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     cible.outerHTML = petit
       ? (lecture ? iconPauseSmall(13, 14) : iconPlaySmall(13, 14))
       : (lecture ? iconPause(16) : iconPlay(16));
+    // REDESIGN-R4 B10 — the NAME follows the glyph: while her note plays the
+    // control says « Pause », and at rest it gets its own label back.
+    // A button named by its own visible words (the payment screen's « Écouter
+    // la note… ») keeps them: its name must stay the words she reads.
+    if (lecture) {
+      if (el.dataset['repos'] === undefined) {
+        const repos = el.getAttribute('aria-label');
+        if (repos === null) return;
+        el.dataset['repos'] = repos;
+      }
+      el.setAttribute('aria-label', VOIX.pause);
+    } else if (el.dataset['repos'] !== undefined) {
+      el.setAttribute('aria-label', el.dataset['repos']);
+    }
   };
   const voixHorloge = (texte: string): void => {
     const cible = document.querySelector('.cl-voix-dur');
@@ -2347,7 +2365,23 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     // (a toast alone triggers one), and cutting her own note because a chip
     // moved would be its own defect. The face is re-applied instead.
     const noteEnCours = noteAudio !== null && !noteAudio.paused;
+    // REDESIGN-R4 B10 — the seller's note gets the same care: a redraw while
+    // it plays (the photos opening or closing, a toast) rebuilt her button at
+    // rest, and the next tap restarted the note instead of pausing it.
+    const voixEnCours = voixAudio !== null && !voixAudio.paused && voixHote !== null ? voixHote.getAttribute('data-action') : null;
+    // REDESIGN-R4 B09 — a redraw under the open photos (a toast ending) must
+    // not drop the keyboard's focus out of the dialog onto the page beneath.
+    const actif = state.galerie !== null && typeof document !== 'undefined' ? document.activeElement : null;
+    const actifGalerie = actif?.closest('[data-role="galerie"]') != null ? actif.getAttribute('data-action') : null;
     if (state.screen === 'C1' && !state.loading && state.refus === null) prixPageVu = true;
+    // REDESIGN-R4 B09 — a redraw keeps the photo she already has. The frame
+    // takes its height from the photo (CADRE-C1), and a fresh <img> is short
+    // until the phone finds the picture again: on a slow phone that came AFTER
+    // the photos closed and the browser put her back, so the page grew above
+    // her and she landed one frame-difference lower (PR checks, twice). The
+    // same decoded node, put back when its markup is unchanged, never shrinks.
+    const photoAvant = container.querySelector<HTMLImageElement>('img.cl-photo-img');
+    const photoGardee = photoAvant !== null && photoAvant.complete && photoAvant.naturalWidth > 0 ? photoAvant : null;
     container.innerHTML = [
       '<div class="cl-status"></div>',
       '<div class="cl-lisere"></div>',
@@ -2364,9 +2398,25 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         : '',
       renderToasts(state.toasts),
     ].join('');
+    if (photoGardee !== null) {
+      const neuve = container.querySelector('img.cl-photo-img');
+      if (neuve !== null && neuve.outerHTML === photoGardee.outerHTML) neuve.replaceWith(photoGardee);
+    }
     if (noteEnCours && noteAudio !== null) {
       noteGlyphe(true);
       noteHorloge(fmtSecondes(noteAudio.currentTime));
+    }
+    if (voixEnCours !== null && voixAudio !== null) {
+      const bouton = container.querySelector<HTMLElement>(`[data-action="${voixEnCours}"]`);
+      if (bouton !== null) {
+        voixHote = bouton;
+        voixGlyphe(bouton, true);
+        voixHorloge(fmtSecondes(voixAudio.currentTime));
+      }
+    }
+    if (actifGalerie !== null) {
+      const ici = container.querySelector<HTMLButtonElement>(`[data-role="galerie"] [data-action="${actifGalerie}"]`);
+      (ici !== null && !ici.disabled ? ici : container.querySelector<HTMLElement>('[data-action="galerie-fermer"]'))?.focus();
     }
     if (ecranPeint !== null && state.screen !== ecranPeint) {
       container.querySelector<HTMLElement>('.cl-stage')?.focus({ preventScroll: true });
@@ -2409,6 +2459,100 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     btn.classList.toggle('cl-cta-off', !on);
     btn.disabled = !on;
   }
+
+  /*
+   * REDESIGN-R4 B09 — the gallery is a dialog she can leave and walk the way
+   * she prefers: the named buttons, the keyboard (Échap, ←, →) and a swipe.
+   * Focus goes to « Fermer » when it opens and back to the photo when it
+   * closes, so she lands where she was.
+   */
+  // Phone Back closes the photos and leaves her on the product: opening them
+  // adds one history step (same address), the way the account overlay does.
+  let galerieEnHistoire = false;
+  const histoire = typeof window !== 'undefined' && typeof window.history?.pushState === 'function';
+  const surRetourGalerie = (): void => {
+    galerieEnHistoire = false;
+    window.removeEventListener('popstate', surRetourGalerie);
+    if (state.galerie !== null) fermerGalerie();
+  };
+  function ouvrirGalerie(idx: number): void {
+    state.galerie = idx;
+    render();
+    if (histoire && !galerieEnHistoire) {
+      window.history.pushState({ galerieProduit: true }, '');
+      galerieEnHistoire = true;
+      window.addEventListener('popstate', surRetourGalerie);
+    }
+    container.querySelector<HTMLElement>('[data-action="galerie-fermer"]')?.focus();
+  }
+  function fermerGalerie(): void {
+    if (galerieEnHistoire) {
+      galerieEnHistoire = false;
+      window.removeEventListener('popstate', surRetourGalerie);
+      window.history.back();
+    }
+    state.galerie = null;
+    render();
+    // preventScroll: she comes back to the exact place she left, not to
+    // wherever the browser would scroll the photo frame into view.
+    container.querySelector<HTMLElement>('[data-action="photo-galerie"]')?.focus({ preventScroll: true });
+  }
+  function allerGalerie(pas: -1 | 1): void {
+    if (state.galerie === null) return;
+    // THE BOUND COUNTS SLIDES, NOT PHOTOGRAPHS. It used to count `assetRefs`
+    // alone; once the clip became slide 0 that was one short, and the LAST
+    // PHOTO became unreachable — a silent off-by-one that no amount of tapping
+    // would reveal as a bug, only as a missing photo.
+    const dernier = Math.max(0, galerieSlides(m).length - 1);
+    const suivant = Math.min(dernier, Math.max(0, state.galerie + pas));
+    if (suivant === state.galerie) return;
+    state.galerie = suivant;
+    render();
+    // The button she pressed may have just become the disabled end: keep the
+    // focus inside the dialog.
+    const ici = container.querySelector<HTMLButtonElement>(`[data-action="${pas === 1 ? 'galerie-suivante' : 'galerie-precedente'}"]`);
+    (ici !== null && !ici.disabled ? ici : container.querySelector<HTMLElement>('[data-action="galerie-fermer"]'))?.focus();
+  }
+  container.addEventListener('keydown', (ev) => {
+    if (state.galerie === null) {
+      // The photo frame is a button to her screen reader; Entrée and Espace
+      // open it the way a tap does.
+      if ((ev.key === 'Enter' || ev.key === ' ') && (ev.target as Element).closest('[data-action="photo-galerie"]') !== null) {
+        ev.preventDefault();
+        arreterDiapo();
+        ouvrirGalerie(state.diapo);
+      }
+      return;
+    }
+    if (ev.key === 'Escape') { ev.preventDefault(); fermerGalerie(); }
+    else if (ev.key === 'ArrowRight') { ev.preventDefault(); allerGalerie(1); }
+    else if (ev.key === 'ArrowLeft') { ev.preventDefault(); allerGalerie(-1); }
+    else if (ev.key === 'Tab') {
+      // The gallery covers the page, so Tab stays inside it: a keyboard must
+      // not wander into the product page hidden underneath.
+      const dedans = Array.from(container.querySelectorAll<HTMLElement>('[data-role="galerie"] button:not([disabled]), [data-role="galerie"] video[controls]'));
+      const premier = dedans[0];
+      const dernier = dedans[dedans.length - 1];
+      if (premier === undefined || dernier === undefined) return;
+      const actif = document.activeElement;
+      if (ev.shiftKey && (actif === premier || !dedans.includes(actif as HTMLElement))) { ev.preventDefault(); dernier.focus(); }
+      else if (!ev.shiftKey && (actif === dernier || !dedans.includes(actif as HTMLElement))) { ev.preventDefault(); premier.focus(); }
+    }
+  });
+  let glisseDepuis: number | null = null;
+  container.addEventListener('pointerdown', (ev) => {
+    const cible = ev.target as Element;
+    // Not on the clip: a sideways drag there is her finger on the video's own
+    // timeline, and must never turn the page under it.
+    glisseDepuis = state.galerie !== null && cible.closest('.cl-galerie-scene') !== null && cible.closest('video') === null ? ev.clientX : null;
+  });
+  container.addEventListener('pointerup', (ev) => {
+    if (glisseDepuis === null) return;
+    const dx = ev.clientX - glisseDepuis;
+    glisseDepuis = null;
+    if (Math.abs(dx) >= GLISSE_MIN_PX) allerGalerie(dx < 0 ? 1 : -1);
+  });
+  container.addEventListener('pointercancel', () => { glisseDepuis = null; });
 
   container.addEventListener('input', (ev) => {
     const el = ev.target as HTMLInputElement;
@@ -2455,6 +2599,11 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       case 'voir-boutique':
         init.onVitrine?.(el.getAttribute('data-slug') ?? m.slug);
         return;
+      // REDESIGN-R4 B11 — « Actualiser » on an épuisé product: the page reads
+      // her offer again from the same link (stock may be back), nothing else.
+      case 'actualiser-offre':
+        window.location.reload();
+        return;
       case 'ouvrir-protections':
         state.sheet = true; render(); return;
       // — la galerie photos (RESELLER-UX-2 item 4) — only reachable when the
@@ -2464,18 +2613,13 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         // on the very slide she is looking at (DIAPO-VIDEO-1: the show's index
         // IS the gallery's — the clip first when there is one).
         arreterDiapo();
-        state.galerie = state.diapo; render(); return;
+        ouvrirGalerie(state.diapo); return;
       case 'galerie-fermer':
-        state.galerie = null; render(); return;
+        fermerGalerie(); return;
       case 'galerie-precedente':
-        state.galerie = Math.max(0, (state.galerie ?? 0) - 1); render(); return;
+        allerGalerie(-1); return;
       case 'galerie-suivante':
-        // THE BOUND COUNTS SLIDES, NOT PHOTOGRAPHS. It used to count
-        // `assetRefs` alone; once the clip became slide 0 that was one short,
-        // and the LAST PHOTO became unreachable — a silent off-by-one that no
-        // amount of tapping would reveal as a bug, only as a missing photo.
-        state.galerie = Math.min(Math.max(0, galerieSlides(m).length - 1), (state.galerie ?? 0) + 1);
-        render(); return;
+        allerGalerie(1); return;
       case 'fermer-protections':
       case 'fermer-protections-cta':
         state.sheet = false; render(); return;
