@@ -602,6 +602,9 @@ export const CLIENTE_STYLES = `
   .cl-bill-row span { min-width: 0; overflow-wrap: anywhere; }
   .cl-bill-row b { font-feature-settings: 'tnum'; white-space: nowrap; flex: none; }
   .cl-bill-liv { color: #6F6355; }
+  /* REDESIGN-R4 B37 — a panier's articles, under its own line: quieter. */
+  .cl-bill-article { padding: 7px 0 7px 14px; font-size: 13px; color: #6F6355; }
+  .cl-bill-article b { font-weight: 600; color: #4A3F33; }
   .cl-bill-liv b { color: #1C1710; }
   /* CHECKOUT-POLI-1 — the Total on its own θ-tinted band, full-bleed inside
      the card (negative margins swallow the card's side padding), figure at
@@ -619,13 +622,14 @@ export const CLIENTE_STYLES = `
      and a ragged left one reads as an accident. */
   .cl-reconcile { margin-top: 7px; text-align: left; font-size: 11.5px; font-weight: 600; color: #6F6355; font-feature-settings: 'tnum'; }
   .cl-reconcile-promesse { white-space: nowrap; }
-  .cl-overline-pay { margin-top: 15px; }
+  .cl-payradio { margin-top: 18px; }
   .cl-payopt { margin-top: 10px; box-shadow: none; padding: 16px 13px; }
-  /* §6.1's option NAMES are longer than C4's (« Tout payer maintenant —
-     recommandé »), and the shared 34px check-mark reserve broke the A label
-     over three lines. The mark is 26px wide at right:12px, so 30px clears it
-     with 4px to spare and the label gets two lines instead of three. */
-  .cl-payopt .cl-opt-row { padding-right: 30px; }
+  /* REDESIGN-R4 B36 — the radio ring sits in the title row itself, so the
+     row keeps no reserve for C4's corner check mark. Empty before she
+     chooses; the accent with a white centre once chosen. */
+  .cl-payopt .cl-opt-row { padding-right: 0; }
+  .cl-radio { flex: none; width: 22px; height: 22px; box-sizing: border-box; border-radius: 99px; border: 2px solid #C9BDA6; background: #FFFFFF; }
+  .cl-opt-on .cl-radio { border-color: var(--vt-accent); background: var(--vt-accent); box-shadow: inset 0 0 0 4px #FFFFFF; }
   .cl-payopt .cl-opt-title { font-size: 14px; line-height: 1.3; }
   .cl-payopt-ic { color: #1C1710; display: inline-flex; flex: none; }
   .cl-payopt-body { margin-top: 7px; font-size: 13.5px; line-height: 1.5; color: #6F6355; }
@@ -831,10 +835,12 @@ export const CLIENTE_STYLES = `
   .cl-conf-body { margin-top: 8px; font-size: 14px; line-height: 1.55; color: #4A3F33; }
   .cl-conf-body-max { line-height: 1.6; max-width: 300px; }
   .cl-conf-body b { font-feature-settings: 'tnum'; color: #1C1710; }
+  /* REDESIGN-R4 B41 — §6.1's door line on the receipt, the same band she
+     read on the payment page; B39 — the waiting page's one warning. */
+  .cl-payline.cl-conf-reste { margin: 12px 0 0; padding: 9px 14px; font-size: 13px; background: #F7E7D8; color: #7A340E; }
+  .cl-conf-une-fois { margin-top: 12px; font-size: 13.5px; font-weight: 700; line-height: 1.5; color: #1C1710; max-width: 300px; }
+  .cl-cta-relance { margin-top: 22px; }
   .cl-conf-chip { margin-top: 16px; padding: 10px 16px; border-radius: 12px; background: #F6E9C8; color: #5F4403; font-size: 12px; font-weight: 700; letter-spacing: .06em; }
-  /* SP3.3c — « Vérifier à nouveau », offered only once the automatic checks
-     have stopped. A SECONDARY action: it whispers (§5, one primary action per
-     screen — the primary here is « Suivre ma commande » below). 44px tall. */
   /* SP3.3c — the read did not reach the service. A NOTE, not an alarm: the
      order is fine, we simply could not ask about it. */
   .cl-conf-horsportee { margin-top: 12px; padding: 11px 14px; border-radius: 14px; border: 1px solid #E0D6C2; background: #FFFFFF; font-size: 13px; line-height: 1.5; color: #6F6355; max-width: 300px; }
@@ -843,6 +849,9 @@ export const CLIENTE_STYLES = `
      breaks anywhere rather than pushing the screen wide. */
   .cl-conf-ref { margin-top: 14px; text-align: center; font-size: 12px; color: #6F6355; }
   .cl-conf-ref-id { display: inline-block; word-break: break-all; user-select: all; -webkit-user-select: all; font-weight: 700; }
+  /* SP3.3c — « Vérifier à nouveau » at the door, offered only once the
+     automatic checks have stopped, beside the door's retry. 44px tall. On C6
+     it is the page's one action (REDESIGN-R4 B39) and takes the big button. */
   .cl-conf-relance { margin-top: 14px; min-height: 44px; padding: 12px 20px; border-radius: 14px; border: 1.5px solid #E0D6C2; background: #FFFFFF; color: #4A3F33; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
   /* LISTE-MERCI — the gift block on the confirmed card: warm surface, one
      primary action, refusal inline. It sits BELOW the three steps and keeps

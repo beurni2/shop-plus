@@ -535,8 +535,8 @@ function backBtn(action: string): string {
   return `<button class="cl-round-btn" data-action="${action}" aria-label="${t('cl.chrome.retour')}">${iconBack(17)}</button>`;
 }
 
-function stepHead(action: string, title: string): string {
-  return `<div class="cl-stephead">${backBtn(action)}<div class="cl-steptitle">${title}</div></div>`;
+function stepHead(action: string, title: string, titreId?: string): string {
+  return `<div class="cl-stephead">${backBtn(action)}<div class="cl-steptitle"${titreId !== undefined ? ` id="${titreId}"` : ''}>${title}</div></div>`;
 }
 
 /**
@@ -1763,7 +1763,7 @@ export const PAIEMENT = {
    * rather than a bare « Écouter la note ». §6.1 also asks for a PER-OPTION
    * audio note — a recorded explanation of options A and B — which does not
    * exist and is not built. A label that did not say whose voice this is would
-   * sit two elements above « Comment payer ? » and read as that missing
+   * sit just above the payment options and read as that missing
    * explanation, which would be a promise this screen cannot keep. « de la
    * vendeuse » is the word this app already uses for her everywhere else
    * (« Vendeuse vérifiée », « Préparée par la vendeuse »).
@@ -1852,6 +1852,8 @@ export const CONFIRMATION = {
   attenteChip: t('cl.confirmation.attente_chip'),
   /** …and her way to ask again once the automatic checks have stopped. */
   attenteAction: t('cl.confirmation.attente_action'),
+  /** REDESIGN-R4 B39 — the payment is on its way: she must not start another. */
+  attenteUneFois: t('cl.confirmation.attente_une_fois'),
   /**
    * THE READ DID NOT REACH THE SERVICE (verifier BLOCKER 2).
    *
@@ -1990,6 +1992,15 @@ export interface C5State {
   readonly pay: ModePaiement | null;
   readonly paying: 'idle' | 'submitting' | 'provider';
   readonly bInel: boolean;
+  /**
+   * REDESIGN-R4 B37 — the panier paid at once: each article with its own
+   * product price from its own quote, and the deliveries counted, exactly as
+   * C4's récap reads them. No figure is made here.
+   */
+  readonly panier?: {
+    readonly lignes: readonly { readonly nom: string; readonly produitFcfa: number }[];
+    readonly livraisons?: number | undefined;
+  } | undefined;
 }
 
 /**
@@ -2087,11 +2098,12 @@ const TITRE_B = PAIEMENT.titreB.replace(
  */
 const TITRE_A = PAIEMENT.titreA.replace(` — ${PAIEMENT.reco}`, ` — <span class="cl-reco">${PAIEMENT.reco}</span>`);
 
-/** §6.1's two bold lines for ONE mode, from that mode's own server split. */
-function lignesSplit(split: ModeSplit): string {
+/** §6.1's two bold lines for ONE mode, from that mode's own server split.
+ *  Their ids let the option's radio be DESCRIBED by its two amounts. */
+function lignesSplit(split: ModeSplit, mode: ModePaiement): string {
   return [
-    `<div class="cl-payline" data-role="payline-maintenant">${fillMontants(PAIEMENT.ligneMaintenant, { X: split.paidNow })}</div>`,
-    `<div class="cl-payline" data-role="payline-livraison">${fillMontants(PAIEMENT.ligneLivraison, { Y: split.dueAtDelivery })}</div>`,
+    `<div class="cl-payline" data-role="payline-maintenant" id="cl-mode-${mode}-maintenant">${fillMontants(PAIEMENT.ligneMaintenant, { X: split.paidNow })}</div>`,
+    `<div class="cl-payline" data-role="payline-livraison" id="cl-mode-${mode}-livraison">${fillMontants(PAIEMENT.ligneLivraison, { Y: split.dueAtDelivery })}</div>`,
   ].join('');
 }
 
@@ -2135,7 +2147,7 @@ export function renderC5(m: ClienteProduit, q: ClienteQuote, s: C5State): string
    *
    * WHERE IT SITS, AND WHY (5-second test). Below the bill and its honesty
    * line — which is where the ARTICLE is named and priced — and ABOVE the
-   * « Comment payer ? » heading, outside the payment-options section entirely.
+   * payment options' radio group, outside it entirely.
    * Read top to bottom the screen says: what you are buying · her words about
    * it · how to pay. Put inside or beside an option card it would read as the
    * per-option explanation §6.1 asks for and this app does not have.
@@ -2242,23 +2254,54 @@ export function renderC5(m: ClienteProduit, q: ClienteQuote, s: C5State): string
       '</div></div>',
     ].join('');
   }
+  /**
+   * REDESIGN-R4 B36 — THE TWO OPTIONS ARE A REAL RADIO CHOICE. Each payable
+   * option is a radio: an empty ring before she chooses, a filled one after,
+   * `aria-checked` saying the same to a screen reader, and ONE of them in the
+   * Tab order (the chosen one, else A — always payable) so the arrow keys move
+   * between them the way a radio group does. Mode B, when the service did not
+   * price it, stays shown (§6.1: « both options shown ») and is no radio: there
+   * is nothing to choose there.
+   */
+  // A radio's name is its option's title, and its description the two amounts
+  // (and B's warning) — not the whole card read out on every arrow press.
+  const radio = (mode: ModePaiement): string => {
+    const tabulable = s.pay === 'B' && splitBPayable !== undefined ? mode === 'B' : mode === 'A';
+    const decrit = `cl-mode-${mode}-maintenant cl-mode-${mode}-livraison${mode === 'B' ? ' cl-mode-B-avertissement' : ''}`;
+    return ` role="radio" aria-checked="${s.pay === mode ? 'true' : 'false'}" tabindex="${tabulable ? '0' : '-1'}" aria-labelledby="cl-mode-${mode}-titre" aria-describedby="${decrit}"`;
+  };
+  const rond = '<span class="cl-radio" aria-hidden="true"></span>';
+  // REDESIGN-R4 B37 — a panier keeps its own line and the service's sum for
+  // it, and names each article under it at its own quote's product price.
+  // Its deliveries are named only when the SERVICE counted them: a count made
+  // from the number of articles would be a guess on the money page.
+  const lignesProduit = [
+    `<div class="cl-bill-row"><span class="cl-fil-art">${ligneProduit}</span><b>${produitStr}</b></div>`,
+    s.panier !== undefined
+      ? s.panier.lignes
+          .map((l) => `<div class="cl-bill-row cl-bill-article" data-role="panier-bill-ligne"><span><v>${esc(l.nom)}</v></span><b>${fmtFCFA(l.produitFcfa)}</b></div>`)
+          .join('')
+      : '',
+  ].join('');
+  const libelleLivraison = s.panier?.livraisons !== undefined ? livraisonsPanier(s.panier) : t('cl.c5.bill_livraison');
   return [
     '<div class="cl-screen cl-etape" data-screen="C5" data-etat="choix">',
-    stepHead('retour-c4', t('cl.c5.titre')),
+    // REDESIGN-R4 B36 — the page asks its one question at the top, in the
+    // words that used to head the options.
+    stepHead('retour-c4', t('cl.c5.comment_payer'), 'cl-c5-titre'),
     stepRail(3),
     `<div class="cl-overline">${t('cl.c5.commande')}</div>`,
     '<div class="cl-bill">',
-    `<div class="cl-bill-row"><span class="cl-fil-art">${ligneProduit}</span><b>${produitStr}</b></div>`,
-    `<div class="cl-bill-row cl-bill-liv"><span class="cl-fil-sera">${t('cl.c5.bill_livraison')}</span><b>${feeStr}</b></div>`,
+    lignesProduit,
+    `<div class="cl-bill-row cl-bill-liv"><span class="cl-fil-sera">${libelleLivraison}</span><b>${feeStr}</b></div>`,
     `<div class="cl-bill-total"><span>${t('cl.c5.bill_total')}</span><b>${totalStr}</b></div>`,
     '</div>',
     `<div class="cl-reconcile" data-role="reconcile">${reconcile}</div>`,
     ecouterNote,
-    `<div class="cl-overline cl-overline-pay">${t('cl.c5.comment_payer')}</div>`,
-    `<button class="cl-opt cl-payopt${s.pay === 'A' ? ' cl-opt-on' : ''}" data-action="choix-paiement" data-mode="A">`,
-    s.pay === 'A' ? `<span class="cl-opt-mark">${iconCheck(14, 3)}</span>` : '',
-    `<div class="cl-opt-row"><span class="cl-payopt-ic">${iconLockDot(17)}</span><span class="cl-opt-title">${TITRE_A}</span></div>`,
-    lignesSplit(splitA),
+    '<div class="cl-payradio" role="radiogroup" aria-labelledby="cl-c5-titre" data-role="modes">',
+    `<button class="cl-opt cl-payopt${s.pay === 'A' ? ' cl-opt-on' : ''}" data-action="choix-paiement" data-mode="A"${radio('A')}>`,
+    `<div class="cl-opt-row"><span class="cl-payopt-ic">${iconLockDot(17)}</span><span class="cl-opt-title" id="cl-mode-A-titre">${TITRE_A}</span>${rond}</div>`,
+    lignesSplit(splitA, 'A'),
     `<div class="cl-payopt-body">${PAIEMENT.corpsA}</div>`,
     '</button>',
     splitBPayable === undefined
@@ -2269,17 +2312,17 @@ export function renderC5(m: ClienteProduit, q: ClienteQuote, s: C5State): string
           '</div>',
         ].join('')
       : [
-          `<button class="cl-opt cl-payopt${s.pay === 'B' ? ' cl-opt-on' : ''}" data-action="choix-paiement" data-mode="B">`,
-          s.pay === 'B' ? `<span class="cl-opt-mark">${iconCheck(14, 3)}</span>` : '',
-          `<div class="cl-opt-row"><span class="cl-payopt-ic">${iconScooter(18)}</span><span class="cl-opt-title">${TITRE_B}</span></div>`,
-          lignesSplit(splitBPayable),
+          `<button class="cl-opt cl-payopt${s.pay === 'B' ? ' cl-opt-on' : ''}" data-action="choix-paiement" data-mode="B"${radio('B')}>`,
+          `<div class="cl-opt-row"><span class="cl-payopt-ic">${iconScooter(18)}</span><span class="cl-opt-title" id="cl-mode-B-titre">${TITRE_B}</span>${rond}</div>`,
+          lignesSplit(splitBPayable, 'B'),
           `<div class="cl-payopt-body">${fillMontants(PAIEMENT.corpsB, { D: fee(q, s.delivery) }).replace(
             PAIEMENT.corpsBAccent,
             `<b>${PAIEMENT.corpsBAccent}</b>`,
           )}</div>`,
-          `<div class="cl-payopt-warn" data-role="frais-non-remboursables">${PAIEMENT.avertissementB}</div>`,
+          `<div class="cl-payopt-warn" data-role="frais-non-remboursables" id="cl-mode-B-avertissement">${PAIEMENT.avertissementB}</div>`,
           '</button>',
         ].join(''),
+    '</div>',
     // GLUED AS ONE CLAUSE. Set in Instrument Sans at 360px this sentence needs
     // 301px of a 299px box, so « reste. » — the word that says what she still
     // owes — dropped alone onto a second line at 0.137 of the block. It only
@@ -2433,6 +2476,20 @@ export function renderC6(
     } | undefined;
   },
 ): string {
+  /**
+   * REDESIGN-R4 B41 — WHAT IS STILL OWED AT HER DOOR, SAID ON THE RECEIPT.
+   * The confirmation named only what the operator took. A mode-B buyer who
+   * paid the delivery now read « Paiement de 1 000 FCFA confirmé » and nothing
+   * about the product she still pays at the door. The line is §6.1's own
+   * second bold line, filled from the SAME server split as the sentence above
+   * it — 0 FCFA for mode A, which is the true « nothing more to pay ». No
+   * split, no line: an amount nobody carried is never invented.
+   */
+  const reste = o.paid === undefined
+    ? ''
+    : `<div class="cl-payline cl-conf-reste" data-role="reste-livraison">${fillMontants(PAIEMENT.ligneLivraison, { Y: o.paid.dueAtDelivery })}</div>`;
+  /** REDESIGN-R4 B41 — the quiet way back to her boutique, under the receipt. */
+  const retourBoutique = `<button class="cl-secondaire cl-secondaire-sous" data-action="voir-boutique">${t('cl.c6.retour_boutique')}</button>`;
   let body: string;
   if (o.confirmState === 'confirmed' && o.panier !== undefined) {
     body = [
@@ -2440,6 +2497,7 @@ export function renderC6(
       `<div class="cl-conf-disc">${iconCheck(36, 2.6)}</div>`,
       `<div class="cl-conf-title">${t('cl.panier.confirme_titre')}</div>`,
       `<div class="cl-conf-body">${o.paid === undefined ? t('cl.c6.paiement_confirme') : tf('cl.c6.paiement_confirme_montant', { X: `<b>${fmtFCFA(o.paid.paidNow)}</b>` })}</div>`,
+      reste,
       '</div>',
       renderSuiviPanier(o.panier.articles, o.panier.colis),
     ].join('');
@@ -2451,6 +2509,7 @@ export function renderC6(
       `<div class="cl-conf-disc">${iconCheck(36, 2.6)}</div>`,
       `<div class="cl-conf-title">${t('cl.c6.confirmee_titre')}</div>`,
       `<div class="cl-conf-body">${o.paid === undefined ? t('cl.c6.paiement_confirme') : tf('cl.c6.paiement_confirme_montant', { X: `<b>${fmtFCFA(o.paid.paidNow)}</b>` })}</div>`,
+      reste,
       '</div>',
       '<div class="cl-steps">',
       // VENDU-PAR (verifier, 2026-08-14): the FULL boutique name here too —
@@ -2498,9 +2557,14 @@ export function renderC6(
       o.horsPortee === true
         ? `<div class="cl-conf-horsportee" data-role="hors-portee">${CONFIRMATION.attenteHorsPortee}</div>`
         : '',
+      // REDESIGN-R4 B39 — the one thing she must not do while the answer is
+      // on its way, said once, plainly: a second order would be a second charge.
+      `<div class="cl-conf-une-fois" data-role="une-fois">${CONFIRMATION.attenteUneFois}</div>`,
       `<div class="cl-conf-chip">${CONFIRMATION.attenteChip}</div>`,
+      // REDESIGN-R4 B39 — once the automatic checks have stopped, asking again
+      // is the page's one action, so it is the page's one big button.
       o.relance === true
-        ? `<button class="cl-conf-relance" data-action="verifier-paiement">${CONFIRMATION.attenteAction}</button>`
+        ? `<button class="cl-cta cl-cta-relance" data-action="verifier-paiement">${CONFIRMATION.attenteAction}</button>`
         : '',
       '</div>',
     ].join('');
@@ -2573,6 +2637,7 @@ export function renderC6(
     o.confirmState === 'confirmed' && o.panier === undefined
       ? `<button class="cl-cta cl-cta-c6" data-action="suivre">${t('cl.c6.suivre')}</button>`
       : '',
+    o.confirmState === 'confirmed' ? retourBoutique : '',
     `<div class="cl-footnote">${t('cl.chrome.numero_prive')}</div>`,
     '</div>',
   ].join('');
