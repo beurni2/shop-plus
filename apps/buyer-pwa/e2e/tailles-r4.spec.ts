@@ -29,7 +29,7 @@ const SLUG = 'aicha-4821';
 const NOM_LONG = 'Chez Mariam Ouédraogo Ka';
 const PRODUITS = [
   { pid: 'p1', name: 'Robe brodée bogolan grande taille pour cérémonie', priceFcfa: 1_250_000, inStock: true, assetRefs: [] as string[] },
-  { pid: 'p2', name: 'Pagne wax 6 yards', priceFcfa: 8_500, inStock: true, assetRefs: [] as string[] },
+  { pid: 'p2', name: 'Pagne wax 6 yards', priceFcfa: 2_450_000, inStock: true, assetRefs: [] as string[] },
   { pid: 'p3', name: 'Sandales tressées', priceFcfa: 6_000, inStock: false, assetRefs: [] as string[] },
 ];
 const BOUTIQUE = {
@@ -42,14 +42,22 @@ const ECRANS = ['C1', 'C1&stock=out', 'C2', 'C3', 'C4', 'C5', 'C5&b=indisponible
 
 interface Mesure { largeur: number; defile: number; depasse: string[]; coupes: string[] }
 
-/** Measured on the live DOM: how far the page scrolls sideways, what passes the edge, what text is cut. */
+/**
+ * Measured on the live DOM: how far the page scrolls sideways, what passes the
+ * screen's edge, and what is cut. « Cut » is judged on the TEXT ITSELF (a Range
+ * over the element's words) and on each control's box, against the screen AND
+ * against every box above it that clips — a product tile, a sheet, a layer —
+ * so a price or a button hidden by its own card is caught, not excused by it.
+ * Purely decorative drawings (aria-hidden, e.g. the big monogram letter) are
+ * clipped on purpose and are not read.
+ */
 async function mesurer(page: Page): Promise<Mesure> {
   return page.evaluate(() => {
     const largeur = window.innerWidth;
     const nom = (el: Element) => {
       const h = el as HTMLElement;
       const cls = typeof h.className === 'string' ? h.className.split(' ')[0] : '';
-      return `${h.tagName.toLowerCase()}${cls !== '' ? '.' + cls : ''} «${(h.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 30)}»`;
+      return `${h.tagName.toLowerCase()}${cls !== '' ? '.' + cls : ''} «${(h.innerText ?? h.getAttribute('aria-label') ?? '').replace(/\s+/g, ' ').trim().slice(0, 30)}»`;
     };
     const visible = (el: Element) => {
       const s = getComputedStyle(el);
@@ -57,29 +65,41 @@ async function mesurer(page: Page): Promise<Mesure> {
       const b = el.getBoundingClientRect();
       return b.width > 0 && b.height > 0;
     };
-    /** Inside a box that clips or scrolls sideways on purpose (a gallery, a sheet): that box answers for it. */
-    const sousUneBoite = (el: Element) => {
-      for (let p = el.parentElement; p !== null; p = p.parentElement) {
-        if (getComputedStyle(p).overflowX !== 'visible') return true;
-      }
-      return false;
-    };
+    const decoratif = (el: Element) => el.closest('[aria-hidden="true"], svg') !== null;
     const depasse: string[] = [];
     const coupes: string[] = [];
+    const vus = new Set<Element>();
     for (const el of Array.from(document.querySelectorAll('body *'))) {
-      if (!visible(el)) continue;
-      if (el.closest('svg') !== null && el.tagName.toLowerCase() !== 'svg') continue;
-      const b = el.getBoundingClientRect();
-      if (b.right > largeur + 1 && !sousUneBoite(el)) depasse.push(`${nom(el)} → ${Math.round(b.right)}`);
+      if (!visible(el) || decoratif(el)) continue;
       const h = el as HTMLElement;
       // Screen-reader-only words are 1 px boxes on purpose.
       if (h.matches('.vt-sr')) continue;
       const aDuTexte = Array.from(h.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? '').trim() !== '');
-      if (!aDuTexte) continue;
+      const commande = h.matches('button, a[href], [role="button"], [role="radio"], input, select, textarea');
+      if (!aDuTexte && !commande) continue;
+      let boite: DOMRect;
+      if (aDuTexte) {
+        const r = document.createRange();
+        r.selectNodeContents(h);
+        boite = r.getBoundingClientRect();
+      } else {
+        boite = h.getBoundingClientRect();
+      }
+      if (boite.right > largeur + 1 || boite.left < -1) depasse.push(`${nom(h)} ${Math.round(boite.left)}→${Math.round(boite.right)}`);
       const s = getComputedStyle(h);
-      if ((s.overflowX !== 'visible' || s.textOverflow === 'ellipsis') && h.scrollWidth > h.clientWidth + 1) coupes.push(`${nom(h)} ${h.scrollWidth}>${h.clientWidth}`);
+      if (aDuTexte && (s.overflowX !== 'visible' || s.textOverflow === 'ellipsis') && h.scrollWidth > h.clientWidth + 1) coupes.push(`${nom(h)} ${h.scrollWidth}>${h.clientWidth}`);
+      // Every box above it that clips: the words or the control must sit inside it.
+      for (let p = h.parentElement; p !== null && p !== document.body; p = p.parentElement) {
+        const ox = getComputedStyle(p).overflowX;
+        if (ox === 'visible') continue;
+        const b = p.getBoundingClientRect();
+        if (boite.right > b.right + 1 || boite.left < b.left - 1) {
+          if (!vus.has(h)) coupes.push(`${nom(h)} hors de ${nom(p).split(' ')[0]} (${Math.round(boite.left)}→${Math.round(boite.right)} dans ${Math.round(b.left)}→${Math.round(b.right)})`);
+          vus.add(h);
+        }
+      }
     }
-    return { largeur, defile: document.documentElement.scrollWidth, depasse, coupes };
+    return { largeur, defile: document.documentElement.scrollWidth, depasse: depasse.slice(0, 8), coupes: coupes.slice(0, 8) };
   });
 }
 

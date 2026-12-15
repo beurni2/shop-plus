@@ -48,9 +48,7 @@ export const VITRINE_STYLES = `
   body:has(.vt-root) { background: #FFFFFF; }
   /* R4 sizes: on a computer her boutique is one centred column, 960 px at
      most, instead of a phone page stretched across the whole screen. */
-  @media (min-width: 1000px) {
-    .vt-root { max-width: 960px; margin-left: auto; margin-right: auto; }
-  }
+  .vt-root { max-width: 960px; margin-left: auto; margin-right: auto; }
   .vt-root * { box-sizing: border-box; margin: 0; }
   .vt-root b, .vt-root i, .vt-root em { font-style: normal; }
   .vt-root v { display: inline; }
@@ -652,7 +650,12 @@ export const VITRINE_STYLES = `
     transition: color .3s;
   }
   .vt-tile-epuise .vt-tile-price { color: #6F6355; }
-  .vt-tile-pricerow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  /* R4 sizes: a seven-figure price in a half-width tile on a 320 px phone
+     pushed the panier button out of the card (the tile clips). The row now
+     wraps: the price stays whole on its line and the button drops under it,
+     still on the right (its auto left margin). */
+  .vt-tile-pricerow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .vt-tile-pricerow .vt-tile-pan { margin-left: auto; }
   .vt-tile-livree { margin-top: 3px; font-size: 10.5px; font-weight: 600; color: #6F6355; }
 
   /* « Note vocale » — the tile voice chip (tap-to-play; the play triangle +

@@ -124,7 +124,9 @@ export const CLIENTE_STYLES = `
      drops under « Vendeuse vérifiée » when both do not fit; the gap, not a dot,
      separates them, so no line ever ends on a dangling « · ». */
   .cl-verirow { font-size: 12px; color: #6F6355; display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; row-gap: 2px; white-space: nowrap; min-width: 0; }
-  .cl-veri { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+  /* Under very large text the words themselves may wrap rather than run under the shield. */
+  .cl-veri { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; }
+  .cl-veri-txt { white-space: normal; min-width: 0; }
   .cl-voir { flex: none; }
   .cl-veri-check { color: var(--vt-accent); display: inline-flex; flex: none; }
   /* CONFIANCE-LISIBLE-1 (AUDIT-SHOP-2 F-56) — every control on the buyer flow

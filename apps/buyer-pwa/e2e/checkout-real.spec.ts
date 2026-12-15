@@ -143,6 +143,9 @@ async function scriptService(page: Page, opts: Scripted = {}): Promise<Wire> {
   let issued = 0;
   /** R4-18 — door asks so far, so `porteParDevis` walks per ask. */
   let doorAsked = 0;
+  /** R4-18 — what each re-priced full quote charges, so the order created on
+   *  it answers with ITS amounts (only filled when `fraisParDevis` is set). */
+  const payeParDevis = new Map<string, number>();
   /** How many times each order has been read back, so `orderStates` walks. */
   const reads = new Map<string, number>();
   /** VRAI-SUIVI — the marks entry the LAST order read served: the remise
@@ -178,7 +181,7 @@ async function scriptService(page: Page, opts: Scripted = {}): Promise<Wire> {
         orderId,
         // THE SERVICE'S OWN TRUTH: a created order is not a paid one.
         state: opts.orderCreateState ?? 'payment_pending',
-        amountPaidAtCheckout: opts.montantsCommande?.paid ?? 12_500,
+        amountPaidAtCheckout: opts.montantsCommande?.paid ?? payeParDevis.get(String(body['quoteId'])) ?? 12_500,
         amountDueAtDelivery: opts.montantsCommande?.due ?? 0,
         doorLeg: opts.doorLegs?.[0] ?? 'none',
         // VRAI-SUIVI — the bearer ref rides the CREATE, and only the create.
@@ -271,6 +274,7 @@ async function scriptService(page: Page, opts: Scripted = {}): Promise<Wire> {
     issued += 1;
     const produit = opts.produitDevis ?? FULL_QUOTE.productSubtotal;
     const frais = parDevis(opts.fraisParDevis, issued) ?? FULL_QUOTE.deliveryFee;
+    if (opts.fraisParDevis !== undefined) payeParDevis.set(`quote-full-${issued}`, produit + frais);
     return json(200, {
       ...FULL_QUOTE,
       productSubtotal: produit,
