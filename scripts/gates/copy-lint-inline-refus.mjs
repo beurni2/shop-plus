@@ -216,7 +216,7 @@ const ECRANS = {
   // C3 — where to deliver
   'cl.c3.voix_titre': M('neutral', L()), 'cl.c3.voix_sous': M('neutral', S()), 'cl.c3.voix_arreter': M('neutral', L()),
   'cl.c3.voix_conseil': M('neutral', I()), 'cl.c3.voix_refaire': M('neutral', L()), 'cl.c3.voix_gardee': M('neutral', S()),
-  'cl.c3.voix_refus': M('neutral', S()), 'cl.c3.geo_titre': M('neutral', L()), 'cl.c3.geo_sous': M('neutral', S()),
+  'cl.c3.voix_refus': M('neutral', S()), 'cl.c3.voix_refus_feuille': M('neutral', S()), 'cl.c3.geo_titre': M('neutral', L()), 'cl.c3.geo_sous': M('neutral', S()),
   'cl.c3.geo_recherche': M('neutral', S()), 'cl.c3.geo_faite': M('neutral', S()), 'cl.c3.geo_retirer': M('neutral', L()),
   'cl.c3.geo_allege': M('neutral', S()), 'cl.c3.geo_refus': M('neutral', S()), 'cl.c3.carte_annuler': M('neutral', L()),
   'cl.c3.carte_consigne': M('neutral', I()), 'cl.c3.carte_recentrer': M('neutral', L()), 'cl.c3.carte_confirmer': M('neutral', L()),
@@ -225,12 +225,21 @@ const ECRANS = {
   'cl.c3.zone_utiliser': M('neutral', L(['{quartier}'])), 'cl.c3.titre': M('neutral', L()), 'cl.c3.intro': M('neutral', S()),
   'cl.c3.voix_overline': M('neutral', L()), 'cl.c3.numero': M('neutral', L()), 'cl.c3.numero_exemple': M('neutral', L()),
   'cl.c3.relais': M('money', S()),
+  // REDESIGN-R4 B29-B33 — the labelled fields, their helper lines, the two sheets.
+  'cl.c3.quartier_aide': M('neutral', I()), 'cl.c3.quartier_choisir': M('neutral', L()), 'cl.c3.quartier_confirmer': M('neutral', L()),
+  'cl.c3.feuille_annuler': M('neutral', L()), 'cl.c3.repere_aide': M('neutral', I()), 'cl.c3.numero_aide': M('neutral', I()),
+  'cl.c3.verifier_livraison': M('neutral', L()), 'cl.c3.voix_feuille_titre': M('neutral', L()), 'cl.c3.voix_feuille_intro': M('neutral', S()),
+  'cl.c3.voix_enregistrer': M('neutral', L()), 'cl.c3.voix_garder': M('neutral', L()), 'cl.c3.voix_gardee_titre': M('neutral', L()),
+  'cl.c3.voix_gardee_sous': M('neutral', S()), 'cl.c3.geo_refus_titre': M('neutral', S()), 'cl.c3.geo_reessayer': M('neutral', L()),
   // C4 — the delivery
   'cl.c4.demo_aujourdhui': M('selling', L()), 'cl.c4.verifie_scelle': M('money', S()), 'cl.c4.demo_demain': M('selling', L()),
   'cl.c4.demo_demain_sous': M('money', S()), 'cl.c4.livraison_par_sera': M('money', L()), 'cl.c4.preuve_verifie': M('neutral', L()),
   'cl.c4.preuve_scelle': M('neutral', L()), 'cl.c4.preuve_livre': M('neutral', L()), 'cl.c4.titre': M('neutral', L()),
-  'cl.c4.livree_a': M('neutral', L()), 'cl.c4.livre_chez': M('money', S(['{nom}'])), 'cl.c4.position_gps': M('neutral', L()),
-  'cl.c4.point_exact': M('neutral', S()), 'cl.c4.modifier': M('neutral', L()), 'cl.c4.loi': M('money', S()), 'cl.c4.citation': M('money', S()),
+  'cl.c4.livree_a': M('neutral', L()), 'cl.c4.livre_chez': M('money', S(['{nom}'])),
+  'cl.c4.modifier': M('neutral', L()), 'cl.c4.loi': M('money', S()), 'cl.c4.citation': M('money', S()),
+  // REDESIGN-R4 B34 — the address read back as rows, and the step's action.
+  'cl.c4.ligne_quartier': M('neutral', L()), 'cl.c4.ligne_repere': M('neutral', L()), 'cl.c4.ligne_position': M('neutral', L()),
+  'cl.c4.position_ajoutee': M('neutral', S()), 'cl.c4.repere_note': M('neutral', L()), 'cl.c4.verifier_paiement': M('neutral', L()),
   'cl.c4.prix_change': M('money', C(['{maintenant}', '{avant}'])),
   // REFUS — the screen title
   'cl.refus.titre_ecran': M('neutral', L()),

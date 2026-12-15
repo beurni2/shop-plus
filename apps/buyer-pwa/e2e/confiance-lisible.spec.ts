@@ -45,9 +45,15 @@ test('F-56 — the buyer flow\'s controls meet a 44px thumb (C1 discs and « Voi
   await page.goto('/?demo-cliente=C3');
   await expect(page.locator('main.cl-root [data-screen="C3"]')).toBeVisible();
   await mesurer('.cl-round-btn', 'C3');
-  const chips = await page.locator('.cl-chip').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+  await mesurer('.cl-field-choix', 'C3');
+  // the chips live in the quartier sheet (B30) — measured there, with its Annuler
+  await page.locator('[data-action="quartier-ouvrir"]').click();
+  const chips = await page.locator('[data-role="feuille"] .cl-chip').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
   expect(chips.length).toBeGreaterThan(0);
   for (const h of chips) expect(h).toBeGreaterThanOrEqual(43.5);
+  await mesurer('.cl-feuille-annuler', 'the quartier sheet');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-role="feuille"]')).toHaveCount(0);
 
   // the vitrine's back button, on a shop opened from a product page
   await page.goto('/?demo-vitrine=aicha-4821&demo-vitrine-depuis=produit');
@@ -72,10 +78,11 @@ test('F-57 — C3\'s fields resolve by their name; a new screen leaves the stage
   expect(await page.evaluate(() => document.activeElement?.className ?? '')).toContain('cl-stage');
 
   // the three fields, by name — the audit's « no accessible name » closed
-  const repere = page.getByLabel('Le repère');
+  // (B29: each one now carries a real visible label above it)
+  const repere = page.getByLabel('Repère', { exact: true });
   await expect(repere).toBeVisible();
-  await expect(page.getByLabel('Votre quartier')).toBeVisible();
-  await expect(page.getByLabel('Votre numéro, pour la livraison')).toBeVisible();
+  await expect(page.getByLabel('Quartier', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Téléphone', { exact: true })).toBeVisible();
 
   // typing is a same-screen change: the caret stays hers
   await repere.click();

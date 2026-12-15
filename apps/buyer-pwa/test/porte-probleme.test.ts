@@ -200,7 +200,9 @@ const PRODUIT: ClienteProduit = {
 /** C1 → … → « Payer » → C6 → « Suivre » → C7, the rider at her door. */
 async function jusquAuSuivi(c: FauxConteneur, mode: ModePaiement): Promise<void> {
   presser(c, 'commander');
+  presser(c, 'quartier-ouvrir');
   presser(c, 'zone', { 'data-zone': 'Gounghin' });
+  presser(c, 'quartier-confirmer');
   taper(c, 'phone', '70 12 34 56');
   taper(c, 'repere', 'Face à la pharmacie du marché');
   presser(c, 'continuer-c3');

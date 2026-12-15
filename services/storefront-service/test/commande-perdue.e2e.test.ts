@@ -327,7 +327,10 @@ function monterArticle(base: string, shop: { slug: string; resellerId: string },
 async function jusquAPayer(c: FauxConteneur): Promise<void> {
   await jusqua(c, ['data-screen="C1"']);
   presser(c, 'commander');
+  // REDESIGN-R4 B30 — her quartier is chosen in its own sheet and kept on « Confirmer ».
+  presser(c, 'quartier-ouvrir');
   presser(c, 'zone', { 'data-zone': 'Gounghin' });
+  presser(c, 'quartier-confirmer');
   taper(c, 'phone', '70 12 34 56');
   taper(c, 'repere', 'Face à la pharmacie du marché');
   presser(c, 'continuer-c3');

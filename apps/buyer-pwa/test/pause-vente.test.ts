@@ -220,7 +220,9 @@ describe('the cliente — `reseller_paused` on the price ask is named, with no b
     expect(c.innerHTML).toContain('data-screen="C1"');
     presser(c, 'commander');
     expect(c.innerHTML).toContain('data-screen="C3"');
+    presser(c, 'quartier-ouvrir');
     presser(c, 'zone', { 'data-zone': 'Gounghin' });
+    presser(c, 'quartier-confirmer');
     taper(c, 'phone', '70 12 34 56');
     taper(c, 'repere', 'Face à la pharmacie du marché');
     presser(c, 'continuer-c3');

@@ -544,7 +544,7 @@ describe('the refusal surface — one cause, one consequence, one action, for ev
     ['attribution_missing', 'Ce lien ne permet pas de commander.'],
     ['attribution_mismatch', 'Ce lien ne permet pas de commander.'],
     ['checkout_killed', 'Les commandes sont suspendues un moment.'],
-    ['expired', 'Ce prix a expiré.'],
+    ['expired', 'Le prix doit être actualisé.'],
     ['already_reserved', 'Cette commande est déjà en cours.'],
     ['unreachable', 'Pas de connexion.'],
   ];
@@ -590,7 +590,7 @@ describe('the refusal surface — one cause, one consequence, one action, for ev
 
   it('the actions are the ones the buyer can actually take', () => {
     expect(refusVue('expired').action).toBe('prix-a-jour');
-    expect(refusVue('expired').libelle).toBe('Voir le prix à jour');
+    expect(refusVue('expired').libelle).toBe('Actualiser le prix');
     expect(refusVue('delivery_not_serviceable').action).toBe('retour-c3');
     expect(refusVue('listing_not_live').action).toBe('voir-boutique');
     expect(refusVue('out_of_stock').action).toBe('voir-boutique');
@@ -1289,8 +1289,9 @@ describe('BLOCKER 5 — the SERVER owns expiry; the phone’s clock is only a hi
 
   it('the SERVER’S OWN `expired` still renders « Voir le prix à jour » with a NEW key', () => {
     expect(refusVue('expired').action).toBe('prix-a-jour');
-    expect(renderRefus('expired')).toContain('Ce prix a expiré.');
-    expect(renderRefus('expired')).toContain('Voir le prix à jour');
+    // REDESIGN-R4 B35 — « Le prix doit être actualisé », and the one act renews it.
+    expect(renderRefus('expired')).toContain('Le prix doit être actualisé.');
+    expect(renderRefus('expired')).toContain('Actualiser le prix');
   });
 });
 

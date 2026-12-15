@@ -188,25 +188,22 @@ const QUARTIER_MAX = 120;
 export function renderQuartierChips(zone: string | null, filtre: string): string {
   const texte = filtre.trim().slice(0, QUARTIER_MAX);
   const noms = filtrerQuartiers(texte);
+  // REDESIGN-R4 B30 — each chip SAYS whether it is the one held (a pressed
+  // look alone tells a screen reader nothing).
+  const puce = (nom: string, classes: string, libelle: string): string =>
+    `<button class="${classes}${zone === nom ? ' cl-chip-on' : ''}" data-action="zone" data-zone="${esc(nom)}" aria-pressed="${zone === nom ? 'true' : 'false'}">${libelle}</button>`;
   if (noms.length === 0 && texte !== '') {
     // HER word beats our list — never a dead end (the wire takes any
     // bounded string; the répertoire is comfort, not a gate). An earlier
     // choice stays visible beside the offer — a selection never looks lost
     // (the walk caught exactly that disappearance).
-    const propre = esc(texte);
-    const garde = zone !== null && zone !== texte
-      ? `<button class="cl-chip cl-chip-on" data-action="zone" data-zone="${esc(zone)}">${esc(zone)}</button>`
-      : '';
-    return `${garde}<button class="cl-chip cl-chip-libre${zone === texte ? ' cl-chip-on' : ''}" data-action="zone" data-zone="${propre}">${tf('cl.c3.zone_utiliser', { quartier: propre })}</button>`;
+    const garde = zone !== null && zone !== texte ? puce(zone, 'cl-chip', esc(zone)) : '';
+    return `${garde}${puce(texte, 'cl-chip cl-chip-libre', tf('cl.c3.zone_utiliser', { quartier: esc(texte) }))}`;
   }
   // The chosen quartier stays visible even when the filter no longer
   // matches it — a selection must never look lost.
-  const choisi = zone !== null && !noms.includes(zone)
-    ? `<button class="cl-chip cl-chip-on" data-action="zone" data-zone="${esc(zone)}">${esc(zone)}</button>`
-    : '';
-  return choisi + noms
-    .map((z) => `<button class="cl-chip${zone === z ? ' cl-chip-on' : ''}" data-action="zone" data-zone="${esc(z)}">${esc(z)}</button>`)
-    .join('');
+  const choisi = zone !== null && !noms.includes(zone) ? puce(zone, 'cl-chip', esc(zone)) : '';
+  return choisi + noms.map((z) => puce(z, 'cl-chip', esc(z))).join('');
 }
 
 /**
@@ -786,19 +783,65 @@ export interface C3State {
    *  geo === 'carte'; never the kept pin, never persisted. */
   readonly carte: { readonly lat: number; readonly lng: number } | null;
   readonly canContinue: boolean;
+  /** REDESIGN-R4 B31 — what the PAGE shows of her voice note. The recorder
+   *  itself lives in its sheet (`voice`/`recTime` above); while that sheet
+   *  stands, the page keeps showing what she had before opening it, because
+   *  nothing is hers until « Garder cette note privée ». Absent = `voice`. */
+  readonly voixPage?: VoiceEtat | undefined;
+  /** The kept note's length, for the page row. Absent = `recTime`. */
+  readonly recTimePage?: string | undefined;
 }
 
+/**
+ * REDESIGN-R4 B29 — the page's voice row. The recorder moved into its own
+ * sheet (B31); the page offers it, shows a KEPT note in one calm row, or says
+ * the microphone is not there. Recording never happens on the page itself.
+ */
+function renderVoixPage(s: C3State): string {
+  const face = s.voixPage ?? s.voice;
+  const duree = s.recTimePage ?? s.recTime;
+  if (face === 'recorded' || face === 'queued') {
+    // Her kept note: what it is, how long, and the one way to change it. The
+    // replay lives in the sheet, where « Recommencer » sits beside it.
+    return [
+      // A group named by its title: the page has two « Changer », and each
+      // says what it changes.
+      `<div class="cl-voix-gardee" data-role="voice-gardee" data-etat="${face}" role="group" aria-labelledby="cl-c3-voix-gardee-t">`,
+      `<span class="cl-ligne-ic cl-ligne-ic-voix">${iconMic(17)}</span>`,
+      '<span class="cl-ligne-col">',
+      `<span class="cl-ligne-t" id="cl-c3-voix-gardee-t">${t('cl.c3.voix_gardee_titre')}</span>`,
+      `<span class="cl-ligne-s"><span class="cl-voix-gardee-duree">${esc(duree)}</span> · ${face === 'queued' ? t('cl.c3.voix_gardee') : t('cl.c3.voix_gardee_sous')}</span>`,
+      // Under the words, not beside them: beside, the narrowest phone left
+      // the title three lines tall.
+      `<button class="cl-zone-changer" data-action="voix-ouvrir">${t('cl.c3.zone_changer')}</button>`,
+      '</span>',
+      '</div>',
+    ].join('');
+  }
+  if (face === 'refused') {
+    return `<div class="cl-voice-note cl-voice-refused" data-role="voice-refused">${iconMicOff(16)}${t('cl.c3.voix_refus')}</div>`;
+  }
+  // CHECKOUT-POLI-1 — a calm row, not a second button: terracotta chip
+  // (the buyer's own colour — her voice), title, one warm line, chevron.
+  return [
+    '<button class="cl-ligne" data-action="voix-ouvrir">',
+    `<span class="cl-ligne-ic cl-ligne-ic-voix">${iconMic(17)}</span>`,
+    `<span class="cl-ligne-col"><span class="cl-ligne-t">${t('cl.c3.voix_titre')}</span><span class="cl-ligne-s">${t('cl.c3.voix_sous')}</span></span>`,
+    `<span class="cl-ligne-chev">${iconChevron(16)}</span>`,
+    '</button>',
+  ].join('');
+}
+
+/** REDESIGN-R4 B31 — the recorder's faces, inside « Expliquer avec votre voix ». */
 function renderVoiceBlock(s: C3State): string {
   switch (s.voice) {
     case 'idle':
-      // CHECKOUT-POLI-1 — a calm row, not a second button: terracotta chip
-      // (the buyer's own colour — her voice), title, one warm line, chevron.
       return [
-        '<button class="cl-ligne" data-action="voix-demarrer">',
-        `<span class="cl-ligne-ic cl-ligne-ic-voix">${iconMic(17)}</span>`,
-        `<span class="cl-ligne-col"><span class="cl-ligne-t">${t('cl.c3.voix_titre')}</span><span class="cl-ligne-s">${t('cl.c3.voix_sous')}</span></span>`,
-        `<span class="cl-ligne-chev">${iconChevron(16)}</span>`,
+        '<button class="cl-voix-enregistrer" data-action="voix-demarrer">',
+        `<span class="cl-voix-enregistrer-ic">${iconMic(20)}</span>`,
+        `<span>${t('cl.c3.voix_enregistrer')}</span>`,
         '</button>',
+        `<div class="cl-rec-hint">${t('cl.c3.voix_conseil')}</div>`,
       ].join('');
     case 'recording':
       return [
@@ -824,10 +867,55 @@ function renderVoiceBlock(s: C3State): string {
         '</div>',
       ].join('');
     case 'queued':
-      return `<div class="cl-voice-note cl-voice-queued" data-role="voice-queued">${iconClock(16)}${t('cl.c3.voix_gardee')}</div>`;
+      return [
+        `<div class="cl-voice-note cl-voice-queued" data-role="voice-queued">${iconClock(16)}${t('cl.c3.voix_gardee')}</div>`,
+        `<button class="cl-refaire cl-refaire-seul" data-action="voix-refaire">${t('cl.c3.voix_refaire')}</button>`,
+      ].join('');
     case 'refused':
-      return `<div class="cl-voice-note cl-voice-refused" data-role="voice-refused">${iconMicOff(16)}${t('cl.c3.voix_refus')}</div>`;
+      return `<div class="cl-voice-note cl-voice-refused" data-role="voice-refused">${iconMicOff(16)}${t('cl.c3.voix_refus_feuille')}</div>`;
   }
+}
+
+/**
+ * REDESIGN-R4 B31 — « Expliquer avec votre voix », a sheet over the page.
+ * Nothing recorded here is hers until « Garder cette note privée »; « Annuler »
+ * (and the scrim, Échap, the phone's Back) gives back exactly what she had.
+ */
+export function renderVoixFeuille(s: C3State): string {
+  const garder = s.voice === 'recorded' || s.voice === 'queued';
+  return [
+    '<div class="cl-scrim cl-scrim-feuille" data-action="feuille-annuler">',
+    '<div class="cl-sheet cl-feuille" role="dialog" aria-modal="true" aria-labelledby="cl-feuille-titre" data-role="feuille" data-feuille="voix" data-action="sheet-noop">',
+    '<div class="cl-grabber"></div>',
+    `<h2 class="cl-sheet-title" id="cl-feuille-titre" tabindex="-1">${t('cl.c3.voix_feuille_titre')}</h2>`,
+    `<div class="cl-feuille-intro">${t('cl.c3.voix_feuille_intro')}</div>`,
+    renderVoiceBlock(s),
+    `<button class="cl-sheet-cta${garder ? '' : ' cl-cta-off'}" data-action="voix-garder"${garder ? '' : ' disabled'}>${t('cl.c3.voix_garder')}</button>`,
+    `<button class="cl-feuille-annuler" data-action="feuille-annuler">${t('cl.c3.feuille_annuler')}</button>`,
+    '</div></div>',
+  ].join('');
+}
+
+/**
+ * REDESIGN-R4 B30 — « Choisir votre quartier », a sheet over the page. The
+ * chip she taps is a CANDIDATE (pressed, nothing else changes); only
+ * « Confirmer ce quartier » makes it her quartier, and « Annuler » leaves the
+ * page exactly as it was. Her own typed word stays offered (QUARTIERS-OUAGA-1).
+ */
+export function renderQuartierFeuille(o: { readonly candidat: string | null; readonly filtre: string }): string {
+  const ok = o.candidat !== null;
+  return [
+    '<div class="cl-scrim cl-scrim-feuille" data-action="feuille-annuler">',
+    '<div class="cl-sheet cl-feuille" role="dialog" aria-modal="true" aria-labelledby="cl-feuille-titre" data-role="feuille" data-feuille="quartier" data-action="sheet-noop">',
+    '<div class="cl-grabber"></div>',
+    `<h2 class="cl-sheet-title" id="cl-feuille-titre" tabindex="-1">${t('cl.c3.quartier_choisir')}</h2>`,
+    `<label class="cl-champ-label" for="cl-quartier-filtre">${t('cl.c3.quartier_chercher')}</label>`,
+    `<input class="cl-field" id="cl-quartier-filtre" data-role="quartier-filtre" value="${esc(o.filtre)}" autocomplete="off" enterkeyhint="search">`,
+    `<div class="cl-chips cl-chips-quartiers cl-chips-feuille" data-role="quartier-chips">${renderQuartierChips(o.candidat, o.filtre)}</div>`,
+    `<button class="cl-sheet-cta${ok ? '' : ' cl-cta-off'}" data-action="quartier-confirmer"${ok ? '' : ' disabled'}>${t('cl.c3.quartier_confirmer')}</button>`,
+    `<button class="cl-feuille-annuler" data-action="feuille-annuler">${t('cl.c3.feuille_annuler')}</button>`,
+    '</div></div>',
+  ].join('');
 }
 
 /**
@@ -878,7 +966,15 @@ function renderGeoBlock(s: C3State): string {
         `<div class="cl-geo-note cl-geo-allege" data-role="geo-allege">${t('cl.c3.geo_allege')}</div>`,
       ].join('');
     case 'refus':
-      return `<div class="cl-geo-note cl-geo-refus" data-role="geo-refus">${t('cl.c3.geo_refus')}</div>`;
+      // REDESIGN-R4 B33 — the position did not come: say so, point at the
+      // road that still works (her quartier and repère), and let her try
+      // once more. Nothing here asks for a permission she has not given.
+      return [
+        '<div class="cl-geo-note cl-geo-refus" data-role="geo-refus">',
+        `<span class="cl-geo-refus-col"><span class="cl-geo-refus-t">${t('cl.c3.geo_refus_titre')}</span><span>${t('cl.c3.geo_refus')}</span></span>`,
+        `<button class="cl-geo-retirer" data-action="geo-demander">${t('cl.c3.geo_reessayer')}</button>`,
+        '</div>',
+      ].join('');
   }
 }
 
@@ -964,6 +1060,40 @@ function renderAdresseBlocs(s: C3State): string {
   ].join('');
 }
 
+/**
+ * REDESIGN-R4 B29 — « Où vous livrer ? »: three permanent labels, each with
+ * its helper line, in the pack's order (quartier, repère, the two optional
+ * aids, the number). The quartier is chosen in its own sheet (B30); once
+ * chosen it folds into one calm row with « Changer » (QUARTIER-CHOISI).
+ */
+function renderAdresseChamps(s: C3State): string {
+  // An empty name is no choice (the flow's own gate reads `!!zone` the same way).
+  const choisi = s.zone !== null && s.zone !== '';
+  const quartier = choisi
+    ? [
+        '<div class="cl-zone-choisie" data-role="zone-choisie" role="group" aria-labelledby="cl-c3-quartier-label">',
+        `<span class="cl-zc-puce">${iconCheck(15, 2.6)}</span>`,
+        `<span class="cl-zone-choisie-col"><span class="cl-zone-choisie-nom">${esc(s.zone)}</span><span class="cl-zone-choisie-ville">${t('cl.c3.ville')}</span></span>`,
+        `<button class="cl-zone-changer" data-action="zone-changer">${t('cl.c3.zone_changer')}</button>`,
+        '</div>',
+      ].join('')
+    : [
+        `<button class="cl-field cl-field-choix" id="cl-c3-quartier" data-action="quartier-ouvrir" aria-haspopup="dialog" aria-describedby="cl-c3-quartier-aide">`,
+        `<span class="cl-field-choix-txt">${t('cl.c3.quartier_choisir')}</span>`,
+        `<span class="cl-ligne-chev">${iconChevron(16)}</span>`,
+        '</button>',
+      ].join('');
+  return [
+    `<label class="cl-champ-label" id="cl-c3-quartier-label" for="cl-c3-quartier">${t('cl.c3.quartier')}</label>`,
+    quartier,
+    // The helper explains the empty field; a chosen quartier needs none.
+    choisi ? '' : `<div class="cl-champ-aide" id="cl-c3-quartier-aide">${t('cl.c3.quartier_aide')}</div>`,
+    `<label class="cl-champ-label" for="cl-c3-repere">${t('cl.c3.repere')}</label>`,
+    `<input class="cl-field" id="cl-c3-repere" data-role="repere" aria-describedby="cl-c3-repere-aide" value="${esc(s.repere)}" placeholder="${t('cl.c3.repere_exemple')}">`,
+    `<div class="cl-champ-aide" id="cl-c3-repere-aide">${t('cl.c3.repere_aide')}</div>`,
+  ].join('');
+}
+
 export function renderC3(s: C3State): string {
   const carteFace = s.geo === 'carte' && s.carte !== null;
   return [
@@ -971,9 +1101,9 @@ export function renderC3(s: C3State): string {
     stepHead('retour-c1', t('cl.c3.titre')),
     stepRail(1),
     `<div class="cl-intro">${t('cl.c3.intro')}</div>`,
-    carteFace ? '' : renderAdresseBlocs(s),
+    carteFace ? '' : renderAdresseChamps(s),
     `<div class="cl-overline">${t('cl.c3.voix_overline')}</div>`,
-    renderVoiceBlock(s),
+    renderVoixPage(s),
     renderGeoBlock(s),
     /**
      * BC-1b — HER NUMBER, WITH ITS CAUSE STATED (founder-approved dispatch
@@ -983,15 +1113,17 @@ export function renderC3(s: C3State): string {
      * else, never to the seller, never on any public page. That is what
      * keeps every « Votre numéro reste privé » in this app a true sentence.
      */
-    `<div class="cl-overline">${t('cl.c3.numero')}</div>`,
-    `<input class="cl-field" data-role="phone" aria-label="${t('cl.c3.numero')}" type="tel" inputmode="tel" value="${esc(s.phone)}" placeholder="${t('cl.c3.numero_exemple')}">`,
+    `<label class="cl-champ-label" for="cl-c3-tel">${t('cl.c3.numero')}</label>`,
+    `<input class="cl-field" id="cl-c3-tel" data-role="phone" aria-describedby="cl-c3-tel-aide" type="tel" inputmode="tel" autocomplete="tel" value="${esc(s.phone)}" placeholder="${t('cl.c3.numero_exemple')}">`,
+    `<div class="cl-champ-aide" id="cl-c3-tel-aide">${t('cl.c3.numero_aide')}</div>`,
     `<div class="cl-privline">${iconLock(14)}${t('cl.c3.relais')}</div>`,
-    `<button class="cl-cta cl-cta-c3${s.canContinue ? '' : ' cl-cta-off'}" data-action="continuer-c3"${s.canContinue ? '' : ' disabled'}>${t('cl.chrome.continuer')}</button>`,
+    `<button class="cl-cta cl-cta-c3${s.canContinue ? '' : ' cl-cta-off'}" data-action="continuer-c3"${s.canContinue ? '' : ' disabled'}>${t('cl.c3.verifier_livraison')}</button>`,
     // GEO-CARTE-PRO — the carte face is NOT rendered here: `.cl-screen`'s
     // entry animation animates a transform, which would capture the face's
     // position:fixed and pin it to the scrolled screen box (driven red on
     // the real build). The flow paints it as a TOP layer beside the galerie;
-    // this render only VACATES the address blocks into it (above).
+    // this render only VACATES the address blocks into it (above). The two
+    // sheets (B30, B31) are top layers for the same reason.
     '</div>',
   ].join('');
 }
@@ -1005,6 +1137,9 @@ export interface C4State {
    *  récap says the truth (« VOTRE POSITION GPS ») instead of a fabricated
    *  zone. The coordinates themselves never reach this render. */
   readonly positionGps?: boolean | undefined;
+  /** REDESIGN-R4 B34 — she kept a voice note. With no written repère, the
+   *  review names the note instead of a repère she never typed. */
+  readonly noteVocale?: boolean | undefined;
   /** LISTE-ADRESSE — the liste creator's first name. Present ⇒ the récap is
    *  the ONE sentence « Livré chez {nom}, à son adresse. » (founder's exact
    *  copy) with NO modifier — the address is not the friend's to see or
@@ -1071,30 +1206,42 @@ export function renderC4(q: ClienteQuote, s: C4State): string {
     '</div>',
   ].join('');
   const can = s.ligneUnique === true || s.delivery !== null;
+  // REDESIGN-R4 B34 — the address she gave, read back as label/value rows,
+  // with ONE precise way to change it. Nothing here is invented: the repère
+  // row names her voice note when that is all she gave, and the GPS row
+  // appears only when she confirmed a point on the map.
+  const rangee = (libelle: string, valeur: string, role: string): string =>
+    `<div class="cl-revue-ligne" data-role="${role}"><span class="cl-revue-l">${libelle}</span><span class="cl-revue-v">${valeur}</span></div>`;
+  const repere = s.repereRecap !== ''
+    ? esc(s.repereRecap)
+    : s.noteVocale === true ? t('cl.c4.repere_note') : '';
+  const revue = s.livreChez !== undefined
+    ? [
+        // LISTE-ADRESSE — one sentence, no modifier: the address is not the
+        // friend's to see or change.
+        '<div class="cl-recap" data-role="livre-chez-carte">',
+        `<span class="cl-recap-flag">${iconFlag(18)}</span>`,
+        `<div class="cl-recap-col" data-role="livre-chez"><div class="cl-recap-zone">${tf('cl.c4.livre_chez', { nom: `<v>${esc(s.livreChez)}</v>` })}</div></div>`,
+        '</div>',
+      ].join('')
+    : [
+        '<div class="cl-revue" data-role="recap-adresse">',
+        s.positionGps === true && s.zone === ''
+          // GEO-ACHAT-2 — the phone-only road: her position IS the
+          // destination; a fabricated quartier here would be a lie on the
+          // money path.
+          ? rangee(t('cl.c4.ligne_position'), t('cl.c4.position_ajoutee'), 'recap-gps')
+          : s.zone !== '' ? rangee(t('cl.c4.ligne_quartier'), esc(s.zone), 'recap-quartier') : '',
+        repere !== '' ? rangee(t('cl.c4.ligne_repere'), repere, 'recap-repere') : '',
+        s.positionGps === true && s.zone !== '' ? rangee(t('cl.c4.ligne_position'), t('cl.c4.position_ajoutee'), 'recap-gps') : '',
+        '</div>',
+      ].join('');
   return [
     '<div class="cl-screen cl-etape cl-etape-sera" data-screen="C4">',
     stepHead('retour-c3', t('cl.c4.titre')),
     stepRail(2),
     `<div class="cl-overline">${t('cl.c4.livree_a')}</div>`,
-    '<div class="cl-recap">',
-    `<span class="cl-recap-flag">${iconFlag(18)}</span>`,
-    s.livreChez !== undefined
-      ? `<div class="cl-recap-col" data-role="livre-chez"><div class="cl-recap-zone">${tf('cl.c4.livre_chez', { nom: `<v>${esc(s.livreChez)}</v>` })}</div></div>`
-      : s.positionGps === true && s.zone === ''
-        ? [
-            // GEO-ACHAT-2 — the phone-only road's récap: her position IS the
-            // destination; a fabricated « GOUNGHIN » here would be a lie on
-            // the money path.
-            `<div class="cl-recap-col" data-role="recap-gps"><div class="cl-recap-zone">${t('cl.c4.position_gps')}</div><div class="cl-recap-rep">${
-              s.repereRecap !== '' ? esc(s.repereRecap) : t('cl.c4.point_exact')
-            }</div></div>`,
-            `<button class="cl-modifier" data-action="retour-c3">${t('cl.c4.modifier')}</button>`,
-          ].join('')
-        : [
-            `<div class="cl-recap-col"><div class="cl-recap-zone">${esc(s.zone.toUpperCase())}</div><div class="cl-recap-rep">${esc(s.repereRecap)}</div></div>`,
-            `<button class="cl-modifier" data-action="retour-c3">${t('cl.c4.modifier')}</button>`,
-          ].join(''),
-    '</div>',
+    revue,
     `<div class="cl-law">${t('cl.c4.loi')}</div>`,
     s.prixChange !== undefined
       ? `<div class="cl-prix-change" data-role="prix-change">${tf('cl.c4.prix_change', { maintenant: `<v>${fmtFCFA(s.prixChange.maintenant)}</v>`, avant: `<v>${fmtFCFA(s.prixChange.avant)}</v>` })}</div>`
@@ -1111,7 +1258,10 @@ export function renderC4(q: ClienteQuote, s: C4State): string {
       ].join('');
     }).join(''),
     `<div class="cl-quote cl-quote-sera">${t('cl.c4.citation')}</div>`,
-    `<button class="cl-cta cl-cta-step${can ? '' : ' cl-cta-off'}" data-action="continuer-c4"${can ? '' : ' disabled'}>${t('cl.chrome.continuer')}</button>`,
+    `<button class="cl-cta cl-cta-step${can ? '' : ' cl-cta-off'}" data-action="continuer-c4"${can ? '' : ' disabled'}>${t('cl.c4.verifier_paiement')}</button>`,
+    // The pack's order: her address, Séra, the fee, then « Modifier » — under
+    // the one primary, as the secondary road (never on the friend's road).
+    s.livreChez !== undefined ? '' : `<button class="cl-secondaire cl-secondaire-sous" data-action="retour-c3">${t('cl.c4.modifier')}</button>`,
     '</div>',
   ].join('');
 }

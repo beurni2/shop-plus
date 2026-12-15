@@ -10,6 +10,10 @@ test('the quartier picker: full official list, live filter, deep pick, and the n
   await page.goto('/?demo-cliente=C3');
   await expect(page.locator('[data-screen="C3"]')).toBeVisible();
 
+  // B30: the list lives in its own sheet, opened from the « Quartier » field.
+  await page.locator('[data-action="quartier-ouvrir"]').click();
+  await expect(page.locator('[data-role="feuille"][data-feuille="quartier"]')).toBeVisible();
+
   // The FULL official répertoire stands ready — the founder's 2026-08-28
   // répartition carries 101 names (the exact pin lives with the module).
   const chips = page.locator('[data-role="quartier-chips"] [data-action="zone"]');
@@ -22,16 +26,18 @@ test('the quartier picker: full official list, live filter, deep pick, and the n
   await expect(chips.first()).toHaveAttribute('data-zone', 'Rimkiéta');
   await expect(filtre).toHaveValue('rimkieta');
 
-  // The deep pick takes — and FOLDS the picker (QUARTIER-CHOISI, founder
-  // 2026-08-31): one calm row with her quartier and CHANGER, no field, no
-  // cloud.
+  // The deep pick takes once she confirms — and FOLDS the field
+  // (QUARTIER-CHOISI, founder 2026-08-31): one calm row with her quartier
+  // and CHANGER, no field, no cloud.
   await chips.first().click();
+  await expect(chips.first()).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-action="quartier-confirmer"]').click();
   await expect(page.locator('[data-role="zone-choisie"]')).toContainText('Rimkiéta');
   await expect(filtre).toHaveCount(0);
   await expect(page.locator('[data-role="quartier-chips"]')).toHaveCount(0);
 
-  // CHANGER reopens it: her chip pressed (the choice is never lost), the
-  // filter fresh for the next search.
+  // CHANGER reopens the sheet: her chip pressed (the choice is never lost),
+  // the filter fresh for the next search.
   await page.locator('[data-action="zone-changer"]').click();
   await expect(
     page.locator('[data-role="quartier-chips"] .cl-chip-on[data-zone="Rimkiéta"]'),
@@ -46,5 +52,6 @@ test('the quartier picker: full official list, live filter, deep pick, and the n
   const libre = page.locator('[data-role="quartier-chips"] .cl-chip-libre');
   await expect(libre).toContainText('Tanghin-Dassouri');
   await libre.click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
   await expect(page.locator('[data-role="zone-choisie"]')).toContainText('Tanghin-Dassouri');
 });

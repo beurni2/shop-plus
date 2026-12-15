@@ -207,7 +207,9 @@ describe('REFUS-NOMMÉS-1 — the reserve and order roads, walked', () => {
     expect(c.innerHTML).toContain('data-screen="C1"');
     presser(c, 'commander');
     expect(c.innerHTML).toContain('data-screen="C3"');
+    presser(c, 'quartier-ouvrir');
     presser(c, 'zone', { 'data-zone': 'Gounghin' });
+    presser(c, 'quartier-confirmer');
     taper(c, 'phone', '70 12 34 56');
     taper(c, 'repere', 'Face à la pharmacie du marché');
     presser(c, 'continuer-c3');

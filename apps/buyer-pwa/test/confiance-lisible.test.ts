@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CLIENTE_STYLES } from '../src/cliente/styles';
 import { VITRINE_STYLES } from '../src/vitrine/styles';
-import { renderC3 } from '../src/cliente/screens';
+import { renderC3, renderQuartierFeuille } from '../src/cliente/screens';
 import { renderListeSheet } from '../src/vitrine/render';
 
 /**
@@ -56,10 +56,18 @@ describe('F-56 — every control on the buyer flow is a ≥ 44px target', () => 
 
 describe('F-57 — names, alerts, focus', () => {
   it('C3\'s three inputs carry an accessible name that says what they are', () => {
+    // REDESIGN-R4 B29 — each field has a PERMANENT label tied to it (a real
+    // <label for>), so the name stays on screen while she types, and a
+    // helper line tied by aria-describedby.
     const html = renderC3(BASE);
-    expect(html).toMatch(/data-role="quartier-filtre" aria-label="Votre quartier"/);
-    expect(html).toMatch(/data-role="repere" aria-label="Le repère"/);
-    expect(html).toMatch(/data-role="phone" aria-label="Votre numéro, pour la livraison"/);
+    expect(html).toContain('<label class="cl-champ-label" id="cl-c3-quartier-label" for="cl-c3-quartier">Quartier</label>');
+    expect(html).toMatch(/id="cl-c3-quartier" data-action="quartier-ouvrir"/);
+    expect(html).toContain('<label class="cl-champ-label" for="cl-c3-repere">Repère</label>');
+    expect(html).toMatch(/id="cl-c3-repere" data-role="repere" aria-describedby="cl-c3-repere-aide"/);
+    expect(html).toContain('<label class="cl-champ-label" for="cl-c3-tel">Téléphone</label>');
+    expect(html).toMatch(/id="cl-c3-tel" data-role="phone" aria-describedby="cl-c3-tel-aide"/);
+    // The quartier sheet's search field is named the same way.
+    expect(renderQuartierFeuille({ candidat: null, filtre: '' })).toContain('<label class="cl-champ-label" for="cl-quartier-filtre">Rechercher un quartier</label>');
   });
 
   it('the two alert slots are live regions', () => {

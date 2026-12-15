@@ -793,7 +793,9 @@ test('PORTE-AUTRE-TELEPHONE-1 — paid at the door while signed in: the order jo
   });
   await page.locator('[data-action="commander"]').click();
   await page.locator('[data-screen="C3"]').waitFor();
+  await page.locator('[data-action="quartier-ouvrir"]').click();
   await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
   await page.locator('[data-role="repere"]').fill('Face à la pharmacie du marché');
   await page.locator('[data-action="continuer-c3"]').click();
   await page.locator('[data-screen="C4"]').waitFor({ timeout: 15_000 });
@@ -844,7 +846,9 @@ test('on the payment pages: her number is filled, « Mon compte » opens OVER th
   await page.locator('[data-action="commander"]').click();
   await page.locator('[data-screen="C3"]').waitFor();
   await expect(page.locator('[data-role="phone"]')).toHaveValue('70 12 34 56');
+  await page.locator('[data-action="quartier-ouvrir"]').click();
   await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
   await page.locator('[data-role="repere"]').fill('Face à la pharmacie du marché');
   // Her account, OVER the payment in progress.
   await bande(page).click();
@@ -884,7 +888,9 @@ test('on the payment pages: her number is filled, « Mon compte » opens OVER th
 async function jusquAuPaiement(page: Page): Promise<void> {
   await page.locator('[data-action="commander"]').click();
   await page.locator('[data-screen="C3"]').waitFor();
+  await page.locator('[data-action="quartier-ouvrir"]').click();
   await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
   await page.locator('[data-role="repere"]').fill('Face à la pharmacie du marché');
   await page.locator('[data-action="continuer-c3"]').click();
   await page.locator('[data-screen="C4"]').waitFor({ timeout: 15_000 });
@@ -1109,7 +1115,9 @@ test('a basket paid while signed in: her number is filled, and every article joi
   await page.locator('[data-action="commander"]').click();
   await page.locator('[data-screen="C3"]').waitFor();
   await expect(page.locator('[data-role="phone"]')).toHaveValue('70 12 34 56');
+  await page.locator('[data-action="quartier-ouvrir"]').click();
   await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
   await page.locator('[data-role="repere"]').fill('Face à la pharmacie du marché');
   await page.locator('[data-action="continuer-c3"]').click();
   await page.locator('[data-screen="C4"]').waitFor({ timeout: 15_000 });

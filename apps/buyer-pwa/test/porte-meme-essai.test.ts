@@ -263,7 +263,9 @@ describe('LA PORTE, MÊME ESSAI — the same attempt sends the same command; onl
 
     // C1 → … → « Payer » (mode B) → C6 → the tracking, the rider at her door
     presser(c, 'commander');
+    presser(c, 'quartier-ouvrir');
     presser(c, 'zone', { 'data-zone': 'Gounghin' });
+    presser(c, 'quartier-confirmer');
     taper(c, 'phone', '70 12 34 56');
     taper(c, 'repere', 'Face à la pharmacie du marché');
     presser(c, 'continuer-c3');
@@ -335,7 +337,9 @@ describe('LA PORTE, MÊME ESSAI — the same attempt sends the same command; onl
       }),
     );
     presser(c, 'commander');
+    presser(c, 'quartier-ouvrir');
     presser(c, 'zone', { 'data-zone': 'Gounghin' });
+    presser(c, 'quartier-confirmer');
     taper(c, 'phone', '70 12 34 56');
     taper(c, 'repere', 'Face à la pharmacie du marché');
     presser(c, 'continuer-c3');

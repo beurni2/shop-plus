@@ -1987,19 +1987,19 @@
  },
  {
   "key": "cl.refus.expired.titre",
-  "fr": "Ce prix a expiré.",
+  "fr": "Le prix doit être actualisé.",
   "register": "money",
   "screenClass": "status"
  },
  {
   "key": "cl.refus.expired.phrase",
-  "fr": "Un prix ne reste affiché qu’un moment. Rien n’a été payé.",
+  "fr": "Un prix ne reste valable qu’un moment. Rien n’a été payé.",
   "register": "money",
   "screenClass": "status"
  },
  {
   "key": "cl.refus.expired.libelle",
-  "fr": "Voir le prix à jour",
+  "fr": "Actualiser le prix",
   "register": "money",
   "screenClass": "label"
  },
@@ -2833,9 +2833,45 @@
  },
  {
   "key": "cl.c3.voix_titre",
-  "fr": "Enregistrer le repère",
+  "fr": "Ajouter une note vocale privée",
   "register": "neutral",
   "screenClass": "label"
+ },
+ {
+  "key": "cl.c3.voix_feuille_titre",
+  "fr": "Expliquer avec votre voix",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c3.voix_feuille_intro",
+  "fr": "Une note privée, pour aider à trouver votre porte.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "cl.c3.voix_enregistrer",
+  "fr": "Enregistrer votre repère",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c3.voix_garder",
+  "fr": "Garder cette note privée",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c3.voix_gardee_titre",
+  "fr": "Note vocale privée",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c3.voix_gardee_sous",
+  "fr": "Elle partira avec votre commande.",
+  "register": "neutral",
+  "screenClass": "status"
  },
  {
   "key": "cl.c3.voix_sous",
@@ -2845,7 +2881,7 @@
  },
  {
   "key": "cl.c3.voix_arreter",
-  "fr": "ARRÊTER",
+  "fr": "Arrêter",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -2857,7 +2893,7 @@
  },
  {
   "key": "cl.c3.voix_refaire",
-  "fr": "REFAIRE",
+  "fr": "Recommencer",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -2874,8 +2910,14 @@
   "screenClass": "status"
  },
  {
+  "key": "cl.c3.voix_refus_feuille",
+  "fr": "Le micro n’est pas disponible. Vous pouvez écrire votre repère sur la page.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
   "key": "cl.c3.geo_titre",
-  "fr": "Ajouter ma position",
+  "fr": "Ajouter une position GPS",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -2911,9 +2953,21 @@
  },
  {
   "key": "cl.c3.geo_refus",
-  "fr": "Position introuvable ici. Votre repère écrit suffit.",
+  "fr": "Vous pouvez indiquer votre quartier et un repère.",
   "register": "neutral",
   "screenClass": "status"
+ },
+ {
+  "key": "cl.c3.geo_refus_titre",
+  "fr": "Position non disponible.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "cl.c3.geo_reessayer",
+  "fr": "Réessayer",
+  "register": "neutral",
+  "screenClass": "label"
  },
  {
   "key": "cl.c3.carte_annuler",
@@ -2947,27 +3001,57 @@
  },
  {
   "key": "cl.c3.zone_changer",
-  "fr": "CHANGER",
+  "fr": "Changer",
   "register": "neutral",
   "screenClass": "label"
  },
  {
   "key": "cl.c3.quartier",
-  "fr": "Votre quartier",
+  "fr": "Quartier",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c3.quartier_aide",
+  "fr": "Choisissez dans la liste, ou écrivez le vôtre.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "cl.c3.quartier_choisir",
+  "fr": "Choisir votre quartier",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c3.quartier_confirmer",
+  "fr": "Confirmer ce quartier",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c3.feuille_annuler",
+  "fr": "Annuler",
   "register": "neutral",
   "screenClass": "label"
  },
  {
   "key": "cl.c3.quartier_chercher",
-  "fr": "Chercher votre quartier…",
+  "fr": "Rechercher un quartier",
   "register": "neutral",
   "screenClass": "label"
  },
  {
   "key": "cl.c3.repere",
-  "fr": "Le repère",
+  "fr": "Repère",
   "register": "neutral",
   "screenClass": "label"
+ },
+ {
+  "key": "cl.c3.repere_aide",
+  "fr": "Vos indications pour le livreur.",
+  "register": "neutral",
+  "screenClass": "instruction"
  },
  {
   "key": "cl.c3.repere_exemple",
@@ -2983,7 +3067,7 @@
  },
  {
   "key": "cl.c3.titre",
-  "fr": "Où livrer ?",
+  "fr": "Où vous livrer ?",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -2995,13 +3079,25 @@
  },
  {
   "key": "cl.c3.voix_overline",
-  "fr": "Ou dites-le de vive voix",
+  "fr": "Facultatif, pour aider le livreur",
   "register": "neutral",
   "screenClass": "label"
  },
  {
   "key": "cl.c3.numero",
-  "fr": "Votre numéro, pour la livraison",
+  "fr": "Téléphone",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c3.numero_aide",
+  "fr": "Seulement pour votre livraison.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "cl.c3.verifier_livraison",
+  "fr": "Vérifier la livraison",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -3067,7 +3163,43 @@
  },
  {
   "key": "cl.c4.titre",
-  "fr": "La livraison",
+  "fr": "Votre livraison",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c4.ligne_quartier",
+  "fr": "Quartier",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c4.ligne_repere",
+  "fr": "Repère",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c4.ligne_position",
+  "fr": "Position GPS",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c4.position_ajoutee",
+  "fr": "Ajoutée",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "cl.c4.repere_note",
+  "fr": "Note vocale privée",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c4.verifier_paiement",
+  "fr": "Vérifier le paiement",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -3084,20 +3216,8 @@
   "screenClass": "status"
  },
  {
-  "key": "cl.c4.position_gps",
-  "fr": "VOTRE POSITION GPS",
-  "register": "neutral",
-  "screenClass": "label"
- },
- {
-  "key": "cl.c4.point_exact",
-  "fr": "Le point exact va à l’équipe Séra et à votre livreur. Son appli de cartes peut s’en servir.",
-  "register": "neutral",
-  "screenClass": "status"
- },
- {
   "key": "cl.c4.modifier",
-  "fr": "MODIFIER",
+  "fr": "Modifier mon adresse",
   "register": "neutral",
   "screenClass": "label"
  },

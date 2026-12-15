@@ -286,13 +286,17 @@ describe('PRIVEE-APRES-CONFIRMATION — what the phone keeps of her, and for how
     expect(c.innerHTML).toContain('data-screen="C1"');
     presser(c, 'commander');
     expect(c.innerHTML).toContain('data-screen="C3"');
+    presser(c, 'quartier-ouvrir');
     presser(c, 'zone', { 'data-zone': 'Gounghin' });
+    presser(c, 'quartier-confirmer');
     taper(c, 'phone', PHONE);
     taper(c, 'repere', REPERE);
+    presser(c, 'voix-ouvrir');
     presser(c, 'voix-demarrer');
     await souffler();
     presser(c, 'voix-arreter');
     await souffler();
+    presser(c, 'voix-garder');
     aC3?.();
     presser(c, 'continuer-c3');
     await souffler();
@@ -389,8 +393,11 @@ describe('PRIVEE-APRES-CONFIRMATION — what the phone keeps of her, and for how
     const script: Script = { state: 'payment_pending', creates: [] };
     const { c } = monter(script);
     presser(c, 'commander');
+    presser(c, 'quartier-ouvrir');
     presser(c, 'zone', { 'data-zone': 'Gounghin' });
+    presser(c, 'quartier-confirmer');
     taper(c, 'phone', PHONE);
+    presser(c, 'voix-ouvrir');
     presser(c, 'voix-demarrer');
     await souffler();
     presser(c, 'voix-arreter');
@@ -401,6 +408,7 @@ describe('PRIVEE-APRES-CONFIRMATION — what the phone keeps of her, and for how
     expect(revoques, 'the first take is released when she records over it').toEqual(['blob:note-1']);
     presser(c, 'voix-arreter');
     await souffler();
+    presser(c, 'voix-garder');
     presser(c, 'continuer-c3');
     await souffler();
     presser(c, 'continuer-c4');

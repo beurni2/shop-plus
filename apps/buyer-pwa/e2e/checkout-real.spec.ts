@@ -272,7 +272,9 @@ async function askForPrice(page: Page, zone = 'Gounghin'): Promise<void> {
   await page.locator('[data-screen="C1"]').waitFor();
   await page.locator('[data-action="commander"]').click();
   await page.locator('[data-screen="C3"]').waitFor();
+  await page.locator('[data-action="quartier-ouvrir"]').click();
   await page.locator(`[data-action="zone"][data-zone="${zone}"]`).click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
   await page.locator('[data-role="repere"]').fill('Face à la pharmacie du marché');
   // BC-1b — her number for the dispatch contact; the CTA gates on it now.
   await page.locator('[data-role="phone"]').fill('70 12 34 56');
@@ -376,7 +378,7 @@ test('BLOCKER 5 · flow.ts horlogeDouteuse — a phone one hour fast still reach
   await page.locator('[data-action="payer"]').click();
   // the service is the authority on expiry, so the request must actually go out
   await expect.poll(() => wire.reserves.length, { timeout: 10_000 }).toBeGreaterThan(0);
-  expect(await stage(page)).not.toContain('Ce prix a expiré');
+  expect(await stage(page)).not.toContain('Le prix doit être actualisé');
 });
 
 test('BLOCKER 5b · flow.ts prixRafraichi — ONE automatic refresh, then she is told the price expired', async ({ page }) => {
@@ -397,7 +399,7 @@ test('BLOCKER 5b · flow.ts prixRafraichi — ONE automatic refresh, then she is
   // second tap: NO further silent refresh — she gets the honest card
   await page.locator('[data-screen="REFUS"]').waitFor({ timeout: 10_000 });
   expect(await page.locator('[data-screen="REFUS"]').getAttribute('data-motif')).toBe('expired');
-  expect(await stage(page)).toContain('Ce prix a expiré.');
+  expect(await stage(page)).toContain('Le prix doit être actualisé.');
   expect(wire.quotes.length, 'it refreshed again instead of telling her').toBe(quotesAfterFirst);
 });
 
@@ -960,15 +962,19 @@ test('REPERE-AUDIO-REEL · the REAL recorder — her note is captured by the pho
   await page.locator('[data-screen="C1"]').waitFor();
   await page.locator('[data-action="commander"]').click();
   await page.locator('[data-screen="C3"]').waitFor();
+  await page.locator('[data-action="quartier-ouvrir"]').click();
   await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
   await page.locator('[data-role="phone"]').fill('70 12 34 56');
   await page.locator('[data-role="repere"]').fill('Face à la pharmacie');
+  await page.locator('[data-action="voix-ouvrir"]').click();
   await page.locator('[data-action="voix-demarrer"]').click();
   // The permission resolved and the recording state is REAL before ARRÊTER exists.
   await page.locator('[data-action="voix-arreter"]').waitFor();
   await page.waitForTimeout(1_200); // let the fake microphone produce real bytes
   await page.locator('[data-action="voix-arreter"]').click();
   await page.locator('[data-role="voice-recorded"]').waitFor(); // the note EXISTS on the phone
+  await page.locator('[data-action="voix-garder"]').click();
   await page.locator('[data-action="continuer-c3"]').click();
   await toPayer(page, 'A');
   await page.locator('[data-action="payer"]').click();
@@ -983,6 +989,40 @@ test('REPERE-AUDIO-REEL · the REAL recorder — her note is captured by the pho
   expect(bytes.length).toBeGreaterThan(0);
   // Chromium's recorder emits WebM — the exact EBML head the media door sniffs.
   expect([...bytes.subarray(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
+});
+
+test('R4 B31/B34 · a landmark given by VOICE ONLY rides as her note and an empty written line — never a made-up landmark', async ({ page }) => {
+  // Found while building phase 8a: when she skipped the written repère and
+  // kept a voice note, the jump to « Votre livraison » filled the demo
+  // landmark in for her, and it rode her order to the rider.
+  const wire = await scriptService(page, { orderStates: ['payment_pending'] });
+  await page.goto(ENTRY);
+  await page.locator('[data-screen="C1"]').waitFor();
+  await page.locator('[data-action="commander"]').click();
+  await page.locator('[data-screen="C3"]').waitFor();
+  await page.locator('[data-action="quartier-ouvrir"]').click();
+  await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
+  await page.locator('[data-role="phone"]').fill('70 12 34 56');
+  await page.locator('[data-action="voix-ouvrir"]').click();
+  await page.locator('[data-action="voix-demarrer"]').click();
+  await page.locator('[data-action="voix-arreter"]').waitFor();
+  await page.waitForTimeout(1_200);
+  await page.locator('[data-action="voix-arreter"]').click();
+  await page.locator('[data-role="voice-recorded"]').waitFor();
+  await page.locator('[data-action="voix-garder"]').click();
+  await page.locator('[data-action="continuer-c3"]').click();
+
+  await page.locator('[data-screen="C4"]').waitFor({ timeout: 15_000 });
+  await expect(page.locator('[data-role="recap-repere"]')).toContainText('Note vocale privée');
+  await expect(page.locator('[data-role="recap-adresse"]')).not.toContainText('pharmacie');
+
+  await toPayer(page, 'A');
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-etat="attente-operateur"]').waitFor({ timeout: 10_000 });
+  const contact = wire.orders[0]!.body['contact'] as Record<string, unknown>;
+  expect(contact['repere']).toBe('');
+  expect(String(contact['audioB64'] ?? '').length).toBeGreaterThan(0);
 });
 
 /**
@@ -1003,7 +1043,10 @@ test('VOIX-ÉTAT-2 · her own note shows PAUSE and counts while it plays, then g
   await page.locator('[data-screen="C1"]').waitFor();
   await page.locator('[data-action="commander"]').click();
   await page.locator('[data-screen="C3"]').waitFor();
+  await page.locator('[data-action="quartier-ouvrir"]').click();
   await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
+  await page.locator('[data-action="voix-ouvrir"]').click();
   await page.locator('[data-action="voix-demarrer"]').click();
   await page.locator('[data-action="voix-arreter"]').waitFor();
   await page.waitForTimeout(2_200); // a note long enough for a second to tick
@@ -1049,7 +1092,9 @@ test('VOIX-ÉTAT-2 · C5 « Écouter la note » shows pause, counts, and stops w
   await page.locator('[data-screen="C1"]').waitFor();
   await page.locator('[data-action="commander"]').click();
   await page.locator('[data-screen="C3"]').waitFor();
+  await page.locator('[data-action="quartier-ouvrir"]').click();
   await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
   await page.locator('[data-role="phone"]').fill('70 12 34 56');
   await page.locator('[data-role="repere"]').fill('Face à la pharmacie');
   await page.locator('[data-action="continuer-c3"]').click();
@@ -2314,14 +2359,18 @@ test('REPERE-AUDIO-REEL · a LOST note gets its sentence — the diagnostic hole
   await page.locator('[data-screen="C1"]').waitFor();
   await page.locator('[data-action="commander"]').click();
   await page.locator('[data-screen="C3"]').waitFor();
+  await page.locator('[data-action="quartier-ouvrir"]').click();
   await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
   await page.locator('[data-role="phone"]').fill('70 12 34 56');
   await page.locator('[data-role="repere"]').fill('Face à la pharmacie');
+  await page.locator('[data-action="voix-ouvrir"]').click();
   await page.locator('[data-action="voix-demarrer"]').click();
   await page.locator('[data-action="voix-arreter"]').waitFor();
   await page.waitForTimeout(600);
   await page.locator('[data-action="voix-arreter"]').click();
   await page.locator('[data-role="voice-recorded"]').waitFor();
+  await page.locator('[data-action="voix-garder"]').click();
   await page.locator('[data-action="continuer-c3"]').click();
   await toPayer(page, 'A');
   await page.locator('[data-action="payer"]').click();
@@ -2400,7 +2449,11 @@ test('GEO-ACHAT-2 · the map asks, she answers — Annuler keeps nothing, Confir
   await page.locator('[data-action="geo-confirmer"]').click();
   await page.locator('[data-role="geo-done"]').waitFor();
 
+  await page.locator('[data-action="quartier-ouvrir"]').click();
+
   await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+
+  await page.locator('[data-action="quartier-confirmer"]').click();
   await page.locator('[data-role="repere"]').fill('Face à la pharmacie du marché');
   await page.locator('[data-role="phone"]').fill('70 12 34 56');
   await page.locator('[data-action="continuer-c3"]').click();
@@ -2417,34 +2470,41 @@ test('GEO-ACHAT-2 · the map asks, she answers — Annuler keeps nothing, Confir
   expect(contact['pin']).toEqual({ lat: 12.371532, lng: -1.519931, accuracy: 12 });
 });
 
-test('QUARTIER-CHOISI · picking folds the picker into one row; CHANGER reopens it with her chip pressed; the SECOND choice rides the wire', async ({ page }) => {
+test('QUARTIER-CHOISI · picking folds the field into one row; CHANGER reopens the sheet with her chip pressed; the SECOND choice rides the wire', async ({ page }) => {
   const wire = await scriptService(page, { orderStates: ['payment_pending'] });
   await page.goto(ENTRY);
   await page.locator('[data-screen="C1"]').waitFor();
   await page.locator('[data-action="commander"]').click();
   await page.locator('[data-screen="C3"]').waitFor();
 
-  // Untouched: the search field and the full cloud, no folded row.
-  await expect(page.locator('[data-role="quartier-filtre"]')).toBeVisible();
+  // Untouched: one labelled field that opens the list (B29), no folded row,
+  // and no list on the page itself (B30 is a sheet).
+  await expect(page.getByLabel('Quartier', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-action="quartier-ouvrir"]')).toBeVisible();
   await expect(page.locator('[data-role="zone-choisie"]')).toHaveCount(0);
+  await expect(page.locator('[data-role="quartier-chips"]')).toHaveCount(0);
 
-  // She picks — the section disappears, as ordered: one calm row with her
-  // quartier and CHANGER, no field, no cloud.
+  // She picks in the sheet and confirms — the field folds, as ordered: one
+  // calm row with her quartier and CHANGER, no field, no cloud.
+  await page.locator('[data-action="quartier-ouvrir"]').click();
   await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
+  await expect(page.locator('[data-role="feuille"]')).toHaveCount(0);
   await expect(page.locator('[data-role="zone-choisie"]')).toContainText('Gounghin');
   await expect(page.locator('[data-action="zone-changer"]')).toBeVisible();
   await expect(page.locator('[data-role="quartier-filtre"]')).toHaveCount(0);
   await expect(page.locator('[data-role="quartier-chips"]')).toHaveCount(0);
 
-  // CHANGER brings the picker back, her chip still pressed — the choice
+  // CHANGER brings the list back, her chip still pressed — the choice
   // already made is never lost while she looks for a better one.
   await page.locator('[data-action="zone-changer"]').click();
   await expect(page.locator('[data-role="quartier-filtre"]')).toBeVisible();
   await expect(page.locator('[data-action="zone"][data-zone="Gounghin"]')).toHaveClass(/cl-chip-on/);
-  await expect(page.locator('[data-role="zone-choisie"]')).toHaveCount(0);
+  await expect(page.locator('[data-action="zone"][data-zone="Gounghin"]')).toHaveAttribute('aria-pressed', 'true');
 
   // A second pick folds it again — and it is the SECOND choice that rides.
   await page.locator('[data-action="zone"][data-zone="Pissy"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
   await expect(page.locator('[data-role="zone-choisie"]')).toContainText('Pissy');
   await expect(page.locator('[data-role="quartier-filtre"]')).toHaveCount(0);
 
@@ -2572,8 +2632,10 @@ test('GEO-ACHAT-2 · the PHONE-ONLY road: confirmed position + number, no quarti
 
   // The récap says the truth — her position, never an invented « GOUNGHIN ».
   await page.locator('[data-role="recap-gps"]').waitFor();
-  await expect(page.locator('[data-role="recap-gps"]')).toContainText('VOTRE POSITION GPS');
-  await expect(page.locator('[data-screen="C4"]')).not.toContainText('GOUNGHIN');
+  await expect(page.locator('[data-role="recap-gps"]')).toContainText('Position GPS');
+  await expect(page.locator('[data-role="recap-gps"]')).toContainText('Ajoutée');
+  await expect(page.locator('[data-role="recap-quartier"]')).toHaveCount(0);
+  await expect(page.locator('[data-role="recap-adresse"]')).not.toContainText('Gounghin');
 
   await toPayer(page, 'A');
   await page.locator('[data-action="payer"]').click();
@@ -2609,7 +2671,11 @@ test('GEO-ACHAT-2 · ANNULER reaches the wire on C3 too: the create after « ce 
   await page.locator('[data-action="geo-carte-annuler"]').click();
   await page.locator('[data-action="geo-demander"]').waitFor();
 
+  await page.locator('[data-action="quartier-ouvrir"]').click();
+
   await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+
+  await page.locator('[data-action="quartier-confirmer"]').click();
   await page.locator('[data-role="repere"]').fill('Face à la pharmacie du marché');
   await page.locator('[data-role="phone"]').fill('70 12 34 56');
   await page.locator('[data-action="continuer-c3"]').click();
@@ -2644,11 +2710,16 @@ test('GEO-ACHAT-1 · a REFUSED position gates nothing — the honest face, the r
 
   await page.locator('[data-action="geo-demander"]').click();
   await page.locator('[data-role="geo-refus"]').waitFor({ timeout: 15_000 });
-  await expect(page.locator('[data-role="geo-refus"]')).toContainText('Votre repère écrit suffit.');
+  // B33 — the fact named, the written road offered, and a way to ask again.
+  await expect(page.locator('[data-role="geo-refus"]')).toContainText('Position non disponible.');
+  await expect(page.locator('[data-role="geo-refus"]')).toContainText('Vous pouvez indiquer votre quartier et un repère.');
+  await expect(page.locator('[data-role="geo-refus"] [data-action="geo-demander"]')).toHaveText('Réessayer');
 
   // The four questions end here: the tree stands, and she REACHES THE NEXT
   // STEP with her written address alone.
+  await page.locator('[data-action="quartier-ouvrir"]').click();
   await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
   await page.locator('[data-role="repere"]').fill('Face à la pharmacie du marché');
   await page.locator('[data-role="phone"]').fill('70 12 34 56');
   await page.locator('[data-action="continuer-c3"]').click();
@@ -2680,7 +2751,9 @@ test('GEO-ACHAT-1 · a fix landing AFTER she moved on is DROPPED — no pin with
   // She starts a capture, then leaves for the price without waiting for it.
   await page.locator('[data-action="geo-demander"]').click();
   await page.locator('[data-role="geo-cours"]').waitFor();
+  await page.locator('[data-action="quartier-ouvrir"]').click();
   await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
   await page.locator('[data-role="repere"]').fill('Face à la pharmacie du marché');
   await page.locator('[data-role="phone"]').fill('70 12 34 56');
   await page.locator('[data-action="continuer-c3"]').click();
@@ -2695,7 +2768,7 @@ test('GEO-ACHAT-1 · a fix landing AFTER she moved on is DROPPED — no pin with
 
   // Back on C3 the face is the QUIET OFFER — never a phantom search, never a
   // kept pin she was not shown. (C4 offers the retour twice — the round back
-  // and MODIFIER — one road, first affordance.)
+  // and « Modifier mon adresse » — one road, first affordance.)
   await page.locator('[data-action="retour-c3"]').first().click();
   await page.locator('[data-screen="C3"]').waitFor();
   await page.locator('[data-action="geo-demander"]').waitFor();

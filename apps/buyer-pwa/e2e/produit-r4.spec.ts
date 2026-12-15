@@ -121,7 +121,7 @@ test.describe('B08 — the product page', () => {
     const commander = c1.locator('[data-action="commander"]');
     await expect(commander).toBeEnabled();
     await commander.click();
-    // One size, so she goes straight to « Où livrer ? » (C2 only asks a choice).
+    // One size, so she goes straight to « Où vous livrer ? » (C2 only asks a choice).
     await expect(page.locator('[data-screen="C3"]')).toBeVisible();
     await expect(page.locator(C1)).toHaveCount(0);
     expect(errors).toEqual([]);
