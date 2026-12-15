@@ -17,10 +17,10 @@
     "baseline-check": "node scripts/baseline-check.mjs"
   },
   "dependencies": {
-    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#d14437542bb4bc3a77f34c2ff9af67fe69d3424f&path:packages/contracts",
-    "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#d14437542bb4bc3a77f34c2ff9af67fe69d3424f&path:packages/kernel-types",
-    "@platform/i18n": "git+https://github.com/beurni2/platform-contracts.git#d14437542bb4bc3a77f34c2ff9af67fe69d3424f&path:packages/i18n",
-    "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#d14437542bb4bc3a77f34c2ff9af67fe69d3424f&path:packages/ui-tokens",
+    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#be68d531541395770ad9d3aae867f32b97239ad2&path:packages/contracts",
+    "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#be68d531541395770ad9d3aae867f32b97239ad2&path:packages/kernel-types",
+    "@platform/i18n": "git+https://github.com/beurni2/platform-contracts.git#be68d531541395770ad9d3aae867f32b97239ad2&path:packages/i18n",
+    "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#be68d531541395770ad9d3aae867f32b97239ad2&path:packages/ui-tokens",
     "@shop-plus/commerce-core": "workspace:*"
   },
   "devDependencies": {

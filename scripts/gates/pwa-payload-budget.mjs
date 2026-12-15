@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
  * WO-4.4 / WO-7.2b — THE PWA BUDGET GATE (PERF-BUDGETS.md, quoted):
- *   "Initial PWA payload (buyer surface) | < 320 KB compressed" (Amendment
- *    1.1, founder-signed « 320 » 2026-08-31; 300 KB from D17 2026-07-10)
- *   "Buyer-page JS payload | ≤ 150 KB compressed (inside the 320 KB
+ *   "Initial PWA payload (buyer surface) | < 340 KB compressed" (Amendment
+ *    1.2, founder-signed « Raise it to 340 KB » 2026-12-15; 320 KB from
+ *    Amendment 1.1 2026-08-31; 300 KB from D17 2026-07-10)
+ *   "Buyer-page JS payload | ≤ 160 KB compressed (inside the 340 KB
  *    founder-signed total)"
- * Every web SURFACE is measured against the same 320 KB per-surface total, built
+ * Every web SURFACE is measured against the same 340 KB per-surface total, built
  * fresh so the measurement (and the Playwright harness that follows) serves
  * TODAY's bytes, never a stale dist. WO-7.2b adds the reseller media-kit surface
  * (`@shop-plus/reseller-kit`, the composeur) as its own line under the same
@@ -43,7 +44,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
 const ROOT = join(import.meta.dirname, '../..');
-const HARD_TOTAL_BYTES = 320 * 1024; // founder-signed, per surface (Amendment 1.1, « 320 », 2026-08-31)
+const HARD_TOTAL_BYTES = 340 * 1024; // founder-signed, per surface (Amendment 1.2, « Raise it to 340 KB », 2026-12-15)
 
 /**
  * Build a web surface fresh, then measure the gzip size of every byte the first
@@ -155,7 +156,7 @@ let failed = false;
 
 // The buyer surface — the founder-signed total AND the buyer-page JS sub-budget.
 const buyer = measureSurface({ name: 'buyer-pwa', pkg: '@shop-plus/buyer-pwa', dir: 'apps/buyer-pwa' });
-const JS_BUDGET_BYTES = 150 * 1024; // CTO-derived row, inside the buyer total
+const JS_BUDGET_BYTES = 160 * 1024; // CTO-derived row, inside the buyer total (Amendment 1.2)
 // Asserted on the WORST CASE a real buyer can be served: her first load plus
 // the ONE style chunk her seller chose. Never the sum of every style — she is
 // not sent nineteen headers she did not pick.
@@ -204,4 +205,4 @@ if (kit.worst >= HARD_TOTAL_BYTES) {
 }
 
 if (failed) process.exit(1);
-console.log('\nPWA payload budget OK (every surface under the 320 KB per-surface total)');
+console.log('\nPWA payload budget OK (every surface under the 340 KB per-surface total)');
