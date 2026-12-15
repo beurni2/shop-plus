@@ -23,8 +23,7 @@
  *      renders only when the buyer arrived from a product page; share then
  *      slides one notch over — exactly the contract's `shR3` / `shR5`.
  *
- * The trust-row labels are reproduced WORD FOR WORD from the catalog (§2.6);
- * Héritage is the one style whose third label is the short form.
+ * The trust-row labels are reproduced WORD FOR WORD from the catalog (§2.6).
  *
  * `'classique'` is NOT one of the five: it delegates to the existing hero+chips
  * and must stay byte-identical, so it is dispatched straight back to render.ts.
@@ -398,8 +397,9 @@ export function controls(v: Vals, style: string, ink: string): string {
      Archivo variable at 900 (its black cut); Cormorant Garamond → Georgia,
      Caveat → cursive stack, Fraunces → Georgia italic, Inter → Instrument
      Sans. Each stack keeps the handoff's own fallback order.
-   · The trust strip's third label is « Les meilleurs prix garantis »
-     VERBATIM (founder override 2026-07-30) — vit.cell_prix, unchanged.
+   · The trust strip's third label is vit.cell_prix, as the catalog says it
+     (« Prix clair » since his R4 card of 2026-12-14; the July « Les meilleurs
+     prix garantis » left with it).
    ═══════════════════════════════════════════════════════════════════════ */
 
 /* ═══════════════════════════════════════════════════════════════════════

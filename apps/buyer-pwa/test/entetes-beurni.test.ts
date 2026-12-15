@@ -141,10 +141,12 @@ describe('ENTETES-F — each unit renders her identity and the exact handoff str
       // bare (derived from the one catalog string), zone on its own line
       expect(html).toContain(t('vit.verifiee').replace(/\s*·\s*$/, ''));
       expect(html).toContain(t('vit.bienvenue')); // « Bienvenue »
-      // the three labels, word for word — the third is the founder's verbatim
+      // the three labels, word for word — the third « Prix clair » since his
+      // R4 card (2026-12-14); the July « Les meilleurs prix garantis » is gone
       expect(html).toContain(t('vit.chip_sera')); // « Livraison Séra vérifiée & scellée »
       expect(html).toContain(t('vit.chip_paiement')); // « Paiement protégé »
-      expect(html).toContain('Les meilleurs prix garantis');
+      expect(html).toContain(t('vit.cell_prix')); // « Prix clair »
+      expect(html).not.toContain('garantis');
       expect(html).toContain(t('vit.cell_sera_sub'));
       expect(html).toContain(t('vit.cell_paiement_sub'));
       expect(html).toContain(t('vit.cell_prix_sub'));
@@ -195,11 +197,11 @@ describe('ENTETES-F — the frozen honesty rules, per style, on executed output'
       // the fake-proof ban: nothing resembling the mockups' « +1,2k clientes »
       expect(html).not.toMatch(/clientes satisfaites/i);
       expect(html).not.toMatch(/1[,.]?2\s?k/i);
-      // strip markup + the platform's « 100% sécurisé » sub: no digit remains
-      const copy = visible(html).split(t('vit.cell_paiement_sub')).join(' ');
+      // strip markup: no digit remains (no trust label carries one since his R4 card)
+      const copy = visible(html);
       expect(copy).not.toMatch(/\d/);
       // negative control — the same extractor DOES find real history
-      const withHistory = visible(head(key, BASE, F1)).split(t('vit.cell_paiement_sub')).join(' ');
+      const withHistory = visible(head(key, BASE, F1));
       expect(withHistory).toMatch(/128/);
       expect(withHistory).not.toMatch(/4,9/);
     });

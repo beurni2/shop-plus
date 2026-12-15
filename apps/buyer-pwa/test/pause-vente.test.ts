@@ -171,6 +171,17 @@ describe('the pause card — her name, the sentence, the one ghost way out; a se
     expect(html).not.toContain('data-action="commander"');
     expect(html).not.toContain('data-role="vitrine-produit"');
   });
+
+  it('REDESIGN-R4 B06 — an order already placed goes on, and « Actualiser la boutique » asks again before the way out', () => {
+    for (const html of [renderVitrinePause('Chez Binta'), renderVitrinePause('Chez Binta', 'hors_ligne')]) {
+      expect(visible(html)).toContain('Si vous avez déjà payé une commande ici, elle continue.');
+      const actualiser = html.indexOf('data-action="reessayer"');
+      expect(actualiser).toBeGreaterThan(-1);
+      expect(html).toMatch(/data-action="reessayer">Actualiser la boutique</);
+      expect(actualiser).toBeLessThan(html.indexOf('data-action="decouvrir"'));
+      expect(html).not.toContain('data-action="commander"');
+    }
+  });
 });
 
 /* ────────────────────────── the cliente refusal ─────────────────────────── */

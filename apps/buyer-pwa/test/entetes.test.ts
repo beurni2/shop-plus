@@ -140,13 +140,9 @@ describe('ENTETES-A — every key renders her identity and the trust row word fo
       expect(html).toContain(t('vit.chip_paiement'));
       expect(html).toContain(t('vit.cell_paiement_sub'));
       expect(html).toContain(t('vit.cell_prix_sub'));
-      // …and Héritage is the ONE style carrying the short prix label
-      if (key === 'heritage') {
-        expect(html).toContain(t('vit.cell_prix_court')); // « Meilleurs prix garantis »
-        expect(html).not.toContain(t('vit.cell_prix')); // never the long form
-      } else {
-        expect(html).toContain(t('vit.cell_prix')); // « Les meilleurs prix garantis »
-      }
+      // PIN EVOLVED (REDESIGN-R4, his card 2026-12-14): « Prix clair » is short
+      // enough for every style, Héritage included — its short variant is gone.
+      expect(html).toContain(t('vit.cell_prix')); // « Prix clair »
     });
 
     it(`${key}: an ABSENT optional field is removed from the flow, with no reserved space`, () => {
@@ -199,16 +195,15 @@ describe('ENTETES-A — the frozen honesty rules hold, per style, on executed ou
       // Shop+ law 5 — and the visuals' « +1,2k clientes satisfaites » does not exist
       expect(html).not.toMatch(/clientes satisfaites/i);
       expect(html).not.toMatch(/1[,.]?2\s?k/i);
-      // THE REAL PROOF: strip the markup and the platform's own « 100% sécurisé »
-      // label, and NO DIGIT is left — a shop with no history shows no number.
-      const copy = visible(html).split(t('vit.cell_paiement_sub')).join(' ');
+      // THE REAL PROOF: strip the markup and NO DIGIT is left — a shop with no
+      // history shows no number. (The July « 100% sécurisé » subline used to be
+      // exempted here; since his R4 card no label carries a digit, so nothing is.)
+      const copy = visible(html);
       expect(copy).not.toMatch(/\d/);
       // NEGATIVE CONTROL — the same extractor on the SAME style with real
       // history DOES find her numbers. Without this line the assertion above
       // would pass just as happily on a broken extractor that always returns ''.
-      const withHistory = visible(head(key, WITH_COVER, REAL))
-        .split(t('vit.cell_paiement_sub'))
-        .join(' ');
+      const withHistory = visible(head(key, WITH_COVER, REAL));
       expect(withHistory).toMatch(/12/);
       expect(withHistory).not.toMatch(/4,8/);
     });

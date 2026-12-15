@@ -188,16 +188,23 @@ describe('the screens', () => {
     }
   });
 
-  it('the doors: create, sign in, and continuing without an account is a FULL button', () => {
+  it('the doors: create, sign in, and continuing without an account is the ONE filled button', () => {
     const html = renderPorte();
     for (const a of ['compte-vers-inscription', 'compte-vers-connexion', 'compte-invitee']) expect(html).toContain(`data-action="${a}"`);
-    // A <button>, full width (.porte-invitee), never a link or a small print.
-    expect(html).toMatch(/<button class="porte-invitee" type="button" data-action="compte-invitee">Continuer sans compte<\/button>/);
-    // Its order: ALL THREE doors before anything else she might scroll past
-    // (verifier BLOCKER: a guest road below the fold is an account wall) —
-    // the one primary, « Me connecter », « ou », the guest road — then the
-    // reasons, then the privacy line that holds for every road.
-    const ordre = ['compte-vers-inscription', 'compte-vers-connexion', 'porte-ou', 'compte-invitee', 'porte-atouts', 'compte-prive'].map((m) => html.indexOf(m));
+    // PIN EVOLVED (REDESIGN-R4 B02, was: « Créer mon compte » the primary and
+    // the guest road a quieter full-width button): the guest road is now the
+    // pack's principal task — the one primary — and the two account doors
+    // are equal outlined buttons. Never a link or a small print.
+    expect(html).toMatch(/<button class="primary-action" type="button" data-action="compte-invitee">Continuer sans compte<\/button>/);
+    expect(html).toMatch(/<button class="secondary-action" type="button" data-action="compte-vers-inscription">Créer mon compte<\/button>/);
+    expect(html).toMatch(/<button class="secondary-action" type="button" data-action="compte-vers-connexion">Me connecter<\/button>/);
+    expect(html).toContain('Vous pouvez acheter sans créer de compte.');
+    expect(html).not.toContain('porte-ou');
+    // Its order: the note that a guest can buy, then ALL THREE doors before
+    // anything else she might scroll past (verifier BLOCKER: a guest road
+    // below the fold is an account wall) — then the reasons, then the privacy
+    // line that holds for every road.
+    const ordre = ['porte-note', 'compte-vers-inscription', 'compte-vers-connexion', 'compte-invitee', 'porte-atouts', 'compte-prive'].map((m) => html.indexOf(m));
     expect(ordre.every((i) => i >= 0)).toBe(true);
     expect([...ordre].sort((a, b) => a - b)).toEqual(ordre);
   });
@@ -230,7 +237,7 @@ describe('the screens', () => {
     expect(shop).toContain('>Bienvenue sur Shop+</h2>');
     expect(shop.match(/Shop\+/g)).toHaveLength(1);
     // VERIFIEE-MERITEE-1 — a boutique whose first delivery earned the mention.
-    const elle = renderPorteTete({ nom: 'Chez Aïcha Mode', lieu: 'Gounghin, Ouagadougou', theme: 'foret', verifiee: true });
+    const elle = renderPorteTete({ nom: 'Chez Aïcha Mode', lieu: 'Gounghin, Ouagadougou', verifiee: true });
     expect(elle).toContain('data-etat="boutique"');
     expect(elle).toContain('>Bienvenue chez Aïcha Mode</h2>');
     expect(elle).toContain('>Vendeuse vérifiée · Gounghin, Ouagadougou</p>');
@@ -239,7 +246,7 @@ describe('the screens', () => {
     expect(elle.match(/<svg/g)).toHaveLength(1);
     // Her monogram is the first letter of the name she is greeted by.
     expect(elle).toMatch(/<span class="porte-avatar" data-role="porte-avatar" aria-hidden="true">A</);
-    const portrait = renderPorteTete({ nom: 'Awa', lieu: '', theme: 'indigo', portrait: 'https://media.example/a.jpg', cadrage: '40% 20%' });
+    const portrait = renderPorteTete({ nom: 'Awa', lieu: '', portrait: 'https://media.example/a.jpg', cadrage: '40% 20%' });
     expect(portrait).toContain('<img class="porte-avatar-img" src="https://media.example/a.jpg"');
     // Her portrait keeps the framing her boutique gives it.
     expect(portrait).toContain('style="object-position:40% 20%"');
@@ -375,7 +382,7 @@ describe('COMPTE-CLIENTE-2 — the screens', () => {
   });
 
   it('the doors greet her by her boutique, escaped', () => {
-    const html = renderPorte({ nom: 'Chez <Aïcha>', lieu: '"><img src=x>', theme: 'laterite', portrait: '"><script>' });
+    const html = renderPorte({ nom: 'Chez <Aïcha>', lieu: '"><img src=x>', portrait: '"><script>' });
     expect(html).toContain('Bienvenue chez &lt;Aïcha&gt;');
     expect(html).not.toContain('<img src=x>');
     expect(html).not.toContain('"><script>');

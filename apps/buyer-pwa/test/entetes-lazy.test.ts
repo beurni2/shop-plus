@@ -102,8 +102,8 @@ describe('ENTETES-G — a lazily-loaded style draws, and a missing one never bre
     expect(html).toContain('data-role="chip-nouvelle"');
     expect(html).not.toContain('data-role="reputation"');
     expect(html).not.toContain('data-role="chip-avis"');
-    // THE BAN IS ON CLAIMS ABOUT HER, NOT ON DIGITS. « 100% sécurisé » is a
-    // fixed trust label and says nothing about this seller; scoping the scan to
+    // THE BAN IS ON CLAIMS ABOUT HER, NOT ON DIGITS. A fixed trust label may
+    // carry a digit and says nothing about this seller; scoping the scan to
     // the identity block is what makes the assertion mean « no count of hers
     // reached the screen » instead of accidentally banning the copy.
     const ident = /data-role="vitrine-identity"[\s\S]*?(?=<div class="in-trust")/.exec(html)?.[0] ?? '';

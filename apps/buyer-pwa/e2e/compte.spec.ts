@@ -1083,9 +1083,9 @@ test('a basket paid while signed in: her number is filled, and every article joi
 });
 
 
-/* ═══ PORTE-BELLE — the doors wear her boutique (founder: « very beautiful, and more structured ») ═══ */
+/* ═══ PORTE-BELLE — the doors greet her boutique (founder: « very beautiful, and more structured »; R4 B02 order) ═══ */
 
-test('PORTE-BELLE — the doors wear her boutique: her monogram, « Vendeuse vérifiée · » her city, her habillage — then three true reasons and the doors in order', async ({ page }) => {
+test('PORTE-BELLE — the doors greet her boutique: her monogram, « Vendeuse vérifiée · » her city — then the guest note, the doors in order and three true reasons', async ({ page }) => {
   const livre = new Livre();
   const erreurs = await ouvrir(page, livre, '/?/v/aicha-4821', async () => {
     // VERIFIEE-MERITEE-1 — her first deliveries earned the mention (the count the Worker sends).
@@ -1096,11 +1096,16 @@ test('PORTE-BELLE — the doors wear her boutique: her monogram, « Vendeuse vé
   await expect(page.locator('[data-role="porte-avatar"]')).toHaveText('A');
   await expect(page.locator('[data-role="porte-verifiee"]')).toHaveText('Vendeuse vérifiée · Ouagadougou');
   await expect(page.locator('[data-role="compte-porte-titre"]')).toHaveText('Bienvenue chez Aïcha Mode');
-  // Her habillage reached the doors (the boutique's own theme key) — a state, not a colour.
-  await expect(page.locator('[data-screen="compte-porte"]')).toHaveClass(/vt-theme-foret/);
+  // PIN EVOLVED (REDESIGN-R4 B02, was: her habillage on the doors and
+  // « Créer mon compte » the primary): the doors are Shop+'s own account
+  // chrome — they no longer take her boutique's theme — and « Continuer sans
+  // compte » is the one primary, under the note that a guest can buy.
+  await expect(page.locator('[data-screen="compte-porte"]')).not.toHaveClass(/vt-theme-/);
+  await expect(page.locator('[data-role="porte-note"]')).toHaveText('Vous pouvez acheter sans créer de compte.');
   await expect(page.locator('.porte-atout')).toHaveCount(3);
-  // One primary, and every door pressable, in the order she reads them.
+  // One primary — the guest road — and every door pressable, in the order she reads them.
   await expect(page.locator('[data-screen="compte-porte"] .primary-action')).toHaveCount(1);
+  await expect(page.locator('[data-screen="compte-porte"] .primary-action')).toHaveAttribute('data-action', 'compte-invitee');
   for (const a of ['compte-vers-inscription', 'compte-vers-connexion', 'compte-invitee']) await expect(action(page, a)).toBeEnabled();
   await action(page, 'compte-invitee').click();
   await expect(boutique(page)).toContainText('Chez Aïcha Mode');

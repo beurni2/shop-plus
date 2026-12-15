@@ -296,7 +296,7 @@ for (const width of [360, 320] as const) {
         expect(decor, `${fixture}: decor taps`).toBe(true);
 
         // the three trust labels, word for word, visible
-        for (const label of ['Livraison Séra vérifiée & scellée', 'Paiement protégé', 'Les meilleurs prix garantis']) {
+        for (const label of ['Livraison Séra vérifiée & scellée', 'Paiement protégé', 'Prix clair']) {
           await expect(unit.getByText(label, { exact: true })).toBeVisible();
         }
 

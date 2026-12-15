@@ -92,7 +92,7 @@ test.describe('issue 1 — every product of a big boutique reaches the buyer', (
     expect(errors).toEqual([]);
   });
 
-  test('some articles not described just now: her page shows the others AND says so, with « Réessayer »', async ({ page }) => {
+  test('some articles not described just now: her page shows the others AND says so, with « Actualiser les produits »', async ({ page }) => {
     const lus: string[] = [];
     const errors = await service(page, () => ({ ...boutique(3), products: [produit(1), produit(2)], incomplet: true }), lus);
     await page.goto(`/?/v/${SLUG}`);
@@ -100,22 +100,87 @@ test.describe('issue 1 — every product of a big boutique reaches the buyer', (
     await expect.poll(async () => (await pidsAffiches(page)).length).toBe(2);
     const note = page.locator('[data-role="vitrine-incomplet"]');
     await expect(note).toBeVisible();
+    // REDESIGN-R4 B07 — the refresh says what it refreshes.
+    await expect(note.locator('[data-action="reessayer"]')).toHaveText('Actualiser les produits');
     const avant = lus.length;
     await note.locator('[data-action="reessayer"]').click();
     await expect.poll(() => lus.length).toBeGreaterThan(avant);
     expect(errors).toEqual([]);
   });
 
-  test('a supply outage on a stocked boutique says the articles cannot show right now — never « prépare sa boutique » — and « Réessayer » asks again', async ({ page }) => {
+  test('REDESIGN-R4 B07 — « Actualiser les produits » keeps what she sees while it asks; a failed ask leaves her page; a full answer brings the rest', async ({ page }) => {
+    const errors = await service(page, () => ({ ...boutique(3), products: [produit(1), produit(2)], incomplet: true }));
+    let lus = 0;
+    let suite: 'debut' | 'echec' | 'complet' = 'debut';
+    // Registered after the helper's route, so this one answers.
+    await page.route('**/api/s/**', async (route) => {
+      lus += 1;
+      if (suite === 'debut') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...boutique(3), products: [produit(1), produit(2)], incomplet: true }) });
+      } else if (suite === 'echec') {
+        await route.abort('internetdisconnected');
+      } else {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...boutique(3), products: [produit(1), produit(2), produit(3)] }) });
+      }
+    });
+    await page.goto(`/?/v/${SLUG}`);
+    const note = page.locator('[data-role="vitrine-incomplet"]');
+    await expect(note).toBeVisible();
+    await expect.poll(async () => (await pidsAffiches(page)).length).toBe(2);
+    // The ask fails: her two articles and the note are still there, never the offline card.
+    suite = 'echec';
+    let avant = lus;
+    await note.locator('[data-action="reessayer"]').click();
+    await expect.poll(() => lus).toBeGreaterThan(avant);
+    await expect(note.locator('[data-action="reessayer"]')).not.toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('.vt-root[data-etat="ready"]')).toBeVisible();
+    await expect(page.locator('.vt-root[data-etat="offline"]')).toHaveCount(0);
+    await expect.poll(async () => (await pidsAffiches(page)).length).toBe(2);
+    await expect(note).toBeVisible();
+    // The ask answers in full: the third article arrives and the note leaves.
+    suite = 'complet';
+    avant = lus;
+    await note.locator('[data-action="reessayer"]').click();
+    await expect.poll(() => lus).toBeGreaterThan(avant);
+    await expect.poll(async () => (await pidsAffiches(page)).length).toBe(3);
+    await expect(page.locator('[data-role="vitrine-incomplet"]')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('a supply outage on a stocked boutique says the articles cannot show right now — never the empty shop\'s words — and « Actualiser les produits » asks again', async ({ page }) => {
     const lus: string[] = [];
     const errors = await service(page, () => ({ ...boutique(3), products: [], incomplet: true }), lus);
     await page.goto(`/?/v/${SLUG}`);
     const carte = page.locator('[data-role="vitrine-indisponible"]');
     await expect(carte).toBeVisible();
-    await expect(page.locator('body')).not.toContainText('prépare sa boutique');
+    // PIN EVOLVED (REDESIGN-R4 B05, was: never « prépare sa boutique »): the
+    // empty shop now says « Aucun produit disponible » — a full shop never does.
+    await expect(page.locator('body')).not.toContainText('Aucun produit disponible');
+    await expect(page.locator('body')).not.toContainText('rien en vente');
     const avant = lus.length;
     await carte.locator('[data-action="reessayer"]').click();
     await expect.poll(() => lus.length).toBeGreaterThan(avant);
+    expect(errors).toEqual([]);
+  });
+
+  test('REDESIGN-R4 B05 — an empty shop says so plainly, and « Actualiser la boutique » brings her first article the moment it is there', async ({ page }) => {
+    const lus: string[] = [];
+    let articles = 0;
+    const errors = await service(page, (url) => repondre(articles, url), lus);
+    await page.goto(`/?/v/${SLUG}`);
+    const carte = page.locator('[data-role="vitrine-vide"]');
+    await expect(carte).toContainText('Aucun produit disponible pour le moment.');
+    await expect(page.locator('.vt-tile')).toHaveCount(0);
+    // She adds her first article; the buyer asks again from the same card.
+    articles = 1;
+    const actualiser = carte.locator('[data-action="reessayer"]');
+    await expect(actualiser).toHaveText('Actualiser la boutique');
+    const avant = lus.length;
+    await actualiser.click();
+    await expect.poll(() => lus.length).toBeGreaterThan(avant);
+    await expect(page.locator('.vt-root[data-etat="ready"]')).toBeVisible();
+    await expect.poll(async () => (await pidsAffiches(page)).length).toBe(1);
+    await expect(page.locator('[data-role="vitrine-vide"]')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 });
