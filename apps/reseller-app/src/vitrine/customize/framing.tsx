@@ -28,9 +28,11 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Modal, PanResponder, Pressable, ScrollView, Text, View, type LayoutChangeEvent, type TextStyle, type ViewStyle } from 'react-native';
-// R4 sizes — the sheet's card runs to the bottom edge; this keeps its last
-// button above Android's buttons bar (the app draws edge to edge).
-import { SafeAreaView } from 'react-native-safe-area-context';
+// R4 sizes — the card runs to the bottom edge, so its padding grows by the
+// phone's bottom bar (Android draws edge to edge, a Modal too). Read from the
+// app's root provider through context: a safe view INSIDE this see-through
+// Modal has no native provider above it and measures nothing while empty.
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../../i18n';
 import { focusOf, headerStyleOf, type PhotoFocus, type Storefront } from './storefront';
 import {
@@ -67,6 +69,7 @@ export interface FramingSheetProps {
 }
 
 export function FramingSheet({ visible, kind, sf, onSave, onClose }: FramingSheetProps) {
+  const basSur = useSafeAreaInsets().bottom;
   const style = headerStyleOf(sf);
   const part = kind === 'cover' ? sf.cover : sf.avatar;
   const url = typeof part.url === 'string' && part.url !== '' ? part.url : undefined;
@@ -165,7 +168,7 @@ export function FramingSheet({ visible, kind, sf, onSave, onClose }: FramingShee
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={S.vSheetBackdrop} onPress={onClose} accessibilityLabel={t('k.retour')}>
-        <Pressable style={S.vSheetCard} onPress={() => undefined} accessibilityViewIsModal>
+        <Pressable style={[S.vSheetCard, { paddingBottom: K_RAW_STYLES.vSheetCard.paddingBottom + basSur }]} onPress={() => undefined} accessibilityViewIsModal>
           <View style={S.vSheetHandle} />
           {/* The move buttons made the sheet taller than a small phone; it
               scrolls, as the voice sheet does, so « Valider » is never cut off. */}
@@ -218,8 +221,6 @@ export function FramingSheet({ visible, kind, sf, onSave, onClose }: FramingShee
               {saved !== undefined && <GhostButton label={t('k.cadrage.reinitialiser')} onPress={() => onSave(kind, null)} />}
             </View>
           </ScrollView>
-          {/* R4 sizes — grows by the phone's bottom bar, inside the card's fill. */}
-          <SafeAreaView edges={['bottom']} />
         </Pressable>
       </Pressable>
     </Modal>

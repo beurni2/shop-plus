@@ -69,30 +69,52 @@ describe('R4 sizes — the app keeps clear of the phone bars (Android is edge to
     expect(kit).toMatch(/const BORD_BAS = \['bottom'\] as const;/);
   });
 
-  it('every full-screen sheet sits in the library\'s view; every bottom sheet grows by the bottom bar', () => {
+  it('every full-screen sheet sits in the library\'s view; every see-through bottom sheet pads its card by the bottom bar', () => {
     let pleinEcran = 0;
     let fond = 0;
     for (const f of fichiers) {
       const src = read(f.replace(appDir + '/', ''));
-      const opaques = (src.match(/<Modal\b[^>]*transparent=\{false\}/g) ?? []).length;
-      const transparents = (src.match(/<Modal\b[^>]*\btransparent\s/g) ?? []).length;
-      if (opaques + transparents === 0) continue;
+      // EVERY <Modal> opening is classified — none may pass unread (verifier
+      // MINOR, handled once). React Native's default is NOT transparent.
+      const ouvertures = [...src.matchAll(/<Modal\b([^\n]*)$/gm)].map((m) => m[1] ?? '');
+      if (ouvertures.length === 0) continue;
       const rel = f.replace(appDir, '.');
-      expect(src, `${rel} opens a sheet: it must import the library's view`).toMatch(LIB);
-      // One page view per opaque sheet (a dialogue or a page), counted — a new
-      // sheet without one fails here, not on his phone.
-      const pages = (src.match(/<SafeAreaView style=\{S\.\w+\}>/g) ?? []).length;
-      expect(pages, `${rel}: ${opaques} full-screen sheet(s), ${pages} safe page view(s)`).toBe(opaques);
-      // One bottom spacer per transparent sheet: its card's fill runs to the
-      // edge and its last button stays above the bar.
-      const cales = (src.match(/<SafeAreaView edges=\{\['bottom'\]\} \/>/g) ?? []).length;
-      expect(cales, `${rel}: ${transparents} bottom sheet(s), ${cales} spacer(s)`).toBe(transparents);
+      let opaques = 0;
+      let transparents = 0;
+      for (const o of ouvertures) {
+        if (/\btransparent=\{false\}/.test(o) || !/\btransparent\b/.test(o)) opaques += 1;
+        else if (/\btransparent(?:=\{true\})?(?=[\s>])/.test(o)) transparents += 1;
+        else throw new Error(`${rel}: a Modal this sweep cannot classify: ${o}`);
+      }
+      if (opaques > 0) {
+        expect(src, `${rel} opens a full-screen sheet: it must import the library's view`).toMatch(LIB);
+        // One page view per full-screen sheet (a dialogue or a page), counted —
+        // a new sheet without one fails here, not on his phone.
+        const pages = (src.match(/<SafeAreaView style=\{S\.\w+\}>/g) ?? []).length;
+        expect(pages, `${rel}: ${opaques} full-screen sheet(s), ${pages} safe page view(s)`).toBe(opaques);
+      }
+      if (transparents > 0) {
+        // A see-through sheet's card runs to the bottom edge: its padding grows
+        // by the bottom bar, read from the root provider. (An empty safe view
+        // inside such a Modal measures nothing on a phone — the verifier's
+        // BLOCKER, read from the library's own source.)
+        expect(src, `${rel}`).toMatch(/const basSur = useSafeAreaInsets\(\)\.bottom;/);
+        const cartes = (src.match(/\{ paddingBottom: (?:K_RAW_STYLES|S)\.vSheetCard\.paddingBottom \+ basSur \}/g) ?? []).length;
+        expect(cartes, `${rel}: ${transparents} bottom sheet(s), ${cartes} padded card(s)`).toBe(transparents);
+        expect(src, `${rel}: no empty safe view left as a spacer`).not.toMatch(/<SafeAreaView edges=\{\['bottom'\]\} \/>/);
+      }
       pleinEcran += opaques;
       fond += transparents;
     }
     // Read from the tree, so the sweep cannot pass by finding nothing.
     expect(pleinEcran).toBe(9);
     expect(fond).toBe(3);
+  });
+
+  it('the toast rises with the tab bar, so it never sits over the tabs', () => {
+    const app = read('App.tsx');
+    expect(app).toMatch(/const basSur = useSafeAreaInsets\(\)\.bottom;/);
+    expect(app).toContain('<View style={[styles.toast, { bottom: styles.toast.bottom + basSur }]} pointerEvents="none">');
   });
 });
 
@@ -120,6 +142,8 @@ describe('R4 sizes — the keyboard, the cut amounts, the short phone', () => {
     expect(app).not.toMatch(/homeSaleTitle\} numberOfLines/);
     const kit = read('src/ui/kit.tsx');
     expect(kit).toContain('<Text style={onAccent === true ? styles.amountHeroAccent : styles.amountHero} numberOfLines={1} adjustsFontSizeToFit>{amount}</Text>');
+    // The tile's base price: one unbreakable figure in a half tile — fitted too.
+    expect(app).toContain('<Text style={styles.oppTileBase} numberOfLines={1} adjustsFontSizeToFit>{formatFcfa(item.basePrice)}</Text>');
   });
 
   it('the base price drops under its label in a narrow tile instead of running out of it', () => {
@@ -136,6 +160,10 @@ describe('R4 sizes — the keyboard, the cut amounts, the short phone', () => {
     // The button is the card's LAST control, under the stage: if the stage
     // cannot shrink, the 86 % ceiling cuts the button, not the picture.
     const sheet = read('src/vitrine/customize/entete-sheet.tsx');
-    expect(sheet.indexOf("t('k.entete.appliquer')")).toBeGreaterThan(sheet.indexOf('style={S.entScene}'));
+    const scenePos = sheet.indexOf('style={S.entScene}');
+    const boutonPos = sheet.indexOf("t('k.entete.appliquer')");
+    expect(scenePos, 'the stage must be found').toBeGreaterThan(-1);
+    expect(boutonPos, 'the button must be found').toBeGreaterThan(-1);
+    expect(boutonPos).toBeGreaterThan(scenePos);
   });
 });

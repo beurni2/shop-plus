@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Modal, PanResponder, Pressable, Text, View } from 'react-native';
-// R4 sizes — the sheet's card runs to the bottom edge; this keeps its last
-// button above Android's buttons bar (the app draws edge to edge).
-import { SafeAreaView } from 'react-native-safe-area-context';
+// R4 sizes — the card runs to the bottom edge, so its padding grows by the
+// phone's bottom bar (Android draws edge to edge, a Modal too). Read from the
+// app's root provider through context: a safe view INSIDE this see-through
+// Modal has no native provider above it and measures nothing while empty.
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../../i18n';
 import { apercuEnteteUrl } from '../../qr/identity';
 import { K_RAW_STYLES as S } from './k-styles';
@@ -106,6 +108,7 @@ export function EnteteApercuSheet({
   readonly onApply: (key: HeaderStyleKey) => void;
   readonly onClose: () => void;
 }): React.ReactElement | null {
+  const basSur = useSafeAreaInsets().bottom;
   // `chargement` while the page paints, `echec` when it cannot be reached.
   // A WebView that fails renders a BLANK WHITE BOX by default, which on this
   // screen reads as « your header is empty » — a lie about her shop caused by
@@ -169,7 +172,7 @@ export function EnteteApercuSheet({
             it would have sat between the drag zone and the card and eaten the
             gesture. */}
         <Animated.View
-          style={[S.vSheetCard, { transform: [{ translateY: glisse }] }]}
+          style={[S.vSheetCard, { paddingBottom: S.vSheetCard.paddingBottom + basSur }, { transform: [{ translateY: glisse }] }]}
           accessibilityViewIsModal
           onStartShouldSetResponder={() => true}
         >
@@ -269,8 +272,6 @@ export function EnteteApercuSheet({
           >
             <Text style={S.ctaText}>{t('k.entete.appliquer')}</Text>
           </Pressable>
-          {/* R4 sizes — grows by the phone's bottom bar, inside the card's fill. */}
-          <SafeAreaView edges={['bottom']} />
         </Animated.View>
       </Pressable>
     </Modal>

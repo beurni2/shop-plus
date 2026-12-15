@@ -5,7 +5,7 @@ import { AppState, FlatList, Image, KeyboardAvoidingView, Linking, Platform, Pre
 // R4 sizes (founder's card 2026-12-15 « Yes, add it »): React Native's own
 // SafeAreaView pads on iOS only. Android draws edge to edge, so the app sat
 // under the status bar and the buttons bar. This one pads on both.
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File } from 'expo-file-system';
 import { type as t2, radius } from '@platform/ui-tokens';
 import { sharedColour, shopColour } from './src/ui/couleurs';
@@ -371,7 +371,10 @@ export const OppTile = memo(function OppTile({ item, net, deja, attente, actif, 
         <Text style={styles.oppNet}>{tf('opportunity.gagnez', { amount: formatFcfa(net) })}</Text>
         <View style={styles.margeHeadRow}>
           <Overline>{t('fiche.prix_base')}</Overline>
-          <Text style={styles.oppTileBase}>{formatFcfa(item.basePrice)}</Text>
+          {/* R4 sizes — the figure is one unbreakable word (its spaces do not
+              break); in a half tile at a large text size it split mid-number.
+              It shrinks to fit its line instead, like the gains hero. */}
+          <Text style={styles.oppTileBase} numberOfLines={1} adjustsFontSizeToFit>{formatFcfa(item.basePrice)}</Text>
         </View>
         {/* THE SOURCE MARK (founder ruling) — a PROVENANCE mark, not a
             location: boutik strips zone deliberately (supplier-
@@ -891,6 +894,10 @@ function AppSession({ fin, pile, onFin }: {
   // on his phone, and painting before the faces land measures every line in the
   // fallback face. The gate itself sits just above the return, after every hook.
   const [facesPretes, faceErreur] = useFonts(FONTS_TO_LOAD);
+  // R4 sizes — the toast floats above the tab bar, and the tab bar now grows
+  // by the phone's bottom bar: without this, on Android the toast sat over the
+  // tab labels.
+  const basSur = useSafeAreaInsets().bottom;
   /**
    * THE WAIT IS BOUNDED, and this number is a CEILING, never a measurement:
    * ruling ① of 2026-07-12 says no device millisecond is ever invented and his
@@ -5110,7 +5117,7 @@ function AppSession({ fin, pile, onFin }: {
       {/* the toast — the toggle/add confirmations (auto-clears); pointerEvents none
           so it never eats a tap. Honest, brief, above the chrome. */}
       {toast !== null && (
-        <View style={styles.toast} pointerEvents="none">
+        <View style={[styles.toast, { bottom: styles.toast.bottom + basSur }]} pointerEvents="none">
           <Text style={styles.toastText}>{toast}</Text>
         </View>
       )}
