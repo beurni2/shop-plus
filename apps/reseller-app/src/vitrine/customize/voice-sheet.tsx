@@ -13,6 +13,11 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle, type ViewStyle } from 'react-native';
+// R4 sizes — the card runs to the bottom edge, so its padding grows by the
+// phone's bottom bar (Android draws edge to edge, a Modal too). Read from the
+// app's root provider through context: a safe view INSIDE this see-through
+// Modal has no native provider above it and measures nothing while empty.
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { t, tf } from '../../i18n';
 import { sharedColour, shopColour } from '../../ui/couleurs';
@@ -591,6 +596,7 @@ export function VoiceNoteSheet({
   onClose: () => void;
 }): React.ReactElement {
   const visible = product !== null;
+  const basSur = useSafeAreaInsets().bottom;
   const close = (): void => {
     if (product) {
       // Don't strand a live recording behind a closed sheet.
@@ -607,7 +613,7 @@ export function VoiceNoteSheet({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
       <Pressable style={S.vSheetBackdrop} onPress={close} accessibilityLabel={t('k.voix.fermer')}>
-        <Pressable style={S.vSheetCard} onPress={() => undefined} accessibilityViewIsModal>
+        <Pressable style={[S.vSheetCard, { paddingBottom: K_RAW_STYLES.vSheetCard.paddingBottom + basSur }]} onPress={() => undefined} accessibilityViewIsModal>
           <View style={S.vSheetHandle} />
           {product && (
             <ScrollView contentContainerStyle={{ gap: 14 }} showsVerticalScrollIndicator={false}>

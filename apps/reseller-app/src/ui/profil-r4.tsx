@@ -24,6 +24,9 @@
  * has no veil colour of its own.
  */
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+// R4 sizes — this full-screen sheet keeps clear of the phone's bars: React
+// Native's own SafeAreaView pads iOS only, and Android draws edge to edge.
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { type as t2, radius } from '@platform/ui-tokens';
 import { spacing, touch } from '@platform/ui-tokens/legacy';
 import { sharedColour, shopColour } from './couleurs';
@@ -180,7 +183,7 @@ export function ConfirmAbandon({
 }) {
   return (
     <Modal visible={action !== null} transparent={false} animationType="slide" onRequestClose={onGarder}>
-      <View style={S.voile}>
+      <SafeAreaView style={S.voile}>
         <Card style={S.dialogue}>
           <Text style={S.titre}>{t('envois.abandon_titre')}</Text>
           {action !== null ? <Text style={S.action}>{action}</Text> : null}
@@ -191,7 +194,7 @@ export function ConfirmAbandon({
             <GhostButton label={t('envois.abandon_garder')} onPress={onGarder} />
           </View>
         </Card>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }
@@ -210,7 +213,7 @@ export function ConfirmDeconnexion({
 }) {
   return (
     <Modal visible={ouverte} transparent={false} animationType="slide" onRequestClose={onRester}>
-      <View style={S.voile}>
+      <SafeAreaView style={S.voile}>
         <Card style={S.dialogue}>
           <Text style={S.titre}>{t('deconnexion.titre')}</Text>
           <Text style={S.texte}>{t('deconnexion.session')}</Text>
@@ -222,7 +225,7 @@ export function ConfirmDeconnexion({
             <SecondaryButton label={t('deconnexion.rester')} onPress={onRester} />
           </View>
         </Card>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }

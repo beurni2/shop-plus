@@ -1,4 +1,7 @@
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+// R4 sizes — this full-screen sheet keeps clear of the phone's bars: React
+// Native's own SafeAreaView pads iOS only, and Android draws edge to edge.
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { type as t2, radius } from '@platform/ui-tokens';
 import { spacing, touch, interaction } from '@platform/ui-tokens/legacy';
 import { sharedColour, shopColour } from '../ui/couleurs';
@@ -54,7 +57,7 @@ export function FeuilleProduits({
 }): React.ReactElement {
   return (
     <Modal visible={ouverte} transparent={false} animationType="slide" onRequestClose={onRetour}>
-      <View style={S.page}>
+      <SafeAreaView style={S.page}>
         <ScrollView contentContainerStyle={S.corps} showsVerticalScrollIndicator={false}>
           <Text style={S.titre}>{t('partager.choisir_titre')}</Text>
           {produits.length > 0 ? (
@@ -96,7 +99,7 @@ export function FeuilleProduits({
         <View style={S.actions}>
           <GhostButton label={t('nav.retour')} onPress={onRetour} />
         </View>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }

@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+// R4 sizes — this full-screen sheet keeps clear of the phone's bars: React
+// Native's own SafeAreaView pads iOS only, and Android draws edge to edge.
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { type as t2, radius } from '@platform/ui-tokens';
 import { spacing, touch, interaction } from '@platform/ui-tokens/legacy';
 import { sharedColour, shopColour } from './couleurs';
@@ -81,7 +84,7 @@ function Corps({
   const [rayon, setRayon] = useState<string | null>(ouverte.rayon);
   const [filtres, setFiltres] = useState<FiltresOpp>(ouverte.filtres);
   return (
-    <View style={S.page}>
+    <SafeAreaView style={S.page}>
       <ScrollView contentContainerStyle={S.corps} showsVerticalScrollIndicator={false}>
         <Text style={S.titre}>{t('filtres.titre')}</Text>
         {rayons.length > 0 && (
@@ -129,7 +132,7 @@ function Corps({
         />
         <GhostButton label={t('marge.annuler')} onPress={onAnnuler} />
       </View>
-    </View>
+    </SafeAreaView>
   );
 }
 

@@ -1,7 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { AppState, FlatList, Image, KeyboardAvoidingView, Linking, Platform, Pressable, SafeAreaView, ScrollView, Share, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
+import { AppState, FlatList, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
+// R4 sizes (founder's card 2026-12-15 « Yes, add it »): React Native's own
+// SafeAreaView pads on iOS only. Android draws edge to edge, so the app sat
+// under the status bar and the buttons bar. This one pads on both.
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File } from 'expo-file-system';
 import { type as t2, radius } from '@platform/ui-tokens';
 import { sharedColour, shopColour } from './src/ui/couleurs';
@@ -140,6 +144,14 @@ const navColor = (active: boolean): string => (active ? shopColour.deep : shared
 // REDESIGN-R4 R49/R53 — « Mes ventes » and « Mes gains » are the two views of
 // one dock tab: each is a hub, and the switch on top jumps between them.
 const HUBS: readonly Screen[] = ['accueil', 'opportunites', 'vitrine', 'ventes', 'gains', 'profil'];
+/**
+ * R4 sizes — which edges of the phone the shell keeps clear. On a hub the
+ * bottom edge is the TAB BAR's: it pads itself (kit.tsx), so its own fill runs
+ * under Android's buttons bar instead of a strip of ground below it. Every
+ * other screen has no bar there, so the shell keeps the bottom clear itself.
+ */
+const BORDS_SANS_BAS = ['top', 'left', 'right'] as const;
+const BORDS_TOUS = ['top', 'left', 'right', 'bottom'] as const;
 
 /** Screens whose frame renders a big 28/800 title IN-CONTENT (planche) — the
  * chrome header title is suppressed for these so it isn't a duplicate. */
@@ -359,7 +371,10 @@ export const OppTile = memo(function OppTile({ item, net, deja, attente, actif, 
         <Text style={styles.oppNet}>{tf('opportunity.gagnez', { amount: formatFcfa(net) })}</Text>
         <View style={styles.margeHeadRow}>
           <Overline>{t('fiche.prix_base')}</Overline>
-          <Text style={styles.oppTileBase}>{formatFcfa(item.basePrice)}</Text>
+          {/* R4 sizes — the figure is one unbreakable word (its spaces do not
+              break); in a half tile at a large text size it split mid-number.
+              It shrinks to fit its line instead, like the gains hero. */}
+          <Text style={styles.oppTileBase} numberOfLines={1} adjustsFontSizeToFit>{formatFcfa(item.basePrice)}</Text>
         </View>
         {/* THE SOURCE MARK (founder ruling) — a PROVENANCE mark, not a
             location: boutik strips zone deliberately (supplier-
@@ -862,7 +877,11 @@ export default function App() {
     (fin: FinDeSession, pile: Screen[] | null) => setSession((s) => ({ n: s.n + 1, fin, pile })),
     [],
   );
-  return <AppSession key={session.n} fin={session.fin} pile={session.pile} onFin={finirSessionApp} />;
+  return (
+    <SafeAreaProvider>
+      <AppSession key={session.n} fin={session.fin} pile={session.pile} onFin={finirSessionApp} />
+    </SafeAreaProvider>
+  );
 }
 
 function AppSession({ fin, pile, onFin }: {
@@ -875,6 +894,10 @@ function AppSession({ fin, pile, onFin }: {
   // on his phone, and painting before the faces land measures every line in the
   // fallback face. The gate itself sits just above the return, after every hook.
   const [facesPretes, faceErreur] = useFonts(FONTS_TO_LOAD);
+  // R4 sizes — the toast floats above the tab bar, and the tab bar now grows
+  // by the phone's bottom bar: without this, on Android the toast sat over the
+  // tab labels.
+  const basSur = useSafeAreaInsets().bottom;
   /**
    * THE WAIT IS BOUNDED, and this number is a CEILING, never a measurement:
    * ruling ① of 2026-07-12 says no device millisecond is ever invented and his
@@ -3122,6 +3145,12 @@ function AppSession({ fin, pile, onFin }: {
       <SafeAreaView style={styles.screen}>
         <StatusBar style="dark" />
         <WaxBand />
+        {/* R4 sizes — the account and admission forms sat OUTSIDE any view
+            that yields to the keyboard: on Android the keypad covered the
+            fields and the button under them. Same one-mechanism-per-platform
+            rule as the shell below (CLAVIER-MARGE): this view's `height` on
+            Android, the scroll's own keyboard insets on iOS. */}
+        <KeyboardAvoidingView style={styles.content} behavior={Platform.OS === 'ios' ? undefined : 'height'}>
         {acces.kind === 'lecture' ? (
           <View style={styles.accesEcran} />
         ) : acces.kind === 'ouvert' && compte !== null && compte !== undefined ? (
@@ -3284,6 +3313,7 @@ function AppSession({ fin, pile, onFin }: {
             onCompte={(c, session) => { void adopterCompte(c, session); }}
           />
         )}
+        </KeyboardAvoidingView>
       </SafeAreaView>
     );
   }
@@ -3342,7 +3372,7 @@ function AppSession({ fin, pile, onFin }: {
      * very token the product tiles on this screen are filled with. No colour
      * is typed here: the scan below this file forbids a literal, and rightly.
      */
-    <SafeAreaView style={[styles.screen, surOpportunites && styles.screenBlanc]}>
+    <SafeAreaView edges={HUBS.includes(screen) ? BORDS_SANS_BAS : BORDS_TOUS} style={[styles.screen, surOpportunites && styles.screenBlanc]}>
       {/* EXPO-57-1: `backgroundColor` left expo-status-bar at SDK 56 — Android
           is edge-to-edge, so the bar's ground IS this SafeAreaView's own fill
           (`styles.screen` / `screenBlanc`). The SDK-54 restore (WO-4.0d-prep
@@ -3513,7 +3543,9 @@ function AppSession({ fin, pile, onFin }: {
                           <View style={styles.artTileStripe} />
                         </View>
                         <View style={styles.homeSaleBody}>
-                          <Text style={styles.homeSaleTitle} numberOfLines={1}>
+                          {/* R4 sizes — no line cap: at a large text size the
+                              cap cut her net to « Net : 125 0… ». It wraps. */}
+                          <Text style={styles.homeSaleTitle}>
                             {tf('ventes.net_ligne', { amount: formatFcfa(ligne.netFcfa) })}
                           </Text>
                           <StatusChip tone="ink" label={t(ligne.etatKey)} />
@@ -5085,7 +5117,7 @@ function AppSession({ fin, pile, onFin }: {
       {/* the toast — the toggle/add confirmations (auto-clears); pointerEvents none
           so it never eats a tap. Honest, brief, above the chrome. */}
       {toast !== null && (
-        <View style={styles.toast} pointerEvents="none">
+        <View style={[styles.toast, { bottom: styles.toast.bottom + basSur }]} pointerEvents="none">
           <Text style={styles.toastText}>{toast}</Text>
         </View>
       )}
@@ -5676,7 +5708,10 @@ const styles = StyleSheet.create({
   ficheTitle: { color: sharedColour.ink, fontFamily: DISPLAY_FAMILY, fontSize: t2.scale.cardMoney.size, fontWeight: w(t2.scale.screen.wght) },
   ficheIdentity: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size) },
   margeCard: { gap: spacing.xs },
-  margeHeadRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  // R4 sizes — wraps: in a half-width tile on a 320 px phone, « PRIX DE BASE »
+  // and a seven-figure price do not fit on one line, and the price was cut by
+  // the card's edge. The price drops under its label instead.
+  margeHeadRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs },
   margeAmount: { color: shopColour.deep, fontFamily: DISPLAY_FAMILY, fontSize: rmax(t2.scale.view.size), fontWeight: w(t2.scale.cardMoney.wght), fontVariant: ['tabular-nums'] },
   margeDivider: { height: interaction.hairline.medium, backgroundColor: sharedColour.hairlineStrong, marginVertical: spacing.xs },
   margeLine: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
@@ -6060,7 +6095,7 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', onEnvoi
   // R02 « Créons votre compte » / R03 « Heureuse de vous revoir »: each form
   // says which one it is in its own title.
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.entreeContenu} keyboardShouldPersistTaps="handled">
+    <ScrollView style={styles.screen} contentContainerStyle={styles.entreeContenu} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <View style={styles.entreeEntete}>
         <Text style={styles.accesTitre}>{t(mode === 'creer' ? 'compte.creer_titre' : 'compte.connexion_titre')}</Text>
         <Text style={styles.entreeSous}>{t(mode === 'creer' ? 'compte.creer_sous' : 'compte.connexion_sous')}</Text>
@@ -6184,7 +6219,7 @@ function EcranAdmission({ code, onCode, envoi, erreurKey, onEntrer, onDeconnexio
   // nothing pretends to know when it will be (no waiting estimate). The code
   // is the team's admission code: not a payment, not a password.
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.entreeContenu} keyboardShouldPersistTaps="handled">
+    <ScrollView style={styles.screen} contentContainerStyle={styles.entreeContenu} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <View style={styles.entreeEntete}>
         <Text style={styles.accesTitre}>{t('admission.titre')}</Text>
       </View>

@@ -114,16 +114,24 @@ export const CLIENTE_STYLES = `
     transition: background .3s;
   }
   .cl-idcol { flex: 1; min-width: 0; }
-  .cl-shopname { font-family: var(--cld); font-weight: 800; font-size: 17px; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* R4 sizes: her name and « Vendeuse vérifiée » wrap, never end in « … ».
+     On every phone up to 430 px the row cut the trust words to « Ven… » (and
+     to nothing at 320); a long name lost its end. A wrapped line costs a few
+     pixels; a cut one loses the meaning. */
+  .cl-shopname { font-family: var(--cld); font-weight: 800; font-size: 17px; letter-spacing: -.01em; overflow-wrap: anywhere; }
   /* No overflow:hidden on the row (verifier, CONFIANCE-LISIBLE-1): it clipped « Voir »'s
-     44px hit box to the 12px line, so the thumb still met 15px. The ellipsis lives on
-     .cl-veri-txt, which clips itself. */
-  .cl-verirow { font-size: 12px; color: #6F6355; display: flex; align-items: center; gap: 5px; white-space: nowrap; min-width: 0; }
-  .cl-verirow > * { min-width: 0; flex-shrink: 1; }
-  .cl-veri-txt { overflow: hidden; text-overflow: ellipsis; }
-  .cl-voir { flex: none; }
+     44px hit box to the 12px line, so the thumb still met 15px. « Voir la boutique »
+     drops under « Vendeuse vérifiée » when both do not fit; the gap, not a dot,
+     separates them, so no line ever ends on a dangling « · ». */
+  .cl-verirow { font-size: 12px; color: #6F6355; display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; row-gap: 2px; white-space: nowrap; min-width: 0; }
+  /* Under very large text the words themselves may wrap rather than run under the shield. */
+  .cl-veri { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; }
+  .cl-veri-txt { white-space: normal; min-width: 0; }
+  /* R4 sizes: once « Voir la boutique » drops to its own line, the lower edge
+     of its 44px hit area reaches past the header, under the photo's top. It
+     stays on top there, so the thumb still meets it at its bottom edge. */
+  .cl-voir { flex: none; position: relative; z-index: 1; }
   .cl-veri-check { color: var(--vt-accent); display: inline-flex; flex: none; }
-  .cl-dotsep { color: #D8CDBA; }
   /* CONFIANCE-LISIBLE-1 (AUDIT-SHOP-2 F-56) — every control on the buyer flow
      is a ≥ 44px target. « Voir » keeps its 12px face inside the identity row:
      the hit area grows through padding and the layout stays through the
@@ -734,6 +742,10 @@ export const CLIENTE_STYLES = `
      is inside it. The e2e asserts exactly that, in both C5 states that render
      this control. */
   .cl-root .cl-ecouter { min-height: 44px; padding: 0; border: none; background: transparent; display: inline-flex; align-items: center; gap: 6px; color: var(--vt-accent); font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-decoration: underline; cursor: pointer; white-space: nowrap; }
+  /* R4 sizes: one line from 360 px up (pinned by the C5 listen walk). On a
+     320 px phone with a wider system face the one-line label ran 1 px past the
+     screen, so there it may wrap; its clock stays whole. */
+  @media (max-width: 359px) { .cl-root .cl-ecouter { white-space: normal; text-align: left; } .cl-root .cl-ecouter .cl-voix-dur { white-space: nowrap; } }
   .cl-payinel { margin-top: 10px; padding: 16px; border-radius: 18px; border: 1px solid #EDE4D3; background: #FBF6EB; }
   .cl-payinel-head { display: flex; align-items: center; gap: 10px; opacity: .45; }
   .cl-payinel-head span { font-weight: 700; font-size: 14.5px; }
@@ -977,6 +989,9 @@ export const CLIENTE_STYLES = `
   .cl-code-revealed { padding: 30px 0 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
   .cl-code-overline { font-size: 10.5px; font-weight: 700; letter-spacing: .16em; color: #6F6355; }
   .cl-code-card { position: relative; margin-top: 14px; border: 2px solid #1C1710; border-radius: 22px; padding: 28px 36px; background: #FFFFFF; box-shadow: 0 18px 40px -16px rgba(28,22,15,.3); }
+  /* R4 sizes: on a 320 px phone the card stood 1 px past the screen edge;
+     the code itself must never be cut, so the side padding gives way. */
+  @media (max-width: 359px) { .cl-code-card { padding-left: 20px; padding-right: 20px; } }
   @media (prefers-reduced-motion: no-preference) { .cl-code-card { animation: clPop .45s cubic-bezier(.2,.8,.2,1); } }
   .cl-code-tick { position: absolute; width: 12px; height: 12px; }
   .cl-code-tick-tl { top: 9px; left: 9px; border-top: 2px solid var(--vt-accent); border-left: 2px solid var(--vt-accent); }

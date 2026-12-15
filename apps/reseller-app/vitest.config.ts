@@ -34,6 +34,9 @@ export default defineConfig({
       // relative paths, not a package name. See the double for what it forbids.
       { find: /\.ttf$/, replacement: at('./test/doubles/font-asset.ts') },
       { find: 'react-native-svg', replacement: at('./test/doubles/react-native-svg.tsx') },
+      // R4 sizes — the safe-area views measure the phone natively; the double
+      // renders children and pads nothing. See its header for what it forbids.
+      { find: 'react-native-safe-area-context', replacement: at('./test/doubles/react-native-safe-area-context.tsx') },
       { find: 'react-native', replacement: at('./test/doubles/react-native.tsx') },
       { find: 'expo-crypto', replacement: at('./test/doubles/expo-crypto.ts') },
       { find: 'expo-file-system', replacement: at('./test/doubles/expo-file-system.ts') },

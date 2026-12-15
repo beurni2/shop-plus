@@ -628,3 +628,54 @@ describe('R19 — the product changed after she opened it: shown, never signed u
     screen.unmount();
   });
 });
+
+/**
+ * R4 SIZES (phase 10b, founder's card 2026-12-15 « Yes, add it ») — the views
+ * that keep the app clear of Android's bars, walked with the controls inside
+ * them. TREE FACTS ONLY: which view wraps which, and which edges it was ASKED
+ * to keep. The double pads nothing, so nothing here says a button clears a bar
+ * — that is his phone. What it proves is that the new views did not cost a
+ * single control: every one inside them still mounts, presses and leads on.
+ */
+describe('R4 sizes — the safe views wrap the tabs, the pages and the sheets, and every control in them still works', () => {
+  type Noeud = Screen['tree']['root'];
+  const vuesSures = (screen: Screen): Noeud[] => screen.tree.root.findAll((n) => (n.type as unknown) === 'SafeAreaView');
+  const racine = (screen: Screen): Noeud => vuesSures(screen)[0]!;
+  const contient = (parent: Noeud, label: string): boolean =>
+    parent.findAll((n) => typeof n.props?.['onPress'] === 'function' && texteDe(n).includes(label)).length > 0;
+
+  it('on a hub the tabs sit in a bottom-edge view and the shell leaves that edge to them; a page with no tabs keeps it itself; the filters sheet is its own safe page', async () => {
+    const svc = service();
+    const { screen } = await surOpportunites(svc.routes);
+
+    // A hub: the shell keeps top/left/right, the TAB BAR keeps the bottom.
+    expect(racine(screen).props['edges']).toEqual(['top', 'left', 'right']);
+    const barre = vuesSures(screen).filter((v) => JSON.stringify(v.props['edges']) === '["bottom"]');
+    expect(barre.length, 'exactly one bottom-edge view: the tab bar').toBe(1);
+    for (const onglet of ['Accueil', 'Opportunités', 'Boutique', 'Ventes', 'Profil']) {
+      expect(contient(barre[0]!, onglet), `the « ${onglet} » tab lives in it`).toBe(true);
+    }
+
+    // A page with no tab bar: the shell takes the bottom edge back.
+    await screen.press('Pagne tissé');
+    expect(screen.canPress('Ajouter à ma boutique')).toBe(true);
+    expect(racine(screen).props['edges']).toEqual(['top', 'left', 'right', 'bottom']);
+    expect(vuesSures(screen).some((v) => JSON.stringify(v.props['edges']) === '["bottom"]'), 'no tab bar here').toBe(false);
+    await screen.press('← Retour');
+    expect(racine(screen).props['edges']).toEqual(['top', 'left', 'right']);
+
+    // The filters sheet: its whole page is a safe view (every edge), and its
+    // primary action inside it is still pressable and still closes the sheet.
+    await screen.press('Filtres');
+    const page = vuesSures(screen).find((v) => v.props['edges'] === undefined && v !== racine(screen) && texteDe(v).includes('Filtrer les produits'));
+    expect(page, 'the sheet sits in its own safe page').toBeDefined();
+    expect(contient(page!, 'Appliquer les filtres')).toBe(true);
+    expect(contient(page!, 'Annuler')).toBe(true);
+    await screen.press('Appliquer les filtres');
+    expect(screen.shows('Filtrer les produits'), 'the sheet closed').toBe(false);
+    // …and the tabs still lead on from the list behind it.
+    await screen.press('Accueil');
+    expect(screen.canPress('Opportunités')).toBe(true);
+    screen.unmount();
+  });
+});

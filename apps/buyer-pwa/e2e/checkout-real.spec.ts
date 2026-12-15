@@ -55,6 +55,16 @@ const DOOR_QUOTE = {
 interface Scripted {
   /** ms the FULL quote stays valid, from the moment it is issued. */
   ttlMs?: number;
+  /** R4-18 — per price ask (1st, 2nd…, the LAST repeating): how long that ask's
+   *  quotes stay valid, overriding `ttlMs`. Lets a stale first price be followed
+   *  by a refreshed one that stays alive while she decides. */
+  ttlParDevis?: number[];
+  /** R4-18 — per price ask, the LAST repeating: the delivery fee the service
+   *  quotes then (the first ask 1 000, as always, unless said). */
+  fraisParDevis?: number[];
+  /** R4-18 — per door ask, the LAST repeating: whether the door quote is
+   *  answered (overrides `doorAvailable`). */
+  porteParDevis?: boolean[];
   /** AUDIT-4 A-03 — the product price the service quotes now (her page showed 11 500). */
   produitDevis?: number;
   /** answer the door ask with a real quote (default: refuse, production truth) */
@@ -131,6 +141,11 @@ async function scriptService(page: Page, opts: Scripted = {}): Promise<Wire> {
   const wire: Wire = { quotes: [], reserves: [], orders: [], orderReads: [], orderReadsRefused: [], doorCharges: [], remises: [], sequence: [] };
   const ttl = opts.ttlMs ?? 15 * 60_000;
   let issued = 0;
+  /** R4-18 — door asks so far, so `porteParDevis` walks per ask. */
+  let doorAsked = 0;
+  /** R4-18 — what each re-priced full quote charges, so the order created on
+   *  it answers with ITS amounts (only filled when `fraisParDevis` is set). */
+  const payeParDevis = new Map<string, number>();
   /** How many times each order has been read back, so `orderStates` walks. */
   const reads = new Map<string, number>();
   /** VRAI-SUIVI — the marks entry the LAST order read served: the remise
@@ -166,7 +181,7 @@ async function scriptService(page: Page, opts: Scripted = {}): Promise<Wire> {
         orderId,
         // THE SERVICE'S OWN TRUTH: a created order is not a paid one.
         state: opts.orderCreateState ?? 'payment_pending',
-        amountPaidAtCheckout: opts.montantsCommande?.paid ?? 12_500,
+        amountPaidAtCheckout: opts.montantsCommande?.paid ?? payeParDevis.get(String(body['quoteId'])) ?? 12_500,
         amountDueAtDelivery: opts.montantsCommande?.due ?? 0,
         doorLeg: opts.doorLegs?.[0] ?? 'none',
         // VRAI-SUIVI — the bearer ref rides the CREATE, and only the create.
@@ -246,21 +261,28 @@ async function scriptService(page: Page, opts: Scripted = {}): Promise<Wire> {
     wire.sequence.push('quote');
     if (opts.quoteDelayMs) await new Promise((r) => setTimeout(r, opts.quoteDelayMs));
     const isDoor = body['paymentMode'] === 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR';
+    const parDevis = <T>(liste: T[] | undefined, rang: number): T | undefined =>
+      liste === undefined ? undefined : liste[Math.min(rang - 1, liste.length - 1)];
     if (isDoor) {
+      doorAsked += 1;
       if (opts.doorDelayMs) await new Promise((r) => setTimeout(r, opts.doorDelayMs));
       // PRODUCTION TRUTH: the service refuses every pay-at-door ask today.
-      if (opts.doorAvailable !== true) return json(422, { error: 'pay_at_door_not_eligible' });
-      return json(200, { ...DOOR_QUOTE, expiry: new Date(Date.now() + ttl).toISOString() });
+      if ((parDevis(opts.porteParDevis, doorAsked) ?? opts.doorAvailable) !== true) return json(422, { error: 'pay_at_door_not_eligible' });
+      const ttlPorte = parDevis(opts.ttlParDevis, doorAsked) ?? ttl;
+      return json(200, { ...DOOR_QUOTE, expiry: new Date(Date.now() + ttlPorte).toISOString() });
     }
     issued += 1;
     const produit = opts.produitDevis ?? FULL_QUOTE.productSubtotal;
+    const frais = parDevis(opts.fraisParDevis, issued) ?? FULL_QUOTE.deliveryFee;
+    if (opts.fraisParDevis !== undefined) payeParDevis.set(`quote-full-${issued}`, produit + frais);
     return json(200, {
       ...FULL_QUOTE,
       productSubtotal: produit,
-      buyerTotal: produit + FULL_QUOTE.deliveryFee,
-      amountPaidAtCheckout: produit + FULL_QUOTE.deliveryFee,
+      deliveryFee: frais,
+      buyerTotal: produit + frais,
+      amountPaidAtCheckout: produit + frais,
       quoteId: `quote-full-${issued}`,
-      expiry: new Date(Date.now() + ttl).toISOString(),
+      expiry: new Date(Date.now() + (parDevis(opts.ttlParDevis, issued) ?? ttl)).toISOString(),
     });
   });
   return wire;
@@ -425,6 +447,71 @@ test('ITEM 3 · the automatic refresh SAYS SO and keeps her payment mode', async
   const ctaAfter = await page.locator('[data-action="payer"]').innerText();
   expect(ctaAfter, 'her chosen mode was discarded by the refresh').toContain('Payer');
   expect(ctaAfter).not.toContain('Choisissez pour continuer');
+});
+
+/**
+ * R4-18 (the pack's must-pass « quote expires or selected mode becomes
+ * ineligible ») — refresh with the exact current terms, and her consent
+ * before payment. The refresh itself was proven above (ITEM 3, same total);
+ * these two prove the harder half: when the NEW terms differ, nothing is held
+ * and nothing is ordered on her first tap, she is shown the new terms, and the
+ * payment that follows her second tap is made on the quote she was shown.
+ */
+test('R4-18 · the price changed while she chose: the new total is said, and nothing is held or ordered until she taps again on it', async ({ page }) => {
+  // The first price dies a second after it is issued; the refreshed one is
+  // 500 F dearer (the delivery fee moved) and stays alive.
+  const wire = await scriptService(page, { ttlParDevis: [700, 15 * 60_000], fraisParDevis: [1_000, 1_500] });
+  await askForPrice(page);
+  await toPayer(page, 'A');
+  const avant = await page.locator('[data-action="payer"]').innerText();
+  expect(avant.replace(/\s/g, ''), 'the first price is the one she saw first').toContain('12500');
+
+  await page.waitForTimeout(1_200);
+  await page.locator('[data-action="payer"]').click();
+
+  // She is told, in words, that the total moved — and to what.
+  await expect(page.locator('.cl-toasts')).toContainText('Le prix a été mis à jour. Nouveau total', { timeout: 10_000 });
+  await expect(page.locator('.cl-toasts')).toContainText(/13\s000/);
+  // She is back on the payment screen, her mode kept, the button now carrying the NEW amount…
+  await expect(page.locator('[data-screen="C5"]')).toBeVisible();
+  const apres = await page.locator('[data-action="payer"]').innerText();
+  expect(apres.replace(/\s/g, ''), 'the button still shows the old amount').toContain('13000');
+  // …and NOTHING went out on her first tap: no hold, no order, on either price.
+  expect(wire.reserves, 'a hold was taken on a price she had not seen').toEqual([]);
+  expect(wire.orders, 'an order left on a price she had not seen').toEqual([]);
+
+  // Her second tap is her consent to the new terms: the hold and the order are on the REFRESHED quote.
+  await page.locator('[data-action="payer"]').click();
+  await expect.poll(() => wire.orders.length, { timeout: 10_000 }).toBe(1);
+  expect(wire.reserves.map((r) => r.url)).toEqual([expect.stringContaining('/checkout/quote/quote-full-2/reserve')]);
+  expect(wire.orders[0]!.body['quoteId'], 'the order went out on the old price').toBe('quote-full-2');
+});
+
+test('R4-18 · paying at the door stopped being possible: she is told to choose again, and only her new choice is paid', async ({ page }) => {
+  // The door is offered on the first ask and refused on the refresh.
+  const wire = await scriptService(page, { ttlParDevis: [700, 15 * 60_000], porteParDevis: [true, false] });
+  await askForPrice(page);
+  await toPayer(page, 'B');
+  await expect(page.locator('[data-action="payer"]')).toBeEnabled();
+
+  await page.waitForTimeout(1_200);
+  await page.locator('[data-action="payer"]').click();
+
+  // Back on the payment screen with NO mode chosen: the door option is not offered
+  // as a choice any more, and the button asks her to choose — it pays nothing.
+  await expect(page.locator('[data-screen="C5"]')).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-action="choix-paiement"][data-mode="B"]')).toHaveCount(0);
+  await expect(page.locator('[data-action="payer"]')).toBeDisabled();
+  await expect(page.locator('[data-action="payer"]')).toHaveText('Choisissez pour continuer');
+  expect(wire.reserves, 'a hold was taken on a mode that is gone').toEqual([]);
+  expect(wire.orders, 'an order left on a mode that is gone').toEqual([]);
+
+  // She chooses again; only then is anything held and ordered — on the full-payment quote.
+  await page.locator('[data-action="choix-paiement"][data-mode="A"]').click();
+  await page.locator('[data-action="payer"]').click();
+  await expect.poll(() => wire.orders.length, { timeout: 10_000 }).toBe(1);
+  expect(wire.reserves.map((r) => r.url)).toEqual([expect.stringContaining('/checkout/quote/quote-full-2/reserve')]);
+  expect(wire.orders[0]!.body['quoteId']).toBe('quote-full-2');
 });
 
 test('ITEM 3b · flow.ts in-flight toast — she is told WHY she is looking at a skeleton', async ({ page }) => {
@@ -1304,6 +1391,44 @@ test('VRAI-SUIVI · the timeline advances on server facts alone, and the code ar
   // Every poll that moved her timeline carried her own token; none was refused.
   expect(wire.orderReads.length).toBeGreaterThan(3);
   expect(wire.orderReadsRefused, 'an order read went out without her token').toEqual([]);
+});
+
+/**
+ * R4-24 (the pack's must-pass « code displayed and the buyer taps read/ack —
+ * no local delivered state »). Her code on the screen is not a delivery: only
+ * the rider's remise, recorded by the service, ends the order. The code screen
+ * carries no « j'ai donné le code » button on purpose, so the walk does the
+ * only things she CAN do there — wait while the watch keeps reading, go back
+ * to her tracking and open the code again — and asserts that none of it ever
+ * reaches the closing screen, says « livrée », or forgets her order.
+ */
+test('R4-24 · the code shown and shown again, the rider not done: no thank-you, no « livrée », her order kept', async ({ page }) => {
+  test.setTimeout(120_000);
+  // Arrived for ever: the code is hers, the remise never comes.
+  const wire = await scriptService(page, { orderStates: ['confirmed'], marques: [{}, MARQUES_ARRIVEE], codeRemise: '123456' });
+  await askForPrice(page);
+  await toPayer(page, 'A');
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-etat="confirmee"]').waitFor({ timeout: 15_000 });
+  await page.locator('[data-action="suivre"]').click();
+  await page.locator('[data-action="voir-code"]').waitFor({ timeout: 15_000 });
+
+  for (let fois = 0; fois < 2; fois++) {
+    await page.locator('[data-action="voir-code"]').click();
+    await expect(page.locator('.cl-code-figure')).toHaveText('123 456', { timeout: 10_000 });
+    // The watch keeps reading the order behind the code — two more reads, and still no ending.
+    const lus = wire.orderReads.length;
+    await expect.poll(() => wire.orderReads.length, { timeout: 20_000 }).toBeGreaterThanOrEqual(lus + 2);
+    await expect(page.locator('[data-screen="C10"]')).toHaveCount(0);
+    await expect(page.locator('[data-action="suivi-terminer"]')).toHaveCount(0);
+    expect((await stage(page)).replace(/\s+/g, ' '), 'the screen called it delivered').not.toMatch(/livrée/i);
+    // Back to her tracking: still at her door, still waiting for the rider.
+    await page.locator('[data-action="retour-c7"]').click();
+    await expect(page.locator('[data-screen="C7"]')).toBeVisible();
+    await expect(page.locator('.cl-tl-t-now')).toHaveText('À votre porte');
+  }
+  // Her order is still kept on the phone — nothing local closed it.
+  expect(await page.evaluate(() => localStorage.getItem('sp-commandes:v1'))).toContain('ord-quote-full-1');
 });
 
 /**

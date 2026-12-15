@@ -19,6 +19,7 @@ import {
   skeleton as skeletonToken,
 } from '@platform/ui-tokens/legacy';
 import { LinearGradient } from 'expo-linear-gradient';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { DISPLAY_FAMILY, TEXT_FAMILY, TEXT_FAMILY_BOLD } from './faso-fonts';
 import { fp } from './motion';
 import { WovenBand } from './signature';
@@ -107,8 +108,11 @@ export interface TabItem {
   onPress: () => void;
 }
 export function TabBar({ items }: { items: readonly TabItem[] }) {
+  // R4 sizes — the bar keeps Android's buttons bar (and the iPhone's home
+  // line) clear by itself: the inset is ADDED under its own padding, so its
+  // fill runs to the edge and the tabs sit above the system buttons.
   return (
-    <View style={styles.tabBar}>
+    <SafeAreaView edges={BORD_BAS} style={styles.tabBar}>
       {items.map((item) => (
         <Pressable
           key={item.key}
@@ -121,9 +125,10 @@ export function TabBar({ items }: { items: readonly TabItem[] }) {
           <Text style={[styles.tabLabel, item.active && styles.tabLabelActive]}>{item.label}</Text>
         </Pressable>
       ))}
-    </View>
+    </SafeAreaView>
   );
 }
+const BORD_BAS = ['bottom'] as const;
 
 /* Card (the rounded Faso Premium surface): card fill, hairline border, radius
  * 20. Warm and premium; the flat ink-on-paper box is retired. */
@@ -282,7 +287,10 @@ export function AmountHero({
       {label !== undefined && (
         <Text style={onAccent === true ? styles.amountHeroLabelAccent : styles.amountHeroLabel}>{label}</Text>
       )}
-      <Text style={onAccent === true ? styles.amountHeroAccent : styles.amountHero}>{amount}</Text>
+      {/* R4 sizes — one piece, always: the figure and « FCFA » are held
+          together on purpose, so a seven-figure amount at 38 px on a small
+          phone was broken mid-number. It now shrinks to fit its line. */}
+      <Text style={onAccent === true ? styles.amountHeroAccent : styles.amountHero} numberOfLines={1} adjustsFontSizeToFit>{amount}</Text>
     </View>
   );
 }
