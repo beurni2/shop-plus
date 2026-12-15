@@ -804,10 +804,12 @@ function renderVoixPage(s: C3State): string {
     // Her kept note: what it is, how long, and the one way to change it. The
     // replay lives in the sheet, where « Recommencer » sits beside it.
     return [
-      `<div class="cl-voix-gardee" data-role="voice-gardee" data-etat="${face}">`,
+      // A group named by its title: the page has two « Changer », and each
+      // says what it changes.
+      `<div class="cl-voix-gardee" data-role="voice-gardee" data-etat="${face}" role="group" aria-labelledby="cl-c3-voix-gardee-t">`,
       `<span class="cl-ligne-ic cl-ligne-ic-voix">${iconMic(17)}</span>`,
       '<span class="cl-ligne-col">',
-      `<span class="cl-ligne-t">${t('cl.c3.voix_gardee_titre')}</span>`,
+      `<span class="cl-ligne-t" id="cl-c3-voix-gardee-t">${t('cl.c3.voix_gardee_titre')}</span>`,
       `<span class="cl-ligne-s"><span class="cl-voix-gardee-duree">${esc(duree)}</span> · ${face === 'queued' ? t('cl.c3.voix_gardee') : t('cl.c3.voix_gardee_sous')}</span>`,
       // Under the words, not beside them: beside, the narrowest phone left
       // the title three lines tall.
@@ -870,7 +872,7 @@ function renderVoiceBlock(s: C3State): string {
         `<button class="cl-refaire cl-refaire-seul" data-action="voix-refaire">${t('cl.c3.voix_refaire')}</button>`,
       ].join('');
     case 'refused':
-      return `<div class="cl-voice-note cl-voice-refused" data-role="voice-refused">${iconMicOff(16)}${t('cl.c3.voix_refus')}</div>`;
+      return `<div class="cl-voice-note cl-voice-refused" data-role="voice-refused">${iconMicOff(16)}${t('cl.c3.voix_refus_feuille')}</div>`;
   }
 }
 
@@ -1229,11 +1231,10 @@ export function renderC4(q: ClienteQuote, s: C4State): string {
           // destination; a fabricated quartier here would be a lie on the
           // money path.
           ? rangee(t('cl.c4.ligne_position'), t('cl.c4.position_ajoutee'), 'recap-gps')
-          : rangee(t('cl.c4.ligne_quartier'), esc(s.zone), 'recap-quartier'),
+          : s.zone !== '' ? rangee(t('cl.c4.ligne_quartier'), esc(s.zone), 'recap-quartier') : '',
         repere !== '' ? rangee(t('cl.c4.ligne_repere'), repere, 'recap-repere') : '',
         s.positionGps === true && s.zone !== '' ? rangee(t('cl.c4.ligne_position'), t('cl.c4.position_ajoutee'), 'recap-gps') : '',
         '</div>',
-        `<button class="cl-secondaire" data-action="retour-c3">${t('cl.c4.modifier')}</button>`,
       ].join('');
   return [
     '<div class="cl-screen cl-etape cl-etape-sera" data-screen="C4">',
@@ -1258,6 +1259,9 @@ export function renderC4(q: ClienteQuote, s: C4State): string {
     }).join(''),
     `<div class="cl-quote cl-quote-sera">${t('cl.c4.citation')}</div>`,
     `<button class="cl-cta cl-cta-step${can ? '' : ' cl-cta-off'}" data-action="continuer-c4"${can ? '' : ' disabled'}>${t('cl.c4.verifier_paiement')}</button>`,
+    // The pack's order: her address, Séra, the fee, then « Modifier » — under
+    // the one primary, as the secondary road (never on the friend's road).
+    s.livreChez !== undefined ? '' : `<button class="cl-secondaire cl-secondaire-sous" data-action="retour-c3">${t('cl.c4.modifier')}</button>`,
     '</div>',
   ].join('');
 }

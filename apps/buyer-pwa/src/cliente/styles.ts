@@ -531,6 +531,7 @@ export const CLIENTE_STYLES = `
     border: 1.5px solid #E5DCC9; background: #FFFFFF; color: var(--vt-deep);
     font-family: var(--cld); font-weight: 700; font-size: 14.5px;
   }
+  .cl-secondaire-sous { margin-top: 6px; border-color: transparent; background: transparent; }
   .cl-law { margin-top: 14px; font-size: 13px; line-height: 1.55; color: #4A3F33; }
 
   /* ══ PAYER-TOUT-1 — the panier: its list, its récap lines, its per-article « Suivre ».
@@ -982,6 +983,14 @@ export const CLIENTE_STYLES = `
      « main.cl-root > div » (display: block) outranks one class, and the sheet
      rose to the top of the screen with no scrim left above it (driven red). */
   .cl-root .cl-scrim-feuille { display: flex; }
+  /* R4 — the pack's 48 px thumb on every control the two sheets, the kept
+     note and the « position non disponible » line carry. */
+  .cl-feuille .cl-chip { height: 48px; }
+  .cl-feuille .cl-rec-stop, .cl-feuille .cl-voice-done-play { height: 48px; }
+  .cl-feuille .cl-voice-done-play { width: 48px; }
+  .cl-feuille .cl-voice-rec, .cl-feuille .cl-voice-done { height: 60px; }
+  .cl-feuille .cl-refaire { min-height: 48px; min-width: 48px; }
+  .cl-voix-gardee .cl-zone-changer, .cl-zone-choisie .cl-zone-changer, .cl-geo-refus .cl-geo-retirer { min-height: 48px; }
   .cl-scrim.cl-scrim-feuille, .cl-sheet.cl-feuille { animation: none; }
   @media (prefers-reduced-motion: no-preference) {
     .cl-scrim.cl-scrim-feuille.cl-feuille-ouverture { animation: clFade .2s ease; }

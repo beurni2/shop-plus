@@ -1993,7 +1993,7 @@
  },
  {
   "key": "cl.refus.expired.phrase",
-  "fr": "Un prix ne reste valable qu’un moment. Aucun paiement n’est lancé. Rien n’a été payé.",
+  "fr": "Un prix ne reste valable qu’un moment. Rien n’a été payé.",
   "register": "money",
   "screenClass": "status"
  },
@@ -2906,6 +2906,12 @@
  {
   "key": "cl.c3.voix_refus",
   "fr": "Le micro n’est pas disponible. Écrivez le repère au-dessus — ça marche aussi bien.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "cl.c3.voix_refus_feuille",
+  "fr": "Le micro n’est pas disponible. Vous pouvez écrire votre repère sur la page.",
   "register": "neutral",
   "screenClass": "status"
  },

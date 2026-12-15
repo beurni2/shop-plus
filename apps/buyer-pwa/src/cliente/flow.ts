@@ -974,6 +974,9 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
   /** Bumped when the voice sheet is left without keeping: an answer from the
    *  recorder that started before that moment is dropped. */
   let voixGen = 0;
+  /** The microphone is being asked for: no take exists yet, so nothing can
+   *  be kept and a second ask would open a second microphone. */
+  let micDemande = false;
   /** The microphone is recording right now (between its start and its stop). */
   let micOuvert = false;
   /** Release the take on screen unless it is the one she had before the
@@ -1004,7 +1007,8 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     voixAvant = null;
   }
   function garderVoix(): void {
-    if (voixAvant === null || (state.voice !== 'recorded' && state.voice !== 'queued')) return;
+    if (voixAvant === null || state.note === null || (state.voice !== 'recorded' && state.voice !== 'queued')) return;
+    voixGen += 1;
     noteAudio?.pause();
     const ancienne = voixAvant.note;
     if (ancienne !== null && ancienne !== state.note) URL.revokeObjectURL(ancienne.blobUrl);
@@ -1358,6 +1362,10 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     (state.pin !== null ||
       (!!state.zone && (state.repere.trim().length > 0 || state.voice === 'recorded' || state.voice === 'queued')));
 
+  // REDESIGN-R4 B30/B31 — a position that lands while a sheet stands waits
+  // under it as « searching »: the map face is a page of its own (with its
+  // own quartier list), and it opens once the sheet is put away.
+  const carteRetenue = (): boolean => state.geo === 'carte' && feuilleVisible();
   const c3State = (): Parameters<typeof renderC3>[0] => ({
     zone: state.zone, zoneFiltre: state.zoneFiltre, zoneEdition: state.zoneEdition,
     repere: state.repere, phone: state.phone,
@@ -1392,10 +1400,12 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         // « Gounghin » or demo repère would end up in the dispatch contact.
         return q === null ? renderRefus('') : renderC4(q, {
           zone: state.zone || (state.pin !== null ? '' : DEMO_ADRESSE.zone),
-          // REDESIGN-R4 B34 — the demo repère is a direct-mount fallback only:
-          // a buyer who gave her repère BY VOICE is shown her note, never an
-          // invented « Face à la pharmacie » she did not say.
-          repereRecap: state.pin !== null || noteGardee() ? state.repere.trim() : state.repere || DEMO_ADRESSE.repere,
+          // REDESIGN-R4 B34 — the demo address is the harness's direct-mount
+          // fallback only. On the real road the review shows exactly what her
+          // order carries (a reload keeps no voice note, so an empty repère
+          // shows no row rather than an invented « Face à la pharmacie »), and
+          // a buyer who gave her repère BY VOICE is shown her note.
+          repereRecap: state.pin !== null || noteGardee() || reel ? state.repere.trim() : state.repere || DEMO_ADRESSE.repere,
           positionGps: state.pin !== null,
           noteVocale: noteGardee(),
           delivery: state.delivery,
@@ -2460,7 +2470,9 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     // REDESIGN-R4 B30/B31 — the same care inside a sheet: a redraw (a toast,
     // a take ending) keeps her focus on the control she was on.
     const actifFeuille = state.feuille !== null && typeof document !== 'undefined' ? document.activeElement : null;
-    const repereFeuille = actifFeuille?.closest('[data-role="feuille"]') != null ? cleDeFocus(actifFeuille) : null;
+    // Her title counts too: the sheet opens with focus there, and a redraw
+    // (the microphone answering) must not drop it onto the page body.
+    const repereFeuille = actifFeuille?.closest('[data-role="feuille"]') != null ? (cleDeFocus(actifFeuille) ?? '#cl-feuille-titre') : null;
     if (state.screen === 'C1' && !state.loading && state.refus === null) prixPageVu = true;
     // REDESIGN-R4 B09 — a redraw keeps the photo she already has. The frame
     // takes its height from the photo (CADRE-C1), and a fresh <img> is short
@@ -2481,7 +2493,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       // SIBLING of the stage: inside `.cl-screen` its entry animation's
       // transform would capture the face's position:fixed and pin it to the
       // scrolled screen box (driven red before this line existed).
-      state.screen === 'C3' && state.refus === null && !state.loading && state.geo === 'carte' && pinCandidat !== null
+      state.screen === 'C3' && state.refus === null && !state.loading && state.geo === 'carte' && pinCandidat !== null && !carteRetenue()
         ? renderGeoCarte(c3State(), { lat: pinCandidat.lat, lng: pinCandidat.lng })
         : '',
       // REDESIGN-R4 B30/B31 — the two C3 sheets, top layers for the same reason.
@@ -2626,7 +2638,8 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     const retour = quelle === 'quartier'
       ? container.querySelector<HTMLElement>('[data-action="zone-changer"], [data-action="quartier-ouvrir"]')
       : container.querySelector<HTMLElement>('[data-action="voix-ouvrir"]');
-    retour?.focus({ preventScroll: true });
+    // (A map face that waited under the sheet now covers the page: focus the step.)
+    (retour ?? container.querySelector<HTMLElement>('.cl-stage'))?.focus({ preventScroll: true });
   }
 
   /** Live-enable the C3 CTA while she types — no re-render, no lost focus. */
@@ -2981,7 +2994,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         ouvrirFeuille('voix');
         return;
       case 'voix-garder':
-        if (state.feuille !== 'voix' || (state.voice !== 'recorded' && state.voice !== 'queued')) return;
+        if (state.feuille !== 'voix' || state.note === null || (state.voice !== 'recorded' && state.voice !== 'queued')) return;
         fermerFeuille(true);
         return;
       case 'voix-demarrer':
@@ -2994,15 +3007,23 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         // its bytes and its replay URL, which leaked once per re-record.
         // REDESIGN-R4 B31 — except the take she had before opening the sheet:
         // « Annuler » gives that one back, so it lives until she keeps another.
+        if (micDemande) return;
         lacherPrise();
         // VOIX-ÉTAT-2 — REFAIRE while her old note is playing must silence it:
         // recording over her own voice coming out of the speaker is a note
         // nobody can use.
         noteAudio?.pause();
+        // REDESIGN-R4 B31 — the old take is gone from the sheet at once: a
+        // low-end phone can take a second to open its microphone, and the
+        // old face left « Garder » awake over a note that no longer existed.
+        micDemande = true;
+        state.voice = 'idle';
+        render();
         {
           const gen = voixGen;
           void enregistreur.demarrer().then((debut) => {
-            if (gen !== voixGen) {
+            micDemande = false;
+            if (gen !== voixGen || state.feuille !== 'voix') {
               // She left the sheet while the microphone was being asked for:
               // whatever started is stopped, and nothing is kept.
               if (debut === 'recording') void enregistreur.arreter().then((n) => { if (n !== null) URL.revokeObjectURL(n.blobUrl); });

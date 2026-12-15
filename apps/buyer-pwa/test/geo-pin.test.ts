@@ -183,6 +183,6 @@ describe('the phone-only road (GEO-ACHAT-2)', () => {
     expect(html).not.toContain('data-role="recap-repere"');
     expect(html).not.toMatch(/gounghin/i);
     // Changing her address stays one precise tap away.
-    expect(html).toContain('<button class="cl-secondaire" data-action="retour-c3">Modifier mon adresse</button>');
+    expect(html).toContain('<button class="cl-secondaire cl-secondaire-sous" data-action="retour-c3">Modifier mon adresse</button>');
   });
 });

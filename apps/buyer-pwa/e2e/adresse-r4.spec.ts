@@ -91,8 +91,9 @@ test('B29/B30 · the quartier sheet: focus moves in, Tab stays in, Escape / the 
   await expect(page.locator('[data-role="zone-choisie"]')).toContainText('Pissy');
   expect(await actif(page)).toBe('zone-changer');
 
-  // After a kept pick, one Back leaves C3 the way it always did: the sheet's
-  // history step was taken back when it closed.
+  // The sheet's history step was taken back when it closed (Confirmer, and
+  // Annuler above): the page's history is as it was before the sheet.
+  await expect.poll(() => page.evaluate(() => (history.state as { feuilleC3?: string } | null)?.feuilleC3 ?? null)).toBeNull();
   await page.locator('[data-role="repere"]').fill('Face à la pharmacie du marché');
   await page.locator('[data-role="phone"]').fill('70 12 34 56');
   await page.locator('[data-action="continuer-c3"]').click();
@@ -124,6 +125,19 @@ test('B31 · the voice sheet: nothing to keep before a take; « Garder » keeps 
   expect(await actif(page)).toBe('voix-ouvrir');
   const duree = (await gardee.innerText()).match(/\d+:\d\d/)?.[0];
   expect(duree, 'the kept note shows its length').toBeTruthy();
+
+  // A new take, then the phone's Back: the sheet goes, the first note stands.
+  await page.locator('[data-action="voix-ouvrir"]').click();
+  await page.locator('[data-action="voix-refaire"]').click();
+  await expect(page.locator('[data-role="voice-recording"]')).toBeVisible();
+  await page.waitForTimeout(600);
+  await page.locator('[data-action="voix-arreter"]').click();
+  await expect(page.locator('[data-role="voice-recorded"]')).toBeVisible();
+  await page.goBack();
+  await expect(feuille(page)).toHaveCount(0);
+  await expect(page.locator('[data-screen="C3"]')).toBeVisible();
+  await expect(gardee).toContainText(duree!);
+  expect(await actif(page)).toBe('voix-ouvrir');
 
   // A new take, then Escape: the first note stands, untouched.
   await page.locator('[data-action="voix-ouvrir"]').click();
@@ -217,4 +231,90 @@ test('B34 · « Votre livraison » reads her answers back; « Modifier mon adres
   await page.locator('[data-action="choix-livraison"][data-choix="tomorrow"]').click();
   await page.locator('[data-action="continuer-c4"]').click();
   await page.locator('[data-screen="C5"]').waitFor();
+});
+
+test('B30 · a position that lands while the quartier sheet stands waits under it: the sheet keeps answering, and the map opens once it is put away', async ({ page }) => {
+  // The one native double, bound stated: getCurrentPosition hands its success
+  // callback to the test, so the fix lands at a chosen moment. No app code is
+  // stubbed; this walk claims nothing about the browser's own prompt.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __geoPlusTard: ((p: unknown) => void) | null };
+    w.__geoPlusTard = null;
+    navigator.geolocation.getCurrentPosition = (ok) => { w.__geoPlusTard = ok as (p: unknown) => void; };
+  });
+  await page.goto('/?demo-cliente=C3');
+  await page.locator('[data-screen="C3"]').waitFor();
+  await page.locator('[data-action="geo-demander"]').click();
+  await page.locator('[data-role="geo-cours"]').waitFor();
+  await page.locator('[data-action="quartier-ouvrir"]').click();
+  await page.evaluate(() => {
+    const w = window as unknown as { __geoPlusTard: ((p: unknown) => void) | null };
+    w.__geoPlusTard?.({ coords: { latitude: 12.3714, longitude: -1.5197, accuracy: 10 }, timestamp: 0 });
+  });
+
+  // The map waits: one list on screen, the sheet's own, and it answers.
+  await expect(page.locator('[data-role="geo-carte"]')).toHaveCount(0);
+  await expect(page.locator('[data-role="quartier-chips"]')).toHaveCount(1);
+  await page.locator('[data-role="quartier-filtre"]').fill('pissy');
+  const pissy = page.locator('[data-role="feuille"] [data-action="zone"][data-zone="Pissy"]');
+  await expect(pissy).toBeVisible();
+  expect(await page.locator('[data-role="feuille"] [data-action="zone"]').count()).toBeLessThan(10);
+  await pissy.click();
+  await expect(pissy).toHaveAttribute('aria-pressed', 'true');
+  expect(await focusDansLaFeuille(page), 'the pick keeps her focus in the sheet').toBe(true);
+  await page.locator('[data-action="quartier-confirmer"]').click();
+
+  // Put away: the map she asked for now opens, her quartier kept.
+  await expect(feuille(page)).toHaveCount(0);
+  await expect(page.locator('[data-role="geo-carte"]')).toBeVisible();
+});
+
+test('R4 · the pack\'s 48 px thumb on the sheets\' controls, the kept note\'s « Changer » and « Réessayer »', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.addInitScript(() => {
+    navigator.geolocation.getCurrentPosition = (_ok, err) => {
+      err?.({ code: 2, message: 'unavailable', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 } as GeolocationPositionError);
+    };
+  });
+  await page.goto('/?demo-cliente=C3');
+  await page.locator('[data-screen="C3"]').waitFor();
+  // Read TWICE, as the listen control's walk does (cliente.spec): the rect is
+  // the box her thumb meets on screen, under the module's ×1.15 zoom; the
+  // offset box is the CSS box, which must clear 48 px on its own, so the
+  // target does not lean on the zoom (a 44 px box renders 50.6 px).
+  const hauteurs = (sel: string): Promise<Array<[number, number]>> =>
+    page.locator(sel).evaluateAll((els) => els.map((el) => [el.getBoundingClientRect().height, (el as HTMLElement).offsetHeight] as [number, number]));
+  const auMoins48 = async (sel: string): Promise<void> => {
+    const h = await hauteurs(sel);
+    expect(h.length, `${sel} present`).toBeGreaterThan(0);
+    for (const [ecran, boite] of h) {
+      expect(ecran, `${sel} on screen: ${ecran}`).toBeGreaterThanOrEqual(48);
+      expect(boite, `${sel} CSS box: ${boite}`).toBeGreaterThanOrEqual(48);
+    }
+  };
+  await page.locator('[data-action="quartier-ouvrir"]').click();
+  await auMoins48('[data-role="feuille"] .cl-chip');
+  await auMoins48('[data-action="quartier-confirmer"]');
+  await auMoins48('.cl-feuille-annuler');
+  await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
+  await auMoins48('[data-action="zone-changer"]');
+
+  await page.locator('[data-action="voix-ouvrir"]').click();
+  await auMoins48('[data-action="voix-demarrer"]');
+  await page.locator('[data-action="voix-demarrer"]').click();
+  // the microphone answers after a beat: measure the recording face, not the wait
+  await page.locator('[data-role="voice-recording"]').waitFor();
+  await auMoins48('[data-action="voix-arreter"]');
+  await page.waitForTimeout(600);
+  await page.locator('[data-action="voix-arreter"]').click();
+  await page.locator('[data-role="voice-recorded"]').waitFor();
+  await auMoins48('[data-action="voix-lire-note"]');
+  await auMoins48('[data-action="voix-refaire"]');
+  await auMoins48('[data-action="voix-garder"]');
+  await page.locator('[data-action="voix-garder"]').click();
+  await auMoins48('[data-role="voice-gardee"] [data-action="voix-ouvrir"]');
+
+  await page.locator('[data-action="geo-demander"]').click();
+  await auMoins48('[data-role="geo-refus"] [data-action="geo-demander"]');
 });

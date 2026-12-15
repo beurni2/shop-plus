@@ -216,7 +216,7 @@ const ECRANS = {
   // C3 — where to deliver
   'cl.c3.voix_titre': M('neutral', L()), 'cl.c3.voix_sous': M('neutral', S()), 'cl.c3.voix_arreter': M('neutral', L()),
   'cl.c3.voix_conseil': M('neutral', I()), 'cl.c3.voix_refaire': M('neutral', L()), 'cl.c3.voix_gardee': M('neutral', S()),
-  'cl.c3.voix_refus': M('neutral', S()), 'cl.c3.geo_titre': M('neutral', L()), 'cl.c3.geo_sous': M('neutral', S()),
+  'cl.c3.voix_refus': M('neutral', S()), 'cl.c3.voix_refus_feuille': M('neutral', S()), 'cl.c3.geo_titre': M('neutral', L()), 'cl.c3.geo_sous': M('neutral', S()),
   'cl.c3.geo_recherche': M('neutral', S()), 'cl.c3.geo_faite': M('neutral', S()), 'cl.c3.geo_retirer': M('neutral', L()),
   'cl.c3.geo_allege': M('neutral', S()), 'cl.c3.geo_refus': M('neutral', S()), 'cl.c3.carte_annuler': M('neutral', L()),
   'cl.c3.carte_consigne': M('neutral', I()), 'cl.c3.carte_recentrer': M('neutral', L()), 'cl.c3.carte_confirmer': M('neutral', L()),

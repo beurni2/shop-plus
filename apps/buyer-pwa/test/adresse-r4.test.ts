@@ -124,6 +124,8 @@ class FauxStorage implements Storage {
 /* ──────────────────────── the recorder stand-in ─────────────────────────── */
 
 interface Micro extends EnregistreurNote {
+  /** How many times the microphone was asked for. */
+  demarrages: number;
   /** How many times the microphone was stopped. */
   arrets: number;
   /** Hold the NEXT permission answer until `repondre` is called. */
@@ -141,12 +143,14 @@ function fauxEnregistreur(): Micro {
   let arretRetenu = false;
   let arretEnAttente: (() => void) | null = null;
   const m: Micro = {
+    demarrages: 0,
     arrets: 0,
     retenir: () => { retenu = true; },
     repondre: () => { enAttente?.(); enAttente = null; },
     retenirArret: () => { arretRetenu = true; },
     rendreArret: () => { arretEnAttente?.(); arretEnAttente = null; },
     demarrer: () => {
+      m.demarrages += 1;
       if (!retenu) return Promise.resolve('recording' as const);
       retenu = false;
       return new Promise<'recording'>((ok) => { enAttente = () => ok('recording'); });
@@ -426,6 +430,58 @@ describe('REDESIGN-R4 B29-B35 — the address page, its sheets, and the delivery
     expect(script.creates[0]?.['audioB64']).toBe('PRISE1');
   });
 
+  it('B31 — while the microphone is still being asked for, there is nothing to keep: « Garder » sleeps and does nothing, and her kept note stays hers', async () => {
+    const script: Script = { state: 'payment_pending', creates: [] };
+    const { c, micro } = monter(script);
+    presser(c, 'quartier-ouvrir');
+    presser(c, 'zone', { 'data-zone': 'Gounghin' });
+    presser(c, 'quartier-confirmer');
+    taper(c, 'phone', PHONE);
+    presser(c, 'voix-ouvrir');
+    presser(c, 'voix-demarrer');
+    await souffler();
+    presser(c, 'voix-arreter');
+    await souffler();
+    presser(c, 'voix-garder');
+
+    // « Recommencer », and the phone is slow to open its microphone.
+    presser(c, 'voix-ouvrir');
+    micro.retenir();
+    presser(c, 'voix-refaire');
+    expect(c.innerHTML, 'no take is on screen while the microphone is asked for').not.toContain('data-role="voice-recorded"');
+    expect(c.innerHTML).toContain('data-action="voix-garder" disabled');
+    presser(c, 'voix-garder');
+    expect(c.innerHTML, 'a tap on « Garder » keeps nothing and leaves the sheet open').toContain('data-feuille="voix"');
+    expect(revoques, 'her kept note is not released').toEqual([]);
+    expect(page(c)).toContain('data-role="voice-gardee" data-etat="recorded"');
+
+    // The microphone opens: she records in the sheet, as always.
+    micro.repondre();
+    await souffler();
+    expect(c.innerHTML).toContain('data-role="voice-recording"');
+    presser(c, 'feuille-annuler');
+    await souffler();
+    expect(page(c)).toContain('data-role="voice-gardee" data-etat="recorded"');
+    await payer(c);
+    expect(script.creates[0]?.['audioB64']).toBe('PRISE1');
+  });
+
+  it('B31 — a second tap while the microphone is still being asked for asks nothing more: one prompt, one take', async () => {
+    const { c, micro } = monter({ state: 'payment_pending', creates: [] });
+    presser(c, 'voix-ouvrir');
+    micro.retenir();
+    presser(c, 'voix-demarrer');
+    presser(c, 'voix-demarrer');
+    expect(micro.demarrages, 'the microphone is asked for once').toBe(1);
+    micro.repondre();
+    await souffler();
+    expect(c.innerHTML).toContain('data-role="voice-recording"');
+    presser(c, 'voix-arreter');
+    await souffler();
+    expect(micro.arrets).toBe(1);
+    expect(c.innerHTML).toContain('data-role="voice-recorded"');
+  });
+
   it('B31 — keeping a new take releases the one it replaces, and the new one rides', async () => {
     const script: Script = { state: 'payment_pending', creates: [] };
     const { c } = monter(script);
@@ -508,6 +564,46 @@ describe('REDESIGN-R4 B29-B35 — the address page, its sheets, and the delivery
     presser(c, 'continuer-c3');
     await souffler();
     expect(c.innerHTML).toContain(`<span class="cl-revue-v">${REPERE}</span>`);
+  });
+
+  it('B34 — after a reload on « Votre livraison », the review shows only what her order carries: never the demo landmark', async () => {
+    const storage = new FauxStorage();
+    const script: Script = { state: 'payment_pending', creates: [] };
+    const ordre = async (): Promise<OrderFetch> => ({ status: 'order', order: { orderId: 'ord-1', state: 'payment_pending', amountPaidAtCheckout: 0, amountDueAtDelivery: 0, buyerRef: 'ref-1', doorLeg: 'none', acceptedAt: ISO } });
+    const recharger = (): FauxConteneur => {
+      const c = fauxConteneur();
+      arrets.push(createCliente(c as unknown as HTMLElement, {
+        produit: PRODUIT,
+        quoteSource: serviceScripte(script),
+        enregistreur: fauxEnregistreur(),
+        reprise: { lien: LIEN, storage, etatCommande: ordre, remise: async (): Promise<RemiseFetch> => ({ status: 'code', code: '654321' }) },
+      }));
+      return c;
+    };
+
+    // Her landmark was her VOICE; a reload keeps no voice note.
+    const c = recharger();
+    presser(c, 'commander');
+    presser(c, 'quartier-ouvrir');
+    presser(c, 'zone', { 'data-zone': 'Gounghin' });
+    presser(c, 'quartier-confirmer');
+    taper(c, 'phone', PHONE);
+    presser(c, 'voix-ouvrir');
+    presser(c, 'voix-demarrer');
+    await souffler();
+    presser(c, 'voix-arreter');
+    await souffler();
+    presser(c, 'voix-garder');
+    presser(c, 'continuer-c3');
+    await souffler();
+    expect(c.innerHTML).toContain('data-screen="C4"');
+    const apres = recharger();
+    await souffler();
+    expect(apres.innerHTML, 'the reload lands on her review').toContain('data-screen="C4"');
+    expect(apres.innerHTML).toContain('<span class="cl-revue-v">Gounghin</span>');
+    expect(apres.innerHTML, 'no landmark she never gave').not.toContain('pharmacie');
+    expect(apres.innerHTML).not.toContain('data-role="recap-repere"');
+
   });
 
   it('B33 — a position that did not come says so, keeps « Vérifier la livraison » live, and offers one more try', () => {
