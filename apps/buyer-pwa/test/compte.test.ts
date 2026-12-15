@@ -261,17 +261,27 @@ describe('the screens', () => {
   });
 
   it('server bytes are escaped, and her profile says where her infos are', () => {
-    const html = renderProfil({ firstName: '<img src=x onerror=alert(1)>', lastName: 'O"', phone: '70', email: 'a&b@c.bf' });
+    // PIN EVOLVED (REDESIGN-R4 B21/B25, was: « Mon compte » listed every
+    // field): « Mon compte » greets her and shows her number; her names and
+    // email are on « Mes informations », pre-filled — escaped on both.
+    const p = { firstName: '<img src=x onerror=alert(1)>', lastName: 'O"', phone: '70<b>', email: 'a&b@c.bf' };
+    const html = renderProfil(p);
     expect(html).not.toContain('<img');
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
-    expect(html).toContain('O&quot;');
-    expect(html).toContain('a&amp;b@c.bf');
+    expect(html).toContain('70&lt;b&gt;');
     expect(html).toContain('data-role="compte-prive"');
+    const infos = renderModifier(p);
+    expect(infos).not.toContain('<img');
+    expect(infos).toContain('value="O&quot;"');
+    expect(infos).toContain('value="a&amp;b@c.bf"');
     expect(renderModifier({ firstName: '"><script>', lastName: 'O', phone: '70' })).not.toContain('"><script>');
   });
 
-  it('no email reads « Pas d’email », and her number cannot be edited', () => {
-    expect(renderProfil({ firstName: 'Awa', lastName: 'O', phone: '70' })).toContain('Pas d’email');
+  it('no email is an empty field, and her number cannot be edited', () => {
+    // PIN EVOLVED (REDESIGN-R4 B25, was: « Pas d’email » in her profile's
+    // list): the list is gone; « Mes informations » shows the email field
+    // empty, to fill in or leave.
+    expect(renderModifier({ firstName: 'Awa', lastName: 'O', phone: '70' })).toMatch(/data-champ="email"[^>]*value=""/);
     const modif = renderModifier({ firstName: 'Awa', lastName: 'O', phone: '70 12 34 56' });
     expect(modif).not.toContain('data-champ="phone"');
     expect(modif).toContain('data-info="phone"');
@@ -281,7 +291,7 @@ describe('the screens', () => {
 /* ═══ COMPTE-CLIENTE-2 — the way back, her orders, leaving, and « garder mon compte ouvert » ═══ */
 
 import { liensDus, oublierSessions, rafraichirSession, sessionActive } from '../src/compte/garde';
-import { renderCommandes, renderRecuperation, renderSupprimer } from '../src/compte/ecrans';
+import { renderCommandes, renderDeconnexion, renderInvitation, renderRecuperation, renderSupprimer } from '../src/compte/ecrans';
 import { creerRattacheur, lierLesCommandesDues } from '../src/compte/entree';
 
 describe('COMPTE-CLIENTE-2 — the wire', () => {
@@ -374,11 +384,20 @@ describe('COMPTE-CLIENTE-2 — the screens', () => {
     expect(html.match(/class="primary-action"/g)?.length).toBe(1);
   });
 
-  it('delete asks her password and says what stays: her orders are still delivered', () => {
+  it('delete asks her password and says what goes and what stays: her orders stay, one on its way is delivered', () => {
+    // PIN EVOLVED (REDESIGN-R4 B27, was: one sentence « … seront livrées »):
+    // two short lists, as the service deletes — the account, its lists, every
+    // phone — and what stays: her orders, as the rules ask.
     const html = renderSupprimer();
     expect([...html.matchAll(/data-champ="([^"]+)"/g)].map((m) => m[1])).toEqual(['currentPassword']);
-    expect(html).toContain('seront livrées');
+    expect(html).toContain('Supprimer mon compte ?');
+    const part = html.slice(html.indexOf('data-role="compte-supprimer-part"'), html.indexOf('data-role="compte-supprimer-reste"'));
+    expect(part).toContain('prénom, nom, numéro, email et mot de passe');
+    expect(part).toContain('La liste de vos commandes');
+    expect(part).toContain('se ferme sur tous vos téléphones');
+    expect(html.slice(html.indexOf('data-role="compte-supprimer-reste"'))).toContain('Une commande en route sera livrée.');
     expect(html.match(/primary-action/g)?.length).toBe(1);
+    expect(html).toContain('data-action="compte-revenir"');
   });
 
   it('the doors greet her by her boutique, escaped', () => {
@@ -387,6 +406,50 @@ describe('COMPTE-CLIENTE-2 — the screens', () => {
     expect(html).not.toContain('<img src=x>');
     expect(html).not.toContain('"><script>');
     expect(renderPorte()).toContain('Bienvenue sur Shop+');
+  });
+
+  it('REDESIGN-R4 B17 — the invitation: three reasons, « Créer mon compte » the one primary, « Me connecter » beside it, « Retour » home; no form, nothing asked', () => {
+    const html = renderInvitation();
+    expect(html).toContain('data-screen="compte-invitation"');
+    const raisons = html.slice(html.indexOf('data-role="compte-invitation-raisons"'), html.indexOf('</ul>'));
+    expect(raisons.match(/<li/g)?.length).toBe(3);
+    expect(raisons).toContain('Retrouvez vos commandes');
+    expect(raisons).toContain('Gardez vos articles');
+    expect(raisons).toContain('Compte facultatif');
+    // The reasons sit inside their card, as on the doors: never the card's class on the list itself.
+    expect(html).toContain('<div class="porte-atouts" data-role="compte-invitation-raisons"><ul class="porte-atouts-liste">');
+    expect(html).not.toMatch(/class="[^"]*porte-atouts-liste[^"]*porte-atouts"/);
+    expect([...html.matchAll(/class="primary-action"[^>]*data-action="([^"]+)"/g)].map((m) => m[1])).toEqual(['compte-vers-inscription']);
+    expect(html).toContain('data-action="compte-vers-connexion"');
+    expect(html).toContain('data-action="compte-boutique"');
+    expect(html).not.toContain('data-champ=');
+    expect(html).toContain('La vendeuse ne les voit pas');
+  });
+
+  it('REDESIGN-R4 B17/B18 — opened from the invitation, the forms\' « Retour » goes back to it; from the first-visit doors, to them; the sign-up offers « Continuer sans compte »', () => {
+    expect(renderInscription('invitation')).toContain('data-action="compte-vers-invitation"');
+    expect(renderInscription('invitation')).not.toContain('data-action="compte-vers-porte"');
+    expect(renderInscription()).toContain('data-action="compte-vers-porte"');
+    expect(renderConnexion(undefined, undefined, 'invitation')).toContain('data-action="compte-vers-invitation"');
+    expect(renderConnexion()).toContain('data-action="compte-vers-porte"');
+    const inscription = renderInscription('invitation');
+    expect(inscription.match(/class="primary-action"/g)?.length).toBe(1);
+    expect(inscription).toContain('data-action="compte-invitee"');
+    expect(inscription.indexOf('data-action="compte-invitee"')).toBeGreaterThan(inscription.indexOf('data-action="compte-inscrire"'));
+  });
+
+  it('REDESIGN-R4 B28 — « Me déconnecter ? » is a named dialog: its title and its words are tied to it; one primary signs her out, « Annuler » goes back; what stays on the phone is said', () => {
+    const html = renderDeconnexion();
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('aria-modal="true"');
+    expect(html).toContain('aria-labelledby="compte-feuille-titre"');
+    expect(html).toContain('aria-describedby="compte-feuille-texte"');
+    expect(html).toContain('id="compte-feuille-titre"');
+    expect(html).toContain('id="compte-feuille-texte"');
+    expect(html).toContain('Me déconnecter ?');
+    expect([...html.matchAll(/class="primary-action"[^>]*data-action="([^"]+)"/g)].map((m) => m[1])).toEqual(['compte-deconnecter']);
+    expect(html).toContain('data-action="compte-revenir"');
+    expect(html).toContain('Le panier et les coups de cœur de ce téléphone restent sur ce téléphone.');
   });
 });
 

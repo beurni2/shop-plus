@@ -90,7 +90,9 @@ test('made while signed in: her list leaves with her — the next person sees th
 
   // She signs out.
   await page.locator('[data-role="mon-compte"]').click();
-  await action(page, 'compte-deconnecter').click();
+  // PIN EVOLVED (REDESIGN-R4 B28): « Me déconnecter » asks first; the sheet's own button signs her out.
+  await action(page, 'compte-vers-deconnexion').click();
+  await page.locator('[data-role="compte-feuille"] [data-action="compte-deconnecter"]').click();
   // PIN EVOLVED (REDESIGN-R4 B03): a guest's « Mon compte » chip on her boutique carries no name.
   await expect(page.locator('[data-role="mon-compte"]')).toHaveAttribute('data-invitee', '');
 

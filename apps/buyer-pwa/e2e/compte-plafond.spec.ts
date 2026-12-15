@@ -147,8 +147,8 @@ test('« Mon compte » read meets the ceiling: she stays signed in, the card say
 
   livre.plafond = false;
   await action(page, 'compte-relire').click();
-  await expect(profil.locator('[data-info="firstName"]')).toHaveText('Awa');
-  await expect(profil.locator('[data-info="lastName"]')).toHaveText('Ouédraogo');
+  // PIN EVOLVED (REDESIGN-R4 B21): the hub greets her by her first name; her names are on « Mes informations », one tap away.
+  await expect(profil.locator('.compte-bonjour')).toHaveText('Bonjour, Awa');
   await expect(action(page, 'compte-vers-modifier'), 'the next step is there').toBeEnabled();
   expect(await sessionGardee(page)).toBe(SESSION);
   expect(erreurs).toEqual([]);
@@ -158,7 +158,8 @@ test('« Oui, supprimer mon compte » meets the ceiling: she stays signed in, «
   const livre = new Livre();
   const erreurs = await ouvrir(page, livre);
   await bande(page).click();
-  await expect(page.locator('[data-info="firstName"]')).toHaveText('Awa');
+  // PIN EVOLVED (REDESIGN-R4 B21): the hub greets her by her first name.
+  await expect(page.locator('[data-screen="compte-profil"] .compte-bonjour')).toHaveText('Bonjour, Awa');
   await action(page, 'compte-vers-supprimer').click();
   await expect(page.locator('[data-screen="compte-supprimer"]')).toBeVisible();
   await champ(page, 'currentPassword').fill(MOT);
@@ -186,10 +187,13 @@ test('« Me déconnecter » meets the ceiling: the phone forgets her at once, sh
   const livre = new Livre();
   const erreurs = await ouvrir(page, livre);
   await bande(page).click();
-  await expect(page.locator('[data-info="firstName"]')).toHaveText('Awa');
+  // PIN EVOLVED (REDESIGN-R4 B21): the hub greets her by her first name.
+  await expect(page.locator('[data-screen="compte-profil"] .compte-bonjour')).toHaveText('Bonjour, Awa');
 
   livre.plafond = true;
-  await action(page, 'compte-deconnecter').click();
+  // PIN EVOLVED (REDESIGN-R4 B28): « Me déconnecter » asks first; the sheet's own button signs her out.
+  await action(page, 'compte-vers-deconnexion').click();
+  await page.locator('[data-role="compte-feuille"] [data-action="compte-deconnecter"]').click();
   await expect(boutique(page)).toContainText('Chez Aïcha Mode');
   // PIN EVOLVED (REDESIGN-R4 B03): a guest's « Mon compte » chip on her boutique carries no name.
   await expect(bande(page)).toHaveAttribute('data-invitee', '');

@@ -3882,12 +3882,6 @@
   "screenClass": "label"
  },
  {
-  "key": "compte.label.email_court",
-  "fr": "Email",
-  "register": "neutral",
-  "screenClass": "label"
- },
- {
   "key": "compte.label.mot_de_passe",
   "fr": "Mot de passe",
   "register": "neutral",
@@ -4026,18 +4020,6 @@
   "screenClass": "label"
  },
  {
-  "key": "compte.profil.sans_email",
-  "fr": "Pas d’email",
-  "register": "neutral",
-  "screenClass": "label"
- },
- {
-  "key": "compte.profil.modifier",
-  "fr": "Modifier mes infos",
-  "register": "neutral",
-  "screenClass": "label"
- },
- {
   "key": "compte.profil.mot_de_passe",
   "fr": "Changer mon mot de passe",
   "register": "neutral",
@@ -4069,7 +4051,7 @@
  },
  {
   "key": "compte.modifier.titre",
-  "fr": "Modifier mes infos",
+  "fr": "Mes informations",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -4081,7 +4063,7 @@
  },
  {
   "key": "compte.modifier.enregistrer",
-  "fr": "Enregistrer",
+  "fr": "Enregistrer mes informations",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -4105,7 +4087,7 @@
  },
  {
   "key": "compte.mdp.envoyer",
-  "fr": "Changer le mot de passe",
+  "fr": "Enregistrer le mot de passe",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -4165,7 +4147,7 @@
  },
  {
   "key": "compte.recup.titre",
-  "fr": "Récupérer mon compte",
+  "fr": "Retrouver mon compte",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -4189,7 +4171,7 @@
  },
  {
   "key": "compte.recup.envoyer",
-  "fr": "Récupérer mon compte",
+  "fr": "Valider le code de récupération",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -4221,12 +4203,6 @@
   "key": "compte.profil.bonjour",
   "fr": "Bonjour, {prenom}",
   "register": "selling",
-  "screenClass": "label"
- },
- {
-  "key": "compte.profil.infos",
-  "fr": "Mes infos",
-  "register": "neutral",
   "screenClass": "label"
  },
  {
@@ -4333,19 +4309,13 @@
  },
  {
   "key": "compte.supprimer.titre",
-  "fr": "Supprimer mon compte",
+  "fr": "Supprimer mon compte ?",
   "register": "neutral",
   "screenClass": "label"
  },
  {
-  "key": "compte.supprimer.explique",
-  "fr": "Votre nom, votre email, votre mot de passe et votre liste de commandes seront effacés. Les articles gardés dans votre compte aussi. Vos commandes en cours continuent : elles seront livrées.",
-  "register": "neutral",
-  "screenClass": "status"
- },
- {
   "key": "compte.supprimer.envoyer",
-  "fr": "Oui, supprimer mon compte",
+  "fr": "Supprimer mon compte",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -4528,5 +4498,143 @@
   "fr": "Retour à la boutique",
   "register": "neutral",
   "screenClass": "label"
+ },
+ {
+  "key": "compte.invitation.commandes_titre",
+  "fr": "Retrouvez vos commandes",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "compte.invitation.articles_titre",
+  "fr": "Gardez vos articles",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "compte.invitation.articles_texte",
+  "fr": "Votre panier et vos coups de cœur vous suivent sur tous vos téléphones.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "compte.invitation.facultatif_titre",
+  "fr": "Compte facultatif",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "compte.invitation.facultatif_texte",
+  "fr": "Vous pouvez toujours acheter sans compte.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "compte.commandes.voir",
+  "fr": "Voir mes commandes",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "compte.commandes.sous",
+  "fr": "Les commandes payées avec ce compte, sur tous vos téléphones.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "compte.commandes.suivre",
+  "fr": "Suivre la commande",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "compte.paniers.titre",
+  "fr": "Mes paniers",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "compte.paniers.sous",
+  "fr": "Un panier par boutique. Chaque panier se paie dans sa boutique.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "compte.favoris.sous",
+  "fr": "Les articles que vous aimez, rangés par boutique.",
+  "register": "selling",
+  "screenClass": "status"
+ },
+ {
+  "key": "compte.label.mot_confirmer",
+  "fr": "Nouveau mot de passe, encore une fois",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "compte.champ.mot_confirmer",
+  "fr": "Écrivez deux fois le même nouveau mot de passe.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "compte.supprimer.part_titre",
+  "fr": "Ce qui sera effacé",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "compte.supprimer.part_compte",
+  "fr": "Votre compte : prénom, nom, numéro, email et mot de passe.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "compte.supprimer.part_listes",
+  "fr": "La liste de vos commandes, et les paniers et coups de cœur gardés dans le compte.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "compte.supprimer.part_telephones",
+  "fr": "Votre compte se ferme sur tous vos téléphones. Votre numéro pourra servir pour un nouveau compte.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "compte.supprimer.reste_titre",
+  "fr": "Ce qui reste",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "compte.supprimer.reste_commandes",
+  "fr": "Vos commandes restent chez Shop+, comme les règles le demandent. Une commande en route sera livrée.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "compte.deconnexion.titre",
+  "fr": "Me déconnecter ?",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "compte.deconnexion.partage",
+  "fr": "Ce téléphone peut être partagé. Après la déconnexion, votre compte n’est plus ouvert ici.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "compte.deconnexion.commandes",
+  "fr": "Vos commandes restent dans votre compte. Vous les retrouvez en vous connectant.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "compte.deconnexion.telephone",
+  "fr": "Le panier et les coups de cœur de ce téléphone restent sur ce téléphone.",
+  "register": "neutral",
+  "screenClass": "status"
  }
 ]

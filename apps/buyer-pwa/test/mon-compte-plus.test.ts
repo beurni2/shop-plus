@@ -404,13 +404,17 @@ describe('« Mon panier » and « Mes coups de cœur » — by boutique, never a
     expect(etats({ ...aicha, produits: [] })).toContain('Ces articles ne sont plus en vente dans cette boutique.');
   });
 
-  it('« Mon compte » holds the three lists under their titles, and still ONE primary action', () => {
+  it('« Mon compte » opens each list on its own page, in the pack\'s order, and still ONE primary action', () => {
+    // PIN EVOLVED (REDESIGN-R4 B21, was: the three lists read and drawn
+    // under « Mon compte »): « Voir mes commandes » is the one filled button,
+    // then a row per page in the pack's order; no list is read here.
     const html = renderProfil({ firstName: 'Awa', lastName: 'Ouédraogo', phone: '70 12 34 56' });
-    expect(html).toContain('data-role="compte-bloc-commandes"');
-    expect(html).toContain('data-role="compte-bloc-panier"');
-    expect(html).toContain('data-role="compte-bloc-favoris"');
-    expect(html).toContain('Mon panier');
-    expect(html).toContain('Mes coups de cœur');
+    expect(html).not.toContain('data-role="compte-panier"');
+    expect(html).not.toContain('data-role="compte-commandes"');
+    const ordre = [...html.matchAll(/data-action="(compte-vers-[a-z-]+)"/g)].map((m) => m[1]);
+    expect(ordre).toEqual(['compte-vers-commandes', 'compte-vers-paniers', 'compte-vers-coups-de-coeur', 'compte-vers-modifier', 'compte-vers-mot-de-passe', 'compte-vers-deconnexion', 'compte-vers-supprimer']);
+    expect(html).toMatch(/<button class="primary-action" type="button" data-action="compte-vers-commandes">Voir mes commandes<\/button>/);
+    for (const mot of ['Mes paniers', 'Mes coups de cœur', 'Mes informations', 'Changer mon mot de passe', 'Me déconnecter']) expect(html).toContain(mot);
     expect(html).toContain('Bonjour, Awa');
     expect(html.match(/class="primary-action/g)).toHaveLength(1);
   });
