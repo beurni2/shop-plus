@@ -46,6 +46,11 @@ export const VITRINE_STYLES = `
      never existed when both grounds matched. Same idiom the payment pages
      already use — body:has(.cl-root) in cliente/styles.ts. */
   body:has(.vt-root) { background: #FFFFFF; }
+  /* R4 sizes: on a computer her boutique is one centred column, 960 px at
+     most, instead of a phone page stretched across the whole screen. */
+  @media (min-width: 1000px) {
+    .vt-root { max-width: 960px; margin-left: auto; margin-right: auto; }
+  }
   .vt-root * { box-sizing: border-box; margin: 0; }
   .vt-root b, .vt-root i, .vt-root em { font-style: normal; }
   .vt-root v { display: inline; }
@@ -205,6 +210,13 @@ export const VITRINE_STYLES = `
     background: #FFFFFF; border: 1px solid #E5DCC9; border-radius: 16px;
     padding: 11px 10px; min-height: 56px;
     box-shadow: 0 1px 2px rgba(28, 22, 15, 0.04);
+  }
+  /* R4 sizes: side by side, icon and words needed about 370 px for the three
+     cells, so on a 360 px phone the whole boutique slid sideways. Up to a
+     large phone the icon now sits above its words, and every word keeps the
+     cell's whole width. */
+  @media (max-width: 420px) {
+    .vt-cell { flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 8px; }
   }
   .vt-cell-icon {
     flex: none; display: inline-flex; align-items: center; justify-content: center;
@@ -671,7 +683,9 @@ export const VITRINE_STYLES = `
     width: 14px; height: 14px; flex: none; box-sizing: content-box; padding: 6px;
     border-radius: 999px; background: var(--vt-accent); color: var(--vt-on);
   }
-  .vt-tile-voix-mot { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The word wraps inside the pill rather than ending in « … »: on a 320 or
+     360 px phone the half-width tile left « Note voc… ». */
+  .vt-tile-voix-mot { flex: 1; min-width: 0; text-align: left; line-height: 1.2; }
   .vt-tile-voix-dur { flex: none; opacity: .75; }
   .vt-featured .vt-tile-voix { flex-basis: 100%; margin-top: 2px; }
 
