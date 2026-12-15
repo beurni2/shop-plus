@@ -1961,12 +1961,21 @@ test('B28 — « Me déconnecter » asks first: Échap, « Annuler », a tap bes
   await page.goBack();
   await expect(feuille).toHaveCount(0);
   await expect(hub(page)).toBeVisible();
+  // Forward again: the question is back, and Back puts it away once more.
+  await page.goForward();
+  await expect(question).toBeVisible();
+  await page.goBack();
+  await expect(feuille).toHaveCount(0);
+  await expect(hub(page)).toBeVisible();
   expect(livre.appels.filter((a) => a.chemin === 'logout'), 'nothing sent while she was asked').toEqual([]);
   expect(await page.evaluate(() => localStorage.getItem('sp-compte:v1'))).not.toBeNull();
   // The question's own button: signed out, home, a guest; the door called once.
   await seDeconnecter(page);
   await expect(boutique(page)).toContainText('Chez Aïcha Mode');
   await invitee(page);
+  // Review blocker: the open question held the page still; signed out, her
+  // boutique must not keep that hold (a DOM fact, not a look).
+  expect(await page.evaluate(() => document.body.classList.contains('compte-feuille-ouverte')), 'the page is held still after signing out').toBe(false);
   expect(await page.evaluate(() => localStorage.getItem('sp-compte:v1'))).toBeNull();
   await expect.poll(() => livre.appels.filter((a) => a.chemin === 'logout').length).toBe(1);
   expect(erreurs).toEqual([]);
@@ -1986,8 +1995,17 @@ test('B26 — the new password typed twice: two spellings are refused on the pho
   expect(livre.appels.filter((a) => a.chemin === 'profile' && 'newPassword' in a.corps), 'two spellings never leave the phone').toEqual([]);
   await expect(champ(page, 'newPassword')).toHaveValue('nouveau-mot-long');
   await champ(page, 'confirmPassword').fill('nouveau-mot-long');
+  // Review minor: saved, the button stays busy until her page's step is taken
+  // back — a second tap in between sends nothing. The phone's Back (a browser
+  // API, not app code) is slowed here so the gap can be tapped into.
+  await page.evaluate(() => { const b = history.back.bind(history); history.back = () => { setTimeout(b, 1500); }; });
+  const sauve = page.waitForResponse((r) => r.url().endsWith('/api/buyer/profile') && r.request().method() === 'POST');
   await action(page, 'compte-changer-mdp').click();
+  await sauve;
+  await page.waitForTimeout(300);
+  await action(page, 'compte-changer-mdp').click({ force: true, timeout: 1000 }).catch(() => undefined);
   await expect(hub(page).locator('[data-role="compte-note"]')).toContainText('Mot de passe changé');
+  await expect(action(page, 'compte-vers-mot-de-passe'), 'back on the row she came from').toBeFocused();
   expect(livre.comptes.get('70123456')!.password).toBe('nouveau-mot-long');
   expect(livre.appels.filter((a) => a.chemin === 'profile' && 'newPassword' in a.corps).map((a) => a.corps), 'the second spelling stays on the phone')
     .toEqual([{ currentPassword: 'grain-de-nere', newPassword: 'nouveau-mot-long' }]);
@@ -2042,7 +2060,36 @@ test('B21 over a product page: her account is a layer; a page inside it is one s
   await calque.locator('[data-action="compte-boutique"]').click();
   await expect(calque).toHaveCount(0);
   await expect(page.locator('[data-screen="C1"]')).toBeVisible();
+  // Signed out from inside the layer (review blocker): it closes onto the
+  // product and leaves nothing holding the page still; the band then says
+  // « Se connecter ».
+  await bande(page).click();
+  await calque.locator('[data-action="compte-vers-deconnexion"]').click();
+  await calque.locator('[data-role="compte-feuille"] [data-action="compte-deconnecter"]').click();
+  await expect(calque).toHaveCount(0);
+  await expect(page.locator('[data-screen="C1"]')).toBeVisible();
+  expect(await page.evaluate(() => document.body.classList.contains('compte-feuille-ouverte')), 'the product page is held still after signing out').toBe(false);
+  await expect(bande(page)).toContainText('Se connecter');
   expect(page.url()).toBe(adresse);
   expect(await page.evaluate(() => history.state)).toBeNull();
+  expect(erreurs).toEqual([]);
+});
+
+test('B25 — her session ended elsewhere while a page is open: saving asks her to sign in again, the page\'s step taken first; Back then leaves her account, never the same sign-in again', async ({ page }) => {
+  const livre = new Livre();
+  await dejaConnectee(page, livre);
+  const erreurs = await ouvrir(page, livre);
+  await bande(page).click();
+  await expect(bonjour(page)).toHaveText('Bonjour, Awa');
+  await vers(page, 'modifier');
+  livre.sessions.clear();
+  await champ(page, 'firstName').fill('Awa-Marie');
+  await action(page, 'compte-enregistrer').click();
+  await expect(page.locator('[data-screen="compte-connexion"]')).toBeVisible();
+  await expect(page.locator('[data-role="compte-note"]')).toContainText('connectez-vous à nouveau');
+  expect(await page.evaluate(() => localStorage.getItem('sp-compte:v1'))).toBeNull();
+  await page.goBack();
+  await expect(page.locator('[data-screen="compte-connexion"]')).toHaveCount(0);
+  await expect(page.locator('[data-screen="compte-porte"]')).toBeVisible();
   expect(erreurs).toEqual([]);
 });

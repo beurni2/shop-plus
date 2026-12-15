@@ -863,7 +863,11 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
   const sessionPerdue = (): void => {
     oublierSessions(opts.local, opts.onglet);
     profil = null;
-    afficher('connexion', { note: t('compte.refus.session') });
+    const auConnexion = (): void => afficher('connexion', { note: t('compte.refus.session') });
+    // From a page, its step goes first: Back from the sign-in then leaves her
+    // account instead of drawing the same sign-in again.
+    if (pasPage) sortir(auConnexion);
+    else auConnexion();
   };
 
   /* ── REDESIGN-R4 B21–B28: her account's pages, one history step each ── */
@@ -894,7 +898,7 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
   const auCompte = (note?: string): void => {
     if (retirerFeuille()) return;
     afficher('profil', note !== undefined ? { note } : {});
-    if (note === undefined && ouvreur !== undefined) main.querySelector<HTMLElement>(`[data-action="${ouvreur}"]`)?.focus();
+    if (ouvreur !== undefined) main.querySelector<HTMLElement>(`[data-action="${ouvreur}"]`)?.focus();
   };
   const versPage = (ecran: EcranCompte, depuis: string): void => {
     ouvreur = depuis;
@@ -929,9 +933,14 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
     }
     const ecran = etatHistoire()['compteEcran'];
     if (typeof ecran === 'string') {
-      // Forward again onto a page she had left: « Mon compte » is under it.
+      // Forward again onto a page she had left, or onto the question: « Mon
+      // compte » is under it.
       pasPage = true;
-      if (PAGES_DU_COMPTE.has(ecran) && profil !== null) afficher(ecran as EcranCompte);
+      if (profil === null) return;
+      if (ecran === 'deconnexion') {
+        if (main.querySelector('[data-screen="compte-profil"]') === null) afficher('profil');
+        ouvrirFeuille();
+      } else if (PAGES_DU_COMPTE.has(ecran)) afficher(ecran as EcranCompte);
       return;
     }
     if (!pasPage) return;
@@ -1130,8 +1139,10 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
         break;
       }
       case 'compte-deconnecter': {
-        // B28, once she said yes: the phone forgets her at once; the service
-        // is told on a best effort.
+        // B28, once she said yes: the question goes first (its hold on the
+        // page with it, and its button, so a second tap finds nothing); the
+        // phone forgets her at once; the service is told on a best effort.
+        retirerFeuille();
         const g = session();
         oublierSessions(opts.local, opts.onglet);
         marquerInvitee(opts.onglet);
@@ -1221,14 +1232,15 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
     if (g === undefined) return sessionPerdue();
     occupe(true);
     const r = await port.modifierProfil(g.session, patch);
-    occupe(false);
     if (r.kind === 'ok') {
       profil = r.value;
       rafraichirSession(opts.local, opts.onglet, { session: g.session, prenom: r.value.firstName, telephone: r.value.phone });
       // Saved: back to « Mon compte », the page's step taken, and it says so.
+      // The button stays busy until then: a second tap sends nothing.
       revenir(note);
       return;
     }
+    occupe(false);
     if (r.kind === 'session_perdue') return sessionPerdue();
     montrerRefus(phraseRefus(r));
   };
@@ -1279,7 +1291,6 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
     if (currentPassword === '') return montrerRefus({ champ: 'currentPassword', texte: t('compte.champ.mot_vide') });
     occupe(true);
     const r = await port.supprimer(g.session, currentPassword);
-    occupe(false);
     if (r.kind === 'ok') {
       oublierSessions(opts.local, opts.onglet);
       marquerInvitee(opts.onglet);
@@ -1287,6 +1298,7 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
       sortir(opts.versBoutique);
       return;
     }
+    occupe(false);
     if (r.kind === 'session_perdue') return sessionPerdue();
     montrerRefus(phraseRefus(r));
   };
