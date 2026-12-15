@@ -495,9 +495,14 @@ describe('renderC7 réel — the real timeline', () => {
     expect(renderC7({ ...REEL, step: 5, porte: false })).not.toContain('data-action="porte"');
   });
 
-  it('the ladder’s end offers « Vérifier à nouveau »; a dead link is SAID; livree offers « C’est terminé »', () => {
-    expect(renderC7({ ...REEL, relance: true })).toContain('data-action="verifier-suivi"');
-    expect(renderC7(REEL)).not.toContain('data-action="verifier-suivi"');
+  it('asking again is always hers on the real road; a dead link is SAID; livree offers « C’est terminé »', () => {
+    // REDESIGN-R4 B43 — « Actualiser le suivi » leads the real road from the
+    // first step (it used to appear only once the automatic reads stopped)…
+    expect(renderC7(REEL)).toContain('data-action="verifier-suivi"');
+    // …and while the door leads, it stays a quiet second road, offered once
+    // the automatic reads have stopped — the escape is never lost.
+    expect(renderC7({ ...REEL, step: 5, porte: true })).not.toContain('data-action="verifier-suivi"');
+    expect(renderC7({ ...REEL, step: 5, porte: true, relance: true })).toContain('data-action="verifier-suivi"');
     expect(renderC7({ ...REEL, horsPortee: true })).toContain(SUIVI.horsPortee);
     expect(renderC7({ ...REEL, step: 6, terminee: true })).toContain('data-action="suivi-terminer"');
     expect(renderC7({ ...REEL, step: 6 })).not.toContain('data-action="suivi-terminer"');

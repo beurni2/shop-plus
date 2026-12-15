@@ -241,6 +241,12 @@ test('REAL · at the door she gives one article back TO THE RIDER: her screen sh
   // She follows the SECOND article, then says she is at the door.
   await page.locator('[data-action="suivre-article"][data-order="ord-q-p2-B"]').click();
   await expect(page.locator('[data-screen="C7"]')).toBeVisible();
+  // REDESIGN-R4 B44 — a package is paid ONCE at its door, for what she keeps:
+  // no single article's figure on her tracking (the service states the one
+  // amount at the door).
+  await expect(page.locator('[data-action="porte"]')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('[data-role="derniere-lecture"]')).toBeVisible();
+  await expect(page.locator('[data-role="reste-porte"]')).toHaveCount(0);
   await page.locator('[data-action="porte"]').click();
   await page.locator('[data-screen="C8"]').waitFor();
 

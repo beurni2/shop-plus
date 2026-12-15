@@ -2842,6 +2842,22 @@ export interface C7State {
   /** livree ⇒ « C'est terminé » — dismissing clears the phone's memory of it. */
   readonly terminee?: boolean | undefined;
   /**
+   * REDESIGN-R4 B43 — the article she is following, as THIS phone knows it: a
+   * name (and a photo for an article opened in this tab). A re-entry knows
+   * none (the kept record holds no name), and then only the reference shows.
+   */
+  readonly produit?: { readonly nom: string; readonly variante?: string | undefined; readonly photo?: string | undefined } | undefined;
+  /** B43 — the marks the SERVER recorded, for the time beside each step it proves. */
+  readonly marques?: MarquesSuivi | undefined;
+  /** B43/B57 — when this phone last heard the service answer for this order
+   *  (epoch ms, its own clock). Absent ⇒ no read has answered yet. */
+  readonly luA?: number | undefined;
+  /** B44 — what is still owed at her door, as the ORDER (or, in the harness,
+   *  the quote's split) states it. Absent or 0 ⇒ no line. */
+  readonly reste?: number | undefined;
+  /** B43 — her own « Actualiser » is out: the button waits for the answer. */
+  readonly lecture?: boolean | undefined;
+  /**
    * REMBOURSEMENT-1 — her refund, as the server carried it. Present ⇒ the
    * delivery is over: the card says what comes back and why, and the door and
    * code roads close (there is no parcel left to pay for or to open).
@@ -2858,7 +2874,6 @@ export interface C7State {
 
 /** REMBOURSEMENT-1 — the refund card's copy (money register, §10.5). */
 const REMBOURSEMENT = {
-  overline: t('cl.remboursement.overline'),
   rienOverline: t('cl.remboursement.rien_overline'),
   rien: t('cl.remboursement.rien'),
   rienCorps: t('cl.remboursement.rien_corps'),
@@ -2898,8 +2913,10 @@ function renderRemboursement(r: NonNullable<C7State['remboursement']>): string {
       ? indisponible ? REMBOURSEMENT.indisponibleFaitCorps : perdu ? REMBOURSEMENT.perduFaitCorps : paiement ? REMBOURSEMENT.paiementFaitCorps : REMBOURSEMENT.faitCorps
       : indisponible ? REMBOURSEMENT.indisponibleCorps : perdu ? REMBOURSEMENT.perduCorps : paiement ? REMBOURSEMENT.paiementCorps : REMBOURSEMENT.enCoursCorps;
   return [
+    // REDESIGN-R4 B53/B54 — the page title now says where the refund stands
+    // (« Remboursement en cours » · « Remboursement confirmé » · « Colis
+    // retourné »), so the card no longer repeats it over the amount.
     `<div class="cl-rembourse" data-role="remboursement" data-etat="${rien ? 'rien' : fait ? 'fait' : 'en-cours'}">`,
-    `<div class="cl-rembourse-overline">${rien ? REMBOURSEMENT.rienOverline : REMBOURSEMENT.overline}</div>`,
     `<div class="cl-rembourse-montant">${rien ? REMBOURSEMENT.rien : fillMontants(fait ? REMBOURSEMENT.fait : REMBOURSEMENT.enCours, { X: r.montant })}</div>`,
     `<div class="cl-rembourse-corps">${corps}</div>`,
     r.fraisGardes !== undefined
@@ -2924,6 +2941,40 @@ export function referenceCourte(orderId: string): string {
   return orderId.replace(/[^A-Za-z0-9]/g, '').slice(-6).toUpperCase();
 }
 
+/**
+ * REDESIGN-R4 B43 — the time a mark was RECORDED, as she reads a clock: « 10:18 »
+ * today, « 14/12 10:18 » another day. The instant is the server's; only how
+ * it is shown is the phone's. An instant that does not parse shows nothing.
+ */
+export function heureDuFait(iso: string, maintenant: Date = new Date()): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const hm = heureLocale(d);
+  const memeJour = d.getFullYear() === maintenant.getFullYear() && d.getMonth() === maintenant.getMonth() && d.getDate() === maintenant.getDate();
+  return memeJour ? hm : `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${hm}`;
+}
+
+/** hh:mm on the phone's own clock — what « Dernière actualisation » states. */
+export function heureLocale(d: Date): string {
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** B43 — which recorded mark proves which step: 2 accepted · 3 ready · 4 departed · 5 arrived. */
+const MARQUE_DE_L_ETAPE: readonly (keyof MarquesSuivi | null)[] = [null, null, 'acceptedAt', 'readyAt', 'departedAt', 'arrivedAt', null];
+
+/**
+ * REDESIGN-R4 B43/B44/B46 — THE TITLE SAYS WHERE HER PARCEL IS, from the same
+ * proven step the timeline shows: never ahead of it. Over a refund the title is
+ * the refund's own state (B53/B54).
+ */
+function titreC7(s: C7State): string {
+  const r = s.remboursement;
+  if (r !== undefined) return r.etat === 'fait' ? t('cl.c7.titre_rembourse') : r.etat === 'rien' ? REMBOURSEMENT.rienOverline : t('cl.c7.titre_remboursement');
+  if (s.step === 5) return t('cl.c7.titre_porte');
+  if (s.step === 4) return t('cl.c7.titre_route');
+  return t('cl.c7.titre');
+}
+
 export function renderC7(s: C7State): string {
   const rembourse = s.remboursement !== undefined;
   // The problem banner is information only: the rider records the problem
@@ -2933,14 +2984,54 @@ export function renderC7(s: C7State): string {
   // a preference: `demo` defaults true on every mount that never says
   // otherwise, and that default put « Simuler » under a real buyer's thumb.
   const canSim = s.demo && !(s.reel === true) && s.step < 5 && !s.problem;
+  const reel = s.reel === true;
+  const code = s.voirCode === true && !rembourse;
+  /**
+   * ═══ REDESIGN-R4 — ONE PRIMARY ACTION, CHOSEN BY THE FACTS ═══
+   *
+   * The finished order: « C'est terminé ». A refund still moving: ask for it
+   * again. The rider is at her door: check the product (B46). At the door with
+   * no door to pay from this phone: her code. Otherwise, on the real road:
+   * « Actualiser le suivi » (B43/B44) — one read now, never a second watch.
+   * Everything else whispers below it; « Voir mon code » stays offered for the
+   * whole live delivery (CODE-VISIBLE, 2026-08-13), quietly.
+   */
+  const actualiser = (libelle: string): string =>
+    s.lecture === true
+      ? `<button class="cl-cta cl-cta-off" data-action="verifier-suivi" data-role="actualiser" disabled aria-busy="true">${t('cl.c7.actualisation')}</button>`
+      : `<button class="cl-cta" data-action="verifier-suivi" data-role="actualiser">${libelle}</button>`;
+  const primaire = s.terminee === true
+    ? `<button class="cl-cta" data-role="suivi-terminer" data-action="suivi-terminer">${SUIVI.terminee}</button>`
+    : rembourse
+      ? (reel ? actualiser(t('cl.c7.actualiser_remboursement')) : '')
+      : atDoor
+        ? `<button class="cl-cta cl-cta-door" data-action="porte">${t('cl.c7.porte')}</button>`
+        : s.step >= 5 && code
+          ? `<button class="cl-cta cl-cta-door" data-action="voir-code">${SUIVI.voirCode}</button>`
+          : reel ? actualiser(t('cl.c7.actualiser')) : '';
+  const codeCalme = code && !primaire.includes('data-action="voir-code"');
+  // The automatic reads stopped while another action leads: asking again
+  // stays one quiet tap away (the run-of-refusals escape, never lost).
+  const relanceCalme = reel && s.relance === true && !primaire.includes('data-action="verifier-suivi"');
+  const produit = s.produit !== undefined && s.produit.nom !== '' ? s.produit : undefined;
+  const ref = s.commande !== undefined && s.commande !== '' ? s.commande : undefined;
+  const maintenant = new Date();
   return [
     '<div class="cl-screen" data-screen="C7">',
-    `<div class="cl-stephead"><div class="cl-steptitle">${t('cl.c7.titre')}</div>${
-      s.commande !== undefined && s.commande !== ''
-        ? `<span class="cl-cmd">${esc(tf('cl.c7.reference', { ref: referenceCourte(s.commande) }))}</span>`
-        : ''
-    }</div>`,
+    `<div class="cl-stephead"><div class="cl-steptitle" data-role="titre-suivi">${titreC7(s)}</div></div>`,
     `<div class="cl-c7-intro">${SUIVI.intro}</div>`,
+    // B43 — the order she is following, first: the article this phone knows
+    // and the reference she can read out (one number for one order).
+    produit !== undefined || ref !== undefined
+      ? [
+          '<div class="cl-c7-commande" data-role="commande-suivie">',
+          produit?.photo !== undefined ? `<img class="cl-c7-photo" src="${esc(produit.photo)}" alt="" decoding="async">` : '',
+          '<div class="cl-c7-commande-txt">',
+          produit !== undefined ? `<div class="cl-c7-nom">${esc(produit.nom)}${produit.variante !== undefined ? `&nbsp;·&nbsp;${esc(varianteCourte(produit.variante))}` : ''}</div>` : '',
+          ref !== undefined ? `<span class="cl-cmd">${esc(tf('cl.c7.reference', { ref: referenceCourte(ref) }))}</span>` : '',
+          '</div></div>',
+        ].join('')
+      : '',
     s.problem ? `<div class="cl-problem" data-role="problem-banner">${t('cl.c7.probleme')}</div>` : '',
     s.remboursement !== undefined ? renderRemboursement(s.remboursement) : '',
     // The last read did not land — one added fact about the network, zero
@@ -2949,11 +3040,14 @@ export function renderC7(s: C7State): string {
       ? `<div class="cl-conf-horsportee" data-role="suivi-hors-portee">${SUIVI.horsPortee}</div>`
       : '',
     '<div class="cl-tl">',
+    `<div class="cl-tl-titre">${t('cl.c7.suivi_titre')}</div>`,
     SUIVI_STEPS.map((st, i) => {
       const n = i + 1;
-      const done = n < s.step;
       // REMBOURSEMENT-2 (verifier MAJOR) — over a refund the delivery is over:
-      // the steps it truly passed stay ticked, and none is « maintenant ».
+      // the steps it truly passed stay ticked, and none is « maintenant ». The
+      // last proven step was passed too (B43: its time now stands beside it, and
+      // a time beside an empty dot would contradict itself).
+      const done = n < s.step || (rembourse && n === s.step);
       const current = n === s.step && !rembourse;
       const dot = done
         ? `<div class="cl-tl-dot cl-tl-dot-done">${iconCheck(11, 3.4)}</div>`
@@ -2962,33 +3056,35 @@ export function renderC7(s: C7State): string {
           : '<div class="cl-tl-dot"></div>';
       const bar = n < 6 ? `<div class="cl-tl-bar${done ? ' cl-tl-bar-done' : ''}"></div>` : '';
       const tClass = current ? 'cl-tl-t-now' : done ? 'cl-tl-t-done' : 'cl-tl-t-future';
+      // B43 — the time the SERVER recorded the fact that proves this step;
+      // a step not yet proven has no mark, so no time, and none is estimated.
+      const marque = MARQUE_DE_L_ETAPE[n];
+      const iso = marque !== null && marque !== undefined ? s.marques?.[marque] : undefined;
+      const heure = typeof iso === 'string' ? heureDuFait(iso, maintenant) : '';
       return [
         '<div class="cl-tl-row">',
         `<div class="cl-tl-rail">${dot}${bar}</div>`,
         '<div class="cl-tl-body"><div class="cl-tl-toprow">',
         `<span class="cl-tl-t ${tClass}">${st.t}</span>`,
         current ? `<span class="cl-now-badge">${t('cl.c7.maintenant')}</span>` : '',
+        heure !== '' ? `<span class="cl-tl-heure" data-role="heure-etape">${heure}</span>` : '',
         `</div><div class="cl-tl-d">${st.d}</div></div>`,
         '</div>',
       ].join('');
     }).join(''),
     '</div>',
-    atDoor ? `<button class="cl-cta cl-cta-door" data-action="porte">${t('cl.c7.porte')}</button>` : '',
-    // VRAI-SUIVI · CODE-VISIBLE — her code road, open for the whole live
-    // delivery (2026-08-13; it used to wait on the arrival fact, which locked
-    // her out at the door whenever that fact lagged). The code itself remains
-    // the remise route's to answer — C9 waits honestly until it does.
-    s.voirCode === true && !rembourse
-      ? `<button class="cl-cta cl-cta-door" data-action="voir-code">${SUIVI.voirCode}</button>`
+    // B43/B57 — how fresh these facts are: the last time the service answered,
+    // kept as it was when a read fails, so a stale screen says it is one.
+    s.luA !== undefined
+      ? `<div class="cl-c7-frais" data-role="derniere-lecture">${tf('cl.c7.actualise', { heure: heureLocale(new Date(s.luA)) })}</div>`
       : '',
-    // The automatic reads ran out — asking again is her choice, one request.
-    s.relance === true
-      ? `<button class="cl-conf-relance" data-action="verifier-suivi">${SUIVI.verifier}</button>`
+    // B44 — what is still owed at her door, the order's own figure (B41's line).
+    s.reste !== undefined && s.reste > 0 && !rembourse
+      ? `<div class="cl-payline cl-conf-reste" data-role="reste-porte">${fillMontants(PAIEMENT.ligneLivraison, { Y: s.reste })}</div>`
       : '',
-    // livree — the finished order can be dismissed; the key clears with it.
-    s.terminee === true
-      ? `<button class="cl-conf-relance" data-role="suivi-terminer" data-action="suivi-terminer">${SUIVI.terminee}</button>`
-      : '',
+    primaire,
+    codeCalme ? `<button class="cl-c7-btn cl-c7-plus" data-action="voir-code">${SUIVI.voirCode}</button>` : '',
+    relanceCalme ? `<button class="cl-c7-btn cl-c7-plus" data-action="verifier-suivi">${t('cl.c7.actualiser')}</button>` : '',
     canSim ? `<button class="cl-sim" data-action="simuler">▶ ${tf('cl.demo.simuler', { etape: SIM_LABELS[s.step] ?? '' })}</button>` : '',
     '<div class="cl-c7-actions">',
     `<button class="cl-c7-btn" data-action="ouvrir-protections">${t('cl.protections.titre')}</button>`,

@@ -272,7 +272,10 @@ const ECRANS = {
   'cl.c6.retour_boutique': M('neutral', L()),
   // C7 — the tracking (and the demo lever)
   'cl.c7.titre': M('neutral', L()), 'cl.c7.reference': M('neutral', L(['{ref}'])), 'cl.c7.probleme': M('money', S()), 'cl.c7.maintenant': M('neutral', L()), 'cl.c7.porte': M('money', L()),
-  'cl.c7.signaler': M('money', L()), 'cl.demo.simuler': M('neutral', L(['{etape}'])), 'cl.demo.etape_preparee': M('neutral', L()),
+  'cl.c7.signaler': M('money', L()), 'cl.c7.titre_route': M('neutral', L()), 'cl.c7.titre_porte': M('neutral', L()),
+  'cl.c7.titre_remboursement': M('money', L()), 'cl.c7.titre_rembourse': M('money', L()), 'cl.c7.suivi_titre': M('neutral', L()),
+  'cl.c7.actualise': M('neutral', L(['{heure}'])), 'cl.c7.actualiser': M('neutral', L()), 'cl.c7.actualiser_remboursement': M('money', L()),
+  'cl.c7.actualisation': M('neutral', L()), 'cl.demo.simuler': M('neutral', L(['{etape}'])), 'cl.demo.etape_preparee': M('neutral', L()),
   'cl.demo.etape_prete': M('neutral', L()), 'cl.demo.etape_en_route': M('neutral', L()), 'cl.demo.etape_porte': M('neutral', L()),
   'cl.demo.note_toast': M('neutral', L(['{titre}', '{duree}'])),
   // C8 — the door
@@ -309,7 +312,7 @@ const ECRANS = {
   'cl.c8.colis_rendu': M('money', L()), 'cl.c8.colis_aucun': M('money', S()), 'cl.c8.colis_indisponible': M('money', L()), 'cl.c8.colis_rien_a_payer': M('money', S()),
   // REMBOURSEMENT-1 — her refund on the tracking: the sum, where it goes, and
   // why the delivery fee stays paid when she refused a parcel that came.
-  'cl.remboursement.overline': M('money', L()), 'cl.remboursement.en_cours': M('money', C(['{X}'])),
+  'cl.remboursement.en_cours': M('money', C(['{X}'])),
   'cl.remboursement.en_cours_corps': M('money', S()), 'cl.remboursement.fait': M('money', C(['{X}'])),
   'cl.remboursement.fait_corps': M('money', S()), 'cl.remboursement.frais_gardes': M('money', C(['{D}'])),
   'cl.remboursement.rien_overline': M('money', L()), 'cl.remboursement.rien': M('money', L()),

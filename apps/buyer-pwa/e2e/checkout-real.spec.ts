@@ -630,6 +630,66 @@ test('R4 B39 · B41 · mode B on the real road: while she waits she is told not 
   await expect(page.getByRole('button', { name: 'Retour à la boutique' })).toBeEnabled();
 });
 
+/**
+ * ═══ REDESIGN-R4 B43 · B44 · B46 — HER TRACKING, ON THE REAL ROAD ═══
+ *
+ * A pay-at-the-door order on its way: the title says where the parcel is, each
+ * proven step carries the time the service recorded it, the page says when it
+ * last heard the service, the door figure is the ORDER's own, and ONE action
+ * leads. « Actualiser le suivi » takes exactly one read and never starts a
+ * second watch; the rider's arrival moves the title and hands her « Vérifier
+ * mon produit », which opens her door.
+ */
+test('R4 B43 · B44 · B46 · the real tracking: where the parcel is, when each fact was recorded, one read per tap, then her door', async ({ page }) => {
+  test.setTimeout(120_000);
+  const EN_ROUTE = { acceptedAt: MARQUES_ARRIVEE.acceptedAt, readyAt: MARQUES_ARRIVEE.readyAt, departedAt: MARQUES_ARRIVEE.departedAt };
+  const wire = await scriptService(page, {
+    doorAvailable: true,
+    orderStates: ['confirmed'],
+    doorLegs: ['due'],
+    montantsCommande: { paid: 1_000, due: 11_500 },
+    // read 0 is C6's; the tracking reads « en route » four times, then the arrival
+    marques: [{}, EN_ROUTE, EN_ROUTE, EN_ROUTE, EN_ROUTE, MARQUES_ARRIVEE],
+  });
+  await askForPrice(page);
+  await toPayer(page, 'B');
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-etat="confirmee"]').waitFor({ timeout: 15_000 });
+  await page.locator('[data-action="suivre"]').click();
+  await page.locator('[data-screen="C7"]').waitFor();
+
+  const titre = page.locator('[data-role="titre-suivi"]');
+  await expect(titre).toHaveText('Votre colis est en route', { timeout: 10_000 });
+  // three proven steps, three recorded times — none for a step still ahead
+  await expect(page.locator('[data-role="heure-etape"]')).toHaveCount(3);
+  await expect(page.locator('[data-role="derniere-lecture"]')).toHaveText(/^Dernière actualisation : \d\d:\d\d$/);
+  await expect(page.locator('[data-role="reste-porte"]')).toHaveText('À payer à la livraison : 11\u202f500\u202fFCFA');
+  // ONE primary — « Actualiser le suivi » — and her code whispers under it
+  await expect(page.locator('.cl-stage .cl-cta')).toHaveCount(1);
+  await expect(page.locator('.cl-cta[data-action="verifier-suivi"]')).toHaveText('Actualiser le suivi');
+  await expect(page.locator('.cl-c7-plus[data-action="voir-code"]')).toBeEnabled();
+  await expect(page.locator('[data-action="porte"]')).toHaveCount(0);
+
+  // her tap: ONE read, and no second watch behind it
+  const lues = wire.orderReads.length;
+  await page.locator('[data-action="verifier-suivi"]').click();
+  await expect.poll(() => wire.orderReads.length, { timeout: 10_000 }).toBe(lues + 1);
+  await page.waitForTimeout(6_000);
+  expect(wire.orderReads.length, 'a second watch started beside the first').toBe(lues + 1);
+
+  // the rider records his arrival — asked for again until the service says it
+  await expect(async () => {
+    await page.locator('[data-action="verifier-suivi"]').click();
+    await expect(titre).toHaveText('Votre livreur est arrivé', { timeout: 3_000 });
+  }).toPass({ timeout: 40_000 });
+  await expect(page.locator('[data-role="heure-etape"]')).toHaveCount(4);
+  await expect(page.locator('.cl-stage .cl-cta')).toHaveCount(1);
+  await expect(page.locator('.cl-cta[data-action="porte"]')).toHaveText('Vérifier mon produit');
+  await page.locator('[data-action="porte"]').click();
+  await page.locator('[data-screen="C8"]').waitFor();
+  await expect(page.locator('[data-role="owing"]')).toContainText('11\u202f500');
+});
+
 test('SP3.3c · `paid` WITHOUT `confirmed` is NOT a confirmation — it is a confirmation refused', async ({ page }) => {
   // The vault reaches `paid` and confirms in the same request, so a `paid` an
   // HTTP read can see is an order whose `confirmOrder` answered
@@ -1550,6 +1610,9 @@ test('REMBOURSEMENT-1 · a refused parcel: from her code screen to the refund ca
   await carte.waitFor({ timeout: 15_000 });
   expect(await screenOf(page)).toBe('C7');
   await expect(carte).toHaveAttribute('data-etat', 'en-cours');
+  // REDESIGN-R4 B53 — the title says where the refund stands; asking again leads.
+  await expect(page.locator('[data-role="titre-suivi"]')).toHaveText('Remboursement en cours');
+  await expect(page.locator('.cl-cta[data-action="verifier-suivi"]')).toHaveText('Actualiser le remboursement');
   const enCours = (await carte.innerText()).replace(/\s+/g, ' ');
   expect(enCours).toContain('11 500 FCFA vous reviennent');
   expect(enCours).toContain('Votre argent revient sur le numéro qui a payé');
@@ -1561,6 +1624,9 @@ test('REMBOURSEMENT-1 · a refused parcel: from her code screen to the refund ca
   // THE PROVIDER CONFIRMS — the card says it is done.
   await expect(carte).toHaveAttribute('data-etat', 'fait', { timeout: 15_000 });
   expect((await carte.innerText()).replace(/\s+/g, ' ')).toContain('Remboursement fait');
+  // B54 — the operator confirmed it: the title says so, and the way out leads.
+  await expect(page.locator('[data-role="titre-suivi"]')).toHaveText('Remboursement confirmé');
+  await expect(page.locator('.cl-cta[data-action="suivi-terminer"]')).toBeEnabled();
   expect((await carte.innerText()).replace(/\s+/g, ' ')).toContain('11 500 FCFA');
 
   // A CONFIRMED REFUND ENDS THE WATCH — nothing further can change, so no read.
@@ -2000,10 +2066,10 @@ test('SUIVI-VIVANT · the watch does NOT give up: it is still asking long after 
   await expect
     .poll(() => wire.orderReads.length, { timeout: 150_000, intervals: [1_000] })
     .toBeGreaterThanOrEqual(9);
-  // …and the manual control is NOT offered, because nothing has gone wrong:
-  // « Vérifier à nouveau » is for a link that will not answer, not for a parcel
-  // that is simply still on the road.
-  await expect(page.locator('[data-action="verifier-suivi"]')).toHaveCount(0);
+  // …and nothing claims the link is down, because nothing has gone wrong.
+  // (REDESIGN-R4 B43: « Actualiser le suivi » is now offered for the whole
+  // live delivery, so its presence no longer says anything about the link.)
+  await expect(page.locator('[data-role="suivi-hors-portee"]')).toHaveCount(0);
 
   /**
    * AND IT IS A WATCH, NOT A HAMMER — the other half, and the half that a
@@ -2111,20 +2177,27 @@ test('SUIVI-VIVANT · a link that will not answer STOPS the watch and gives her 
   await page.locator('[data-action="suivre"]').click();
   await page.locator('[data-screen="C7"]').waitFor();
 
-  // The order exists; NOW every subsequent read dies on the wire.
-  await page.route('**/checkout/order/**', (route) => route.abort('failed'));
+  // The order exists; NOW every subsequent read dies on the wire — counted,
+  // because an aborted read never reaches the scripted service's own log.
+  let echecs = 0;
+  await page.route('**/checkout/order/**', (route) => {
+    echecs += 1;
+    return route.abort('failed');
+  });
 
-  // A run of refusals stops the automatic ladder and returns the ONE honest
-  // control. Before this fix, this locator never appeared at all.
-  await page.locator('[data-action="verifier-suivi"]').waitFor({ timeout: 60_000 });
-  await expect(page.locator('[data-role="suivi-hors-portee"]')).toBeVisible();
+  // A run of refusals stops the automatic ladder; the page says the service
+  // is out of reach, and her own control is on it (REDESIGN-R4 B43/B57: it
+  // now stands for the whole live delivery, so it is there from the start).
+  await expect(page.locator('[data-role="suivi-hors-portee"]')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('[data-action="verifier-suivi"]')).toBeEnabled();
+  await expect.poll(() => echecs, { timeout: 60_000 }).toBeGreaterThanOrEqual(3);
 
-  // AND THE POLLING ACTUALLY STOPPED. This is the half a « the button came
-  // back » assertion cannot see: an infinite ladder would keep spending her
+  // AND THE POLLING ACTUALLY STOPPED. This is the half a « the button is
+  // there » assertion cannot see: an infinite ladder would keep spending her
   // data behind the very control that says it is her choice now.
-  const arrete = wire.orderReads.length;
+  const arrete = echecs;
   await page.waitForTimeout(25_000);
-  expect(wire.orderReads.length, 'the watch kept polling a dead link behind her back').toBe(arrete);
+  expect(echecs, 'the watch kept polling a dead link behind her back').toBe(arrete);
 
   // A FAILED READ IS STILL NOT A FAILED DELIVERY — the timeline keeps every
   // proven step and says only that the network is missing.
@@ -2134,8 +2207,9 @@ test('SUIVI-VIVANT · a link that will not answer STOPS the watch and gives her 
   // Her tap is answered: the link comes back, exactly one read goes out, and
   // the honest « we cannot reach the service » note clears.
   await page.unroute('**/checkout/order/**');
+  const lues = wire.orderReads.length;
   await page.locator('[data-action="verifier-suivi"]').click();
-  await expect.poll(() => wire.orderReads.length, { timeout: 15_000 }).toBe(arrete + 1);
+  await expect.poll(() => wire.orderReads.length, { timeout: 15_000 }).toBe(lues + 1);
   await expect(page.locator('[data-role="suivi-hors-portee"]')).toHaveCount(0);
 });
 
