@@ -742,6 +742,10 @@ export const CLIENTE_STYLES = `
      is inside it. The e2e asserts exactly that, in both C5 states that render
      this control. */
   .cl-root .cl-ecouter { min-height: 44px; padding: 0; border: none; background: transparent; display: inline-flex; align-items: center; gap: 6px; color: var(--vt-accent); font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-decoration: underline; cursor: pointer; white-space: nowrap; }
+  /* R4 sizes: one line from 360 px up (pinned by the C5 listen walk). On a
+     320 px phone with a wider system face the one-line label ran 1 px past the
+     screen, so there it may wrap; its clock stays whole. */
+  @media (max-width: 359px) { .cl-root .cl-ecouter { white-space: normal; text-align: left; } .cl-root .cl-ecouter .cl-voix-dur { white-space: nowrap; } }
   .cl-payinel { margin-top: 10px; padding: 16px; border-radius: 18px; border: 1px solid #EDE4D3; background: #FBF6EB; }
   .cl-payinel-head { display: flex; align-items: center; gap: 10px; opacity: .45; }
   .cl-payinel-head span { font-weight: 700; font-size: 14.5px; }
