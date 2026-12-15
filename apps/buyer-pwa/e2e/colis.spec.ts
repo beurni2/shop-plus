@@ -196,6 +196,9 @@ test('REAL · one supplier, one package: « 1 livraison », every quote asks wit
   for (const q of w.quotes) expect([...(q['panier'] as string[])].sort()).toEqual(['p1', 'p2']);
   await page.locator('[data-action="continuer-c4"]').click();
   await page.locator('[data-screen="C5"]').waitFor();
+  // REDESIGN-R4 B37 — the money page's bill keeps the service's count too.
+  await expect(page.locator('.cl-bill')).toContainText('1 livraison par Séra');
+  await expect(page.locator('[data-role="panier-bill-ligne"]')).toHaveCount(2);
   await page.locator('[data-action="choix-paiement"][data-mode="A"]').click();
   await page.locator('[data-action="payer"]').click();
   await expect(page.locator('[data-role="panier-suivi"]')).toBeVisible({ timeout: 20_000 });

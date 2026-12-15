@@ -402,7 +402,8 @@ describe('SP3.3b2 — the confirmation quotes the server\'s split, or no figure 
     // nothing that could be read as an amount the operator confirmed
     expect(text, 'a figure appeared with no server byte behind it').not.toContain('FCFA');
     // and the screen is still the confirmation, not a refusal or a blank
-    expect(text).toContain('Commande enregistrée.');
+    // PIN EVOLVED (REDESIGN-R4 B41): the confirmed title is « Commande confirmée. »
+    expect(text).toContain('Commande confirmée.');
   });
 
   it('the pending and offline states never carry an amount, split or not', () => {
@@ -886,8 +887,8 @@ describe('the reseller’s note is listenable from the payment screen — and on
       expect(html).toContain('data-role="ecouter-note"');
       expect(html).toContain(`data-voix-url="${ROBE.voiceUrl}"`);
       expect(visible(html)).toContain(PAIEMENT.ecouterNote);
-      // IT SAYS WHOSE VOICE IT IS. Without that word the label sits two
-      // elements above « Comment payer ? » and reads as §6.1's per-option
+      // IT SAYS WHOSE VOICE IT IS. Without that word the label sits just
+      // above the payment options and reads as §6.1's per-option
       // explanation — the one recording this app does not have.
       expect(PAIEMENT.ecouterNote).toContain('de la vendeuse');
     });
@@ -949,17 +950,19 @@ describe('the reseller’s note is listenable from the payment screen — and on
 
   /**
    * WHERE IT SITS. Below the bill and its honesty line — where the ARTICLE is
-   * named and priced — and ABOVE « Comment payer ? », outside the payment
+   * named and priced — and ABOVE the payment options' radio group, outside the payment
    * options entirely. Read top to bottom: what you are buying · her words about
    * it · how to pay. Inside or beside an option card it would read as the
    * per-option explanation §6.1 asks for and this app does not have, which is
    * the one thing the founder's ruling said it must not do.
    */
-  it('it sits between the bill and « Comment payer ? » — never inside an option card', () => {
+  it('it sits between the bill and the payment options — never inside an option card', () => {
     const html = renderC5(ROBE, q, C5);
     const control = html.indexOf('data-role="ecouter-note"');
     const reconcile = html.indexOf('data-role="reconcile"');
-    const commentPayer = html.indexOf('Comment payer ?');
+    // PIN EVOLVED (REDESIGN-R4 B36): « Comment payer ? » became the page's
+    // title; the options it headed are now their own radio group.
+    const commentPayer = html.indexOf('role="radiogroup"');
     const optionA = html.indexOf('data-mode="A"');
     expect(control).toBeGreaterThan(reconcile);
     expect(control).toBeLessThan(commentPayer);

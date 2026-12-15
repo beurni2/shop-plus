@@ -139,6 +139,8 @@ const TABLES = [
   ['cl.voix', 'neutral', { ecouter: L(), pause: L(), titre: L(), ecouter_produit: L() }],
   ['cl.confirmation', 'money', {
     attente_titre: L(), attente_corps: C(), attente_chip: L(), attente_action: L(), attente_hors_portee: C(),
+    // REDESIGN-R4 B39 — the waiting page's one warning: do not pay a second time.
+    attente_une_fois: S(),
     echec_titre: L(), echec_corps: C(), echec_action: L(), reference: L(), etape_suivre: C(),
   }],
   ['cl.merci', 'selling', { titre_avant: L(), corps: G(), prenom_label: L(), prenom_manque: S(), action: L(), message: G(['{prenom}', '{article}', '{lien}']) }],
@@ -266,6 +268,8 @@ const ECRANS = {
   'cl.c6.etape_scelle': M('money', C()), 'cl.c6.pending_titre': M('money', L()), 'cl.c6.pending_corps': M('money', S()),
   'cl.c6.pending_chip': M('money', L()), 'cl.c6.offline_titre': M('money', L()), 'cl.c6.offline_corps': M('money', S()),
   'cl.c6.suivre': M('money', L()),
+  // REDESIGN-R4 B41 — the receipt's quiet way back to her boutique.
+  'cl.c6.retour_boutique': M('neutral', L()),
   // C7 — the tracking (and the demo lever)
   'cl.c7.titre': M('neutral', L()), 'cl.c7.reference': M('neutral', L(['{ref}'])), 'cl.c7.probleme': M('money', S()), 'cl.c7.maintenant': M('neutral', L()), 'cl.c7.porte': M('money', L()),
   'cl.c7.signaler': M('money', L()), 'cl.demo.simuler': M('neutral', L(['{etape}'])), 'cl.demo.etape_preparee': M('neutral', L()),

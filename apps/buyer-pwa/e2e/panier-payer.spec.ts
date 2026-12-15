@@ -70,12 +70,20 @@ test('DEMO · boutique → « Payer les 2 articles ensemble » → one payment �
 
   // The payment: one button, one amount.
   await page.locator('[data-screen="C5"]').waitFor();
+  // REDESIGN-R4 B37 — the bill names each article. The demo service sends no
+  // delivery count, so the money page keeps the plain Séra line rather than
+  // take the number of articles for one.
+  await expect(page.locator('[data-role="panier-bill-ligne"]')).toHaveCount(2);
+  await expect(page.locator('.cl-bill')).toContainText('Livraison Séra');
+  await expect(page.locator('.cl-bill')).not.toContainText('livraisons par Séra');
   await page.locator('[data-action="choix-paiement"][data-mode="A"]').click();
   await page.locator('[data-action="payer"]').click();
 
   // The operator watch fires by itself; the confirmation lists each order.
   await page.locator('[data-screen="C6"]').waitFor();
   await expect(page.locator('[data-role="panier-suivi"]')).toBeVisible({ timeout: 20_000 });
+  // REDESIGN-R4 B41 — the panier's receipt says what is left at the door: nothing, in mode A.
+  await expect(page.locator('[data-role="reste-livraison"]')).toHaveText('À payer à la livraison : 0\u202fFCFA');
   const suivre = page.locator('[data-action="suivre-article"]');
   await expect(suivre).toHaveCount(2);
   // Her read tokens never reach the page.

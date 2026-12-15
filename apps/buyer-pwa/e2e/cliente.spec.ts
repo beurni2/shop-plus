@@ -106,7 +106,7 @@ test('C6 mounted with no chosen mode states NO amount — the operator confirmed
   const text = (await conf.innerText()).replace(/\s+/g, ' ');
 
   // The sentence keeps its meaning…
-  expect(text).toContain('Commande enregistrée.');
+  expect(text).toContain('Commande confirmée.');
   expect(text).toContain('Paiement confirmé par l’opérateur.');
   // …and carries NO franc figure, because no split exists to speak for one.
   expect(text, 'C6 stated an amount with no server byte behind it').not.toContain('FCFA');

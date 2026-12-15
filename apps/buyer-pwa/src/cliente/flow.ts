@@ -1426,6 +1426,10 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         return q === null ? renderRefus('') : renderC5(m, q, {
           delivery: state.delivery ?? 'today', pay: state.pay,
           paying: state.paying, bInel: state.bInel,
+          // REDESIGN-R4 B37 — the panier's articles and deliveries, read as C4 reads them.
+          ...(init.panier !== undefined
+            ? { panier: { lignes: init.panier.lignes(), ...(init.panier.livraisons?.() !== undefined ? { livraisons: init.panier.livraisons()! } : {}) } }
+            : {}),
         });
       case 'C6':
         // SP3.3b2 — THE `?? 'B'` IS GONE. It invented a mode on any mount where
@@ -2704,7 +2708,31 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     const ici = container.querySelector<HTMLButtonElement>(`[data-action="${pas === 1 ? 'galerie-suivante' : 'galerie-precedente'}"]`);
     (ici !== null && !ici.disabled ? ici : container.querySelector<HTMLElement>('[data-action="galerie-fermer"]'))?.focus();
   }
+  /**
+   * REDESIGN-R4 B36 — a choice redraws the page, and the radio she chose is a
+   * new node: the keyboard's focus goes back onto it, so a keyboard or screen
+   * reader user keeps her place in the group (without scrolling the page).
+   */
+  function choisirMode(mode: ModePaiement): void {
+    state.pay = mode;
+    render();
+    container.querySelector<HTMLElement>(`[data-action="choix-paiement"][data-mode="${mode}"]`)?.focus({ preventScroll: true });
+  }
   container.addEventListener('keydown', (ev) => {
+    // REDESIGN-R4 B36 — the arrow keys move between the payable options, as in
+    // any radio group; an option the service did not price is not a radio.
+    // Alt / Ctrl / Cmd with an arrow belong to the browser (Back, Forward…).
+    const fleche = ['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'].includes(ev.key) && !ev.altKey && !ev.ctrlKey && !ev.metaKey;
+    const radio = fleche ? ((ev.target as Element | null)?.closest('[role="radio"][data-action="choix-paiement"]') ?? null) : null;
+    if (radio !== null) {
+      const modes = Array.from(container.querySelectorAll('[role="radio"][data-action="choix-paiement"]')).map((b) => b.getAttribute('data-mode') as ModePaiement);
+      const ici = modes.indexOf(radio.getAttribute('data-mode') as ModePaiement);
+      const pas = ev.key === 'ArrowDown' || ev.key === 'ArrowRight' ? 1 : -1;
+      const suivant = modes[(ici + pas + modes.length) % modes.length];
+      ev.preventDefault();
+      if (suivant !== undefined) choisirMode(suivant);
+      return;
+    }
     if (state.feuille !== null) {
       // REDESIGN-R4 B30/B31 — Échap is « Annuler »; Tab stays in the sheet
       // (the page beneath is covered, so the keyboard must not wander there).
@@ -3196,7 +3224,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         return;
       // — C5 —
       case 'choix-paiement':
-        state.pay = (el.getAttribute('data-mode') as ModePaiement) ?? 'A'; render(); return;
+        choisirMode((el.getAttribute('data-mode') as ModePaiement) ?? 'A'); return;
       case 'payer': {
         if (!state.pay) return;
         const live = state.live;

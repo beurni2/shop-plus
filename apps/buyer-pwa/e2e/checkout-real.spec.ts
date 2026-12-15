@@ -322,7 +322,7 @@ test('BLOCKER 3 · flow.ts retour-c4 clearT() — backing out of the in-flight p
   expect(await screenOf(page)).toBe('C4');
   const text = await stage(page);
   expect(text, 'she cancelled and was told the operator confirmed').not.toContain('confirmé');
-  expect(text).not.toContain('Commande enregistrée');
+  expect(text).not.toContain('Commande confirmée');
   expect(wire.orderReads.length, 'a cancelled checkout kept polling the server').toBe(0);
 });
 
@@ -555,7 +555,7 @@ test('SP3.3c · the server says `payment_pending` FOREVER — and the screen nev
 
   const text = (await stage(page)).replace(/\s+/g, ' ');
   expect(text, 'the screen confirmed a payment no operator confirmed').not.toContain('confirmé par l’opérateur');
-  expect(text).not.toContain('Commande enregistrée.');
+  expect(text).not.toContain('Commande confirmée.');
   expect(text).toContain('Nous attendons l’opérateur.');
   // NO AMOUNT: there is no payment, so there is no figure.
   expect(text, 'the waiting screen printed an amount').not.toContain('FCFA');
@@ -605,8 +605,29 @@ test('SP3.3c · the operator answers — and ONLY then does the screen confirm',
   // …and confirms only after the server's own state moves (read 3, ~1.5+2.5+4 s).
   await page.locator('[data-etat="confirmee"]').waitFor({ timeout: 20_000 });
   const text = (await stage(page)).replace(/\s+/g, ' ');
-  expect(text).toContain('Commande enregistrée.');
+  expect(text).toContain('Commande confirmée.');
   expect(text).toContain('confirmé par l’opérateur.');
+});
+
+test('R4 B39 · B41 · mode B on the real road: while she waits she is told not to pay twice, and the receipt states what her ORDER says is left at her door', async ({ page }) => {
+  await scriptService(page, {
+    doorAvailable: true,
+    orderStates: ['payment_pending', 'payment_pending', 'confirmed'],
+    montantsCommande: { paid: 1_000, due: 11_500 },
+  });
+  await askForPrice(page);
+  await toPayer(page, 'B');
+  await page.locator('[data-action="payer"]').click();
+
+  const attente = page.locator('[data-etat="attente-operateur"]');
+  await attente.waitFor({ timeout: 10_000 });
+  await expect(attente).toContainText('Ne payez pas une deuxième fois.');
+  await expect(page.getByRole('button', { name: 'Retour à la boutique' })).toHaveCount(0);
+
+  await page.locator('[data-etat="confirmee"]').waitFor({ timeout: 20_000 });
+  await expect(page.locator('[data-role="reste-livraison"]')).toHaveText('À payer à la livraison : 11\u202f500\u202fFCFA');
+  await expect(page.locator('[data-action="suivre"]')).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Retour à la boutique' })).toBeEnabled();
 });
 
 test('SP3.3c · `paid` WITHOUT `confirmed` is NOT a confirmation — it is a confirmation refused', async ({ page }) => {
@@ -717,7 +738,7 @@ test('SP3.3c · a REFUSED order lands on the honest refusal surface, never on a 
   await page.waitForTimeout(3_000);
   const text = (await stage(page)).replace(/\s+/g, ' ');
   expect(text).not.toContain('confirmé par l’opérateur');
-  expect(text).not.toContain('Commande enregistrée.');
+  expect(text).not.toContain('Commande confirmée.');
   // the refusal surface — a true sentence and an action, never a blank screen
   expect(await page.locator('[data-action="reessayer-prix"], [data-action="prix-a-jour"], [data-action="retour-c3"]').count())
     .toBeGreaterThan(0);

@@ -1596,6 +1596,12 @@
   "screenClass": "label"
  },
  {
+  "key": "cl.confirmation.attente_une_fois",
+  "fr": "Ne payez pas une deuxième fois.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
   "key": "cl.confirmation.attente_hors_portee",
   "fr": "Nous n’arrivons pas à joindre le service pour l’instant. Votre commande est bien là.",
   "register": "money",
@@ -3367,7 +3373,7 @@
  },
  {
   "key": "cl.c6.confirmee_titre",
-  "fr": "Commande enregistrée.",
+  "fr": "Commande confirmée.",
   "register": "money",
   "screenClass": "label"
  },
@@ -3429,6 +3435,12 @@
   "key": "cl.c6.suivre",
   "fr": "Suivre ma commande",
   "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c6.retour_boutique",
+  "fr": "Retour à la boutique",
+  "register": "neutral",
   "screenClass": "label"
  },
  {
@@ -3751,7 +3763,7 @@
  },
  {
   "key": "cl.panier.confirme_titre",
-  "fr": "Vos commandes sont enregistrées.",
+  "fr": "Vos commandes sont confirmées.",
   "register": "money",
   "screenClass": "label"
  },
