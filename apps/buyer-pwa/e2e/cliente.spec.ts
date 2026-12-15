@@ -1401,6 +1401,12 @@ test('danger prominence is GATE-LOCKED — never ghost, never themed, under any 
     expect(probleme.taille, `C8 (${theme}): « Un problème » is set smaller`).toBeGreaterThanOrEqual(toutBon.taille);
     expect(probleme.transformation, `C8 (${theme}): « Un problème » is drawn through a transform`).toBe('none');
     expect(probleme.opacite, `C8 (${theme}): « Un problème » is see-through`).toBe(1);
+    // REDESIGN-R4 B47 — and the other way round: the two ways wear the same
+    // dress, neither filled nor lifted above the other; only the ink differs.
+    expect(toutBon, `C8 (${theme}): the two ways are not the same size`).toEqual(probleme);
+    await expect(page.locator('.cl-door-good')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(page.locator('.cl-door-good')).toHaveCSS('box-shadow', 'none');
+    await expect(bad).toHaveCSS('box-shadow', 'none');
     // C8 report note keeps the danger tint too.
     await bad.click();
     await page.locator('[data-action="motif"]').first().click();

@@ -1554,9 +1554,10 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
             : {}),
         });
       case 'C10':
-        // The end of the road. It takes no state: everything it says is true of
-        // any finished delivery, and a finished order must not depend on a read.
-        return renderC10();
+        // The end of the road. Everything it says is true of any finished
+        // delivery, and a finished order must not depend on a read: the order
+        // card is this phone's own memory (B55).
+        return renderC10({ produit: produitSuivi(), commande: state.orderId ?? undefined });
       case 'C9': {
         if (reel) {
           /**

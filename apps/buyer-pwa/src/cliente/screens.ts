@@ -2976,6 +2976,22 @@ function titreC7(s: C7State): string {
   return t('cl.c7.titre');
 }
 
+/**
+ * B43/B55 — the order she follows, as THIS phone knows it: the article and the
+ * reference she can read out. Nothing known ⇒ nothing drawn.
+ */
+function carteCommande(produit: C7State['produit'], ref: string | undefined): string {
+  if (produit === undefined && ref === undefined) return '';
+  return [
+    '<div class="cl-c7-commande" data-role="commande-suivie">',
+    produit?.photo !== undefined ? `<img class="cl-c7-photo" src="${esc(produit.photo)}" alt="" decoding="async">` : '',
+    '<div class="cl-c7-commande-txt">',
+    produit !== undefined ? `<div class="cl-c7-nom">${esc(produit.nom)}${produit.variante !== undefined ? `&nbsp;·&nbsp;${esc(varianteCourte(produit.variante))}` : ''}</div>` : '',
+    ref !== undefined ? `<span class="cl-cmd">${esc(tf('cl.c7.reference', { ref: referenceCourte(ref) }))}</span>` : '',
+    '</div></div>',
+  ].join('');
+}
+
 export function renderC7(s: C7State): string {
   const rembourse = s.remboursement !== undefined;
   // The problem banner is information only: the rider records the problem
@@ -3023,16 +3039,7 @@ export function renderC7(s: C7State): string {
     `<div class="cl-c7-intro">${SUIVI.intro}</div>`,
     // B43 — the order she is following, first: the article this phone knows
     // and the reference she can read out (one number for one order).
-    produit !== undefined || ref !== undefined
-      ? [
-          '<div class="cl-c7-commande" data-role="commande-suivie">',
-          produit?.photo !== undefined ? `<img class="cl-c7-photo" src="${esc(produit.photo)}" alt="" decoding="async">` : '',
-          '<div class="cl-c7-commande-txt">',
-          produit !== undefined ? `<div class="cl-c7-nom">${esc(produit.nom)}${produit.variante !== undefined ? `&nbsp;·&nbsp;${esc(varianteCourte(produit.variante))}` : ''}</div>` : '',
-          ref !== undefined ? `<span class="cl-cmd">${esc(tf('cl.c7.reference', { ref: referenceCourte(ref) }))}</span>` : '',
-          '</div></div>',
-        ].join('')
-      : '',
+    carteCommande(produit, ref),
     s.problem ? `<div class="cl-problem" data-role="problem-banner">${t('cl.c7.probleme')}</div>` : '',
     s.remboursement !== undefined ? renderRemboursement(s.remboursement) : '',
     // The last read did not land — one added fact about the network, zero
@@ -3204,9 +3211,14 @@ export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State)
       '<div data-etat="inspection">',
       `<div class="cl-door-title">${t('cl.c8.porte_titre_1')}<br>${t('cl.c8.porte_titre_2')}</div>`,
       `<div class="cl-door-sub">${t('cl.c8.porte_sous')}</div>`,
+      // REDESIGN-R4 B47 — what she checks, named; and what a look at the door
+      // can never prove, said before she chooses (no authenticity or
+      // performance promise).
+      `<div class="cl-check-titre">${t('cl.c8.verifier_titre')}</div>`,
       '<div class="cl-checklist">',
       checklist.map((c) => `<div class="cl-check-row">${iconCheckSquare(17)}<span>${c}</span></div>`).join(''),
       '</div>',
+      `<div class="cl-door-garantie" data-role="sans-garantie">${t('cl.c8.sans_garantie')}</div>`,
       s.colis !== undefined
         ? renderColisPorte(s.colis)
         : s.pay !== 'A' && s.duAlaPorte !== undefined
@@ -3351,13 +3363,16 @@ export function renderC9(o: {
  * something is wrong tomorrow? »; the answer is that the order and its evidence
  * live on the service, not in this screen she is about to close.
  */
-export function renderC10(): string {
+export function renderC10(o: { produit?: C7State['produit']; commande?: string | undefined } = {}): string {
   return [
     '<div class="cl-screen" data-screen="C10">',
     '<div class="cl-merci">',
     `<div class="cl-merci-sceau">${iconShieldCheck(34, 1.8)}</div>`,
     `<div class="cl-merci-titre">${SUIVI.merciTitre}</div>`,
     `<div class="cl-merci-corps">${SUIVI.merciCorps}</div>`,
+    // REDESIGN-R4 B55 — which order ended: the phone's own memory of it, never
+    // a read (a finished order must not depend on one).
+    carteCommande(o.produit, o.commande !== undefined && o.commande !== '' ? o.commande : undefined),
     `<div class="cl-merci-preuve">${SUIVI.merciPreuve}</div>`,
     `<button class="cl-cta" data-role="merci-fermer" data-action="suivi-terminer">${SUIVI.merciFermer}</button>`,
     '</div>',

@@ -282,7 +282,7 @@ const ECRANS = {
   'cl.c8.titre': M('neutral', L()), 'cl.c8.report_titre': M('money', L()), 'cl.c8.report_sous': M('money', S()),
   'cl.c8.report_note': M('money', S()), 'cl.c8.report_cta': M('money', L()), 'cl.c8.porte_titre_1': M('money', L()),
   'cl.c8.report_note_porte': M('money', S()),
-  'cl.c8.porte_titre_2': M('money', L()), 'cl.c8.porte_sous': M('money', S()), 'cl.c8.ligne_variante': M('money', L(['{ligne}', '{variante}'])),
+  'cl.c8.porte_titre_2': M('money', L()), 'cl.c8.porte_sous': M('money', S()), 'cl.c8.verifier_titre': M('money', L()), 'cl.c8.sans_garantie': M('money', S()), 'cl.c8.ligne_variante': M('money', L(['{ligne}', '{variante}'])),
   'cl.c8.tout_bon': M('money', L()), 'cl.c8.un_probleme': M('money', L()), 'cl.c8.egalite': M('money', S()),
   // C9 — the code
   'cl.c9.titre': M('neutral', L()), 'cl.c9.preuve_overline': M('money', L()), 'cl.c9.preuve': M('money', S()),

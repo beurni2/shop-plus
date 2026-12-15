@@ -234,6 +234,9 @@ async function laRemiseDoitFermer(c: FauxConteneur, script: ScriptPorte): Promis
   );
   // …and the ending is usable: the one action is on it.
   expect(c.innerHTML).toContain('data-action="suivi-terminer"');
+  // REDESIGN-R4 B55 — it names the order that ended: the article and its
+  // reference, from this phone's own memory (no read).
+  expect(c.innerHTML).toMatch(/data-role="commande-suivie">[\s\S]*Pagne tissé main[\s\S]*Réf\./);
   // The watch dies at terminal: no read is ever taken again.
   const avant = script.etatReads;
   await vi.advanceTimersByTimeAsync(600_000);
