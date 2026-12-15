@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { composeQuote, ROBE } from '../src/cliente/seed';
-import { renderC8, renderC9, renderC10 } from '../src/cliente/screens';
+import { referenceCourte, renderC8, renderC9, renderC10 } from '../src/cliente/screens';
+import { CLIENTE_STYLES } from '../src/cliente/styles';
 
 /**
  * ═══ REDESIGN-R4 B47 · B50 · B55 — HER DOOR, HER CODE, HER THANK-YOU ═══
@@ -37,8 +38,14 @@ describe('B47 — the door check', () => {
     expect(html).toContain('data-action="porte-bon">Le produit est conforme</button>');
     expect(html).toContain('data-action="porte-probleme">Signaler un problème</button>');
     const chemins = /<div class="cl-door-paths">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? '';
-    expect(chemins).not.toContain('cl-cta');
     expect(chemins.match(/<button /g)).toHaveLength(2);
+    // The dress, as the stylesheet sets it: one column, and the accept way
+    // white with the page's ink — no accent fill, no theme ink.
+    const regle = (sel: string): string => new RegExp(`\\${sel} \\{([^}]*)\\}`).exec(CLIENTE_STYLES)?.[1] ?? '';
+    expect(regle('.cl-door-paths')).toContain('grid-template-columns: 1fr;');
+    expect(regle('.cl-door-good')).toContain('background: #FFFFFF;');
+    expect(regle('.cl-door-good')).toContain('color: #1C1710;');
+    expect(regle('.cl-door-good')).not.toContain('--vt-');
   });
 
   it('the category’s own checks and its refusal rule are kept', () => {
@@ -53,6 +60,13 @@ describe('B50 — her code page says whose code it is', () => {
     expect(renderC9({ revealed: true })).toContain('Votre code de remise');
     expect(renderC9({ revealed: false })).toContain('Votre code de remise');
   });
+  it('on the real road the title stands over the server’s code only — never the demo one', () => {
+    const attente = renderC9({ revealed: true, reel: true });
+    expect(attente).toContain('Votre code de remise');
+    expect(attente).not.toContain('data-role="code-revele"');
+    expect(attente).not.toContain('734');
+    expect(renderC9({ revealed: true, reel: true, code: '424242' })).toMatch(/Votre code de remise[\s\S]*424/);
+  });
 });
 
 describe('B55 — the thank-you names the order that ended', () => {
@@ -60,6 +74,9 @@ describe('B55 — the thank-you names the order that ended', () => {
     const html = renderC10({ produit: { nom: 'Robe brodée bogolan', variante: 'Taille M' }, commande: 'ord-quote-abc123' });
     expect(html).toContain('Merci pour votre achat !');
     expect(html).toMatch(/data-role="commande-suivie">[\s\S]*Robe brodée bogolan[\s\S]*Réf\./);
+    // THIS order's reference, and no amount: nothing on it is computed here.
+    expect(html).toContain(referenceCourte('ord-quote-abc123'));
+    expect(html).not.toMatch(/FCFA|\d\s?\d{3}\b/);
     expect(html).toContain('data-action="suivi-terminer"');
   });
   it('nothing known ⇒ no card, and the page still ends', () => {

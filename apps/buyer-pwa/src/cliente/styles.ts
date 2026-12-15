@@ -941,15 +941,17 @@ export const CLIENTE_STYLES = `
   .cl-owing span { font-size: 13.5px; font-weight: 600; }
   .cl-owing b { font-family: var(--cld); font-weight: 800; font-size: 18px; font-feature-settings: 'tnum'; white-space: nowrap; }
   /* REDESIGN-R4 B47 — accept and problem at EQUAL weight: one above the
-     other, the same size, the same dress, only the ink tells them apart. */
+     other, the same size, the same dress, only the ink tells them apart.
+     The accept ink is the page's own (#1C1710), never the theme accent:
+     Brique, Latérite and Dan Fani accents read red beside the danger red. */
   .cl-check-titre { margin-top: 18px; font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #6F6355; }
   .cl-check-titre + .cl-checklist { margin-top: 8px; }
   .cl-door-garantie { margin-top: 10px; font-size: 12.5px; line-height: 1.5; color: #4A3F33; }
   .cl-door-paths { margin-top: 15px; display: grid; grid-template-columns: 1fr; gap: 10px; }
-  .cl-door-good { height: 56px; border-radius: 16px; border: 1.5px solid var(--vt-accent); background: #FFFFFF; color: var(--vt-accent); font-family: var(--cld); font-weight: 700; font-size: 14.5px; transition: transform .15s; }
+  .cl-door-good { height: 56px; border-radius: 16px; border: 1.5px solid #1C1710; background: #FFFFFF; color: #1C1710; font-family: var(--cld); font-weight: 700; font-size: 14.5px; transition: transform .15s; }
   .cl-door-good:disabled { opacity: .5; }
   .cl-door-good:active { transform: scale(.98); }
-  /* « Un problème » — danger à poids égal, gate-locked (Jamais θ, jamais ghost). */
+  /* « Signaler un problème » — danger à poids égal, gate-locked (Jamais θ, jamais ghost). */
   .cl-door-bad { height: 56px; border-radius: 16px; border: 1.5px solid #C4574B; background: #FFFFFF; color: #8C1D18; font-family: var(--cld); font-weight: 700; font-size: 14.5px; transition: transform .15s; }
   .cl-door-bad:active { transform: scale(.98); }
   .cl-door-equal { margin-top: 11px; text-align: center; font-size: 12px; line-height: 1.5; color: #6F6355; }

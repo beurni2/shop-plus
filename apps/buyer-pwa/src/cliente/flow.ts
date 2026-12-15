@@ -15,7 +15,7 @@
  * remains a contracts change, flagged, NOT made here.)
  *
  * « Le code de remise fait foi » — C9 reveals ONLY on `leg2:'confirmed'`:
- * mode A at « Tout est bon »; mode B after the operator confirms the rest
+ * mode A at « Le produit est conforme »; mode B after the operator confirms the rest
  * (2 600 ms). Never before (§3.2).
  */
 
@@ -1393,8 +1393,16 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
   });
 
   /** REDESIGN-R4 B43 — the article on her tracking, as this flow knows it: a
-   *  re-entry's stub has no name, and then the card shows the reference alone. */
+   *  re-entry's stub has no name, and then the card shows the reference alone.
+   *  B55 — once a package's tracking has moved to an article she keeps, the
+   *  card names THAT article (its name is all the package knows of it): the
+   *  opened one may be the one she gave back. */
   function produitSuivi(): { nom: string; variante?: string; photo?: string } | undefined {
+    const colis = init.suivi?.colis;
+    if (colis !== undefined && state.orderId !== init.suivi?.orderId) {
+      const suivi = colis.articles.find((a) => a.orderId === state.orderId);
+      return suivi !== undefined && suivi.nom !== '' ? { nom: suivi.nom } : undefined;
+    }
     if (m.productName === '') return undefined;
     const photo = m.assetRefs[0];
     return {
@@ -3673,7 +3681,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       case 'motif':
         state.reason = el.getAttribute('data-motif'); render(); return;
       // ECRANS-CLIENTE-1 — the rider records the problem on his phone; hers
-      // sends nothing. « Retour » brings back the inspection, « Tout est bon »
+      // sends nothing. « Retour » brings back the inspection, « Le produit est conforme »
       // with it, and the tracking watch runs on untouched. A package's reading
       // of what the rider recorded stopped while she chose a reason, so it
       // starts again, as at the door.
@@ -3706,7 +3714,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
    *  · C8 resumes to C7, not C8: she re-enters her door through « Je suis à
    *    la porte », which a reload keeps only when this phone kept the door
    *    order's holder (`init.reprise.porte`, PORTE-APRES-RECHARGE-1) — never a
-   *    « Tout est bon » that cannot complete. Her code stays one tap away
+   *    « Le produit est conforme » that cannot complete. Her code stays one tap away
    *    (« Voir mon code », CODE-VISIBLE).
    *  · `livree` is NOT trusted from the snapshot: if the order finished while
    *    the tab was away, the restarted watch proves it and ends the screen
