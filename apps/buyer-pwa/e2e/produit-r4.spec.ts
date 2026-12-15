@@ -78,6 +78,19 @@ async function service(page: Page, reponse: () => Record<string, unknown>, lus: 
 
 const C1 = 'main.cl-root [data-screen="C1"]';
 
+/**
+ * The photo frame takes the photograph's own height once it arrives (274 px
+ * before, 314 px after, at 360 px wide). A walk that measures the page's
+ * scroll must wait for it, or a photo landing while the photos are open moves
+ * everything under it by those 40 px — what PR 48's checks once caught
+ * (530 asked, 570 read): the page had not settled, the close had not moved her.
+ */
+async function photoArrivee(page: Page): Promise<void> {
+  await expect
+    .poll(() => page.evaluate(() => (document.querySelector('img.cl-photo-img') as HTMLImageElement | null)?.naturalWidth ?? 0))
+    .toBeGreaterThan(0);
+}
+
 test.describe('B08 — the product page', () => {
   test('photo, price and what it leaves out, then her note, then Séra; no signature claim; « Commander » reaches the next step', async ({ page }) => {
     const errors = await service(page, () => boutique({ inStock: true }));
@@ -121,12 +134,16 @@ test.describe('B09 — the photos', () => {
     await page.setViewportSize({ width: 360, height: 640 });
     await page.goto(`/?/s/${SLUG}&pid=p1`);
     await expect(page.locator(C1)).toBeVisible();
+    await photoArrivee(page);
     await page.evaluate(() => window.scrollTo(0, 60));
-    const avant = await page.evaluate(() => window.scrollY);
     await page.locator('[data-action="photo-galerie"]').click();
 
     const galerie = page.locator('[data-role="galerie"]');
     await expect(galerie).toBeVisible();
+    // Her place is read once the photos are open: the robot's click may scroll
+    // the frame into view before it taps (it does when a redraw lands on the
+    // tap and it tries again), and that scroll is the robot's, not the page's.
+    const avant = await page.evaluate(() => window.scrollY);
     await expect(galerie).toHaveAttribute('aria-modal', 'true');
     await expect(galerie.locator('[data-action="galerie-fermer"]')).toBeFocused();
     const compteur = galerie.locator('[data-role="galerie-compteur"]');
@@ -159,6 +176,7 @@ test.describe('B09 — the photos', () => {
     await page.setViewportSize({ width: 360, height: 640 });
     await page.goto(`/?/s/${SLUG}&pid=p1`);
     await expect(page.locator(C1)).toBeVisible();
+    await photoArrivee(page);
     const cadre = page.locator('[data-action="photo-galerie"]');
     const bas = await cadre.evaluate((el) => el.getBoundingClientRect().bottom + window.scrollY);
     await page.evaluate((y) => window.scrollTo(0, y + 20), bas);
