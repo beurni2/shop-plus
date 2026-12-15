@@ -1498,6 +1498,7 @@ test('hors ligne — the ink banner rides every screen; payNow lands on C6 hors-
   expect(await page.locator('[data-etat="hors-ligne"]').innerText()).toContain('Nous ne dirons jamais « payé »');
 
   await page.goto('/?demo-cliente=C3&offline=1');
+  await page.locator('[data-action="voix-ouvrir"]').click();
   await page.locator('[data-action="voix-demarrer"]').click();
   await expect(page.locator('[data-role="voice-recording"]')).toBeVisible();
   await page.locator('[data-action="voix-arreter"]').click();
@@ -1511,7 +1512,9 @@ test('C3 — the five voice states + the gate (zone + repère/voix + numéro) dr
   // turns true (BC-1b: a dispatch with no number is a rider with no door).
   const cta = page.locator('[data-action="continuer-c3"]');
   await expect(cta).toBeDisabled();
+  await page.locator('[data-action="quartier-ouvrir"]').click();
   await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
   await expect(cta).toBeDisabled();
   await page.locator('[data-role="repere"]').fill('Face à la pharmacie du marché');
   await expect(cta).toBeDisabled(); // zone + repère alone no longer suffice
@@ -1523,12 +1526,17 @@ test('C3 — the five voice states + the gate (zone + repère/voix + numéro) dr
   await expect(cta).toBeEnabled();
   await page.locator('[data-role="repere"]').fill('');
   await expect(cta).toBeDisabled();
-  // record instead: idle → recording (chrono) → recorded (wave + REFAIRE) → CTA on again.
+  // record instead (B31, its own sheet): idle → recording (chrono) →
+  // recorded (wave + RECOMMENCER) → kept → CTA on again.
+  await page.locator('[data-action="voix-ouvrir"]').click();
   await page.locator('[data-action="voix-demarrer"]').click();
   await expect(page.locator('[data-role="voice-recording"]')).toBeVisible();
   await page.locator('[data-action="voix-arreter"]').click();
   await expect(page.locator('[data-role="voice-recorded"]')).toBeVisible();
+  await page.locator('[data-action="voix-garder"]').click();
+  await expect(page.locator('[data-role="voice-gardee"]')).toBeVisible();
   await expect(cta).toBeEnabled();
+  await page.locator('[data-action="voix-ouvrir"]').click();
   await page.locator('[data-action="voix-refaire"]').click();
   await expect(page.locator('[data-role="voice-recording"]')).toBeVisible();
   // micro refusé — the dignified fallback note.
@@ -1546,7 +1554,9 @@ test('C3 — TEL-PAIRES: the number spaces itself in pairs AS SHE TYPES, and a m
   await tel.pressSequentially('70123456');
   await expect(tel).toHaveValue('70 12 34 56');
   // the gate still counts DIGITS — the spaces changed nothing for the CTA
+  await page.locator('[data-action="quartier-ouvrir"]').click();
   await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
   await page.locator('[data-role="repere"]').fill('Face à la pharmacie');
   await expect(page.locator('[data-action="continuer-c3"]')).toBeEnabled();
   // a correction IN THE MIDDLE: caret set after « 70 1 » (3 digits in), one

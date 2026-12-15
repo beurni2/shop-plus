@@ -26,7 +26,9 @@ test('the price ask held unanswered: the card says no connection and nothing pai
   await page.locator('[data-screen="C1"]').waitFor();
   await page.locator('[data-action="commander"]').click();
   await page.locator('[data-screen="C3"]').waitFor();
+  await page.locator('[data-action="quartier-ouvrir"]').click();
   await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
   await page.locator('[data-role="repere"]').fill('Face à la pharmacie du marché');
   await page.locator('[data-role="phone"]').fill('70 12 34 56');
   await page.locator('[data-action="continuer-c3"]').click();

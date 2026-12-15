@@ -243,13 +243,17 @@ describe('MONTANT-COMMANDE-1 (F-54) — the confirmed sentence states the ORDER\
     expect(c.innerHTML).toContain('data-screen="C1"');
     presser(c, 'commander');
     expect(c.innerHTML).toContain('data-screen="C3"');
+    presser(c, 'quartier-ouvrir');
     presser(c, 'zone', { 'data-zone': 'Gounghin' });
+    presser(c, 'quartier-confirmer');
     taper(c, 'phone', PHONE);
     taper(c, 'repere', REPERE);
+    presser(c, 'voix-ouvrir');
     presser(c, 'voix-demarrer');
     await souffler();
     presser(c, 'voix-arreter');
     await souffler();
+    presser(c, 'voix-garder');
     presser(c, 'continuer-c3');
     await souffler();
     expect(c.innerHTML).toContain('data-screen="C4"');

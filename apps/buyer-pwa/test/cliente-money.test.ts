@@ -363,7 +363,9 @@ describe('BC-1b — her number for the delivery: asked once, gated, sent at orde
     const html = renderC3({ ...C3_BASE, phone: '' });
     expect(html).toContain('data-role="phone"');
     expect(html).toContain('type="tel"');
-    expect(html).toContain('Votre numéro, pour la livraison');
+    // REDESIGN-R4 B29 — the label « Téléphone », the cause on its helper line.
+    expect(html).toContain('<label class="cl-champ-label" for="cl-c3-tel">Téléphone</label>');
+    expect(html).toContain('<div class="cl-champ-aide" id="cl-c3-tel-aide">Seulement pour votre livraison.</div>');
     // the standing promise stays on the same screen as the field it covers
     expect(stripTags(html)).toContain('Votre numéro reste privé.');
   });

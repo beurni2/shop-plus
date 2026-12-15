@@ -51,11 +51,15 @@ async function horloge(page: Page): Promise<(ms: number) => Promise<void>> {
 }
 
 async function enregistrer(page: Page, demarrer = 'voix-demarrer'): Promise<void> {
+  // B31: the note is made in its own sheet, and kept with « Garder ».
+  await page.locator('[data-action="voix-ouvrir"]').click();
   await page.locator(`[data-action="${demarrer}"]`).click();
   await page.locator('[data-action="voix-arreter"]').waitFor();
   await page.waitForTimeout(1_200);
   await page.locator('[data-action="voix-arreter"]').click();
   await page.locator('[data-role="voice-recorded"]').waitFor();
+  await page.locator('[data-action="voix-garder"]').click();
+  await page.locator('[data-role="feuille"]').waitFor({ state: 'detached' });
 }
 
 async function payerMaintenant(page: Page): Promise<void> {
@@ -85,7 +89,9 @@ async function marcher(
   await page.locator('[data-screen="C1"]').waitFor({ timeout: 20_000 });
   await page.locator('[data-action="commander"]').click();
   await page.locator('[data-screen="C3"]').waitFor();
+  await page.locator('[data-action="quartier-ouvrir"]').click();
   await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
   await page.locator('[data-role="repere"]').fill('Face à la pharmacie du marché');
   await page.locator('[data-role="phone"]').fill('70 12 34 56');
   await enregistrer(page);

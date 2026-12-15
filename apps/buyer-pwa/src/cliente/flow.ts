@@ -24,7 +24,8 @@ import { applyTheme, type VitrineThemeKey } from '../vitrine/themes';
 import {
   renderC1, renderC1Panier, renderC10, renderC3,
   renderQuartierChips, renderC4, renderC5, renderC6, renderC7, renderC8, renderC9,
-  renderEnvoiCoupe, renderGalerie, renderGeoCarte, renderOffline, renderRefus, renderSheet, renderSkeleton, renderToasts,
+  renderEnvoiCoupe, renderGalerie, renderGeoCarte, renderOffline, renderQuartierFeuille, renderRefus, renderSheet, renderSkeleton, renderToasts,
+  renderVoixFeuille,
   galerieSlides,
   heroClip,
   heroPhoto,
@@ -246,6 +247,12 @@ interface FlowState {
    *  the filter, never in the reprise snapshot: a resumed zone lands on the
    *  folded row, the truthful face for a choice already made. */
   zoneEdition: boolean;
+  /** REDESIGN-R4 B30/B31 — the sheet standing over C3. UI state like the
+   *  filter: never in the reprise snapshot (a refresh lands on the page). */
+  feuille: 'quartier' | 'voix' | null;
+  /** B30 — the chip she pressed in the quartier sheet. Nothing is hers
+   *  until « Confirmer ce quartier »; Annuler drops it. */
+  zoneCandidat: string | null;
   repere: string;
   /** BC-1b — her number, captured on C3 for the dispatch contact. */
   phone: string;
@@ -596,6 +603,8 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     zone: null,
     zoneFiltre: '',
     zoneEdition: false,
+    feuille: null,
+    zoneCandidat: null,
     repere: '',
     phone: init.telephoneCompte?.() ?? '',
     voice: (init.microRefuse ?? false) ? 'refused' : 'idle',
@@ -933,13 +942,74 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
   const arreterNote = (): void => {
     if (ticker) clearInterval(ticker);
     ticker = null;
+    micOuvert = false;
+    const gen = voixGen;
     void enregistreur.arreter().then((note) => {
+      // REDESIGN-R4 B31 — she cancelled the sheet while this take was being
+      // put together: it is not hers to keep, and its replay URL dies now.
+      if (gen !== voixGen) {
+        if (note !== null) URL.revokeObjectURL(note.blobUrl);
+        return;
+      }
       prise += 1;
       state.note = note;
       state.voice = note === null ? 'refused' : state.offline ? 'queued' : 'recorded';
       render();
     });
   };
+
+  /**
+   * ═══ REDESIGN-R4 B31 — « EXPLIQUER AVEC VOTRE VOIX », A SHEET ═══
+   *
+   * The recorder lives in a sheet now, and the sheet has ONE promise: nothing
+   * recorded in it is hers until « Garder cette note privée ». So opening it
+   * keeps what she had (her earlier note stays alive, its bytes and its
+   * replay URL untouched) and « Annuler » — or the scrim, Échap, the phone's
+   * Back — gives exactly that back: the take, its state, its length and its
+   * number (`prise`, which tells a changed note from the one her last order
+   * was sent with). Every take the sheet made and she did not keep is
+   * released on the spot (F-58: no replay URL outlives its use).
+   */
+  let voixAvant: { note: NoteEnregistree | null; voice: VoiceEtat; vSec: number; prise: number } | null = null;
+  /** Bumped when the voice sheet is left without keeping: an answer from the
+   *  recorder that started before that moment is dropped. */
+  let voixGen = 0;
+  /** The microphone is recording right now (between its start and its stop). */
+  let micOuvert = false;
+  /** Release the take on screen unless it is the one she had before the
+   *  sheet opened — that one is only released once she keeps another. */
+  function lacherPrise(): void {
+    if (state.note === null) return;
+    if (voixAvant !== null && state.note === voixAvant.note) {
+      state.note = null;
+      return;
+    }
+    libererNote();
+  }
+  function annulerVoix(): void {
+    if (voixAvant === null) return;
+    voixGen += 1;
+    if (ticker) clearInterval(ticker);
+    ticker = null;
+    if (micOuvert) {
+      micOuvert = false;
+      void enregistreur.arreter().then((n) => { if (n !== null) URL.revokeObjectURL(n.blobUrl); });
+    }
+    noteAudio?.pause();
+    lacherPrise();
+    state.note = voixAvant.note;
+    state.voice = voixAvant.voice;
+    state.vSec = voixAvant.vSec;
+    prise = voixAvant.prise;
+    voixAvant = null;
+  }
+  function garderVoix(): void {
+    if (voixAvant === null || (state.voice !== 'recorded' && state.voice !== 'queued')) return;
+    noteAudio?.pause();
+    const ancienne = voixAvant.note;
+    if (ancienne !== null && ancienne !== state.note) URL.revokeObjectURL(ancienne.blobUrl);
+    voixAvant = null;
+  }
 
   /**
    * THE PAYMENT ATTEMPT'S GENERATION (verifier BLOCKER 3).
@@ -1227,7 +1297,11 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     // exists for direct harness mounts, where no pin can exist.
     if (idx >= 1 && state.pin === null) {
       state.zone = state.zone || DEMO_ADRESSE.zone;
-      state.repere = state.repere || DEMO_ADRESSE.repere;
+      // HER VOICE IS HER REPÈRE when she wrote none: the demo sentence must
+      // not fill the gap, or « Face à la pharmacie du marché » rides her
+      // order to the rider (found driving the B34 review, REDESIGN-R4).
+      const voixGardee = state.voice === 'recorded' || state.voice === 'queued';
+      if (!voixGardee) state.repere = state.repere || DEMO_ADRESSE.repere;
     }
     if (idx >= 2 && screen !== 'C3') state.delivery = state.delivery || 'today';
     if (idx >= 4) state.pay = state.pay || 'B';
@@ -1273,6 +1347,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
   }
 
   const recTime = (): string => `0:${String(state.vSec).padStart(2, '0')}`;
+  const noteGardee = (): boolean => state.voice === 'recorded' || state.voice === 'queued';
   const telValide = (): boolean => (state.phone.match(/[0-9]/g) ?? []).length >= 8;
   // GEO-ACHAT-2 (founder, 2026-08-31): a CONFIRMED position makes the number
   // the only requirement — the quartier and the repère still help the rider
@@ -1291,6 +1366,11 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     // coordinate reaches a render, because the map must centre on it.
     carte: state.geo === 'carte' && pinCandidat !== null ? { lat: pinCandidat.lat, lng: pinCandidat.lng } : null,
     canContinue: canC3(),
+    // REDESIGN-R4 B31 — while the voice sheet stands, the page keeps showing
+    // what she had before opening it: nothing in the sheet is hers yet.
+    ...(voixAvant !== null
+      ? { voixPage: voixAvant.voice, recTimePage: `0:${String(voixAvant.vSec).padStart(2, '0')}` }
+      : {}),
   });
 
   function screenHtml(): string {
@@ -1312,8 +1392,12 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         // « Gounghin » or demo repère would end up in the dispatch contact.
         return q === null ? renderRefus('') : renderC4(q, {
           zone: state.zone || (state.pin !== null ? '' : DEMO_ADRESSE.zone),
-          repereRecap: state.pin !== null ? state.repere.trim() : state.repere || DEMO_ADRESSE.repere,
+          // REDESIGN-R4 B34 — the demo repère is a direct-mount fallback only:
+          // a buyer who gave her repère BY VOICE is shown her note, never an
+          // invented « Face à la pharmacie » she did not say.
+          repereRecap: state.pin !== null || noteGardee() ? state.repere.trim() : state.repere || DEMO_ADRESSE.repere,
           positionGps: state.pin !== null,
+          noteVocale: noteGardee(),
           delivery: state.delivery,
           ligneUnique: state.serverQuote !== null,
           // LISTE-ADRESSE — the récap the friend never wrote is replaced by
@@ -2373,6 +2457,10 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     // not drop the keyboard's focus out of the dialog onto the page beneath.
     const actif = state.galerie !== null && typeof document !== 'undefined' ? document.activeElement : null;
     const actifGalerie = actif?.closest('[data-role="galerie"]') != null ? actif.getAttribute('data-action') : null;
+    // REDESIGN-R4 B30/B31 — the same care inside a sheet: a redraw (a toast,
+    // a take ending) keeps her focus on the control she was on.
+    const actifFeuille = state.feuille !== null && typeof document !== 'undefined' ? document.activeElement : null;
+    const repereFeuille = actifFeuille?.closest('[data-role="feuille"]') != null ? cleDeFocus(actifFeuille) : null;
     if (state.screen === 'C1' && !state.loading && state.refus === null) prixPageVu = true;
     // REDESIGN-R4 B09 — a redraw keeps the photo she already has. The frame
     // takes its height from the photo (CADRE-C1), and a fresh <img> is short
@@ -2396,6 +2484,11 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       state.screen === 'C3' && state.refus === null && !state.loading && state.geo === 'carte' && pinCandidat !== null
         ? renderGeoCarte(c3State(), { lat: pinCandidat.lat, lng: pinCandidat.lng })
         : '',
+      // REDESIGN-R4 B30/B31 — the two C3 sheets, top layers for the same reason.
+      feuilleVisible() && state.feuille === 'quartier'
+        ? renderQuartierFeuille({ candidat: state.zoneCandidat, filtre: state.zoneFiltre })
+        : '',
+      feuilleVisible() && state.feuille === 'voix' ? renderVoixFeuille(c3State()) : '',
       renderToasts(state.toasts),
     ].join('');
     if (photoGardee !== null) {
@@ -2414,12 +2507,19 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         voixHorloge(fmtSecondes(voixAudio.currentTime));
       }
     }
+    if (repereFeuille !== null) {
+      (container.querySelector<HTMLElement>(`[data-role="feuille"] ${repereFeuille}`) ?? container.querySelector<HTMLElement>('#cl-feuille-titre'))?.focus();
+    }
     if (actifGalerie !== null) {
       const ici = container.querySelector<HTMLButtonElement>(`[data-role="galerie"] [data-action="${actifGalerie}"]`);
       (ici !== null && !ici.disabled ? ici : container.querySelector<HTMLElement>('[data-action="galerie-fermer"]'))?.focus();
     }
     if (ecranPeint !== null && state.screen !== ecranPeint) {
       container.querySelector<HTMLElement>('.cl-stage')?.focus({ preventScroll: true });
+      // R4 B34 — a new step opens at its top, as the account screens do: she
+      // taps « Vérifier la livraison » at the bottom of a long page, and the
+      // next step used to open half-way down, its rail and title out of sight.
+      globalThis.scrollTo?.(0, 0);
     }
     ecranPeint = state.screen;
     // GEO-CARTE-PRO — the carte face just rebuilt: fill its tile grid around
@@ -2449,6 +2549,84 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     // the hero has painted). A no-op on every other screen and under the gallery.
     armerDiapo();
     noterReprise();
+  }
+
+  /**
+   * ═══ REDESIGN-R4 B30/B31 — THE TWO C3 SHEETS ═══
+   *
+   * A sheet is a dialog over the page: focus goes to its title when it opens
+   * and back to the control that opened it when it closes; Tab stays inside;
+   * Échap, the scrim and the phone's Back all mean « Annuler » (one history
+   * step, the gallery's way). Neither sheet writes anything until its own
+   * confirm: Annuler leaves the page exactly as it was.
+   */
+  const feuilleVisible = (): boolean => state.feuille !== null && state.screen === 'C3' && state.refus === null && !state.loading;
+  /** A selector that finds the same control again after a redraw. */
+  function cleDeFocus(el: Element): string | null {
+    const action = el.getAttribute('data-action');
+    const zone = el.getAttribute('data-zone');
+    if (action === null) {
+      const role = el.getAttribute('data-role');
+      return role !== null ? '[data-role="' + role + '"]' : null;
+    }
+    // A quartier name she typed may hold a quote: JSON's quoting is a valid
+    // CSS string (her one-line input holds no control characters).
+    return zone === null ? '[data-action="' + action + '"]' : '[data-action="' + action + '"][data-zone=' + JSON.stringify(zone) + ']';
+  }
+  let feuilleEnHistoire = false;
+  const surRetourFeuille = (): void => {
+    feuilleEnHistoire = false;
+    window.removeEventListener('popstate', surRetourFeuille);
+    if (state.feuille !== null) fermerFeuille(false);
+  };
+  function ouvrirFeuille(quelle: 'quartier' | 'voix'): void {
+    if (quelle === 'quartier') {
+      state.zoneCandidat = state.zone;
+      state.zoneFiltre = '';
+    } else {
+      voixAvant = { note: state.note, voice: state.voice, vSec: state.vSec, prise };
+    }
+    state.feuille = quelle;
+    render();
+    // The sheet rises once, when it opens — not again on every redraw.
+    container.querySelector('[data-role="feuille"]')?.classList.add('cl-feuille-ouverture');
+    container.querySelector('[data-role="feuille"]')?.parentElement?.classList.add('cl-feuille-ouverture');
+    if (histoire && !feuilleEnHistoire) {
+      window.history.pushState({ feuilleC3: quelle }, '');
+      feuilleEnHistoire = true;
+      window.addEventListener('popstate', surRetourFeuille);
+    }
+    container.querySelector<HTMLElement>('#cl-feuille-titre')?.focus();
+  }
+  /** garde: her confirm was pressed; otherwise this is Annuler. */
+  function fermerFeuille(garde: boolean): void {
+    const quelle = state.feuille;
+    if (quelle === null) return;
+    if (feuilleEnHistoire) {
+      feuilleEnHistoire = false;
+      window.removeEventListener('popstate', surRetourFeuille);
+      window.history.back();
+    }
+    if (quelle === 'quartier') {
+      if (garde && state.zoneCandidat !== null) {
+        state.zone = state.zoneCandidat;
+        state.zoneEdition = false;
+      }
+      state.zoneCandidat = null;
+      state.zoneFiltre = '';
+    } else if (garde) {
+      garderVoix();
+    } else {
+      annulerVoix();
+    }
+    state.feuille = null;
+    render();
+    // Back to where she was: the control that opened the sheet (a confirmed
+    // quartier folds the field into its row, so focus lands on « Changer »).
+    const retour = quelle === 'quartier'
+      ? container.querySelector<HTMLElement>('[data-action="zone-changer"], [data-action="quartier-ouvrir"]')
+      : container.querySelector<HTMLElement>('[data-action="voix-ouvrir"]');
+    retour?.focus({ preventScroll: true });
   }
 
   /** Live-enable the C3 CTA while she types — no re-render, no lost focus. */
@@ -2514,6 +2692,21 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     (ici !== null && !ici.disabled ? ici : container.querySelector<HTMLElement>('[data-action="galerie-fermer"]'))?.focus();
   }
   container.addEventListener('keydown', (ev) => {
+    if (state.feuille !== null) {
+      // REDESIGN-R4 B30/B31 — Échap is « Annuler »; Tab stays in the sheet
+      // (the page beneath is covered, so the keyboard must not wander there).
+      if (ev.key === 'Escape') { ev.preventDefault(); fermerFeuille(false); return; }
+      if (ev.key === 'Tab') {
+        const dedans = Array.from(container.querySelectorAll<HTMLElement>('[data-role="feuille"] button:not([disabled]), [data-role="feuille"] input'));
+        const premier = dedans[0];
+        const dernier = dedans[dedans.length - 1];
+        if (premier === undefined || dernier === undefined) return;
+        const actif = document.activeElement;
+        if (ev.shiftKey && (actif === premier || !dedans.includes(actif as HTMLElement))) { ev.preventDefault(); dernier.focus(); }
+        else if (!ev.shiftKey && (actif === dernier || !dedans.includes(actif as HTMLElement))) { ev.preventDefault(); premier.focus(); }
+      }
+      return;
+    }
     if (state.galerie === null) {
       // The photo frame is a button to her screen reader; Entrée and Espace
       // open it the way a tap does.
@@ -2564,7 +2757,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       // law the repère and phone fields already live by).
       state.zoneFiltre = el.value;
       const nuage = container.querySelector('[data-role="quartier-chips"]');
-      if (nuage !== null) nuage.innerHTML = renderQuartierChips(state.zone, state.zoneFiltre);
+      if (nuage !== null) nuage.innerHTML = renderQuartierChips(state.feuille === 'quartier' ? state.zoneCandidat : state.zone, state.zoneFiltre);
     }
     if (role === 'phone') {
       /**
@@ -2742,19 +2935,54 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       }
       // — C3 —
       case 'zone':
-        // QUARTIER-CHOISI — picking is also ANSWERING: the folded row takes
-        // the picker's place until CHANGER reopens it.
+        if (state.feuille === 'quartier') {
+          // REDESIGN-R4 B30 — in the sheet a chip is a CANDIDATE: pressed,
+          // and « Confirmer ce quartier » wakes. Only the cloud and the
+          // button are patched, so the sheet does not rise again and her
+          // focus stays on the chip she pressed.
+          state.zoneCandidat = el.getAttribute('data-zone');
+          const nuage = container.querySelector('[data-role="quartier-chips"]');
+          if (nuage !== null) nuage.innerHTML = renderQuartierChips(state.zoneCandidat, state.zoneFiltre);
+          const ok = container.querySelector<HTMLButtonElement>('[data-action="quartier-confirmer"]');
+          if (ok !== null) { ok.disabled = false; ok.classList.remove('cl-cta-off'); }
+          const ici = cleDeFocus(el);
+          if (ici !== null) container.querySelector<HTMLElement>(`[data-role="quartier-chips"] ${ici}`)?.focus();
+          return;
+        }
+        // QUARTIER-CHOISI — on the map's sheet, picking is also ANSWERING:
+        // the folded row takes the picker's place until « Changer » reopens it.
         state.zone = el.getAttribute('data-zone');
         state.zoneEdition = false;
         render();
         return;
       case 'zone-changer':
-        // The way back is total: the picker returns with her chip pressed
-        // and a fresh filter — changing her mind never costs her the choice
-        // already made (the chip stays until she taps another).
-        state.zoneEdition = true;
-        state.zoneFiltre = '';
-        render();
+        if (state.geo === 'carte' && pinCandidat !== null) {
+          // On his map face the picker stays inline (a sheet over the map
+          // would be a dialog over a dialog). The way back is total: the
+          // picker returns with her chip pressed and a fresh filter.
+          state.zoneEdition = true;
+          state.zoneFiltre = '';
+          render();
+          return;
+        }
+        ouvrirFeuille('quartier');
+        return;
+      case 'quartier-ouvrir':
+        ouvrirFeuille('quartier');
+        return;
+      case 'quartier-confirmer':
+        if (state.feuille !== 'quartier' || state.zoneCandidat === null) return;
+        fermerFeuille(true);
+        return;
+      case 'feuille-annuler':
+        fermerFeuille(false);
+        return;
+      case 'voix-ouvrir':
+        ouvrirFeuille('voix');
+        return;
+      case 'voix-garder':
+        if (state.feuille !== 'voix' || (state.voice !== 'recorded' && state.voice !== 'queued')) return;
+        fermerFeuille(true);
         return;
       case 'voix-demarrer':
       case 'voix-refaire':
@@ -2764,28 +2992,40 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         // repère stays the primary road.
         // PRIVEE-APRES-CONFIRMATION (F-58) — REFAIRE releases the old take:
         // its bytes and its replay URL, which leaked once per re-record.
-        libererNote();
+        // REDESIGN-R4 B31 — except the take she had before opening the sheet:
+        // « Annuler » gives that one back, so it lives until she keeps another.
+        lacherPrise();
         // VOIX-ÉTAT-2 — REFAIRE while her old note is playing must silence it:
         // recording over her own voice coming out of the speaker is a note
         // nobody can use.
         noteAudio?.pause();
-        void enregistreur.demarrer().then((debut) => {
-          if (debut === 'refused') {
-            state.voice = 'refused';
+        {
+          const gen = voixGen;
+          void enregistreur.demarrer().then((debut) => {
+            if (gen !== voixGen) {
+              // She left the sheet while the microphone was being asked for:
+              // whatever started is stopped, and nothing is kept.
+              if (debut === 'recording') void enregistreur.arreter().then((n) => { if (n !== null) URL.revokeObjectURL(n.blobUrl); });
+              return;
+            }
+            if (debut === 'refused') {
+              state.voice = 'refused';
+              render();
+              return;
+            }
+            micOuvert = true;
+            state.voice = 'recording';
+            state.vSec = 0;
             render();
-            return;
-          }
-          state.voice = 'recording';
-          state.vSec = 0;
-          render();
-          ticker = setInterval(() => {
-            state.vSec += 1;
-            const t = container.querySelector('[data-role="rec-time"]');
-            if (t) t.textContent = recTime();
-            // The cap is the SAME act as her own ARRÊTER — never a lost note.
-            if (state.vSec >= NOTE_MAX_SEC) arreterNote();
-          }, 1000);
-        });
+            ticker = setInterval(() => {
+              state.vSec += 1;
+              const t = container.querySelector('[data-role="rec-time"]');
+              if (t) t.textContent = recTime();
+              // The cap is the SAME act as her own ARRÊTER — never a lost note.
+              if (state.vSec >= NOTE_MAX_SEC) arreterNote();
+            }, 1000);
+          });
+        }
         return;
       case 'voix-arreter':
         arreterNote();

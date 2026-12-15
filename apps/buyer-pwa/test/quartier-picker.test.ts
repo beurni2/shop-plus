@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderC3, renderQuartierChips } from '../src/cliente/screens';
+import { renderC3, renderQuartierChips, renderQuartierFeuille } from '../src/cliente/screens';
 import { QUARTIERS_OUAGADOUGOU } from '../src/cliente/quartiers-ouagadougou';
 
 /**
@@ -14,14 +14,37 @@ const BASE = {
 };
 
 describe('renderC3 — the quartier block', () => {
-  it('carries the filter field and the FULL official list when the filter is empty', () => {
+  it('REDESIGN-R4 B29 — the page asks « Quartier » with a permanent label, a helper line and ONE field that opens the sheet; no chip cloud on the page', () => {
     const html = renderC3(BASE);
-    expect(html).toContain('data-role="quartier-filtre"');
-    expect(html).toContain('Votre quartier');
+    expect(html).toContain('<label class="cl-champ-label" id="cl-c3-quartier-label" for="cl-c3-quartier">Quartier</label>');
+    expect(html).toMatch(/<button class="cl-field cl-field-choix" id="cl-c3-quartier" data-action="quartier-ouvrir" aria-haspopup="dialog" aria-describedby="cl-c3-quartier-aide">/);
+    expect(html).toContain('<div class="cl-champ-aide" id="cl-c3-quartier-aide">Choisissez dans la liste, ou écrivez le vôtre.</div>');
+    expect(html).not.toContain('data-role="quartier-filtre"');
+    expect(html).not.toContain('data-action="zone"');
+  });
+
+  it('REDESIGN-R4 B30 — the sheet carries the search field and the FULL official list, nothing pressed, « Confirmer ce quartier » asleep until a chip is pressed', () => {
+    const html = renderQuartierFeuille({ candidat: null, filtre: '' });
+    expect(html).toContain('role="dialog" aria-modal="true" aria-labelledby="cl-feuille-titre"');
+    expect(html).toContain('<h2 class="cl-sheet-title" id="cl-feuille-titre" tabindex="-1">Choisir votre quartier</h2>');
+    expect(html).toContain('<label class="cl-champ-label" for="cl-quartier-filtre">Rechercher un quartier</label>');
+    expect(html).toContain('id="cl-quartier-filtre" data-role="quartier-filtre"');
     for (const q of ['Rimkiéta', 'Ouaga 2000', 'Bissighin', 'Kossyam', 'Gounghin']) {
       expect(html).toContain(`data-zone="${q}"`);
     }
     expect((html.match(/data-action="zone"/g) ?? []).length).toBe(QUARTIERS_OUAGADOUGOU.length);
+    expect(html).not.toContain('aria-pressed="true"');
+    expect(html).toMatch(/<button class="cl-sheet-cta cl-cta-off" data-action="quartier-confirmer" disabled>Confirmer ce quartier<\/button>/);
+    expect(html).toContain('<button class="cl-feuille-annuler" data-action="feuille-annuler">Annuler</button>');
+    // The scrim is « Annuler » too — never a silent keep.
+    expect(html).toMatch(/^<div class="cl-scrim cl-scrim-feuille" data-action="feuille-annuler">/);
+  });
+
+  it('REDESIGN-R4 B30 — a pressed candidate SAYS it is pressed, and wakes « Confirmer ce quartier »', () => {
+    const html = renderQuartierFeuille({ candidat: 'Rimkiéta', filtre: '' });
+    expect(html).toContain('cl-chip cl-chip-on" data-action="zone" data-zone="Rimkiéta" aria-pressed="true"');
+    expect((html.match(/aria-pressed="true"/g) ?? []).length).toBe(1);
+    expect(html).toMatch(/<button class="cl-sheet-cta" data-action="quartier-confirmer">Confirmer ce quartier<\/button>/);
   });
 
   it('the selected quartier renders pressed, and survives a filter that no longer matches it', () => {
@@ -37,28 +60,26 @@ describe('renderC3 — the quartier block', () => {
     expect((html.match(/data-action="zone"/g) ?? []).length).toBe(1);
   });
 
-  it('QUARTIER-CHOISI — a chosen quartier FOLDS the picker: one row, her name, CHANGER — no field, no cloud', () => {
+  it('QUARTIER-CHOISI — a chosen quartier FOLDS into one row, her name, « Changer » (which opens the sheet) — no field, no cloud', () => {
     const html = renderC3({ ...BASE, zone: 'Rimkiéta' });
-    expect(html).toContain('data-role="zone-choisie"');
+    expect(html).toContain('data-role="zone-choisie" role="group" aria-labelledby="cl-c3-quartier-label"');
     expect(html).toContain('Rimkiéta');
-    expect(html).toContain('data-action="zone-changer"');
-    expect(html).toContain('CHANGER');
-    // The section disappears, as ordered: no search field, no chip cloud.
+    expect(html).toContain('<button class="cl-zone-changer" data-action="zone-changer">Changer</button>');
+    // The section disappears, as ordered: no search field, no chip cloud, no empty field.
     expect(html).not.toContain('data-role="quartier-filtre"');
     expect(html).not.toContain('data-role="quartier-chips"');
-    expect(html).not.toContain('Chercher votre quartier');
-    // The overline stays — the row still answers « Votre quartier ».
-    expect(html).toContain('Votre quartier');
+    expect(html).not.toContain('data-action="quartier-ouvrir"');
+    // The label stays — the row still answers « Quartier ».
+    expect(html).toContain('>Quartier</label>');
     // Her name is escaped in the row like everywhere else.
     const hostile = renderC3({ ...BASE, zone: '<img src=x>' });
     expect(hostile).not.toContain('<img src=x>');
   });
 
-  it('QUARTIER-CHOISI — CHANGER reopens the picker with her chip still pressed', () => {
-    const html = renderC3({ ...BASE, zone: 'Rimkiéta', zoneEdition: true });
+  it('QUARTIER-CHOISI — « Changer » opens the sheet with her chip still pressed (the flow seeds the candidate with her quartier)', () => {
+    const html = renderQuartierFeuille({ candidat: 'Rimkiéta', filtre: '' });
     expect(html).toContain('data-role="quartier-filtre"');
     expect(html).toContain('data-role="quartier-chips"');
-    expect(html).not.toContain('data-role="zone-choisie"');
     // The choice already made is never lost: her chip renders pressed.
     expect(html).toContain(`cl-chip cl-chip-on" data-action="zone" data-zone="Rimkiéta"`);
   });

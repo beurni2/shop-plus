@@ -20,14 +20,14 @@ describe('renderC3 — the position block (GEO-ACHAT-1)', () => {
   it('repos: one quiet offer, pressable, below the voice road', () => {
     const html = renderC3(BASE);
     expect(html).toContain('data-action="geo-demander"');
-    expect(html).toContain('Ajouter ma position');
+    expect(html).toContain('Ajouter une position GPS');
     // TUILES-PRIVEES-1 (F-24) — consent is stated BEFORE the map opens, and it
     // names both roads: the point to the rider alone, the map from OpenStreetMap.
     expect(html).toContain('Le point exact va à l’équipe Séra et à votre livreur. Son appli de cartes peut s’en servir. La carte autour vient d’OpenStreetMap.');
     // It belongs to « où livrer ? »: after the voice block, before her number.
     const geoAt = html.indexOf('geo-demander');
-    expect(geoAt).toBeGreaterThan(html.indexOf('voix-demarrer'));
-    expect(geoAt).toBeLessThan(html.indexOf('Votre numéro, pour la livraison'));
+    expect(geoAt).toBeGreaterThan(html.indexOf('voix-ouvrir'));
+    expect(geoAt).toBeLessThan(html.indexOf('>Téléphone</label>'));
   });
 
   it('encours: the search is named, and the offer button is gone', () => {
@@ -47,7 +47,12 @@ describe('renderC3 — the position block (GEO-ACHAT-1)', () => {
   it('refus: honest, calm, and NEVER a gate — the CTA stays live', () => {
     const html = renderC3({ ...BASE, geo: 'refus' });
     expect(html).toContain('data-role="geo-refus"');
-    expect(html).toContain('Position introuvable ici. Votre repère écrit suffit.');
+    // REDESIGN-R4 B33 — what happened, the road that still works, and one
+    // more try (the same one-tap act; no new permission is asked of her).
+    expect(html).toContain('Position non disponible.');
+    expect(html).toContain('Vous pouvez indiquer votre quartier et un repère.');
+    const refus = html.slice(html.indexOf('data-role="geo-refus"'));
+    expect(refus).toContain('<button class="cl-geo-retirer" data-action="geo-demander">Réessayer</button>');
     // The refusal face and a pressable « Continuer » coexist: the pin is
     // comfort, never a gate (the quartier-list law, applied to GPS).
     expect(html).toContain('data-action="continuer-c3"');
@@ -109,11 +114,13 @@ describe('renderC3 — the carte face (GEO-ACHAT-2)', () => {
     for (const role of ['data-role="quartier-filtre"', 'data-role="quartier-chips"', 'data-role="repere"']) {
       expect(sans.split(role).length - 1).toBe(1);
     }
-    // And with the face down, the same blocks stand in the body as before.
+    // And with the face down, the page's own fields stand in the body: the
+    // quartier field that opens its sheet (REDESIGN-R4 B29), and the repère.
     const repos = renderC3({ ...BASE, zone: null });
-    for (const role of ['data-role="quartier-filtre"', 'data-role="quartier-chips"', 'data-role="repere"']) {
+    for (const role of ['data-action="quartier-ouvrir"', 'data-role="repere"']) {
       expect(repos.split(role).length - 1).toBe(1);
     }
+    expect(repos).not.toContain('data-role="quartier-filtre"');
   });
 
   it('behind the overlay the block keeps the searching face — never a kept pin she has not confirmed', () => {
@@ -131,7 +138,7 @@ describe('renderC3 — the carte face (GEO-ACHAT-2)', () => {
     expect(html).toContain('data-role="zone-choisie"');
     expect(html).toContain('data-role="repere"');
     const sans = renderC3({ ...BASE, zone: null, geo: 'carte', carte: null });
-    expect(sans).toContain('data-role="quartier-filtre"');
+    expect(sans).toContain('data-action="quartier-ouvrir"');
   });
 });
 
@@ -170,9 +177,12 @@ describe('the phone-only road (GEO-ACHAT-2)', () => {
   it('the C4 récap on the pin road says the truth, never a fabricated quartier', () => {
     const q = composeQuote(ROBE.priceFcfa);
     const html = renderC4(q, { zone: '', repereRecap: '', positionGps: true, delivery: 'today' });
-    expect(html).toContain('data-role="recap-gps"');
-    expect(html).toContain('VOTRE POSITION GPS');
-    expect(html).toContain('Le point exact va à l’équipe Séra et à votre livreur. Son appli de cartes peut s’en servir.');
-    expect(html).not.toContain('GOUNGHIN');
+    // REDESIGN-R4 B34 — read back as a row: « Position GPS · Ajoutée ».
+    expect(html).toContain('<div class="cl-revue-ligne" data-role="recap-gps"><span class="cl-revue-l">Position GPS</span><span class="cl-revue-v">Ajoutée</span></div>');
+    expect(html).not.toContain('data-role="recap-quartier"');
+    expect(html).not.toContain('data-role="recap-repere"');
+    expect(html).not.toMatch(/gounghin/i);
+    // Changing her address stays one precise tap away.
+    expect(html).toContain('<button class="cl-secondaire" data-action="retour-c3">Modifier mon adresse</button>');
   });
 });

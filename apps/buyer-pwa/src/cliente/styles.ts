@@ -357,6 +357,41 @@ export const CLIENTE_STYLES = `
     border-radius: 14px; border: 1.5px solid #E5DCC9; background: #FFFFFF; color: #1C1710; outline: none;
   }
   .cl-field:focus { border-color: var(--vt-accent); box-shadow: 0 0 0 3px rgba(var(--vt-sh),.12); }
+  /* REDESIGN-R4 B29 — permanent labels over the fields, a helper line under
+     each (the pack's anatomy); the quartier field is a button that opens its
+     sheet, drawn as a field so it reads as « fill me in ». */
+  .cl-champ-label { display: block; margin-top: 18px; font-size: 13.5px; font-weight: 700; color: #1C1710; }
+  .cl-champ-label + .cl-field, .cl-champ-label + .cl-zone-choisie { margin-top: 8px; }
+  .cl-champ-aide { margin-top: 6px; font-size: 12px; line-height: 1.45; color: #6F6355; }
+  .cl-field-choix { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 56px; text-align: left; color: #6F6355; }
+  .cl-field-choix-txt { flex: 1; min-width: 0; }
+  .cl-voix-gardee {
+    margin-top: 9px; display: flex; align-items: center; gap: 12px;
+    min-height: 60px; padding: 10px 14px; border-radius: 18px; background: #FFFFFF;
+    border: 1px solid #EDE4D3; box-shadow: 0 1px 2px rgba(28,22,15,.04);
+  }
+  .cl-voix-gardee-duree { font-feature-settings: 'tnum'; font-weight: 700; color: #1C1710; }
+  .cl-voix-gardee { align-items: flex-start; padding-top: 14px; padding-bottom: 12px; }
+  .cl-voix-gardee .cl-zone-changer { align-self: flex-start; margin-top: 8px; }
+  /* REDESIGN-R4 B30/B31 — the two C3 sheets wear the protections sheet's
+     anatomy; they rise once, when they open, never on a redraw. */
+  .cl-feuille-intro { margin-top: 6px; font-size: 13.5px; line-height: 1.5; color: #4A3F33; }
+  .cl-feuille .cl-champ-label { margin-top: 14px; }
+  .cl-chips-feuille { max-height: min(38vh, 300px); }
+  .cl-feuille .cl-sheet-cta { min-height: 52px; height: auto; }
+  .cl-feuille .cl-sheet-cta.cl-cta-off { background: #DDD5C3; color: #8A7D6B; }
+  .cl-feuille-annuler {
+    margin-top: 10px; width: 100%; min-height: 48px; border-radius: 15px;
+    border: 1.5px solid #E5DCC9; background: #FFFFFF; color: var(--vt-deep);
+    font-family: var(--cld); font-weight: 700; font-size: 15px;
+  }
+  .cl-voix-enregistrer {
+    margin-top: 16px; width: 100%; min-height: 56px; border-radius: 16px; border: none;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    background: #1C1710; color: #F6F0E4; font-family: var(--cld); font-weight: 700; font-size: 15.5px;
+  }
+  .cl-voix-enregistrer-ic { display: flex; color: #F7B48A; }
+  .cl-refaire-seul { display: block; margin-top: 4px; }
   /* CHECKOUT-POLI-1 — the two quiet offers (voix · position) become calm card
      rows with a coloured chip and a chevron, so Continuer stays the one thing
      on C3 that looks like a button. Non-idle states keep their own anatomy. */
@@ -414,7 +449,12 @@ export const CLIENTE_STYLES = `
   .cl-geo-done-txt { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.5; color: #1C1710; }
   .cl-geo-retirer { border: none; background: transparent; color: var(--vt-accent); font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-decoration: underline; white-space: nowrap; flex: none; min-height: 44px; padding: 0 10px; display: flex; align-items: center; }
   .cl-geo-note { margin-top: 9px; display: flex; align-items: center; gap: 10px; padding: 13px 15px; border-radius: 15px; font-size: 12.5px; line-height: 1.5; }
-  .cl-geo-refus { background: #F1E7D3; color: #4A3F33; }
+  /* B33 — the fact, the written road, then « Réessayer » under them: the page's
+     own button stays the way on (« Continuer sans GPS » is her main road). */
+  .cl-geo-refus { background: #F1E7D3; color: #4A3F33; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .cl-geo-refus .cl-geo-retirer { padding: 0; margin-top: 2px; }
+  .cl-geo-refus-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .cl-geo-refus-t { font-weight: 700; color: #1C1710; }
   .cl-geo-allege { background: #FFFFFF; border: 1.5px dashed #E5DCC9; color: #6F6355; }
   /* GEO-CARTE-PRO — the reference anatomy: the map full-bleed under a fixed
    * centre pin, floating chrome over it, the sheet riding its bottom edge.
@@ -479,6 +519,18 @@ export const CLIENTE_STYLES = `
   .cl-recap-zone { font-size: 10.5px; font-weight: 700; letter-spacing: .12em; color: #6F6355; }
   .cl-recap-rep { margin-top: 3px; font-size: 14px; font-weight: 600; line-height: 1.4; }
   .cl-modifier { border: none; background: var(--vt-soft); color: var(--vt-deep); font-size: 11.5px; font-weight: 700; letter-spacing: .05em; flex: none; min-height: 44px; padding: 0 14px; border-radius: 99px; display: flex; align-items: center; transition: background .3s, color .3s; }
+  /* REDESIGN-R4 B34 — her address read back as label/value rows, and one
+     precise way to change it (a quiet full-width second action). */
+  .cl-revue { margin-top: 10px; padding: 2px 16px; border-radius: 18px; border: 1px solid #EDE4D3; background: #FFFFFF; box-shadow: 0 1px 2px rgba(28,22,15,.04); }
+  .cl-revue-ligne { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 13px 0; }
+  .cl-revue-ligne + .cl-revue-ligne { border-top: 1px solid #F1EADC; }
+  .cl-revue-l { flex: none; font-size: 13px; color: #6F6355; }
+  .cl-revue-v { min-width: 0; text-align: right; font-size: 14px; font-weight: 700; line-height: 1.4; color: #1C1710; overflow-wrap: anywhere; }
+  .cl-secondaire {
+    margin-top: 10px; width: 100%; min-height: 48px; border-radius: 15px;
+    border: 1.5px solid #E5DCC9; background: #FFFFFF; color: var(--vt-deep);
+    font-family: var(--cld); font-weight: 700; font-size: 14.5px;
+  }
   .cl-law { margin-top: 14px; font-size: 13px; line-height: 1.55; color: #4A3F33; }
 
   /* ══ PAYER-TOUT-1 — the panier: its list, its récap lines, its per-article « Suivre ».
@@ -925,6 +977,16 @@ export const CLIENTE_STYLES = `
   @media (prefers-reduced-motion: no-preference) { .cl-scrim { animation: clFade .2s ease; } }
   .cl-sheet { background: #FCF9F2; width: 100%; max-width: 430px; margin: 0 auto; border-radius: 30px 30px 0 0; padding: 10px 22px 44px; max-height: 86%; overflow-y: auto; box-shadow: 0 -18px 50px rgba(24,18,11,.25); }
   @media (prefers-reduced-motion: no-preference) { .cl-sheet { animation: clUp .34s cubic-bezier(.32,.72,.25,1); } }
+  /* R4 B30/B31 — the .cl-root prefix, as for the map face and the gallery: the
+     address sheets are direct children of main, where the legacy kill rule
+     « main.cl-root > div » (display: block) outranks one class, and the sheet
+     rose to the top of the screen with no scrim left above it (driven red). */
+  .cl-root .cl-scrim-feuille { display: flex; }
+  .cl-scrim.cl-scrim-feuille, .cl-sheet.cl-feuille { animation: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .cl-scrim.cl-scrim-feuille.cl-feuille-ouverture { animation: clFade .2s ease; }
+    .cl-sheet.cl-feuille.cl-feuille-ouverture { animation: clUp .34s cubic-bezier(.32,.72,.25,1); }
+  }
   .cl-grabber { width: 40px; height: 5px; border-radius: 99px; background: #DDD2BC; margin: 6px auto 16px; }
   .cl-sheet-title { font-family: var(--cld); font-weight: 800; font-size: 20px; letter-spacing: -.01em; }
   .cl-prot-row { margin-top: 16px; display: flex; gap: 13px; align-items: flex-start; }
