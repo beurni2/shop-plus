@@ -894,7 +894,7 @@ export const VITRINE_STYLES = `
      white and accents. Under the toast (10), so « Retiré » still shows. */
   .vt-couche {
     position: fixed; inset: 0; z-index: 9; overflow-y: auto; overscroll-behavior: contain;
-    background: #FFFFFF;
+    background: #FFFFFF; outline: none;
     padding: max(8px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
   }
   .vt-couche > * { max-width: 480px; margin-left: auto; margin-right: auto; }
@@ -948,7 +948,7 @@ export const VITRINE_STYLES = `
     font-size: 13.5px; line-height: 1.45; color: #4A3F33;
   }
   .vt-ligne-absente-mots { flex: 1; }
-  .vt-couche .vt-ligne-absente-retirer { margin-top: 0; height: 44px; padding: 0 16px; flex: none; }
+  .vt-couche .vt-ligne-absente-retirer { margin-top: 0; height: 48px; padding: 0 16px; flex: none; }
   .vt-couche-corps { margin-top: 12px; font-size: 14.5px; line-height: 1.5; color: #4A3F33; }
   .vt-couche-note { margin-top: 14px; font-size: 13px; line-height: 1.5; color: #6F6355; }
   .vt-couche .vt-primbtn, .vt-couche .vt-couche-second { box-sizing: border-box; width: 100%; }

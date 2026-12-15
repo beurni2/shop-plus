@@ -13,8 +13,8 @@
  * attribution (the existing journey spine is ENTERED, never modified).
  */
 
-import { isFavorite, toggleFavorite } from './favorites';
-import { inPanier, togglePanier } from './panier';
+import { isFavorite, resetFavoritesCache, toggleFavorite } from './favorites';
+import { inPanier, resetPanierCache, togglePanier } from './panier';
 import { t } from '../i18n';
 import { deployBaseFromPath, recordVitrineArrival, signedHref, vitrineHref } from '../vitrine-link';
 import { demoStorefrontPort, resolveStorefrontPort, VitrineOffline, VitrinePause, type StorefrontProfilePort } from './profile';
@@ -390,13 +390,29 @@ export function mountVitrine(
     if (slot !== null && vue !== null) slot.innerHTML = renderActionsBoutique(vue.sf, vue.described, compteRendu());
   };
   const dessinerCouche = (): void => {
-    root.querySelector('[data-role="vitrine-couche"]')?.remove();
+    // A redraw after a tap inside the page keeps her place: the same scroll,
+    // and the focus on the row that took the place of the one she acted on
+    // (the next one after a « retirer »). A fresh page starts on its title.
+    const avant = root.querySelector<HTMLElement>('[data-role="vitrine-couche"]');
+    const defilement = avant?.scrollTop ?? 0;
+    const ici = document.activeElement;
+    const rang =
+      avant !== null && ici !== null && avant.contains(ici)
+        ? Array.from(avant.querySelectorAll('.vt-couche-liste > li')).findIndex((li) => li.contains(ici))
+        : -1;
+    avant?.remove();
     if (couche === null || vue === null) return;
     root.insertAdjacentHTML(
       'beforeend',
       couche === 'panier' ? renderCouchePanier(vue.sf, vue.described, vue.incomplet) : renderCoucheFavoris(vue.sf, vue.described),
     );
-    root.querySelector<HTMLElement>('[data-role="vitrine-couche"] .vt-couche-titre')?.focus({ preventScroll: true });
+    const page = root.querySelector<HTMLElement>('[data-role="vitrine-couche"]');
+    if (page === null) return;
+    page.scrollTop = defilement;
+    const lignes = page.querySelectorAll('.vt-couche-liste > li');
+    const ligne = rang >= 0 && lignes.length > 0 ? lignes[Math.min(rang, lignes.length - 1)] : undefined;
+    const cible = ligne?.querySelector<HTMLElement>('.vt-ligne-retirer, .vt-ligne-absente-retirer') ?? page.querySelector<HTMLElement>('.vt-couche-titre');
+    cible?.focus({ preventScroll: true });
   };
   const ouvrirCouche = (kind: 'panier' | 'favoris'): void => {
     if (vue === null) return;
@@ -420,6 +436,45 @@ export function mountVitrine(
     // Focus back on the chip that opened it (redrawn since, if a count moved).
     if (kind !== null) root.querySelector<HTMLElement>(`[data-action="ouvrir-${kind}"]`)?.focus({ preventScroll: true });
   }
+  /**
+   * Leaving the boutique. From inside an open page, the page's own history
+   * step is REPLACED by where she goes, so Back from there lands on her
+   * boutique once, never on a second copy of it.
+   */
+  const partir = (href: string): void => {
+    if (coucheEnHistoire) window.location.replace(href);
+    else window.location.href = href;
+  };
+  /**
+   * Back to this boutique from the browser's memory of it (she paid, or opened
+   * an article, then pressed Back): the panier and hearts may have changed
+   * meanwhile — a paid panier takes its articles off — so they are read again
+   * from the phone, every button and count follows, and an open page is drawn
+   * again (its history step still current) or put away (the step was replaced
+   * when she left from it). A « retirer » never writes back an old list.
+   */
+  window.addEventListener('pageshow', (ev) => {
+    if (!ev.persisted || vue === null) return;
+    resetPanierCache();
+    resetFavoritesCache();
+    const pids = new Set(Array.from(root.querySelectorAll('.vt-root [data-pid]'), (e) => e.getAttribute('data-pid') ?? ''));
+    for (const pid of pids) {
+      applyPanierState(root, pid, inPanier(vue.sf.slug, pid));
+      applyFavoriteState(root, pid, isFavorite(pid));
+    }
+    rafraichirActions();
+    // the page last: the buttons above also flip a page's own « retirer »
+    if (couche !== null) {
+      const etat = window.history.state as { vitrineCouche?: unknown } | null;
+      if (etat?.vitrineCouche === true) dessinerCouche();
+      else {
+        coucheEnHistoire = false;
+        window.removeEventListener('popstate', surRetourCouche);
+        couche = null;
+        root.querySelector('[data-role="vitrine-couche"]')?.remove();
+      }
+    }
+  });
   /** A page re-render took the layer's nodes: forget it, history step included. */
   const oublierCouche = (): void => {
     if (couche === null && !coucheEnHistoire) return;
@@ -903,9 +958,10 @@ export function mountVitrine(
         const premier = cibles[0]!;
         const dernier = cibles[cibles.length - 1]!;
         const ici = document.activeElement;
-        // (Her title holds the focus when the page opens: Shift+Tab from it
-        // wraps to the last control, as from the first.)
-        if (ev.shiftKey && (ici === premier || !page.contains(ici) || ici === page.querySelector('.vt-couche-titre'))) {
+        // (Her title holds the focus when the page opens, and the page itself
+        // after a tap on its words: Shift+Tab from either wraps to the last
+        // control, as from the first.)
+        if (ev.shiftKey && (ici === premier || ici === page || !page.contains(ici) || ici === page.querySelector('.vt-couche-titre'))) {
           ev.preventDefault();
           dernier.focus();
         } else if (!ev.shiftKey && (ici === dernier || !page.contains(ici))) {
@@ -968,7 +1024,7 @@ export function mountVitrine(
       // her habillage, pid resolving against her real catalog (base-aware, the
       // same `/s/{slug}` route the reseller shares). Attribution already locked.
       const pid = target.getAttribute('data-pid') ?? '';
-      window.location.href = signedHref(window.location.pathname, slug, pid);
+      partir(signedHref(window.location.pathname, slug, pid));
     } else if (action === 'favori') {
       // NORTH-STAR-1 — the REAL heart. closest() resolved THIS element, so the
       // tile's `produit` navigation does not fire; preventDefault for parity with
@@ -1011,7 +1067,7 @@ export function mountVitrine(
       if (vue !== null) {
         const pids = pidsAPayer(vue.sf, vue.described);
         if (pids.length >= 2) {
-          window.location.href = `${signedHref(window.location.pathname, slug, '')}?panier=${encodeURIComponent(pids.join(','))}`;
+          partir(`${signedHref(window.location.pathname, slug, '')}?panier=${encodeURIComponent(pids.join(','))}`);
         }
       }
     } else if (action === 'compte') {

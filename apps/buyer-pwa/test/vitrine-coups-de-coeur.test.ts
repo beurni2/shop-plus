@@ -10,7 +10,7 @@ const __m = new Map<string, string>();
   get length() { return __m.size; },
 } as Storage;
 import { beforeEach, describe, expect, it } from 'vitest';
-import { renderActionsBoutique, renderCoucheFavoris, renderVitrineReady } from '../src/vitrine/render';
+import { renderActionsBoutique, renderCoucheFavoris, renderVitrineEmpty, renderVitrinePause, renderVitrineReady } from '../src/vitrine/render';
 import { resetFavoritesCache, toggleFavorite } from '../src/vitrine/favorites';
 import { resetPanierCache } from '../src/vitrine/panier';
 
@@ -86,7 +86,7 @@ describe('B13 — her coups de cœur in THIS boutique', () => {
   it('the page is one dialog with « Retour », a focusable title, and its back road', () => {
     toggleFavorite('p1', 'chez-awa-1');
     const html = page();
-    expect(html).toMatch(/^<div class="vt-couche" data-role="vitrine-couche" data-couche="favoris" role="dialog" aria-modal="true" aria-labelledby="vt-couche-titre">/);
+    expect(html).toMatch(/^<div class="vt-couche" data-role="vitrine-couche" data-couche="favoris" role="dialog" aria-modal="true" aria-labelledby="vt-couche-titre" tabindex="-1">/);
     expect(html).toContain('<h2 class="vt-couche-titre" id="vt-couche-titre" tabindex="-1">Mes coups de cœur</h2>');
     expect(html).toContain('class="vt-couche-retour" data-action="couche-fermer"');
     expect(html).toContain('data-action="couche-fermer">Retour à la boutique');
@@ -111,6 +111,18 @@ describe('B03 — the compact row: the chips carry real counts, and only where t
     expect(seul).toContain('data-action="compte"');
     expect(seul).not.toContain('ouvrir-favoris');
     expect(seul).not.toContain('ouvrir-panier');
+  });
+
+  it('her empty shop keeps the whole row (her panier may hold articles); her paused shop keeps « Mon compte » alone', () => {
+    const vide = renderVitrineEmpty(SF as never, TRUST as never, { compte: {} } as never);
+    expect(vide).toContain('data-action="compte"');
+    expect(vide).toContain('data-action="ouvrir-panier"');
+    expect(vide).toContain('data-action="ouvrir-favoris"');
+    const pause = renderVitrinePause('Chez Awa', undefined, { prenom: 'Awa' });
+    expect(pause).toContain('data-action="compte"');
+    expect(pause).not.toContain('data-action="ouvrir-panier"');
+    expect(pause).not.toContain('data-action="ouvrir-favoris"');
+    expect(renderVitrinePause('Chez Awa', undefined, undefined)).not.toContain('data-role="vitrine-actions"');
   });
 
   it('both shelf chips announce a page, with the word next to every icon', () => {

@@ -37,10 +37,14 @@ async function ouvrir(page: Page, garde: { panier?: string[]; favoris?: string[]
   page.on('pageerror', (e) => errors.push(String(e.message ?? e)));
   await commeInvitee(page);
   await page.addInitScript((g) => {
-    if (sessionStorage.getItem('r4-7a-seme') !== null) return;
-    sessionStorage.setItem('r4-7a-seme', '1');
-    if (g.panier !== undefined) localStorage.setItem('shopplus.panier.v1', JSON.stringify({ 'aicha-4821': g.panier }));
-    if (g.favoris !== undefined) localStorage.setItem('shopplus.favoris.v1', JSON.stringify(g.favoris));
+    try {
+      if (sessionStorage.getItem('r4-7a-seme') !== null) return;
+      sessionStorage.setItem('r4-7a-seme', '1');
+      if (g.panier !== undefined) localStorage.setItem('shopplus.panier.v1', JSON.stringify({ 'aicha-4821': g.panier }));
+      if (g.favoris !== undefined) localStorage.setItem('shopplus.favoris.v1', JSON.stringify(g.favoris));
+    } catch {
+      /* about:blank (a Back past her boutique) has no storage to seed */
+    }
   }, garde);
   await page.route('**/api/s/**', async (route: Route) => {
     const url = new URL(route.request().url());
@@ -150,6 +154,14 @@ test.describe('B14 — her panier, a page laid over her boutique', () => {
       await page.keyboard.press('Tab');
       expect(await page.evaluate(() => document.activeElement?.closest('[data-role="vitrine-couche"]') !== null), `Tab ${i + 1} left the page`).toBe(true);
     }
+    // A tap on the page's plain words keeps the keys inside it: Shift+Tab
+    // wraps, Échap closes (verifier 7a: the focus fell to the body).
+    await p.locator('.vt-couche-note').click();
+    await page.keyboard.press('Shift+Tab');
+    await expect(p.getByRole('button', { name: 'Continuer mes achats' })).toBeFocused();
+    await p.locator('.vt-couche-note').click();
+    await page.keyboard.press('Escape');
+    await expect(p).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 
@@ -165,9 +177,11 @@ test.describe('B14 — her panier, a page laid over her boutique', () => {
     await expect(p).not.toContainText('Total');
     await expect(p.locator('.vt-ligne-prix')).toHaveCount(3); // one price per article she can see, nothing summed
 
-    // She removes the line: the alert now counts one, and the chip three.
+    // She removes the line: the alert now counts one, and the chip three; the
+    // focus stays on her list, on the row that took its place.
     await p.locator('[data-role="panier-absent"] button').click();
     await expect(p.locator('[data-role="panier-absent"]')).toHaveCount(0);
+    await expect(p.getByRole('button', { name: 'Retirer Pagne wax 6 yards du panier' })).toBeFocused();
     await expect(p.locator('[data-role="panier-change"]')).toContainText('Un article ne peut pas être acheté pour le moment.');
     await expect(monPanier(page).locator('.vt-action-n')).toHaveText('3');
 
@@ -211,6 +225,59 @@ test.describe('B14 — her panier, a page laid over her boutique', () => {
     const nav2 = page.waitForRequest((r) => r.isNavigationRequest() && /\/s\/aicha-4821\?pid=p2/.test(r.url()));
     await couche(page, 'panier').getByRole('button', { name: 'Ouvrir l’article' }).click();
     await nav2;
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('B14 — leaving from inside the page, and coming back', () => {
+  test('an article opened from her panier: Back lands on her boutique once, with no page left over it and no second copy behind it', async ({ page }) => {
+    const errors = await ouvrir(page, { panier: ['p2'] });
+    await monPanier(page).click();
+    await couche(page, 'panier').locator('[data-role="panier-article"] [data-action="produit"]').click();
+    await expect(page.locator('[data-screen="C1"]')).toBeVisible({ timeout: 15_000 });
+    await page.goBack();
+    await expect(page.locator('.vt-root[data-etat="ready"]')).toBeVisible();
+    await expect(couche(page, 'panier')).toHaveCount(0);
+    await expect(monPanier(page).locator('.vt-action-n')).toHaveText('1');
+    // the next Back leaves her boutique: her panier's step went with her
+    await page.goBack();
+    await expect(page.locator('.vt-root')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('back from paying (the browser keeps the page): her panier is read again from the phone, the open page follows, and « retirer » never writes the old list back', async ({ page }) => {
+    const errors = await ouvrir(page, { panier: ['p1', 'p2'] });
+    await monPanier(page).click();
+    const p = couche(page, 'panier');
+    await expect(p.locator('[data-role="panier-article"]')).toHaveCount(2);
+    // What the payment pages do to her phone while she is away: the paid
+    // article leaves her panier. Then the browser shows this page again
+    // from its memory, with the same event a real Back sends.
+    await page.evaluate(() => {
+      localStorage.setItem('shopplus.panier.v1', JSON.stringify({ 'aicha-4821': ['p2'] }));
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    await expect(p.locator('[data-role="panier-article"]')).toHaveCount(1);
+    await expect(monPanier(page).locator('.vt-action-n')).toHaveText('1');
+    await expect(tuilePanier(page, 'p1')).toHaveAttribute('aria-pressed', 'false');
+    await p.getByRole('button', { name: 'Retirer Pagne wax 6 yards du panier' }).click();
+    await expect(p.locator('[data-role="panier-vide"]')).toBeVisible();
+    // the paid article was not written back: nothing is left for this boutique
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('shopplus.panier.v1') ?? '{}')['aicha-4821'] ?? [])).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+  test('back to a page she left from (its step replaced by where she went): the browser\'s copy of the open page is put away, never left over her boutique', async ({ page }) => {
+    const errors = await ouvrir(page, { panier: ['p1'] });
+    await monPanier(page).click();
+    await expect(couche(page, 'panier')).toBeVisible();
+    // the entry the browser comes back to no longer carries the page's step
+    await page.evaluate(() => {
+      window.history.replaceState(null, '');
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    await expect(couche(page, 'panier')).toHaveCount(0);
+    await expect(monPanier(page).locator('.vt-action-n')).toHaveText('1');
+    await expect(page.locator('.vt-root[data-etat="ready"]')).toBeVisible();
     expect(errors).toEqual([]);
   });
 });

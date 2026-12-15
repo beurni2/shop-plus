@@ -69,7 +69,8 @@ describe('the row — « Mon panier » carries her real count, read back from st
     resetPanierCache(); // a new visit
     const row = chip(html());
     expect(row).toContain('data-action="ouvrir-panier"');
-    expect(row).toMatch(/data-action="ouvrir-panier"[^>]*>[\s\S]*?<span class="vt-action-n" aria-hidden="true"><v>1<\/v><\/span><span class="vt-sr">, 1 article<\/span>/);
+    // the digit beside the bag; the words AFTER the chip's word (« Mon panier, 1 article »)
+    expect(row).toMatch(/data-action="ouvrir-panier"[^>]*>[\s\S]*?<span class="vt-action-n" aria-hidden="true"><v>1<\/v><\/span><\/span><span class="vt-action-mot">Mon panier<\/span><span class="vt-sr">, 1 article<\/span><\/button>/);
     const page = pagePanier();
     expect(page).toContain('Article 2');
     expect(page).not.toContain('Article 3'); // only what SHE saved
@@ -249,6 +250,12 @@ describe('PAYER-TOUT-1 — « Payer les N articles ensemble »: one button, only
     const page = pagePanier();
     expect(page).not.toContain('data-action="panier-payer"');
     expect(page.match(/data-etat="commande"/g) ?? []).toHaveLength(2); // « Déjà commandé », said
+    // …and its row does not open the purchase page again (verifier 7a minor)
+    expect(page).not.toContain('data-action="produit" data-pid="p1"');
+    expect(page).not.toContain('data-action="produit" data-pid="p2"');
+    // an ordered article that now reads épuisé is not « a change »: no alarm while her money moves (verifier 7a major)
+    const epuiseApres = pagePanier(prods([{ pid: 'p1', inStock: false }]));
+    expect(epuiseApres).not.toContain('data-role="panier-change"');
     // COMMANDES-GARDEES-1 — a later panier in ANOTHER boutique keeps this one's record…
     garderPanierPaye(
       { groupId: 'grp-2', holderRef: 'h', at: 'T', slug: 'une-autre-9999', articles: [{ orderId: 'o9', buyerRef: 'r9', nom: 'X', pid: 'p1' }] },
@@ -315,6 +322,9 @@ describe('the geometry laws the verifier held this slice to, pinned at the sourc
     expect(action).toContain('box-sizing: border-box');
     const retour = /\.vt-couche-retour \{[^}]*\}/.exec(VITRINE_STYLES)?.[0] ?? '';
     expect(retour).toContain('min-height: 48px');
+    // the « Retirer » of a line the boutique no longer lists, too (verifier 7a minor)
+    const absente = /\.vt-couche \.vt-ligne-absente-retirer \{[^}]*\}/.exec(VITRINE_STYLES)?.[0] ?? '';
+    expect(absente).toContain('height: 48px');
     expect(VITRINE_STYLES).not.toMatch(/\.vt-pan-retirer/);
     expect(VITRINE_STYLES).not.toMatch(/\.vt-panier \{/);
   });

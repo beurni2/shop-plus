@@ -547,24 +547,26 @@ export function renderActionsBoutique(
     );
   }
   if (sf !== null) {
-    const nFavoris = favorisIci(sf, described).length;
-    const nPanier = panierOf(sf.slug).length;
+    const nFavoris = compteur(favorisIci(sf, described).length);
+    const nPanier = compteur(panierOf(sf.slug).length);
     boutons.push(
       `<button type="button" class="vt-action" data-action="ouvrir-favoris" aria-haspopup="dialog">` +
-        `<span class="vt-action-haut">${iconHeart(16, 'currentColor', 1.9)}${compteur(nFavoris)}</span><span class="vt-action-mot">${t('vit.actions_favoris')}</span></button>`,
+        `<span class="vt-action-haut">${iconHeart(16, 'currentColor', 1.9)}${nFavoris.vu}</span><span class="vt-action-mot">${t('vit.actions_favoris')}</span>${nFavoris.dit}</button>`,
       `<button type="button" class="vt-action" data-action="ouvrir-panier" aria-haspopup="dialog">` +
-        `<span class="vt-action-haut">${iconBag(16, 'currentColor', 1.9)}${compteur(nPanier)}</span><span class="vt-action-mot">${t('vit.panier_titre')}</span></button>`,
+        `<span class="vt-action-haut">${iconBag(16, 'currentColor', 1.9)}${nPanier.vu}</span><span class="vt-action-mot">${t('vit.panier_titre')}</span>${nPanier.dit}</button>`,
     );
   }
   if (boutons.length === 0) return '';
   return `<div class="vt-actions" data-role="vitrine-actions">${boutons.join('')}</div>`;
 }
 
-/** The count a chip carries: the digit for the eye, the words for a screen reader. Zero carries nothing. */
-function compteur(n: number): string {
-  if (n === 0) return '';
+/** The count a chip carries: the digit for the eye beside its icon, and the
+ *  words for a screen reader AFTER the chip's word (« Mon panier, 2 articles »).
+ *  Zero carries nothing. */
+function compteur(n: number): { readonly vu: string; readonly dit: string } {
+  if (n === 0) return { vu: '', dit: '' };
   const mots = n === 1 ? t('vit.actions_un_article') : tf('vit.actions_n_articles', { n: String(n) });
-  return `<span class="vt-action-n" aria-hidden="true"><v>${n}</v></span><span class="vt-sr">, ${mots}</span>`;
+  return { vu: `<span class="vt-action-n" aria-hidden="true"><v>${n}</v></span>`, dit: `<span class="vt-sr">, ${mots}</span>` };
 }
 
 /**
@@ -581,7 +583,9 @@ export function favorisIci(sf: Storefront, described?: readonly VitrineProduct[]
 /** The full-page layer both pages share: « Retour », her title, then the page. */
 function couche(kind: 'panier' | 'favoris', titre: string, corps: string): string {
   return [
-    `<div class="vt-couche" data-role="vitrine-couche" data-couche="${kind}" role="dialog" aria-modal="true" aria-labelledby="vt-couche-titre">`,
+    // tabindex -1: a tap on its plain words keeps the focus inside the page, so
+    // Échap and the Tab loop still answer.
+    `<div class="vt-couche" data-role="vitrine-couche" data-couche="${kind}" role="dialog" aria-modal="true" aria-labelledby="vt-couche-titre" tabindex="-1">`,
     '<div class="vt-couche-tete">',
     `<button type="button" class="vt-couche-retour" data-action="couche-fermer">${iconBack(17, 'currentColor', 2.1)}<span>${t('vit.retour_aria')}</span></button>`,
     '</div>',
@@ -655,14 +659,19 @@ export function renderCouchePanier(sf: Storefront, described?: readonly VitrineP
       continue;
     }
     const paye = dejaPayes.has(pid);
-    if (!p.inStock) epuises += 1;
+    // An article she already ordered is not « a change » in her panier, even
+    // when it now reads épuisé: its row says « Déjà commandé », and the money
+    // moment stays calm.
+    if (!p.inStock && !paye) epuises += 1;
     const etat = paye
       ? `<span class="vt-ligne-etat" data-etat="commande">${t('vit.panier_etat_commande')}</span>`
       : p.inStock
         ? `<span class="vt-ligne-etat" data-etat="dispo">${t('vit.panier_etat_dispo')}</span>`
         : `<span class="vt-ligne-etat vt-ligne-etat-epuise" data-etat="epuise">${t('vit.panier_etat_epuise')}</span>`;
     const retirer = `<button type="button" class="vt-ligne-retirer" data-action="panier" data-pid="${esc(pid)}" aria-label="${tf('vit.panier_retirer_nom_aria', { nom: esc(p.name) })}">${iconCroix(14, 'currentColor', 2.4)}</button>`;
-    lignes.push(ligne(p, etat, retirer, p.inStock, 'panier-article'));
+    // PAYER-TOUT-1 — an article her phone records as ordered is never offered
+    // for payment again, so its row does not open its purchase page either.
+    lignes.push(ligne(p, etat, retirer, p.inStock && !paye, 'panier-article'));
   }
   const changes = epuises + absents;
   const alerte =
