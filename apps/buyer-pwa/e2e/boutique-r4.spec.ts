@@ -73,7 +73,7 @@ const couche = (page: Page, kind: 'panier' | 'favoris') => page.locator(`[data-r
 const tuilePanier = (page: Page, pid: string) => page.locator(`.vt-root .vt-tile-pan[data-pid="${pid}"]`).first();
 
 test.describe('B03 — the compact row under her header', () => {
-  test('three chips, each with its word, before her articles; « Mon compte » opens the doors for a guest, and she comes back', async ({ page }) => {
+  test('three chips, each with its word, before her articles; « Mon compte » opens the invitation for a guest, and she comes back', async ({ page }) => {
     const errors = await ouvrir(page);
     await expect(rangee(page).locator('button')).toHaveCount(3);
     await expect(rangee(page)).toContainText('Mon compte');
@@ -89,8 +89,9 @@ test.describe('B03 — the compact row under her header', () => {
     // the old shell band is gone from the boutique: ONE « Mon compte » on the page
     await expect(page.locator('[data-role="mon-compte"]')).toHaveCount(1);
     await page.locator('[data-role="mon-compte"]').click();
-    await expect(page.locator('[data-screen="compte-porte"]')).toBeVisible();
-    await page.locator('[data-action="compte-invitee"]').click();
+    // PIN EVOLVED (REDESIGN-R4 B17): a guest's chip opens the invitation; its « Retour » brings her back.
+    await expect(page.locator('[data-screen="compte-invitation"]')).toBeVisible();
+    await page.locator('[data-action="compte-boutique"]').click();
     await expect(page.locator('.vt-root[data-etat="ready"]')).toBeVisible();
     await expect(rangee(page).locator('button')).toHaveCount(3);
     expect(errors).toEqual([]);

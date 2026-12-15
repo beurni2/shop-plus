@@ -14,7 +14,9 @@ import { monterCompte, type BoutiquePorte, type EcranCompte, type LectureBoutiqu
  * already chose « Continuer sans compte » in this tab. Past the doors the
  * boutique mounts exactly as before; « Mon compte » (REDESIGN-R4 B03) is the
  * first of the boutique's compact actions under her header, opening her
- * profile, or the doors again for a guest who changes her mind.
+ * account, or (B17) why an account helps, for a guest who changes her mind.
+ * Opened from there, her account is ONE step in the phone's history: Back —
+ * the phone's, or « Retour » — brings her boutique back.
  *
  * The order bands (« Ma commande », « Mes articles », and « Mes commandes »
  * when the phone keeps two or more — COMMANDES-GARDEES-1) are hers too and are
@@ -97,18 +99,33 @@ export function monterEntreeCompte(app: HTMLElement, opts: OptsEntree): void {
     window.scrollTo?.(0, 0);
   };
 
-  const ouvrirCompte = (ecran: EcranCompte): void => {
+  const ouvrirCompte = (ecran: EcranCompte, versBoutique: () => void = suivre): void => {
     vider();
     const main = document.createElement('main');
     app.append(main);
     monterCompte(main, {
-      port: opts.port, local: opts.local, onglet: opts.onglet, ecran, versBoutique: suivre,
+      port: opts.port, local: opts.local, onglet: opts.onglet, ecran, versBoutique,
       ...(opts.boutique !== undefined ? { boutique: opts.boutique } : {}),
       ...(opts.ouvrirSuivi !== undefined ? { ouvrirSuivi: opts.ouvrirSuivi } : {}),
       ...plus(opts),
     });
   };
 
+  /** REDESIGN-R4 — her account, opened from her boutique's row, as one step. */
+  let pasCompte = false;
+  const surRetourCompte = (): void => {
+    // A page of her account closing onto « Mon compte » is not this step's return.
+    if ((window.history.state as { compteVue?: unknown } | null)?.compteVue === true) return;
+    window.removeEventListener('popstate', surRetourCompte);
+    pasCompte = false;
+    suivre();
+  };
+  /** Done with her account (back, signed in or out, gone without one): the
+   *  step's return brings her boutique back. */
+  const quitterCompte = (): void => {
+    if (pasCompte) window.history.back();
+    else suivre();
+  };
   function suivre(): void {
     const g = sessionActive(opts.local, opts.onglet);
     if (g === undefined && !estInvitee(opts.onglet)) {
@@ -118,7 +135,18 @@ export function monterEntreeCompte(app: HTMLElement, opts: OptsEntree): void {
     vider();
     opts.monterBoutique({
       prenom: () => sessionActive(opts.local, opts.onglet)?.prenom,
-      ouvrir: () => ouvrirCompte(sessionActive(opts.local, opts.onglet) !== undefined ? 'profil' : 'porte'),
+      ouvrir: () => {
+        if (!pasCompte) {
+          try {
+            window.history.pushState({ compteVue: true }, '');
+            pasCompte = true;
+            window.addEventListener('popstate', surRetourCompte);
+          } catch {
+            /* a page that keeps no history: « Retour » still brings her boutique back */
+          }
+        }
+        ouvrirCompte(sessionActive(opts.local, opts.onglet) !== undefined ? 'profil' : 'invitation', quitterCompte);
+      },
     });
   }
 
@@ -148,6 +176,8 @@ export function monterBandeCompte(
     poser();
   };
   const surRetour = (): void => {
+    // REDESIGN-R4 B21 — a page of her account closing onto « Mon compte » stays in the layer.
+    if ((window.history.state as { compteCalque?: unknown } | null)?.compteCalque === true) return;
     entree = false;
     window.removeEventListener('popstate', surRetour);
     retirer();

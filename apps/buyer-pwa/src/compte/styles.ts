@@ -231,6 +231,9 @@ export const COMPTE_STYLES = `
     font-family: var(--cpt-display); font-size: ${VUE}; font-weight: ${S.view.wght};
     letter-spacing: ${fp.families.display.titleLetterSpacing}; line-height: 1.2;
   }
+  /* REDESIGN-R4 B21 — her name over her number, beside her initials. */
+  .compte-identite-mots { display: grid; gap: var(--sp-xs); min-width: 0; }
+  .compte-identite-tel { margin: 0; font-size: ${CORPS}; color: var(--cpt-body); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .compte-infos-titre, .compte-info dt {
     margin: 0; font-size: ${CAPS}; font-weight: ${S.caps.wght};
     letter-spacing: ${S.caps.letterSpacing}; text-transform: uppercase; color: var(--cpt-sub);
@@ -277,6 +280,8 @@ export const COMPTE_STYLES = `
     font-size: ${PETIT}; color: var(--cpt-sub); font-variant-numeric: tabular-nums;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
+  /* REDESIGN-R4 B22 — the row says what a tap does. */
+  .compte-commande-suivre { font-size: ${PETIT}; font-weight: ${S.row.wght}; color: ${PROFOND}; }
   .compte-commande > svg:last-child, .compte-ligne > svg:last-child { color: var(--cpt-sub); flex: none; }
   .compte-vide-ligne {
     padding: var(--sp-md); border: 1px dashed var(--cpt-hair-champ); border-radius: var(--cpt-r-tuile);
@@ -378,7 +383,37 @@ export const COMPTE_STYLES = `
   }
   .compte .compte-ligne + .compte-ligne { border-top: 1px solid var(--cpt-hair); }
   .compte-ligne-glyphe { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: ${PROFOND}; }
+  .compte-ligne-icone {
+    flex: none; display: grid; place-items: center;
+    width: calc(var(--touch) - var(--sp-md)); height: calc(var(--touch) - var(--sp-md));
+    border-radius: var(--cpt-r-pilule); background: ${DOUX}; color: ${PROFOND};
+  }
+  .compte-ligne-icone svg { width: var(--icon-sm); height: var(--icon-sm); }
   .compte-ligne-mots { flex: 1; min-width: 0; }
+
+  /* ── REDESIGN-R4 B27 / B28 — what goes, what stays, said as two short lists ── */
+  .compte-effets { gap: var(--sp-sm); }
+  .compte-effets .compte-effets-titre:first-child { padding-top: 0; border-top: 0; }
+  .compte-effets-liste {
+    margin: 0; padding-left: var(--sp-lg); display: grid; gap: var(--sp-sm);
+    font-size: ${CORPS}; line-height: 1.45; color: var(--cpt-body);
+  }
+
+  /* ── REDESIGN-R4 B28 — « Me déconnecter ? » as a sheet over « Mon compte »:
+     full width on a phone, its own safe area, nothing behind it scrolls ── */
+  body.compte-feuille-ouverte { overflow: hidden; }
+  .compte-feuille-voile {
+    position: fixed; inset: 0; z-index: 60; display: grid; align-items: end;
+    background: color-mix(in srgb, var(--cpt-ink) 45%, transparent);
+  }
+  .compte .compte-feuille, .compte-feuille {
+    gap: var(--sp-md); padding: var(--sp-lg);
+    padding-bottom: calc(var(--sp-lg) + env(safe-area-inset-bottom, var(--sp-xs)));
+    background: var(--cpt-card); border-radius: var(--cpt-r-carte) var(--cpt-r-carte) 0 0;
+    box-shadow: var(--cpt-ombre); outline: none;
+  }
+  .compte-feuille-texte { display: grid; gap: var(--sp-sm); }
+  .compte-feuille .compte-titre { font-size: ${VUE}; outline: none; }
   .compte .compte-supprimer-lien {
     justify-self: center; width: auto; min-height: var(--touch);
     border: 0; background: none; color: var(--cpt-danger);

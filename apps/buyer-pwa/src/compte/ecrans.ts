@@ -5,7 +5,7 @@ import { dateCourte, referenceCourte } from '../cliente/screens';
 import type { ArticleCompte, ArticlesCompte, CommandeCompte, ComptePort, Echec, ProfilCliente } from './port';
 import { garderSession, marquerInvitee, oublierSessions, rafraichirSession, sessionActive } from './garde';
 import { icon } from '../icons';
-import { iconBack, iconBag, iconChevron, iconHeart, iconShieldCheck } from '../vitrine/icons';
+import { iconBack, iconBag, iconChevron, iconHeart, iconPersonne, iconShieldCheck } from '../vitrine/icons';
 import { grandTeintIcon } from '../grand-teint-icons';
 import { applyTheme, type VitrineThemeKey } from '../vitrine/themes';
 
@@ -51,13 +51,36 @@ import { applyTheme, type VitrineThemeKey } from '../vitrine/themes';
  *                  professional »): the Faso Premium family, one card per
  *                  purpose, an icon with every title.
  *
+ * REDESIGN-R4 (the founder's R4 pack, B17–B28):
+ *   invitation   — B17: a guest's « Mon compte » from her boutique's row: why
+ *                  an account helps, and that it stays optional; « Créer mon
+ *                  compte » first, « Me connecter » beside it, « Retour » to
+ *                  her boutique.
+ *   profil       — B21: who she is, « Voir mes commandes », then one row per
+ *                  page — « Mes paniers », « Mes coups de cœur », « Mes
+ *                  informations », the password — then « Me déconnecter »,
+ *                  which asks first (B28), and « Supprimer mon compte ».
+ *   commandes, paniers, coups-de-coeur — B22–B24: each list on its own page,
+ *                  read when opened (never on « Mon compte » itself).
+ *   modifier, mot-de-passe, supprimer — B25–B27: the password asked twice;
+ *                  deleting says what goes and what stays.
+ *
  * Every act is one request on a tap, never queued: nothing about her account
  * is « done » until the service said so. A refusal keeps what she typed and
  * says, in one sentence, what to do. Server bytes reach the page escaped, and
  * her session never reaches it at all.
  */
 
-export type EcranCompte = 'porte' | 'inscription' | 'connexion' | 'profil' | 'modifier' | 'mot-de-passe' | 'recuperation' | 'supprimer';
+export type EcranCompte =
+  | 'porte' | 'invitation' | 'inscription' | 'connexion' | 'recuperation'
+  | 'profil' | 'commandes' | 'paniers' | 'coups-de-coeur' | 'modifier' | 'mot-de-passe' | 'supprimer';
+
+/**
+ * REDESIGN-R4 B21 — the pages « Mon compte » opens. Each is ONE step in the
+ * phone's history over « Mon compte », so Back (the phone's or « Retour »)
+ * comes back to it, never out of the boutique.
+ */
+const PAGES_DU_COMPTE: ReadonlySet<string> = new Set(['commandes', 'paniers', 'coups-de-coeur', 'modifier', 'mot-de-passe', 'supprimer']);
 
 export interface OptsCompte {
   readonly port: ComptePort;
@@ -294,10 +317,46 @@ export function renderPorte(b?: BoutiquePorte | 'attente'): string {
   ].join('');
 }
 
-export function renderInscription(): string {
+/**
+ * REDESIGN-R4 B17 — « Mon compte » for a guest, opened from her boutique's
+ * row: the pack's three reasons in its order (her orders, her articles, and
+ * that the account stays optional), then « Créer mon compte » as the one
+ * filled button and « Me connecter » beside it. « Retour » takes her back to
+ * the boutique she was in: buying without an account is never blocked here.
+ */
+export function renderInvitation(): string {
+  const raison = (glypheHtml: string, titre: string, texte: string): string =>
+    `<li class="porte-atout"><span class="porte-atout-icone" aria-hidden="true">${glypheHtml}</span>` +
+    `<span class="porte-atout-mots"><strong class="porte-atout-titre">${t(titre)}</strong><span class="porte-atout-texte">${t(texte)}</span></span></li>`;
+  return [
+    '<section class="compte compte-ecran compte-invitation" data-screen="compte-invitation">',
+    retour('compte-boutique', t('retour')),
+    entete(personne(), t('compte.profil.titre')),
+    '<ul class="porte-atouts-liste porte-atouts" data-role="compte-invitation-raisons">',
+    raison(icon('colis', 'porte-atout-glyphe'), 'compte.invitation.commandes_titre', 'compte.porte.atout1_texte'),
+    raison(iconHeart(20, 'currentColor', 1.9), 'compte.invitation.articles_titre', 'compte.invitation.articles_texte'),
+    raison(icon('coche', 'porte-atout-glyphe'), 'compte.invitation.facultatif_titre', 'compte.invitation.facultatif_texte'),
+    '</ul>',
+    '<div class="porte-actions">',
+    `<button class="primary-action" type="button" data-action="compte-vers-inscription">${t('compte.porte.creer')}</button>`,
+    `<button class="secondary-action" type="button" data-action="compte-vers-connexion">${t('compte.porte.connecter')}</button>`,
+    '</div>',
+    prive(),
+    '</section>',
+  ].join('');
+}
+
+/** Where « Retour » on sign-up and sign-in leads: the screen she came from —
+ *  the doors on a first arrival, B17 from her boutique's row. */
+export type Accueil = 'porte' | 'invitation';
+
+/** REDESIGN-R4 B18 — the current fields and checks only (no code sent by SMS,
+ *  nothing to verify), and « Continuer sans compte » under the form: the
+ *  account stays optional on the very screen that offers it. */
+export function renderInscription(accueil: Accueil = 'porte'): string {
   return [
     '<section class="compte compte-ecran" data-screen="compte-inscription">',
-    retour('compte-vers-porte', t('retour')),
+    retour(`compte-vers-${accueil}`, t('retour')),
     entete(personne(), t('compte.inscription.titre'), t('compte.inscription.sous')),
     '<form class="compte-form compte-carte" data-role="compte-form" novalidate>',
     champ({ cle: 'firstName', label: t('compte.label.prenom'), type: 'text', autocomplete: 'given-name' }),
@@ -309,16 +368,17 @@ export function renderInscription(): string {
     alerte(),
     `<button class="primary-action" type="submit" data-action="compte-inscrire">${t('compte.inscription.envoyer')}</button>`,
     '</form>',
+    `<button class="secondary-action" type="button" data-action="compte-invitee">${t('compte.porte.invitee')}</button>`,
     prive(),
     `<button class="link-quiet" type="button" data-action="compte-vers-connexion">${t('compte.inscription.deja')}</button>`,
     '</section>',
   ].join('');
 }
 
-export function renderConnexion(note?: string, telephone?: string): string {
+export function renderConnexion(note?: string, telephone?: string, accueil: Accueil = 'porte'): string {
   return [
     '<section class="compte compte-ecran" data-screen="compte-connexion">',
-    retour('compte-vers-porte', t('retour')),
+    retour(`compte-vers-${accueil}`, t('retour')),
     entete(glyphe('cle'), t('compte.connexion.titre'), t('compte.connexion.sous')),
     note !== undefined ? `<p class="compte-note" data-role="compte-note">${note}</p>` : '',
     '<form class="compte-form compte-carte" data-role="compte-form" novalidate>',
@@ -337,19 +397,25 @@ export function renderConnexion(note?: string, telephone?: string): string {
 /** Her initials, for the round at the head of her account — letters, escaped. */
 const initiales = (p: ProfilCliente): string => `${p.firstName.charAt(0)}${p.lastName.charAt(0)}`.toUpperCase();
 
-/** A titled block of « Mon compte »: its glyph beside the words (icon + word). */
-const bloc = (role: string, glypheHtml: string, titre: string, contenu: string): string =>
-  `<section class="compte-bloc" data-role="${role}"><h3 class="compte-sous-titre"><span class="compte-sous-titre-icone" aria-hidden="true">${glypheHtml}</span>${titre}</h3>${contenu}</section>`;
+/** One row of « Mon compte »: its glyph, its words, and the arrow that says it opens a page. */
+const ligneCompte = (action: string, glypheHtml: string, mots: string): string =>
+  `<button class="secondary-action compte-ligne" type="button" data-action="${action}">` +
+  `<span class="compte-ligne-icone" aria-hidden="true">${glypheHtml}</span><span class="compte-ligne-mots">${mots}</span>${iconChevron(18, 'currentColor', 2)}</button>`;
 
-/** Her profile: while it is read, the read's failure (no network, or the
- *  service refused), or her infos — and, MON-COMPTE-PLUS, her orders, her
- *  panier and her coups de cœur, each in its own block. */
+/**
+ * REDESIGN-R4 B21 — her account as a hub, in the pack's order: who she is and
+ * « Voir mes commandes » (the one filled button), then one row per page —
+ * « Mes paniers », « Mes coups de cœur », « Mes informations », her password
+ * — then « Me déconnecter » (asked first, B28) and, quietly, « Supprimer mon
+ * compte ». Only her profile is read here; each list is read on its own page.
+ * While read: a placeholder; the read's failure: said, with « Réessayer ».
+ */
 export function renderProfil(etat: ProfilCliente | 'chargement' | 'hors_ligne' | 'indisponible', note?: string, enCalque = false): string {
   const tete = [
     '<section class="compte compte-ecran compte-profil" data-screen="compte-profil">',
     retour('compte-boutique', enCalque ? t('retour') : t('compte.profil.retour')),
     `<h2 class="compte-titre">${t('compte.profil.titre')}</h2>`,
-    note !== undefined ? `<p class="compte-note" data-role="compte-note">${note}</p>` : '',
+    note !== undefined ? `<p class="compte-note" data-role="compte-note" role="status">${note}</p>` : '',
   ];
   if (etat === 'chargement') {
     return [...tete, '<div class="compte-carte compte-infos" data-role="compte-chargement" aria-busy="true">',
@@ -364,37 +430,54 @@ export function renderProfil(etat: ProfilCliente | 'chargement' | 'hors_ligne' |
       `<button class="primary-action" type="button" data-action="compte-relire">${t('compte.reessayer')}</button>`,
       '</section>'].join('');
   }
-  const ligne = (cle: string, label: string, valeur: string, vide = false): string =>
-    `<div class="compte-info"><dt>${label}</dt><dd data-info="${cle}"${vide ? ' class="compte-vide"' : ''}>${valeur}</dd></div>`;
   return [
     ...tete,
     '<div class="compte-carte compte-identite">',
     '<div class="compte-identite-tete">',
     `<span class="compte-avatar" aria-hidden="true">${esc(initiales(etat))}</span>`,
+    '<div class="compte-identite-mots">',
     `<p class="compte-bonjour">${tf('compte.profil.bonjour', { prenom: esc(etat.firstName) })}</p>`,
+    `<p class="compte-identite-tel" data-info="phone">${esc(etat.phone)}</p>`,
     '</div>',
-    `<p class="compte-infos-titre">${t('compte.profil.infos')}</p>`,
-    '<dl class="compte-infos">',
-    ligne('firstName', t('compte.label.prenom'), esc(etat.firstName)),
-    ligne('lastName', t('compte.label.nom'), esc(etat.lastName)),
-    ligne('phone', t('compte.label.telephone'), esc(etat.phone)),
-    etat.email !== undefined ? ligne('email', t('compte.label.email_court'), esc(etat.email)) : ligne('email', t('compte.label.email_court'), t('compte.profil.sans_email'), true),
-    '</dl>',
-    `<button class="primary-action" type="button" data-action="compte-vers-modifier">${t('compte.profil.modifier')}</button>`,
+    '</div>',
+    `<button class="primary-action" type="button" data-action="compte-vers-commandes">${t('compte.commandes.voir')}</button>`,
+    '</div>',
+    '<div class="compte-carte compte-reglages" data-role="compte-pages">',
+    ligneCompte('compte-vers-paniers', iconBag(20, 'currentColor', 1.9), t('compte.paniers.titre')),
+    ligneCompte('compte-vers-coups-de-coeur', iconHeart(20, 'currentColor', 1.9), t('compte.favoris.titre')),
+    ligneCompte('compte-vers-modifier', iconPersonne(20, 'currentColor', 1.9), t('compte.modifier.titre')),
+    ligneCompte('compte-vers-mot-de-passe', icon('cadenas', 'compte-ligne-glyphe'), t('compte.profil.mot_de_passe')),
     '</div>',
     prive(),
-    bloc('compte-bloc-commandes', icon('colis', 'compte-bloc-glyphe'), t('compte.commandes.titre'), renderCommandes('chargement')),
-    bloc('compte-bloc-panier', iconBag(20, 'currentColor', 1.9), t('vit.panier_titre'), renderArticles('panier', 'chargement')),
-    bloc('compte-bloc-favoris', iconHeart(20, 'currentColor', 1.9), t('compte.favoris.titre'), renderArticles('favoris', 'chargement')),
-    '<div class="compte-carte compte-reglages">',
-    `<button class="secondary-action compte-ligne" type="button" data-action="compte-vers-mot-de-passe">${icon('cadenas', 'compte-ligne-glyphe')}<span class="compte-ligne-mots">${t('compte.profil.mot_de_passe')}</span>${iconChevron(18, 'currentColor', 2)}</button>`,
-    `<button class="secondary-action compte-ligne" type="button" data-action="compte-deconnecter">${icon('reprendre', 'compte-ligne-glyphe')}<span class="compte-ligne-mots">${t('compte.profil.deconnecter')}</span></button>`,
-    '</div>',
+    `<button class="secondary-action compte-deconnecter" type="button" data-action="compte-vers-deconnexion" aria-haspopup="dialog">${t('compte.profil.deconnecter')}</button>`,
     `<button class="secondary-action problem-path compte-supprimer-lien" type="button" data-action="compte-vers-supprimer">${t('compte.supprimer.ouvrir')}</button>`,
     '</section>',
   ].join('');
 }
 
+/** The head of each page « Mon compte » opens: « Retour » to it, the page's
+ *  glyph, title and one line of why. */
+const tetePage = (ecran: string, glypheHtml: string, titre: string, sous?: string, danger = false): string =>
+  `<section class="compte compte-ecran${danger ? ' compte-danger' : ''}" data-screen="compte-${ecran}">` +
+  retour('compte-revenir', t('retour')) + entete(glypheHtml, titre, sous);
+
+/** REDESIGN-R4 B22 — « Mes commandes » on its own page, read when opened. */
+export function renderPageCommandes(etat: readonly CommandeCompte[] | 'chargement' | 'echec'): string {
+  return tetePage('commandes', glyphe('colis'), t('compte.commandes.titre'), t('compte.commandes.sous')) + renderCommandes(etat) + '</section>';
+}
+
+/** REDESIGN-R4 B23 / B24 — her coups de cœur, or her paniers, by boutique, on
+ *  their own page: names and photos, never a price, never one basket for two
+ *  boutiques — each boutique's card leads back into that boutique alone. */
+export function renderPageArticles(liste: 'panier' | 'favoris', etat: EtatArticles, lien: (slug: string) => string = () => '#'): string {
+  const panier = liste === 'panier';
+  return tetePage(
+    panier ? 'paniers' : 'coups-de-coeur',
+    panier ? iconBag(22, 'currentColor', 1.9) : iconHeart(22, 'currentColor', 1.9),
+    panier ? t('compte.paniers.titre') : t('compte.favoris.titre'),
+    panier ? t('compte.paniers.sous') : t('compte.favoris.sous'),
+  ) + renderArticles(liste, etat, lien) + '</section>';
+}
 
 /** « Mes commandes »: while read, its failure, none yet, or her orders. The
  *  order's reference is on the page (as « Ma commande » shows it); her read
@@ -420,7 +503,8 @@ export function renderCommandes(etat: readonly CommandeCompte[] | 'chargement' |
       `<button class="compte-commande" type="button" data-action="compte-suivre" data-order="${esc(c.orderId)}">` +
       `<span class="compte-commande-icone" aria-hidden="true">${icon('colis', 'compte-commande-glyphe')}</span>` +
       `<span class="compte-commande-mots"><span class="compte-commande-date">${tf('compte.commandes.ligne', { date: dateCourte(c.at) })}</span>` +
-      `<span class="compte-commande-ref">${esc(tf('cl.c7.reference', { ref: referenceCourte(c.orderId) }))}</span></span>` +
+      `<span class="compte-commande-ref">${esc(tf('cl.c7.reference', { ref: referenceCourte(c.orderId) }))}</span>` +
+      `<span class="compte-commande-suivre">${t('compte.commandes.suivre')}</span></span>` +
       `${iconChevron(18, 'currentColor', 2)}</button>`),
     '</div>',
   ].join('');
@@ -561,53 +645,103 @@ export function renderRecuperation(telephone?: string): string {
   ].join('');
 }
 
+/**
+ * REDESIGN-R4 B27 — before her password, what deleting does, exactly as the
+ * service does it: her account (names, number, email, password), the list of
+ * her orders and the articles kept in it go, and every phone she is on closes;
+ * her orders themselves stay with Shop+, as the rules ask, and an order on its
+ * way is still delivered. No promise of erasing more than that.
+ */
 export function renderSupprimer(): string {
   return [
-    '<section class="compte compte-ecran compte-danger" data-screen="compte-supprimer">',
-    retour('compte-vers-profil', t('compte.annuler')),
-    entete(glyphe('alerte'), t('compte.supprimer.titre'), t('compte.supprimer.explique')),
+    tetePage('supprimer', glyphe('alerte'), t('compte.supprimer.titre'), undefined, true),
+    '<div class="compte-carte compte-effets" data-role="compte-supprimer-effets">',
+    `<p class="compte-infos-titre compte-effets-titre">${t('compte.supprimer.part_titre')}</p>`,
+    '<ul class="compte-effets-liste" data-role="compte-supprimer-part">',
+    `<li>${t('compte.supprimer.part_compte')}</li>`,
+    `<li>${t('compte.supprimer.part_listes')}</li>`,
+    `<li>${t('compte.supprimer.part_telephones')}</li>`,
+    '</ul>',
+    `<p class="compte-infos-titre compte-effets-titre">${t('compte.supprimer.reste_titre')}</p>`,
+    '<ul class="compte-effets-liste" data-role="compte-supprimer-reste">',
+    `<li>${t('compte.supprimer.reste_commandes')}</li>`,
+    '</ul>',
+    '</div>',
     '<form class="compte-form compte-carte" data-role="compte-form" novalidate>',
     champ({ cle: 'currentPassword', label: t('compte.label.mot_de_passe'), type: 'password', autocomplete: 'current-password', mdp: true }),
     alerte(),
     `<button class="primary-action problem-path" type="submit" data-action="compte-supprimer">${t('compte.supprimer.envoyer')}</button>`,
+    `<button class="secondary-action" type="button" data-action="compte-revenir">${t('compte.annuler')}</button>`,
     '</form>',
     '</section>',
   ].join('');
 }
 
+/** REDESIGN-R4 B25 — « Mes informations »: her names and email to change, her
+ *  number shown and fixed (it is her login: no way to move an account onto
+ *  another number from here). A refusal keeps what she typed; her confirmed
+ *  infos stay as they were until the service says otherwise. */
 export function renderModifier(p: ProfilCliente): string {
   return [
-    '<section class="compte compte-ecran" data-screen="compte-modifier">',
-    retour('compte-vers-profil', t('compte.annuler')),
-    entete(personne(), t('compte.modifier.titre')),
+    tetePage('modifier', personne(), t('compte.modifier.titre')),
     '<form class="compte-form compte-carte" data-role="compte-form" novalidate>',
     champ({ cle: 'firstName', label: t('compte.label.prenom'), type: 'text', autocomplete: 'given-name', valeur: p.firstName }),
     champ({ cle: 'lastName', label: t('compte.label.nom'), type: 'text', autocomplete: 'family-name', valeur: p.lastName }),
-    champ({ cle: 'email', label: t('compte.label.email'), type: 'email', autocomplete: 'email', inputmode: 'email', valeur: p.email ?? '' }),
     '<div class="field compte-champ">',
     `<p class="field-label">${t('compte.label.telephone')}</p>`,
     `<p class="compte-fixe" data-info="phone">${esc(p.phone)}</p>`,
     `<p class="compte-aide">${t('compte.modifier.numero_fixe')}</p>`,
     '</div>',
+    champ({ cle: 'email', label: t('compte.label.email'), type: 'email', autocomplete: 'email', inputmode: 'email', valeur: p.email ?? '' }),
     alerte(),
     `<button class="primary-action" type="submit" data-action="compte-enregistrer">${t('compte.modifier.enregistrer')}</button>`,
+    `<button class="secondary-action" type="button" data-action="compte-revenir">${t('compte.annuler')}</button>`,
     '</form>',
     '</section>',
   ].join('');
 }
 
+/** REDESIGN-R4 B26 — the current password, the new one, and the new one again
+ *  (the same rule as before: at least 8). The page holds them only while it is
+ *  open: leaving it takes the fields with it, and nothing reaches the address. */
 export function renderMotDePasse(): string {
   return [
-    '<section class="compte compte-ecran" data-screen="compte-mot-de-passe">',
-    retour('compte-vers-profil', t('compte.annuler')),
-    entete(glyphe('cadenas'), t('compte.mdp.titre'), t('compte.mdp.autres')),
+    tetePage('mot-de-passe', glyphe('cadenas'), t('compte.mdp.titre'), t('compte.mdp.autres')),
     '<form class="compte-form compte-carte" data-role="compte-form" novalidate>',
     champ({ cle: 'currentPassword', label: t('compte.label.mot_actuel'), type: 'password', autocomplete: 'current-password', mdp: true }),
     champ({ cle: 'newPassword', label: t('compte.label.mot_nouveau'), type: 'password', autocomplete: 'new-password', aide: t('compte.aide.mot_de_passe'), mdp: true }),
+    champ({ cle: 'confirmPassword', label: t('compte.label.mot_confirmer'), type: 'password', autocomplete: 'new-password', mdp: true }),
     alerte(),
     `<button class="primary-action" type="submit" data-action="compte-changer-mdp">${t('compte.mdp.envoyer')}</button>`,
+    `<button class="secondary-action" type="button" data-action="compte-revenir">${t('compte.annuler')}</button>`,
     '</form>',
     '</section>',
+  ].join('');
+}
+
+/**
+ * REDESIGN-R4 B28 — « Me déconnecter ? », asked over « Mon compte » (a sheet,
+ * her account still behind it): this phone may be shared, and what signing out
+ * closes and keeps. « Me déconnecter » does what it always did — the phone
+ * forgets her session and what it owed her account, and the service is told —
+ * and « Annuler », Échap or the phone's Back leave her where she was.
+ */
+export function renderDeconnexion(): string {
+  return [
+    '<div class="compte-feuille-voile" data-role="compte-feuille">',
+    '<div class="compte compte-feuille" role="dialog" aria-modal="true" aria-labelledby="compte-feuille-titre" aria-describedby="compte-feuille-texte" tabindex="-1">',
+    `<h2 class="compte-titre" id="compte-feuille-titre" tabindex="-1">${t('compte.deconnexion.titre')}</h2>`,
+    '<div class="compte-feuille-texte" id="compte-feuille-texte">',
+    `<p class="compte-sous">${t('compte.deconnexion.partage')}</p>`,
+    '<ul class="compte-effets-liste">',
+    `<li>${t('compte.deconnexion.commandes')}</li>`,
+    `<li>${t('compte.deconnexion.telephone')}</li>`,
+    '</ul>',
+    '</div>',
+    `<button class="primary-action" type="button" data-action="compte-deconnecter">${t('compte.profil.deconnecter')}</button>`,
+    `<button class="secondary-action" type="button" data-action="compte-revenir">${t('compte.annuler')}</button>`,
+    '</div>',
+    '</div>',
   ].join('');
 }
 
@@ -626,6 +760,15 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
   const lien = (slug: string): string => opts.lienBoutique?.(slug) ?? '#';
   let boutique: BoutiquePorte | 'attente' | undefined = opts.boutique !== undefined ? 'attente' : undefined;
   const session = () => sessionActive(opts.local, opts.onglet);
+  /** Where « Retour » on sign-up and sign-in leads: the screen this visit began on. */
+  const accueil: Accueil = opts.ecran === 'invitation' ? 'invitation' : 'porte';
+  /** REDESIGN-R4 B21 — a page « Mon compte » opened (or its B28 sheet) stands as
+   *  ONE step in the phone's history above it. `puisRetour` is what that step's
+   *  return does when she is leaving, instead of showing « Mon compte » again. */
+  let pasPage = false;
+  let puisRetour: (() => void) | undefined;
+  /** The row that opened the page: it takes the focus back on her return. */
+  let ouvreur: string | undefined;
 
   const valeur = (cle: string): string => main.querySelector<HTMLInputElement>(`[data-champ="${cle}"]`)?.value ?? '';
 
@@ -687,23 +830,124 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
     });
   };
 
+  /** The screens a visitor sees without an account: never her profile's read. */
+  const SANS_COMPTE: ReadonlySet<EcranCompte> = new Set(['porte', 'invitation', 'inscription', 'connexion', 'recuperation']);
+
   const afficher = (ecran: EcranCompte, extra: { note?: string; telephone?: string } = {}): void => {
     enCours = false;
+    document.body.classList.remove('compte-feuille-ouverte');
     main.innerHTML =
       ecran === 'porte' ? renderPorte(boutique)
-      : ecran === 'inscription' ? renderInscription()
-      : ecran === 'connexion' ? renderConnexion(extra.note, extra.telephone)
+      : ecran === 'invitation' ? renderInvitation()
+      : ecran === 'inscription' ? renderInscription(accueil)
+      : ecran === 'connexion' ? renderConnexion(extra.note, extra.telephone, accueil)
       : ecran === 'recuperation' ? renderRecuperation(extra.telephone)
-      : ecran === 'supprimer' ? renderSupprimer()
-      : ecran === 'modifier' && profil !== null ? renderModifier(profil)
+      // Every page of « Mon compte » needs her profile read first.
+      : profil === null ? renderProfil('chargement', extra.note, opts.enCalque === true)
+      : ecran === 'commandes' ? renderPageCommandes('chargement')
+      : ecran === 'paniers' ? renderPageArticles('panier', 'chargement', lien)
+      : ecran === 'coups-de-coeur' ? renderPageArticles('favoris', 'chargement', lien)
+      : ecran === 'modifier' ? renderModifier(profil)
       : ecran === 'mot-de-passe' ? renderMotDePasse()
-      : renderProfil(profil ?? 'chargement', extra.note, opts.enCalque === true);
+      : ecran === 'supprimer' ? renderSupprimer()
+      : renderProfil(profil, extra.note, opts.enCalque === true);
     cablerTelephone();
-    if (ecran === 'profil' && profil === null) void lireProfil(extra.note);
-    else if (ecran === 'profil') {
-      void lireCommandes();
-      void lireArticles();
+    if (SANS_COMPTE.has(ecran)) return;
+    if (profil === null) void lireProfil(extra.note);
+    else if (ecran === 'commandes') void lireCommandes();
+    else if (ecran === 'paniers') void lireArticles('panier');
+    else if (ecran === 'coups-de-coeur') void lireArticles('favoris');
+  };
+
+  /** Her session ended elsewhere: this phone forgets it, and she is asked to sign in, said plainly. */
+  const sessionPerdue = (): void => {
+    oublierSessions(opts.local, opts.onglet);
+    profil = null;
+    afficher('connexion', { note: t('compte.refus.session') });
+  };
+
+  /* ── REDESIGN-R4 B21–B28: her account's pages, one history step each ── */
+
+  const etatHistoire = (): Record<string, unknown> => {
+    const e: unknown = window.history.state;
+    return e !== null && typeof e === 'object' ? (e as Record<string, unknown>) : {};
+  };
+  const pousser = (quoi: string): void => {
+    if (pasPage) return;
+    try {
+      window.history.pushState({ ...etatHistoire(), compteEcran: quoi }, '');
+      pasPage = true;
+    } catch {
+      /* a page that keeps no history: « Retour » still brings her back */
     }
+  };
+  const retirerFeuille = (): boolean => {
+    const f = main.querySelector('[data-role="compte-feuille"]');
+    if (f === null) return false;
+    f.remove();
+    document.body.classList.remove('compte-feuille-ouverte');
+    main.querySelector<HTMLElement>('[data-action="compte-vers-deconnexion"]')?.focus();
+    return true;
+  };
+  /** « Mon compte » again — the sheet put away, or the page left — with the
+   *  focus on the row she came from. */
+  const auCompte = (note?: string): void => {
+    if (retirerFeuille()) return;
+    afficher('profil', note !== undefined ? { note } : {});
+    if (note === undefined && ouvreur !== undefined) main.querySelector<HTMLElement>(`[data-action="${ouvreur}"]`)?.focus();
+  };
+  const versPage = (ecran: EcranCompte, depuis: string): void => {
+    ouvreur = depuis;
+    pousser(ecran);
+    afficher(ecran);
+    window.scrollTo?.(0, 0);
+  };
+  /** « Retour » / « Annuler » on a page: the page's own step is taken back, so
+   *  the phone's Back and the button are one road. */
+  const revenir = (note?: string): void => {
+    if (pasPage) {
+      puisRetour = () => auCompte(note);
+      window.history.back();
+      return;
+    }
+    auCompte(note);
+  };
+  /** Leaving her account forward (her boutique, an order, the sign-in): the
+   *  page's step goes first, so no dead step is left behind her. */
+  const sortir = (puis: () => void): void => {
+    if (pasPage) {
+      puisRetour = puis;
+      window.history.back();
+      return;
+    }
+    puis();
+  };
+  const surRetour = (): void => {
+    if (!main.isConnected) {
+      window.removeEventListener('popstate', surRetour);
+      return;
+    }
+    const ecran = etatHistoire()['compteEcran'];
+    if (typeof ecran === 'string') {
+      // Forward again onto a page she had left: « Mon compte » is under it.
+      pasPage = true;
+      if (PAGES_DU_COMPTE.has(ecran) && profil !== null) afficher(ecran as EcranCompte);
+      return;
+    }
+    if (!pasPage) return;
+    pasPage = false;
+    const puis = puisRetour ?? (() => auCompte());
+    puisRetour = undefined;
+    puis();
+  };
+  window.addEventListener('popstate', surRetour);
+
+  const ouvrirFeuille = (): void => {
+    if (main.querySelector('[data-role="compte-feuille"]') !== null) return;
+    pousser('deconnexion');
+    main.insertAdjacentHTML('beforeend', renderDeconnexion());
+    document.body.classList.add('compte-feuille-ouverte');
+    main.querySelector<HTMLElement>('#compte-feuille-titre')?.focus();
   };
 
   /** Each boutique card in that boutique's own look (the --vt-* its page wears). */
@@ -735,27 +979,26 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
     }
   };
 
-  /** MON-COMPTE-PLUS — her lists from her account, then each boutique in them,
-   *  three at a time, each card landing as its boutique answers. A boutique
-   *  that did not answer keeps its place and says so, with « Réessayer ». */
-  const lireArticles = async (): Promise<void> => {
+  /** MON-COMPTE-PLUS — her lists from her account, then each boutique of the
+   *  list on the page (REDESIGN-R4 B23/B24: one list per page), three at a
+   *  time, each card landing as its boutique answers. A boutique that did not
+   *  answer keeps its place and says so, with « Réessayer ». */
+  const lireArticles = async (liste: 'panier' | 'favoris'): Promise<void> => {
+    const ici = `[data-role="compte-${liste}"]`;
     const g = session();
-    if (g === undefined || main.querySelector('[data-role="compte-panier"]') === null) return;
+    if (g === undefined) return sessionPerdue();
+    if (main.querySelector(ici) === null) return;
     const r = await port.articles(g.session);
-    if (main.querySelector('[data-role="compte-panier"]') === null) return;
-    if (r.kind === 'session_perdue') {
-      // Her session ended elsewhere: as her profile says it (verifier minor 2).
-      oublierSessions(opts.local, opts.onglet);
-      afficher('connexion', { note: t('compte.refus.session') });
-      return;
-    }
+    if (main.querySelector(ici) === null) return;
+    // Her session ended elsewhere: as her profile says it (verifier minor 2).
+    if (r.kind === 'session_perdue') return sessionPerdue();
     if (r.kind !== 'ok') {
       articles = r.kind === 'hors_ligne' ? 'hors_ligne' : 'echec';
       poserArticles();
       return;
     }
     articles = r.value;
-    const aLire = [...new Set([...r.value.panier, ...r.value.favoris].map((a) => a.slug))]
+    const aLire = [...new Set(r.value[liste].map((a) => a.slug))]
       .filter((slug) => { const l = lectures.get(slug); return l === undefined || l === 'hors_ligne'; });
     for (const slug of aLire) lectures.set(slug, 'chargement');
     poserArticles();
@@ -764,21 +1007,22 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
       const slug = file.shift();
       if (slug === undefined) return;
       lectures.set(slug, await lireUneBoutique(slug));
-      if (main.querySelector('[data-role="compte-panier"]') !== null) poserArticles();
+      if (main.querySelector(ici) !== null) poserArticles();
       await suivant();
     };
     await Promise.all([suivant(), suivant(), suivant()]);
   };
 
-  /** « Mes commandes » is read with her profile, into its own slot: a failed
-   *  list never hides her infos, and it says so with a way to try again. */
+  /** « Mes commandes » is read when its page opens: a failed read says so,
+   *  with a way to try again. */
   const lireCommandes = async (): Promise<void> => {
     const g = session();
-    const slot = main.querySelector('[data-role="compte-commandes"]');
-    if (g === undefined || slot === null) return;
+    if (g === undefined) return sessionPerdue();
+    if (main.querySelector('[data-role="compte-commandes"]') === null) return;
     const r = await port.commandes(g.session);
     const ici = main.querySelector('[data-role="compte-commandes"]');
     if (ici === null) return;
+    if (r.kind === 'session_perdue') return sessionPerdue();
     if (r.kind === 'ok') commandes = r.value;
     ici.outerHTML = renderCommandes(r.kind === 'ok' ? r.value : 'echec');
   };
@@ -796,15 +1040,9 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
       profil = r.value;
       rafraichirSession(opts.local, opts.onglet, { session: g.session, prenom: r.value.firstName, telephone: r.value.phone });
       main.innerHTML = renderProfil(r.value, note, opts.enCalque === true);
-      void lireCommandes();
-      void lireArticles();
       return;
     }
-    if (r.kind === 'session_perdue') {
-      oublierSessions(opts.local, opts.onglet);
-      afficher('connexion', { note: t('compte.refus.session') });
-      return;
-    }
+    if (r.kind === 'session_perdue') return sessionPerdue();
     main.innerHTML = renderProfil(r.kind === 'hors_ligne' ? 'hors_ligne' : 'indisponible', undefined, opts.enCalque === true);
   };
 
@@ -814,7 +1052,7 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
     const resterIci = main.querySelector<HTMLInputElement>('[data-role="compte-rester"]')?.checked !== false;
     oublierSessions(opts.local, opts.onglet);
     garderSession(resterIci ? opts.local : opts.onglet, { session: sessionNeuve, prenom: p.firstName, telephone: p.phone });
-    opts.versBoutique();
+    sortir(opts.versBoutique);
   };
 
   main.addEventListener('input', (ev) => {
@@ -827,11 +1065,17 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
   });
 
   main.addEventListener('click', (ev) => {
+    // B28 — a tap on the shade around the sheet is « Annuler ».
+    if ((ev.target as Element | null)?.getAttribute?.('data-role') === 'compte-feuille') {
+      revenir();
+      return;
+    }
     const el = (ev.target as Element | null)?.closest?.('[data-action]');
     if (!(el instanceof HTMLElement)) return;
     const action = el.getAttribute('data-action');
     switch (action) {
       case 'compte-vers-porte': afficher('porte'); break;
+      case 'compte-vers-invitation': afficher('invitation'); break;
       case 'compte-vers-inscription': afficher('inscription'); break;
       case 'compte-vers-connexion':
       case 'compte-vers-recuperation': {
@@ -840,31 +1084,37 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
         afficher(action === 'compte-vers-connexion' ? 'connexion' : 'recuperation', tel !== '' ? { telephone: tel } : {});
         break;
       }
-      case 'compte-vers-supprimer': afficher('supprimer'); break;
+      case 'compte-vers-commandes': versPage('commandes', action); break;
+      case 'compte-vers-paniers': versPage('paniers', action); break;
+      case 'compte-vers-coups-de-coeur': versPage('coups-de-coeur', action); break;
+      case 'compte-vers-modifier': versPage('modifier', action); break;
+      case 'compte-vers-mot-de-passe': versPage('mot-de-passe', action); break;
+      case 'compte-vers-supprimer': versPage('supprimer', action); break;
+      case 'compte-vers-deconnexion': ouvrirFeuille(); break;
+      case 'compte-revenir': revenir(); break;
       case 'compte-commandes-relire': {
         const ici = main.querySelector('[data-role="compte-commandes"]');
         if (ici !== null) ici.outerHTML = renderCommandes('chargement');
         void lireCommandes();
         break;
       }
-      case 'compte-articles-relire':
+      case 'compte-articles-relire': {
+        const liste = main.querySelector('[data-role="compte-panier"]') !== null ? 'panier' : 'favoris';
         articles = 'chargement';
         poserArticles();
-        void lireArticles();
+        void lireArticles(liste);
         break;
+      }
       case 'compte-suivre': {
         const c = commandes.find((x) => x.orderId === el.getAttribute('data-order'));
-        if (c !== undefined) opts.ouvrirSuivi?.(c.orderId, c.buyerRef, c.porte);
+        if (c !== undefined) sortir(() => opts.ouvrirSuivi?.(c.orderId, c.buyerRef, c.porte));
         break;
       }
       case 'compte-invitee':
         marquerInvitee(opts.onglet);
-        opts.versBoutique();
+        sortir(opts.versBoutique);
         break;
-      case 'compte-boutique': opts.versBoutique(); break;
-      case 'compte-vers-profil': afficher('profil'); break;
-      case 'compte-vers-modifier': afficher('modifier'); break;
-      case 'compte-vers-mot-de-passe': afficher('mot-de-passe'); break;
+      case 'compte-boutique': sortir(opts.versBoutique); break;
       case 'compte-relire':
         profil = null;
         afficher('profil');
@@ -880,15 +1130,42 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
         break;
       }
       case 'compte-deconnecter': {
-        // The phone forgets her at once; the service is told on a best effort.
+        // B28, once she said yes: the phone forgets her at once; the service
+        // is told on a best effort.
         const g = session();
         oublierSessions(opts.local, opts.onglet);
         marquerInvitee(opts.onglet);
+        profil = null;
         if (g !== undefined) void port.deconnecter(g.session);
-        opts.versBoutique();
+        sortir(opts.versBoutique);
         break;
       }
       default: break;
+    }
+  });
+
+  // B28 — the sheet holds the keys while it is open: Échap is « Annuler »,
+  // and Tab walks its two buttons only, never the page behind it.
+  main.addEventListener('keydown', (ev) => {
+    const feuille = main.querySelector<HTMLElement>('.compte-feuille');
+    if (feuille === null) return;
+    if (ev.key === 'Escape') {
+      ev.preventDefault();
+      revenir();
+      return;
+    }
+    if (ev.key !== 'Tab') return;
+    const boutons = Array.from(feuille.querySelectorAll<HTMLElement>('button'));
+    const premier = boutons[0];
+    const dernier = boutons[boutons.length - 1];
+    if (premier === undefined || dernier === undefined) return;
+    const ici = document.activeElement;
+    if (ev.shiftKey && (ici === premier || !(ici instanceof HTMLElement) || !feuille.contains(ici) || ici.id === 'compte-feuille-titre' || ici === feuille)) {
+      ev.preventDefault();
+      dernier.focus();
+    } else if (!ev.shiftKey && (ici === dernier || !(ici instanceof Node) || !feuille.contains(ici))) {
+      ev.preventDefault();
+      premier.focus();
     }
   });
 
@@ -941,26 +1218,18 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
    *  her profile, and a lost session sends her to sign in. */
   const ecrire = async (patch: Parameters<ComptePort['modifierProfil']>[1], note: string): Promise<void> => {
     const g = session();
-    if (g === undefined) {
-      afficher('connexion', { note: t('compte.refus.session') });
-      return;
-    }
+    if (g === undefined) return sessionPerdue();
     occupe(true);
     const r = await port.modifierProfil(g.session, patch);
     occupe(false);
     if (r.kind === 'ok') {
       profil = r.value;
       rafraichirSession(opts.local, opts.onglet, { session: g.session, prenom: r.value.firstName, telephone: r.value.phone });
-      main.innerHTML = renderProfil(r.value, note, opts.enCalque === true);
-      void lireCommandes();
-      void lireArticles();
+      // Saved: back to « Mon compte », the page's step taken, and it says so.
+      revenir(note);
       return;
     }
-    if (r.kind === 'session_perdue') {
-      oublierSessions(opts.local, opts.onglet);
-      afficher('connexion', { note: t('compte.refus.session') });
-      return;
-    }
+    if (r.kind === 'session_perdue') return sessionPerdue();
     montrerRefus(phraseRefus(r));
   };
 
@@ -980,6 +1249,8 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
     const newPassword = valeur('newPassword');
     if (currentPassword === '') return montrerRefus({ champ: 'currentPassword', texte: t('compte.champ.mot_actuel') });
     if (newPassword.length < 8) return montrerRefus({ champ: 'newPassword', texte: t('compte.champ.mot_de_passe') });
+    // B26 — the new one typed twice, the same: checked here, before any request.
+    if (valeur('confirmPassword') !== newPassword) return montrerRefus({ champ: 'confirmPassword', texte: t('compte.champ.mot_confirmer') });
     await ecrire({ currentPassword, newPassword }, t('compte.mdp.fait'));
   };
 
@@ -1003,10 +1274,7 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
 
   const supprimer = async (): Promise<void> => {
     const g = session();
-    if (g === undefined) {
-      afficher('connexion', { note: t('compte.refus.session') });
-      return;
-    }
+    if (g === undefined) return sessionPerdue();
     const currentPassword = valeur('currentPassword');
     if (currentPassword === '') return montrerRefus({ champ: 'currentPassword', texte: t('compte.champ.mot_vide') });
     occupe(true);
@@ -1015,14 +1283,11 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
     if (r.kind === 'ok') {
       oublierSessions(opts.local, opts.onglet);
       marquerInvitee(opts.onglet);
-      opts.versBoutique();
+      profil = null;
+      sortir(opts.versBoutique);
       return;
     }
-    if (r.kind === 'session_perdue') {
-      oublierSessions(opts.local, opts.onglet);
-      afficher('connexion', { note: t('compte.refus.session') });
-      return;
-    }
+    if (r.kind === 'session_perdue') return sessionPerdue();
     montrerRefus(phraseRefus(r));
   };
 
