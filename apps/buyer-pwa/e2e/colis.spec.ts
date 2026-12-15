@@ -47,10 +47,12 @@ interface Wire {
   confirmationRetenue: boolean;
   /** COLIS-2 — set: the service refuses her door payment by this name, nothing paid. */
   porteRefus?: string | undefined;
+  /** REDESIGN-R4 B55 — the orders Séra recorded as handed over: their read carries `livree: true`. */
+  livrees: Set<string>;
 }
 
 async function service(page: Page): Promise<Wire> {
-  const w: Wire = { quotes: [], groupes: [], portes: [], doorCharges: [], remises: [], rendus: new Set(), indisponibles: new Set(), porteSansReponse: 0, confirmationRetenue: false };
+  const w: Wire = { quotes: [], groupes: [], portes: [], doorCharges: [], remises: [], rendus: new Set(), indisponibles: new Set(), porteSansReponse: 0, confirmationRetenue: false, livrees: new Set() };
   const payees = new Set<string>();
   const expiry = (): string => new Date(Date.now() + 15 * 60_000).toISOString();
   await page.route('**/checkout/**', async (route: Route) => {
@@ -92,6 +94,7 @@ async function service(page: Page): Promise<Wire> {
         amountDueAtDelivery: b ? f.produit : 0,
         doorLeg: !b ? 'none' : payees.has(id) && !w.confirmationRetenue ? 'paid' : 'due',
         acceptedAt: t0, readyAt: t0, departedAt: t0, arrivedAt: t0,
+        ...(w.livrees.has(id) ? { livree: true } : {}),
         ...(w.rendus.has(id)
           ? { remboursement: { etat: 'en_cours', montant: part, motif: 'retour' } }
           : w.indisponibles.has(id)
@@ -286,6 +289,16 @@ test('REAL · at the door she gives one article back TO THE RIDER: her screen sh
   const lue = w.remises.find((r) => r.url.includes('/order/ord-q-p1-B/remise'));
   expect(lue?.auth).toBe('Bearer ref-secret-0');
   expect(await page.content()).not.toContain('ref-secret');
+
+  // REDESIGN-R4 B55 — the rider hands over the one she kept: her thank-you
+  // card names THAT article, never the one she opened and gave back.
+  w.livrees.add('ord-q-p1-B');
+  await expect(page.locator('[data-screen="C10"]')).toBeVisible({ timeout: 20_000 });
+  const carte = page.locator('[data-role="commande-suivie"]');
+  await expect(carte).toContainText('Robe brodée bogolan');
+  await expect(carte).not.toContainText('Pagne wax');
+  await expect(carte).not.toContainText('FCFA');
+  await expect(page.locator('[data-action="suivi-terminer"]')).toBeVisible();
 });
 
 /** Her package at the door, followed from its first article: « Dans ce colis » on screen. */

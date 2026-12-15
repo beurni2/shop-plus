@@ -1411,7 +1411,7 @@
  },
  {
   "key": "cl.suivi.merci_titre",
-  "fr": "Merci !",
+  "fr": "Merci pour votre achat !",
   "register": "money",
   "screenClass": "label"
  },
@@ -3624,6 +3624,18 @@
   "screenClass": "status"
  },
  {
+  "key": "cl.c8.verifier_titre",
+  "fr": "Ce que vous vérifiez",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c8.sans_garantie",
+  "fr": "Vous vérifiez ce qui se voit. Cela ne prouve pas que l’article est d’origine, ni qu’il marche bien.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
   "key": "cl.c8.ligne_variante",
   "fr": "{ligne} — {variante}",
   "register": "money",
@@ -3631,13 +3643,13 @@
  },
  {
   "key": "cl.c8.tout_bon",
-  "fr": "Tout est bon",
+  "fr": "Le produit est conforme",
   "register": "money",
   "screenClass": "label"
  },
  {
   "key": "cl.c8.un_probleme",
-  "fr": "Un problème",
+  "fr": "Signaler un problème",
   "register": "money",
   "screenClass": "label"
  },
@@ -3649,7 +3661,7 @@
  },
  {
   "key": "cl.c9.titre",
-  "fr": "Le code de remise",
+  "fr": "Votre code de remise",
   "register": "neutral",
   "screenClass": "label"
  },

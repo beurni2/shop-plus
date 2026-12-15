@@ -940,10 +940,18 @@ export const CLIENTE_STYLES = `
   .cl-owing { margin-top: 12px; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 14px 16px; border-radius: 16px; background: #F1E7D3; }
   .cl-owing span { font-size: 13.5px; font-weight: 600; }
   .cl-owing b { font-family: var(--cld); font-weight: 800; font-size: 18px; font-feature-settings: 'tnum'; white-space: nowrap; }
-  .cl-door-paths { margin-top: 15px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .cl-door-good { height: 56px; border-radius: 16px; border: none; background: var(--vt-accent); color: var(--vt-on); font-family: var(--cld); font-weight: 700; font-size: 14.5px; box-shadow: 0 12px 26px -10px rgba(var(--vt-sh),.5); transition: transform .15s; }
+  /* REDESIGN-R4 B47 — accept and problem at EQUAL weight: one above the
+     other, the same size, the same dress, only the ink tells them apart.
+     The accept ink is the page's own (#1C1710), never the theme accent:
+     Brique, Latérite and Dan Fani accents read red beside the danger red. */
+  .cl-check-titre { margin-top: 18px; font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #6F6355; }
+  .cl-check-titre + .cl-checklist { margin-top: 8px; }
+  .cl-door-garantie { margin-top: 10px; font-size: 12.5px; line-height: 1.5; color: #4A3F33; }
+  .cl-door-paths { margin-top: 15px; display: grid; grid-template-columns: 1fr; gap: 10px; }
+  .cl-door-good { height: 56px; border-radius: 16px; border: 1.5px solid #1C1710; background: #FFFFFF; color: #1C1710; font-family: var(--cld); font-weight: 700; font-size: 14.5px; transition: transform .15s; }
+  .cl-door-good:disabled { opacity: .5; }
   .cl-door-good:active { transform: scale(.98); }
-  /* « Un problème » — danger à poids égal, gate-locked (Jamais θ, jamais ghost). */
+  /* « Signaler un problème » — danger à poids égal, gate-locked (Jamais θ, jamais ghost). */
   .cl-door-bad { height: 56px; border-radius: 16px; border: 1.5px solid #C4574B; background: #FFFFFF; color: #8C1D18; font-family: var(--cld); font-weight: 700; font-size: 14.5px; transition: transform .15s; }
   .cl-door-bad:active { transform: scale(.98); }
   .cl-door-equal { margin-top: 11px; text-align: center; font-size: 12px; line-height: 1.5; color: #6F6355; }
@@ -992,6 +1000,7 @@ export const CLIENTE_STYLES = `
   .cl-merci-corps { margin-top: 10px; font-size: 15px; line-height: 1.6; color: #4A3F33; max-width: 290px; }
   .cl-merci-preuve { margin-top: 18px; padding: 11px 15px; border-radius: 14px; background: #F1E7D3; color: #4A3F33; font-size: 12.5px; font-weight: 600; }
   .cl-merci .cl-cta { margin-top: 26px; width: 100%; }
+  .cl-merci .cl-c7-commande { margin-top: 18px; width: 100%; text-align: left; }
 
   /* ══ C2 — sheet protections ══ */
   .cl-scrim { position: fixed; inset: 0; z-index: 60; background: rgba(24,18,11,.45); display: flex; align-items: flex-end; }

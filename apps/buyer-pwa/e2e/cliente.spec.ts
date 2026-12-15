@@ -1401,6 +1401,21 @@ test('danger prominence is GATE-LOCKED — never ghost, never themed, under any 
     expect(probleme.taille, `C8 (${theme}): « Un problème » is set smaller`).toBeGreaterThanOrEqual(toutBon.taille);
     expect(probleme.transformation, `C8 (${theme}): « Un problème » is drawn through a transform`).toBe('none');
     expect(probleme.opacite, `C8 (${theme}): « Un problème » is see-through`).toBe(1);
+    // REDESIGN-R4 B47 — and the other way round: the two ways wear the same
+    // dress, neither filled nor lifted above the other; only the ink differs.
+    expect(toutBon, `C8 (${theme}): the two ways are not the same size`).toEqual(probleme);
+    await expect(page.locator('.cl-door-good')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(page.locator('.cl-door-good')).toHaveCSS('box-shadow', 'none');
+    await expect(bad).toHaveCSS('box-shadow', 'none');
+    // One above the other, never side by side: the same left edge, the
+    // problem path below.
+    const [haut, bas] = await Promise.all([page.locator('.cl-door-good').boundingBox(), bad.boundingBox()]);
+    expect(Math.round(bas!.x), `C8 (${theme}): the two ways are not one column`).toBe(Math.round(haut!.x));
+    expect(bas!.y, `C8 (${theme}): « Signaler un problème » is not under the other way`).toBeGreaterThan(haut!.y + haut!.height - 1);
+    // The accept ink is the page's own in every theme: a warm accent beside
+    // the danger red would make the two ways read alike.
+    await expect(page.locator('.cl-door-good')).toHaveCSS('color', 'rgb(28, 23, 16)'); // #1C1710
+    await expect(page.locator('.cl-door-good')).toHaveCSS('border-top-color', 'rgb(28, 23, 16)');
     // C8 report note keeps the danger tint too.
     await bad.click();
     await page.locator('[data-action="motif"]').first().click();
