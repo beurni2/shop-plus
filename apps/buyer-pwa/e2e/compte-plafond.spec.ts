@@ -175,7 +175,8 @@ test('« Oui, supprimer mon compte » meets the ceiling: she stays signed in, «
   livre.plafond = false;
   await action(page, 'compte-supprimer').click();
   await expect(boutique(page)).toContainText('Chez Aïcha Mode');
-  await expect(bande(page)).toContainText('Se connecter');
+  // PIN EVOLVED (REDESIGN-R4 B03): a guest's « Mon compte » chip on her boutique carries no name.
+  await expect(bande(page)).toHaveAttribute('data-invitee', '');
   expect(livre.comptes.has(CLE), 'after the minute her account is deleted').toBe(false);
   expect(await page.evaluate(() => localStorage.getItem('sp-compte:v1'))).toBeNull();
   expect(erreurs).toEqual([]);
@@ -190,7 +191,8 @@ test('« Me déconnecter » meets the ceiling: the phone forgets her at once, sh
   livre.plafond = true;
   await action(page, 'compte-deconnecter').click();
   await expect(boutique(page)).toContainText('Chez Aïcha Mode');
-  await expect(bande(page)).toContainText('Se connecter');
+  // PIN EVOLVED (REDESIGN-R4 B03): a guest's « Mon compte » chip on her boutique carries no name.
+  await expect(bande(page)).toHaveAttribute('data-invitee', '');
   expect(await page.evaluate(() => localStorage.getItem('sp-compte:v1')), 'signed out on this phone').toBeNull();
   await expect.poll(() => livre.appels.filter((a) => a.chemin === 'logout')).toEqual([{ chemin: 'logout', bearer: SESSION, status: 429 }]);
   // The next step is reachable: a product tile carries her to the offer.

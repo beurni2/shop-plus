@@ -39,7 +39,9 @@ import {
   renderVitrineInvalid,
   renderVitrineOffline,
   renderVitrinePause,
-  renderPanierBand,
+  renderActionsBoutique,
+  renderCoucheFavoris,
+  renderCouchePanier,
   pidsAPayer,
   renderListeAmie,
   renderListeBand,
@@ -90,6 +92,10 @@ export interface VitrineHarness {
    *  the welcome step can read her boutique's name from the SAME first read
    *  (one fetch on a 2G phone, not two). Absent, the env-gated port as always. */
   readonly port?: StorefrontProfilePort | undefined;
+  /** REDESIGN-R4 B03 — the account road, when one exists: her first name read
+   *  at each draw, and what « Mon compte » opens. Absent (harness, previews, no
+   *  configured service), the row carries no « Mon compte ». */
+  readonly compte?: { readonly prenom: () => string | undefined; readonly ouvrir: () => void } | undefined;
 }
 
 /**
@@ -354,7 +360,76 @@ export function mountVitrine(
   // PANIER-VITRINE-1 — what the last READY render drew from, kept so a panier
   // tap can refresh the band in place without re-resolving or re-rendering
   // the page (a full re-render would stop a playing voice note mid-word).
-  let dernierPret: { sf: Parameters<typeof renderPanierBand>[0]; described?: Parameters<typeof renderPanierBand>[1] } | null = null;
+  let dernierPret: { sf: Parameters<typeof renderCouchePanier>[0]; described?: Parameters<typeof renderCouchePanier>[1] } | null = null;
+  /** REDESIGN-R4 B13/B14 — the boutique the row and its two pages draw from:
+   *  set on the ready AND the empty screen (an empty shop can still hold her
+   *  panier), with whether that read described every article. */
+  let vue: { sf: Parameters<typeof renderCouchePanier>[0]; described?: Parameters<typeof renderCouchePanier>[1]; incomplet: boolean } | null = null;
+  const compteRendu = (): { prenom?: string } | undefined => {
+    if (harness.compte === undefined) return undefined;
+    const prenom = harness.compte.prenom();
+    return prenom !== undefined ? { prenom } : {};
+  };
+
+  /* ── REDESIGN-R4 B13/B14 — her coups de cœur and her panier, as pages ──── */
+  // Each opens OVER the boutique, so the page and her place in it stay
+  // underneath, untouched. It is a page to her: one history step, so the
+  // phone's Back closes it, and « Retour » takes that step back itself (the
+  // B09 photo viewer's law — Back never leaves the boutique from here).
+  let couche: 'panier' | 'favoris' | null = null;
+  let coucheEnHistoire = false;
+  const histoireCouche = typeof window !== 'undefined' && typeof window.history?.pushState === 'function';
+  const surRetourCouche = (): void => {
+    coucheEnHistoire = false;
+    window.removeEventListener('popstate', surRetourCouche);
+    fermerCouche();
+  };
+  /** The row's counts, refreshed in place — never a page re-render. */
+  const rafraichirActions = (): void => {
+    const slot = root.querySelector('[data-role="vitrine-actions-slot"]');
+    if (slot !== null && vue !== null) slot.innerHTML = renderActionsBoutique(vue.sf, vue.described, compteRendu());
+  };
+  const dessinerCouche = (): void => {
+    root.querySelector('[data-role="vitrine-couche"]')?.remove();
+    if (couche === null || vue === null) return;
+    root.insertAdjacentHTML(
+      'beforeend',
+      couche === 'panier' ? renderCouchePanier(vue.sf, vue.described, vue.incomplet) : renderCoucheFavoris(vue.sf, vue.described),
+    );
+    root.querySelector<HTMLElement>('[data-role="vitrine-couche"] .vt-couche-titre')?.focus({ preventScroll: true });
+  };
+  const ouvrirCouche = (kind: 'panier' | 'favoris'): void => {
+    if (vue === null) return;
+    couche = kind;
+    dessinerCouche();
+    if (histoireCouche && !coucheEnHistoire) {
+      window.history.pushState({ vitrineCouche: true }, '');
+      coucheEnHistoire = true;
+      window.addEventListener('popstate', surRetourCouche);
+    }
+  };
+  function fermerCouche(): void {
+    if (coucheEnHistoire) {
+      coucheEnHistoire = false;
+      window.removeEventListener('popstate', surRetourCouche);
+      window.history.back();
+    }
+    const kind = couche;
+    couche = null;
+    root.querySelector('[data-role="vitrine-couche"]')?.remove();
+    // Focus back on the chip that opened it (redrawn since, if a count moved).
+    if (kind !== null) root.querySelector<HTMLElement>(`[data-action="ouvrir-${kind}"]`)?.focus({ preventScroll: true });
+  }
+  /** A page re-render took the layer's nodes: forget it, history step included. */
+  const oublierCouche = (): void => {
+    if (couche === null && !coucheEnHistoire) return;
+    couche = null;
+    if (coucheEnHistoire) {
+      coucheEnHistoire = false;
+      window.removeEventListener('popstate', surRetourCouche);
+      window.history.back();
+    }
+  };
 
   /* ── LISTE-ENVIES-1 — the liste slot's own little machine ──────────────── */
   const listePort = resolveListePort();
@@ -608,6 +683,11 @@ export function mountVitrine(
     if (needsEnteteSheet(entete)) ensureEnteteSheet();
     applyTheme(root, sf?.theme ?? DEFAULT_THEME);
     root.setAttribute('data-etat', etat);
+    // REDESIGN-R4 — every draw below replaces the page: an open panier or
+    // coups de cœur page goes with it, and only the screens that draw her row
+    // name the boutique it reads from.
+    oublierCouche();
+    vue = null;
     switch (etat) {
       case 'loading':
         root.innerHTML = renderVitrineSkeleton();
@@ -619,10 +699,11 @@ export function mountVitrine(
         root.innerHTML = renderVitrineInvalid();
         break;
       case 'pause':
-        root.innerHTML = renderVitrinePause(enPause ?? sf?.name ?? '', fermeture);
+        root.innerHTML = renderVitrinePause(enPause ?? sf?.name ?? '', fermeture, compteRendu());
         break;
       case 'empty':
-        root.innerHTML = renderVitrineEmpty(sf!, resolu!.trust, { fromProduct }, entete);
+        root.innerHTML = renderVitrineEmpty(sf!, resolu!.trust, { fromProduct, compte: compteRendu() }, entete);
+        vue = { sf: sf!, described: [], incomplet: false };
         break;
       case 'ready': {
         // BUYER-LIVE-WIRE-3 — the empty/ready decision follows WHAT CAN ACTUALLY
@@ -639,20 +720,21 @@ export function mountVitrine(
         root.innerHTML =
           showable === 0
             ? incomplet
-              ? renderVitrineIndisponible(sf!, resolu!.trust, { fromProduct }, entete)
-              : renderVitrineEmpty(sf!, resolu!.trust, { fromProduct }, entete)
+              ? renderVitrineIndisponible(sf!, resolu!.trust, { fromProduct, compte: compteRendu() }, entete)
+              : renderVitrineEmpty(sf!, resolu!.trust, { fromProduct, compte: compteRendu() }, entete)
             : renderVitrineReady(
                 sf!,
                 resolu!.trust,
                 // PANIER-BOUTON-1 — the resolved WhatsApp contact no longer
                 // rides into the grid (no tile tap); it still reaches the fiche
                 // through main.ts, where the buyer's own page keeps the option.
-                { fromProduct, incomplet, listeEnTete: listeToken !== undefined },
+                { fromProduct, incomplet, listeEnTete: listeToken !== undefined, compte: compteRendu() },
                 resolu!.notes,
                 described,
                 entete,
               );
         dernierPret = showable === 0 ? null : { sf: sf!, described };
+        vue = showable === 0 ? (incomplet ? null : { sf: sf!, described: [], incomplet: false }) : { sf: sf!, described, incomplet };
         // VIDEO-PRODUIT V-1e — the scroll-play observer mounts over the nodes
         // just rendered; no video hero on the page ⇒ it mounts nothing.
         demonteVideos = mountVideoScroll(root);
@@ -808,6 +890,31 @@ export function mountVitrine(
       ev.preventDefault();
       el.click();
     }
+    // REDESIGN-R4 B13/B14 — her panier and coups de cœur pages hold the focus
+    // the same way: Échap is « Retour », Tab stays on the page she sees.
+    const page = root.querySelector<HTMLElement>('[data-role="vitrine-couche"]');
+    if (page !== null) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        fermerCouche();
+      } else if (ev.key === 'Tab') {
+        const cibles = focalisables(page);
+        if (cibles.length === 0) return;
+        const premier = cibles[0]!;
+        const dernier = cibles[cibles.length - 1]!;
+        const ici = document.activeElement;
+        // (Her title holds the focus when the page opens: Shift+Tab from it
+        // wraps to the last control, as from the first.)
+        if (ev.shiftKey && (ici === premier || !page.contains(ici) || ici === page.querySelector('.vt-couche-titre'))) {
+          ev.preventDefault();
+          dernier.focus();
+        } else if (!ev.shiftKey && (ici === dernier || !page.contains(ici))) {
+          ev.preventDefault();
+          premier.focus();
+        }
+      }
+      return;
+    }
     // HER LISTE SHEET IS A DIALOG: Échap closes it the way its × does, and Tab
     // walks its own controls only, round and round — never the page under it.
     const feuille = root.querySelector<HTMLElement>('[data-role="liste-sheet"]');
@@ -872,6 +979,9 @@ export function mountVitrine(
       ev.preventDefault();
       const pid = target.getAttribute('data-pid') ?? '';
       applyFavoriteState(root, pid, toggleFavorite(pid, dernierPret?.sf.slug));
+      // REDESIGN-R4 — the row's count follows, and so does an open B13 page.
+      rafraichirActions();
+      if (couche !== null) dessinerCouche();
       toast(root, t(isFavorite(pid) ? 'vit.favori_garde' : 'vit.favori_retire'));
     } else if (action === 'panier') {
       // PANIER-VITRINE-1 — the panier is REAL (the favori law): toggle the
@@ -884,25 +994,35 @@ export function mountVitrine(
       // the same sf.slug the chips and band render from — never the mount's
       // URL slug, so a future alias/redirect cannot split the panier. Chips
       // exist only on READY screens, where dernierPret is always set.
+      // REDESIGN-R4 — the same toggle serves the tile's button and a B14 row's
+      // « retirer », on the ready AND the empty screen (an empty shop can still
+      // hold her panier); the row's count and an open B14 page follow.
       const pid = target.getAttribute('data-pid') ?? '';
-      if (dernierPret !== null) {
-        const on = togglePanier(dernierPret.sf.slug, pid);
+      if (vue !== null) {
+        const on = togglePanier(vue.sf.slug, pid);
         applyPanierState(root, pid, on);
-        const slot = root.querySelector('[data-role="vitrine-panier-slot"]');
-        if (slot !== null) {
-          slot.innerHTML = renderPanierBand(dernierPret.sf, dernierPret.described);
-        }
+        rafraichirActions();
+        if (couche !== null) dessinerCouche();
         toast(root, t(on ? 'vit.panier_ajoute' : 'vit.panier_retire'));
       }
     } else if (action === 'panier-payer') {
       // PAYER-TOUT-1 — her kept articles, paid at once on the signed road:
       // the SAME `/s/{slug}` link a single article opens, carrying the panier.
-      if (dernierPret !== null) {
-        const pids = pidsAPayer(dernierPret.sf, dernierPret.described);
+      if (vue !== null) {
+        const pids = pidsAPayer(vue.sf, vue.described);
         if (pids.length >= 2) {
           window.location.href = `${signedHref(window.location.pathname, slug, '')}?panier=${encodeURIComponent(pids.join(','))}`;
         }
       }
+    } else if (action === 'compte') {
+      // REDESIGN-R4 B03 — « Mon compte » in the row: what the band opened.
+      harness.compte?.ouvrir();
+    } else if (action === 'ouvrir-panier') {
+      ouvrirCouche('panier');
+    } else if (action === 'ouvrir-favoris') {
+      ouvrirCouche('favoris');
+    } else if (action === 'couche-fermer') {
+      fermerCouche();
     } else if (action === 'ancre') {
       // NORTH-STAR round 3 — « Voir tout » is a SCROLL, not a page (the boutique
       // IS this page); a link to nowhere would be the dead button the canon bans.
@@ -1395,8 +1515,7 @@ export function mountVitrine(
             applyPanierState(root, a.pid, on);
           }
         }
-        const slot = root.querySelector('[data-role="vitrine-panier-slot"]');
-        if (slot !== null) slot.innerHTML = renderPanierBand(dernierPret.sf, dernierPret.described);
+        rafraichirActions();
         toast(root, t('vit.liste_panier_fait'));
       }
     } else if (action === 'liste-reessayer') {

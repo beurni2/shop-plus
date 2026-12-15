@@ -10,7 +10,7 @@ const __m = new Map<string, string>();
   get length() { return __m.size; },
 } as Storage;
 import { beforeEach, describe, expect, it } from 'vitest';
-import { renderVitrineReady } from '../src/vitrine/render';
+import { renderCouchePanier, renderVitrineReady } from '../src/vitrine/render';
 import { applyPanierState } from '../src/vitrine/flows';
 import { panierOf, resetPanierCache, togglePanier } from '../src/vitrine/panier';
 
@@ -22,8 +22,8 @@ import { panierOf, resetPanierCache, togglePanier } from '../src/vitrine/panier'
  * the panier: device-local, PER BOUTIQUE, rendered back from storage on a
  * fresh load — and NEVER a combined ORDER (§SP9: per-product truth, stock and
  * economics preserved). PAYER-TOUT-1 (founder ruling 2026-09-22): two or more
- * in-stock articles may be PAID at once from the band — still one order per
- * article, and still no total on the band: the service states it at payment.
+ * in-stock articles may be PAID at once from her panier — still one order per
+ * article, and still no total there: the service states it at payment.
  */
 
 const SF = {
@@ -51,63 +51,171 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-describe('the band — her shelf renders back from storage on a FRESH load', () => {
-  it('a stored article is on the page when she comes back, with its name and the count', () => {
+/**
+ * PIN EVOLVED (REDESIGN-R4 B03/B14, 2026-12-15): the band above the showcase
+ * became a compact « Mon panier » chip under her header (its count) and a
+ * page laid over the boutique (B14, with B15 and B16 inline). The laws are
+ * the same: her shelf comes back from storage on a fresh load, per boutique,
+ * one price per article and NO TOTAL, one pay-together button for two to ten.
+ */
+const chip = (page: string): string =>
+  page.split('data-role="vitrine-actions"')[1]!.split('</div>')[0]!;
+const pagePanier = (products = prods(), incomplet = false): string =>
+  renderCouchePanier(SF as never, products as never, incomplet);
+
+describe('the row — « Mon panier » carries her real count, read back from storage on a FRESH load', () => {
+  it('a stored article is counted when she comes back; the page lists it with its name', () => {
     togglePanier('chez-awa-1', 'p2');
     resetPanierCache(); // a new visit
-    const page = html();
-    expect(page).toContain('data-role="vitrine-panier"');
-    const band = page.split('data-role="vitrine-panier"')[1]!.split('data-role="vitrine-a-la-une"')[0]!;
-    expect(band).toContain('Article 2');
-    expect(band).not.toContain('Article 3'); // only what SHE saved
+    const row = chip(html());
+    expect(row).toContain('data-action="ouvrir-panier"');
+    expect(row).toMatch(/data-action="ouvrir-panier"[^>]*>[\s\S]*?<span class="vt-action-n" aria-hidden="true"><v>1<\/v><\/span><span class="vt-sr">, 1 article<\/span>/);
+    const page = pagePanier();
+    expect(page).toContain('Article 2');
+    expect(page).not.toContain('Article 3'); // only what SHE saved
   });
 
-  it('an empty panier renders NO band — the slot stays, silent', () => {
-    const page = html();
-    expect(page).toContain('data-role="vitrine-panier-slot"');
-    expect(page).not.toContain('data-role="vitrine-panier"');
+  it('an empty panier ⇒ the chip carries no count, and the page says so with one way back (B16)', () => {
+    const row = chip(html());
+    expect(row.split('data-action="ouvrir-panier"')[1]).not.toContain('vt-action-n');
+    const page = pagePanier();
+    expect(page).toContain('data-role="panier-vide"');
+    expect(page).toContain('Votre panier est vide');
+    expect(page).not.toContain('data-role="panier-liste"');
+    expect(page.match(/class="vt-primbtn"/g) ?? []).toHaveLength(1);
+    expect(page).toContain('data-action="couche-fermer">Voir les produits');
   });
 
-  it("ANOTHER boutique's panier never renders here — intent does not bleed across shops", () => {
+  it("ANOTHER boutique's panier never counts here — intent does not bleed across shops", () => {
     togglePanier('chez-binta-2', 'p2');
-    expect(html()).not.toContain('data-role="vitrine-panier"');
+    expect(chip(html()).split('data-action="ouvrir-panier"')[1]).not.toContain('vt-action-n');
+    expect(pagePanier()).toContain('data-role="panier-vide"');
   });
 
-  it('a saved pid no longer in the catalog does not render — and the storage is left untouched', () => {
-    togglePanier('chez-awa-1', 'p2');
-    togglePanier('chez-awa-1', 'fantome');
+  it('the row is under her header and before her articles — never a tall band before the merchandise', () => {
     const page = html();
-    const band = page.split('data-role="vitrine-panier"')[1]!.split('data-role="vitrine-a-la-une"')[0]!;
-    expect(band).toContain('Article 2');
-    expect(band).not.toContain('fantome');
-    expect(panierOf('chez-awa-1')).toEqual(['p2', 'fantome']); // it may come back
+    expect(page).not.toContain('data-role="vitrine-panier"');
+    const i = page.indexOf('data-role="vitrine-actions-slot"');
+    expect(i).toBeGreaterThan(0);
+    expect(i).toBeLessThan(page.indexOf('data-role="vitrine-a-la-une"'));
   });
 
-  it('NO TOTAL on the band — one price per article and no sum; the total is the service\'s, on the payment screens', () => {
-    togglePanier('chez-awa-1', 'p1');
-    togglePanier('chez-awa-1', 'p2');
-    const page = html();
-    const band = page.split('data-role="vitrine-panier"')[1]!.split('data-role="vitrine-a-la-une"')[0]!;
-    expect((band.match(/FCFA/g) ?? []).length).toBe(2); // two articles, two prices, nothing summed
+  it('« Mon compte » joins the row only where an account road exists; her name is escaped and spoken, its letter shown', () => {
+    expect(html()).not.toContain('data-action="compte"');
+    const avec = renderVitrineReady(SF as never, TRUST as never, { compte: { prenom: '<b>awa' } } as never, {}, prods() as never, 'classique');
+    const compte = avec.split('data-action="compte"')[1]!.split('</button>')[0]!;
+    expect(compte).toContain('data-role="mon-compte"');
+    expect(compte).not.toContain('data-invitee');
+    expect(compte).toContain('&lt;b&gt;awa');
+    expect(compte).not.toContain('<b>');
+    expect(compte).toContain('<span class="vt-action-mot">Mon compte</span>');
+    const invitee = renderVitrineReady(SF as never, TRUST as never, { compte: {} } as never, {}, prods() as never, 'classique');
+    expect(invitee.split('data-action="compte"')[1]!.split('</button>')[0]).toContain('data-invitee=""');
   });
 });
 
-describe('PAYER-TOUT-1 — « Payer les N articles ensemble »: one button, only when there are two to pay', () => {
-  it('two in-stock articles ⇒ the band carries ONE pay-together button naming the count, and no amount', async () => {
-    togglePanier('chez-awa-1', 'p1');
+describe('B14 « Mon panier » — her saved articles, one price each, NO TOTAL', () => {
+  it('each saved article is a row in HER order, with its price and « Disponible »; nothing summed', () => {
     togglePanier('chez-awa-1', 'p2');
-    const band = html().split('data-role="vitrine-panier"')[1]!.split('data-role="vitrine-a-la-une"')[0]!;
-    const boutons = band.match(/data-action="panier-payer"/g) ?? [];
-    expect(boutons).toHaveLength(1);
-    expect(band).toContain('Payer les 2 articles ensemble');
-    expect((band.match(/FCFA/g) ?? []).length).toBe(2);
+    togglePanier('chez-awa-1', 'p1');
+    const page = pagePanier();
+    const rows = page.match(/data-role="panier-article" data-pid="(p\d)"/g) ?? [];
+    expect(rows).toEqual(['data-role="panier-article" data-pid="p2"', 'data-role="panier-article" data-pid="p1"']);
+    expect((page.match(/FCFA/g) ?? []).length).toBe(2); // two articles, two prices, no sum
+    expect(page.match(/data-etat="dispo"/g) ?? []).toHaveLength(2);
+    expect(page).toContain('La livraison et le total s’affichent avant le paiement.');
   });
 
-  it('one in-stock article (the other épuisé) ⇒ NO button: its own page is the road', () => {
+  it('every row opens its own page and carries a « retirer » naming the article', () => {
+    togglePanier('chez-awa-1', 'p2');
+    const page = pagePanier();
+    expect(page).toMatch(/<button type="button" class="vt-ligne-vis" data-action="produit" data-pid="p2">/);
+    expect(page).toContain('data-action="panier" data-pid="p2" aria-label="Retirer Article 2 du panier"');
+  });
+
+  it('B15 — an épuisé article STAYS, tagged, cannot be opened, and the page says the panier changed', () => {
     togglePanier('chez-awa-1', 'p1');
     togglePanier('chez-awa-1', 'p3');
-    const band = html(prods([{ pid: 'p3', inStock: false }])).split('data-role="vitrine-panier"')[1]!.split('data-role="vitrine-a-la-une"')[0]!;
-    expect(band).not.toContain('data-action="panier-payer"');
+    const page = pagePanier(prods([{ pid: 'p3', inStock: false }]));
+    const p3 = page.split('data-pid="p3"')[1]!.split('</li>')[0]!;
+    expect(p3).toContain('data-etat="epuise"');
+    expect(p3).toContain('Épuisé pour le moment');
+    expect(page).toMatch(/<button type="button" class="vt-ligne-vis" aria-disabled="true" disabled>/);
+    expect(page).toContain('data-role="panier-change"');
+    expect(page).toContain('Un article ne peut pas être acheté pour le moment.');
+    expect(panierOf('chez-awa-1')).toEqual(['p1', 'p3']); // nothing leaves by itself
+  });
+
+  it('B15 — a saved pid the boutique no longer lists is ONE plain line she can remove — and storage is untouched', () => {
+    togglePanier('chez-awa-1', 'p2');
+    togglePanier('chez-awa-1', 'fantome');
+    const page = pagePanier();
+    expect(page).toContain('data-role="panier-absent" data-pid="fantome"');
+    expect(page).toContain('Un article n’est plus proposé par cette boutique.');
+    expect(page).toContain('data-action="panier" data-pid="fantome">Retirer');
+    expect(page).toContain('data-role="panier-change"');
+    expect(panierOf('chez-awa-1')).toEqual(['p2', 'fantome']);
+  });
+
+  it('on a read that could not describe everything, an unknown pid is « not loaded », never « plus proposé » (a failed read is not an absence)', () => {
+    togglePanier('chez-awa-1', 'p2');
+    togglePanier('chez-awa-1', 'fantome');
+    const page = pagePanier(prods(), true);
+    expect(page).not.toContain('data-role="panier-absent"');
+    expect(page).not.toContain('data-role="panier-change"');
+    expect(page).toContain('data-role="panier-non-charges"');
+    expect(page).toContain('Ils restent dans votre panier.');
+  });
+
+  it('two changes are counted in words, never as a bare figure', () => {
+    togglePanier('chez-awa-1', 'p3');
+    togglePanier('chez-awa-1', 'fantome');
+    const page = pagePanier(prods([{ pid: 'p3', inStock: false }]));
+    expect(page).toContain('2 articles ne peuvent pas être achetés pour le moment.');
+  });
+});
+
+describe('PAYER-TOUT-1 — « Payer les N articles ensemble »: one button, only when there are two to ten to pay', () => {
+  it('two in-stock articles ⇒ the page carries ONE pay-together button naming the count, and no amount', () => {
+    togglePanier('chez-awa-1', 'p1');
+    togglePanier('chez-awa-1', 'p2');
+    const page = pagePanier();
+    expect(page.match(/data-action="panier-payer"/g) ?? []).toHaveLength(1);
+    expect(page).toContain('Payer les 2 articles ensemble');
+    expect(page).toContain('Continuer mes achats');
+    expect((page.match(/FCFA/g) ?? []).length).toBe(2);
+    // the boutique itself never carries the pay button — it lives on her panier page
+    expect(html()).not.toContain('data-action="panier-payer"');
+  });
+
+  it('one in-stock article (the other épuisé) ⇒ NO pay button: « Ouvrir l’article » opens its own page', () => {
+    togglePanier('chez-awa-1', 'p1');
+    togglePanier('chez-awa-1', 'p3');
+    const page = pagePanier(prods([{ pid: 'p3', inStock: false }]));
+    expect(page).not.toContain('data-action="panier-payer"');
+    expect(page).toContain('<button type="button" class="vt-primbtn" data-action="produit" data-pid="p1">Ouvrir l’article</button>');
+  });
+
+  it('nothing she can buy now ⇒ « Voir les produits » back to the boutique', () => {
+    togglePanier('chez-awa-1', 'p3');
+    const page = pagePanier(prods([{ pid: 'p3', inStock: false }]));
+    expect(page).not.toContain('data-action="panier-payer"');
+    expect(page).toContain('<button type="button" class="vt-primbtn" data-action="couche-fermer">Voir les produits</button>');
+  });
+
+  it('more than ten ⇒ the bound said plainly and no button the service would refuse', async () => {
+    const { PANIER_PAYER_MAX } = await import('../src/vitrine/render');
+    const many = Array.from({ length: PANIER_PAYER_MAX + 1 }, (_, i) => ({
+      pid: `q${i}`, name: `Q ${i}`, priceFcfa: 500, inStock: true, assetRefs: [HERO],
+    }));
+    const sf = { ...SF, curatedItems: many.map((m) => m.pid), featuredItems: [] };
+    for (const m of many) togglePanier('chez-awa-1', m.pid);
+    const page = renderCouchePanier(sf as never, many as never);
+    expect(page).not.toContain('data-action="panier-payer"');
+    expect(page).toContain('data-role="panier-trop"');
+    expect(page).toContain(`Vous pouvez payer ${PANIER_PAYER_MAX} articles au plus en une fois.`);
+    togglePanier('chez-awa-1', 'q0');
+    expect(renderCouchePanier(sf as never, many as never)).toContain(`Payer les ${PANIER_PAYER_MAX} articles ensemble`);
   });
 
   it('the pids it sends are her kept, IN-STOCK articles, in her order — never an épuisé one', async () => {
@@ -138,8 +246,9 @@ describe('PAYER-TOUT-1 — « Payer les N articles ensemble »: one button, only
       localStorage,
     );
     expect(pidsAPayer(SF as never, prods() as never)).toEqual(['p3']);
-    const band = html().split('data-role="vitrine-panier"')[1]!.split('data-role="vitrine-a-la-une"')[0]!;
-    expect(band).not.toContain('data-action="panier-payer"');
+    const page = pagePanier();
+    expect(page).not.toContain('data-action="panier-payer"');
+    expect(page.match(/data-etat="commande"/g) ?? []).toHaveLength(2); // « Déjà commandé », said
     // COMMANDES-GARDEES-1 — a later panier in ANOTHER boutique keeps this one's record…
     garderPanierPaye(
       { groupId: 'grp-2', holderRef: 'h', at: 'T', slug: 'une-autre-9999', articles: [{ orderId: 'o9', buyerRef: 'r9', nom: 'X', pid: 'p1' }] },
@@ -163,7 +272,7 @@ describe('the button — every in-stock article can be put in the panier from th
     togglePanier('chez-awa-1', 'p3');
     const page = html();
     // The TILE button (<button> class vt-tile-pan… — a real button since
-    // AUDIT-4 B-06), not the band's « retirer » —
+    // AUDIT-4 B-06), not her panier page's « retirer » —
     // both carry the same action, only the button shows the pressed state.
     expect(page).toMatch(/<div class="vt-tile-price"[^>]*><v>[^<]*<\/v><\/div><button type="button" class="vt-tile-pan vt-pan-on"[^>]*data-action="panier" data-pid="p3"[^>]*aria-pressed="true"/);
     expect(page).toMatch(/<div class="vt-tile-price"[^>]*><v>[^<]*<\/v><\/div><button type="button" class="vt-tile-pan"[^>]*data-action="panier" data-pid="p2"[^>]*aria-pressed="false"/);
@@ -195,13 +304,19 @@ describe('the button — every in-stock article can be put in the panier from th
 });
 
 describe('the geometry laws the verifier held this slice to, pinned at the source', () => {
-  it('the « retirer » BUTTON honors the 44px touch floor — the 30px disc is only the drawing', async () => {
+  it('the row\'s « retirer » and the three chips honor the 48px touch floor; the retired band left no rule behind', async () => {
     const { VITRINE_STYLES } = await import('../src/vitrine/styles');
-    const rule = /\.vt-pan-retirer \{[^}]*\}/.exec(VITRINE_STYLES)?.[0] ?? '';
-    expect(rule).toContain('width: 44px');
-    expect(rule).toContain('height: 44px');
-    const disc = /\.vt-pan-retirer::before \{[^}]*\}/.exec(VITRINE_STYLES)?.[0] ?? '';
-    expect(disc).toContain('width: 30px');
+    // its own rule, not the button reset that lists it last
+    const retirer = /\n {2}\.vt-ligne-retirer \{[^}]*\}/.exec(VITRINE_STYLES)?.[0] ?? '';
+    expect(retirer).toContain('width: 48px');
+    expect(retirer).toContain('min-height: 48px');
+    const action = /\.vt-action \{[^}]*\}/.exec(VITRINE_STYLES)?.[0] ?? '';
+    expect(action).toContain('min-height: 48px');
+    expect(action).toContain('box-sizing: border-box');
+    const retour = /\.vt-couche-retour \{[^}]*\}/.exec(VITRINE_STYLES)?.[0] ?? '';
+    expect(retour).toContain('min-height: 48px');
+    expect(VITRINE_STYLES).not.toMatch(/\.vt-pan-retirer/);
+    expect(VITRINE_STYLES).not.toMatch(/\.vt-panier \{/);
   });
 
   it('PANIER-BOUTON-1 — the price-row BUTTON honors the 44px touch floor — the 34px deep-ink disc is only the drawing; on = white disc, accent ring', async () => {

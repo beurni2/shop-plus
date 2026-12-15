@@ -154,11 +154,12 @@ test('RÉEL — the boutique carries no WhatsApp tap; on the buyer’s own produ
   await expect(page.locator('.vt-tile .vt-tile-pan').first()).toBeVisible();
   // The FEATURED card's button (its price row is a new seat — the panier walk
   // presses the grid's; this boutique has a featured article, so press it
-  // here): the tap lands, reads pressed, the band appears, no navigation.
+  // here): the tap lands, reads pressed, « Mon panier » counts it (PIN
+  // EVOLVED, REDESIGN-R4 B03: the band became that chip), no navigation.
   const featuredPan = page.locator('.vt-featured .vt-tile-pan');
   await featuredPan.click();
   await expect(featuredPan).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('[data-role="vitrine-panier"]')).toBeVisible();
+  await expect(page.locator('[data-action="ouvrir-panier"] .vt-action-n')).toHaveText('1');
   await expect(page.locator('.vt-root[data-etat="ready"]')).toBeVisible();
 
   // The buyer's product page keeps the anchor (CONTACT-WHATSAPP-1).

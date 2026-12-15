@@ -9,7 +9,7 @@ const __m = new Map<string, string>();
   get length() { return __m.size; },
 } as Storage;
 import { describe, expect, it } from 'vitest';
-import { renderListeSheet, renderPanierBand, renderVitrineReady, vignette } from '../src/vitrine/render';
+import { renderCouchePanier, renderListeSheet, renderVitrineReady, vignette } from '../src/vitrine/render';
 import { renderC1, renderGalerie } from '../src/cliente/screens';
 import { clienteProduitReel } from '../src/cliente/seed';
 import { togglePanier } from '../src/vitrine/panier';
@@ -70,9 +70,10 @@ describe('the small frames ask for the vignette; the frames looked at full do no
     expect(html).toContain(`poster="${HERO}-2?v=thumb"`);
   });
 
-  it('the panier cards and the liste builder rows are vignettes', () => {
+  it('the panier page rows and the liste builder rows are vignettes', () => {
     togglePanier(SF.slug, 'p2');
-    const panier = renderPanierBand(SF as never, [produit(1), produit(2), produit(3)] as never);
+    // PIN EVOLVED (REDESIGN-R4 B14): the panier band became its own page; its rows keep the vignette.
+    const panier = renderCouchePanier(SF as never, [produit(1), produit(2), produit(3)] as never);
     expect(panier).toContain('data-role="panier-article"');
     expect(panier).toContain(`src="${HERO}-2?v=thumb"`);
     const liste = renderListeSheet([produit(2), produit(3)] as never, new Set());

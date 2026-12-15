@@ -91,7 +91,8 @@ test('made while signed in: her list leaves with her — the next person sees th
   // She signs out.
   await page.locator('[data-role="mon-compte"]').click();
   await action(page, 'compte-deconnecter').click();
-  await expect(page.locator('[data-role="mon-compte"]')).toContainText('Se connecter');
+  // PIN EVOLVED (REDESIGN-R4 B03): a guest's « Mon compte » chip on her boutique carries no name.
+  await expect(page.locator('[data-role="mon-compte"]')).toHaveAttribute('data-invitee', '');
 
   // The next person on this phone: the invitation, never her list.
   await expect(action(page, 'liste-creer')).toBeVisible();
