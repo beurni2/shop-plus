@@ -881,17 +881,22 @@ export const CLIENTE_STYLES = `
   .cl-cta-c6 { margin-top: 22px; }
 
   /* ══ C7 — le suivi ══ */
-  .cl-cmd { font-size: 11.5px; font-weight: 700; padding: 6px 11px; border-radius: 99px; white-space: nowrap; border: 1.5px solid #1C1710; font-feature-settings: 'tnum'; }
+  /* REDESIGN-R4 B43 — the order she follows, first: its article and the reference she can read out. */
+  .cl-c7-commande { margin-top: 14px; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; border: 1px solid #EDE4D3; background: #FFFFFF; box-shadow: 0 1px 2px rgba(28,22,15,.04); }
+  .cl-c7-photo { flex: none; width: 52px; height: 52px; border-radius: 12px; object-fit: cover; background: #F1E7D3; }
+  .cl-c7-commande-txt { min-width: 0; }
+  .cl-c7-nom { font-size: 14.5px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+  .cl-cmd { display: inline-block; margin-top: 2px; font-size: 12.5px; font-weight: 600; color: #6F6355; font-feature-settings: 'tnum'; overflow-wrap: anywhere; }
   .cl-c7-intro { margin-top: 8px; font-size: 13px; line-height: 1.5; color: #4A3F33; }
   /* Bannière problème — danger, gate-locked (Jamais θ, jamais ghost). */
   .cl-problem { margin-top: 12px; padding: 13px 15px; border-radius: 16px; background: #F8E1DE; color: #7E1A15; font-size: 13px; font-weight: 600; line-height: 1.5; }
   /* REMBOURSEMENT-1 — her refund on the tracking: the figure first and large, the why beneath. */
   .cl-rembourse { margin-top: 12px; padding: 14px 15px; border-radius: 18px; border: 1px solid #EDE4D3; background: #FFFFFF; box-shadow: 0 1px 2px rgba(28,22,15,.04); }
-  .cl-rembourse-overline { font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #6F6355; }
-  .cl-rembourse-montant { margin-top: 6px; font-family: var(--cld); font-weight: 800; font-size: 22px; line-height: 1.25; letter-spacing: -.01em; color: var(--vt-deep); font-feature-settings: 'tnum'; }
+  .cl-rembourse-montant { font-family: var(--cld); font-weight: 800; font-size: 22px; line-height: 1.25; letter-spacing: -.01em; color: var(--vt-deep); font-feature-settings: 'tnum'; }
   .cl-rembourse-corps { margin-top: 6px; font-size: 13px; line-height: 1.5; color: #4A3F33; }
   .cl-rembourse-frais { margin-top: 8px; font-size: 12.5px; line-height: 1.45; color: #6F6355; }
   .cl-tl { margin-top: 16px; padding: 17px 17px 5px; border-radius: 20px; border: 1px solid #EDE4D3; background: #FFFFFF; box-shadow: 0 1px 2px rgba(28,22,15,.04); }
+  .cl-tl-titre { margin-bottom: 14px; font-family: var(--cld); font-weight: 800; font-size: 16px; letter-spacing: -.01em; }
   .cl-tl-row { display: flex; gap: 13px; }
   .cl-tl-rail { display: flex; flex-direction: column; align-items: center; width: 22px; flex: none; }
   .cl-tl-dot { width: 20px; height: 20px; border-radius: 99px; display: flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; background: #FFFFFF; border: 2px solid #E0D6C2; }
@@ -902,7 +907,9 @@ export const CLIENTE_STYLES = `
   .cl-tl-bar { width: 2.5px; flex: 1; min-height: 20px; background: #EDE4D3; }
   .cl-tl-bar-done { background: var(--vt-accent); }
   .cl-tl-body { padding-bottom: 15px; flex: 1; }
-  .cl-tl-toprow { display: flex; align-items: center; gap: 8px; }
+  .cl-tl-toprow { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+  /* B43 — the recorded time of a proven step, set apart from its words. */
+  .cl-tl-heure { margin-left: auto; font-size: 12px; font-weight: 600; color: #6F6355; font-feature-settings: 'tnum'; white-space: nowrap; }
   .cl-tl-t { font-size: 14px; }
   .cl-tl-t-done { font-weight: 700; }
   .cl-tl-t-now { font-weight: 800; }
@@ -917,6 +924,10 @@ export const CLIENTE_STYLES = `
   /* « Signaler un problème » — danger affordance, gate-locked (Jamais θ). */
   .cl-c7-report { border-color: #D9A49C; color: #8C1D18; }
   .cl-cta-door { margin-top: 14px; }
+  /* B43/B57 — how fresh the facts are, stated quietly under them. */
+  .cl-c7-frais { margin-top: 10px; font-size: 12.5px; color: #6F6355; font-feature-settings: 'tnum'; }
+  /* A second road under the primary one: full width, quiet, still a real 48 px target. */
+  .cl-c7-plus { display: block; width: 100%; height: auto; min-height: 48px; margin-top: 10px; font-size: 13.5px; }
 
   /* ══ C8 — à la porte ══ */
   .cl-door-title { margin-top: 16px; font-family: var(--cld); font-weight: 800; font-size: 25px; line-height: 1.15; letter-spacing: -.02em; }

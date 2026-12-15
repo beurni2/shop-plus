@@ -407,11 +407,17 @@ interface FlowState {
   /** The code the REMISE ROUTE answered — the only code the real C9 can show.
    *  null until the service hands one over (post-arrival, by its design). */
   codeRemise: string | null;
-  /** The C7 ladder ran out ⇒ « Vérifier à nouveau » on the tracking. */
+  /** The C7 ladder ran out ⇒ the refresh stays offered on the tracking. */
   suiviRelance: boolean;
   /** The LAST tracking read did not reach the service. Same law as C6's
    *  `horsPortee`: it says nothing about the delivery, ever. */
   suiviHorsPortee: boolean;
+  /** REDESIGN-R4 B43/B57 — when the service last ANSWERED a tracking read
+   *  (this phone's clock). A failed read leaves it as it was: the facts on
+   *  screen keep their age, and say it. */
+  suiviLuA: number | null;
+  /** B43 — her own « Actualiser » is in flight: the button waits for it. */
+  suiviEnLecture: boolean;
   /** She tapped « C'est terminé » — the button goes away, the screen stays. */
   termineeVue: boolean;
   /** REMBOURSEMENT-1 — her refund, as the server last carried it. A ratchet
@@ -478,7 +484,7 @@ export const SUIVI_LIVRAISON_MS: readonly number[] = [2_000, 3_000, 5_000, 8_000
  * The hold added above is only safe while the reads can land. Three in a row
  * means the service is not answering for this order, and continuing would be a
  * poll every twenty seconds, for ever, on a screen with no control on it and on
- * her paid data. At three the ladder stops and « Vérifier à nouveau » returns —
+ * her paid data. At three the ladder stops and « Actualiser le suivi » waits —
  * one request, on her choice. A single read that lands resets the count.
  */
 export const SUIVI_ECHECS_AVANT_PAUSE = 3;
@@ -653,6 +659,8 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     codeRemise: null,
     suiviRelance: false,
     suiviHorsPortee: false,
+    suiviLuA: null,
+    suiviEnLecture: false,
     termineeVue: false,
     remboursement: null,
   };
@@ -1289,6 +1297,9 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     t1 = t2 = tSuivi = null;
     suiviEnAttenteDeRetour = null;
     echecsSuivi = 0;
+    // B43 — a read she asked for belongs to the generation that asked: its
+    // answer will be dropped, so its waiting button must not outlive it.
+    state.suiviEnLecture = false;
     ticker = null;
     generation += 1;
   }
@@ -1380,6 +1391,18 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       ? { voixPage: voixAvant.voice, recTimePage: `0:${String(voixAvant.vSec).padStart(2, '0')}` }
       : {}),
   });
+
+  /** REDESIGN-R4 B43 — the article on her tracking, as this flow knows it: a
+   *  re-entry's stub has no name, and then the card shows the reference alone. */
+  function produitSuivi(): { nom: string; variante?: string; photo?: string } | undefined {
+    if (m.productName === '') return undefined;
+    const photo = m.assetRefs[0];
+    return {
+      nom: m.productName,
+      ...(m.variant !== undefined ? { variante: m.variant } : {}),
+      ...(photo !== undefined && photo !== '' ? { photo } : {}),
+    };
+  }
 
   function screenHtml(): string {
     // A NAMED REFUSAL OUTRANKS EVERY SCREEN. It is not an overlay and not a
@@ -1492,9 +1515,22 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
             horsPortee: state.suiviHorsPortee,
             terminee: (state.livree || state.remboursement?.etat === 'fait' || state.remboursement?.etat === 'rien') && !state.termineeVue,
             remboursement: state.remboursement ?? undefined,
+            produit: produitSuivi(),
+            marques: state.marques,
+            luA: state.suiviLuA ?? undefined,
+            lecture: state.suiviEnLecture,
+            // B44 — the ORDER's own door figure while its door leg is owed; a
+            // package's one payment is the service's to state at the door.
+            reste: state.doorLeg === 'due' && init.suivi?.colis === undefined ? state.montants?.dueAtDelivery : undefined,
           });
         }
-        return renderC7({ step: state.step, problem: state.problem, demo });
+        return renderC7({
+          step: state.step,
+          problem: state.problem,
+          demo,
+          produit: produitSuivi(),
+          reste: state.pay !== null && q !== null ? splitFor(q, state.delivery ?? 'today', state.pay)?.dueAtDelivery : undefined,
+        });
       }
       case 'C8':
         // PAYER-TOUT-1 — a panier article's tracking has no quote, and needs
@@ -1651,6 +1687,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     state.codeRemise = null;
     state.suiviRelance = false;
     state.suiviHorsPortee = false;
+    state.suiviLuA = null;
     state.termineeVue = false;
     state.remboursement = null;
     // ═══ IS THIS PHONE'S CLOCK TRUSTWORTHY? (verifier BLOCKER 5) ═══
@@ -2078,8 +2115,10 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     if (lire === null) return;
     void lire(orderId, state.buyerRef ?? '').then((r) => {
       if (gen !== generation) return;
+      state.suiviEnLecture = false;
       state.suiviHorsPortee = r.status !== 'order';
       if (r.status === 'order') {
+        state.suiviLuA = Date.now();
         absorberMarques(r.order);
         state.doorLeg = r.order.doorLeg ?? null;
         // THE ARRIVAL FACT LANDED ⇒ her code exists on the service. Fetch it
@@ -3460,8 +3499,13 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
          * It was dead for one commit: SUIVI-VIVANT made the ladder hold and
          * deleted the only `suiviRelance = true`, so `renderC7` could not emit
          * this action and a screen whose reads all failed had no control on it
-         * at all. The run-of-refusals rule raises the flag again, which is what
-         * puts « Vérifier à nouveau » back under her thumb.
+         * at all. REDESIGN-R4 B43 offers « Actualiser le suivi » for the whole
+         * live delivery; the run-of-refusals flag keeps it in reach while
+         * another action leads.
+         *
+         * One read she asked for may cross a watch read already on the wire:
+         * that one is dropped by the generation (one extra request, never a
+         * second watch).
          *
          * It resumes at the HELD rung, not at the top: the ladder's early rungs
          * are for a parcel that has just started moving, and an order she has
@@ -3470,9 +3514,14 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
          * again rather than pausing after one more stumble.
          */
         const id = state.orderId;
-        if (id === null) return;
+        if (id === null || state.suiviEnLecture) return;
+        // REDESIGN-R4 B43 — « Actualiser le suivi » is offered for the whole
+        // live delivery now, so the watch may well be RUNNING when she taps:
+        // it is stopped first (a fresh generation), and this read carries the
+        // ladder on. One watch, never two side by side.
+        clearT();
         state.suiviRelance = false;
-        echecsSuivi = 0;
+        state.suiviEnLecture = true;
         render();
         suivreLaLivraison(id, generation, SUIVI_LIVRAISON_MS.length);
         return;
@@ -3507,6 +3556,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         state.codeRemise = null;
         state.suiviRelance = false;
         state.suiviHorsPortee = false;
+        state.suiviLuA = null;
         state.remboursement = null;
         // `problem` MUST NOT RIDE INTO HER NEXT ORDER (verifier BLOCKER,
         // 2026-08-12). Nothing else in this module ever clears it. If she
