@@ -14,6 +14,7 @@ import {
   checkoutLegOf,
   composeOrderConfirmedEvent,
   outboxBackoffMs,
+  prochainReveil,
   decideCreateOrder,
   decideDoorCharge,
   orderIdForQuote,
@@ -1050,6 +1051,106 @@ describe('a defence fault found after the provider was asked ends only the attem
       release: expect.objectContaining({ status: 'pending', reason: 'payment_failed', reservationId: 'res-faute-1', quoteId: 'quote-faute-tard' }),
       holdRelease: expect.objectContaining({ status: 'pending', reason: 'payment_failed', reservationId: 'res-faute-1', productVersionId: 'pv-faute-1' }),
       arme: true,
+    });
+  });
+});
+
+/* ═══ REVEIL-2 — a wake asked for the alarm's own instant is asked again ═══ */
+
+describe('REVEIL-2 — prochainReveil, by value', () => {
+  const debut = 1_000_000;
+  it('a wake at or before the run\'s start is lost: it is asked again just after it', () => {
+    expect(prochainReveil(debut, debut, [])).toBe(debut + 1);
+    expect(prochainReveil(debut, debut - 5, [])).toBe(debut + 1);
+    expect(prochainReveil(debut, debut, [debut + 30 * 86_400_000])).toBe(debut + 1);
+  });
+  it('no wake is ever set at or before the run\'s start, whatever the run wants', () => {
+    expect(prochainReveil(debut, null, [debut - 60_000])).toBe(debut + 1);
+    expect(prochainReveil(debut, null, [debut])).toBe(debut + 1);
+  });
+  it('otherwise unchanged: the nearest want is set unless a nearer wake is already booked', () => {
+    expect(prochainReveil(debut, null, [])).toBeUndefined();
+    expect(prochainReveil(debut, null, [debut + 9_000, debut + 2_000])).toBe(debut + 2_000);
+    expect(prochainReveil(debut, debut + 500, [debut + 2_000])).toBeUndefined();
+    expect(prochainReveil(debut, debut + 5_000, [debut + 2_000])).toBe(debut + 2_000);
+    expect(prochainReveil(debut, debut + 1, [])).toBeUndefined();
+  });
+});
+
+describe('REVEIL-2 — an attempt that ends in the alarm queues its two releases AND a wake that fires', () => {
+  const LOG = 'order-input-log';
+  const RELEASE = 'reservation-release-outbox';
+  const HOLD_RELEASE = 'stock-hold-release-outbox';
+  const { bytes } = fullPrepayQuote('quote-reveil');
+  const orderId = 'ord-quote-reveil';
+  const origin = {
+    ...originFor(orderId),
+    quoteBytes: bytes,
+    fulfillment: { productVersionId: 'pv-reveil-1', zoneTo: 'Ouagadougou', offerVersion: 'ov-reveil-1' },
+  };
+  const enAttente: OrderInput[] = [
+    { kind: 'advance', to: 'reserved', command_id: 'ord-reserved-c1', actor: origin.actor, serverTime: T, chainAdditions: { reservation_id: 'res-reveil-1' } },
+    { kind: 'advance', to: 'payment_pending', command_id: 'ord-payinit-c1', actor: origin.actor, serverTime: T, chainAdditions: { order_id: orderId, payment_attempt_id: 'att-1' } },
+  ];
+
+  /**
+   * The runtime's alarm, as far as this test leans on it (seen on workerd under
+   * Miniflare, the runtime the service runs on): inside alarm() the clock moves
+   * only on I/O; a set lands at no earlier than that clock; and when the run
+   * ends, a wake at the instant the running alarm fired for is the one that
+   * just ran — it never fires again.
+   */
+  function objet(instant: number) {
+    const lignes = new Map<string, unknown>([
+      ['order-origin', structuredClone(origin)],
+      [LOG, structuredClone(enAttente)],
+      ['attempt-reservation', { attemptId: 'att-1', reservationId: 'res-reveil-1' }],
+    ]);
+    let alarme: number | null = null;
+    const storage = {
+      get: async (k: string) => structuredClone(lignes.get(k)),
+      put: async (k: string | Record<string, unknown>, v?: unknown) => {
+        for (const [kk, vv] of Object.entries(typeof k === 'string' ? { [k]: v } : k)) lignes.set(kk, structuredClone(vv));
+      },
+      delete: async (k: string | string[]) => {
+        for (const kk of Array.isArray(k) ? k : [k]) lignes.delete(kk);
+        return true;
+      },
+      getAlarm: async () => alarme,
+      setAlarm: async (t: number) => { alarme = Math.max(t, Date.now()); },
+    };
+    const o = new OrderDO({ storage } as never, {} as never);
+    return {
+      lignes,
+      /** One alarm run at `instant`, the runtime's clock held still for all of it; the wake that will fire after it. */
+      async run(): Promise<number | null> {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(instant);
+        try {
+          await o.alarm();
+        } finally {
+          vi.useRealTimers();
+        }
+        return alarme !== null && alarme <= instant ? null : alarme;
+      },
+    };
+  }
+
+  it('past the usual time, with no tick of the clock in the run: ended, both releases queued, and the next wake comes after this run', async () => {
+    const instant = Date.parse(T) + 60 * 60_000;
+    const o = objet(instant);
+    const suivant = await o.run();
+    const log = o.lignes.get(LOG) as OrderInput[];
+    expect({
+      fin: log.slice(enAttente.length).map((x) => (x as { reason?: string }).reason),
+      release: (o.lignes.get(RELEASE) as { status?: string } | undefined)?.status,
+      holdRelease: (o.lignes.get(HOLD_RELEASE) as { status?: string; reservationId?: string } | undefined),
+      reveilApres: suivant !== null && suivant > instant,
+    }).toEqual({
+      fin: ['webhook_never_arrived'],
+      release: 'pending',
+      holdRelease: expect.objectContaining({ status: 'pending', reservationId: 'res-reveil-1', attempts: 0 }),
+      reveilApres: true,
     });
   });
 });
