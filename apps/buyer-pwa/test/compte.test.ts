@@ -416,6 +416,9 @@ describe('COMPTE-CLIENTE-2 — the screens', () => {
     expect(raisons).toContain('Retrouvez vos commandes');
     expect(raisons).toContain('Gardez vos articles');
     expect(raisons).toContain('Compte facultatif');
+    // The reasons sit inside their card, as on the doors: never the card's class on the list itself.
+    expect(html).toContain('<div class="porte-atouts" data-role="compte-invitation-raisons"><ul class="porte-atouts-liste">');
+    expect(html).not.toMatch(/class="[^"]*porte-atouts-liste[^"]*porte-atouts"/);
     expect([...html.matchAll(/class="primary-action"[^>]*data-action="([^"]+)"/g)].map((m) => m[1])).toEqual(['compte-vers-inscription']);
     expect(html).toContain('data-action="compte-vers-connexion"');
     expect(html).toContain('data-action="compte-boutique"');
