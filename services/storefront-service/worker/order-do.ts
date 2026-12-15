@@ -41,6 +41,7 @@ import {
   parseStoredQuote,
   composeOrderConfirmedEvent,
   outboxBackoffMs,
+  prochainReveil,
   rebuildOrderSpine,
   toBuyerOrderView,
   type ChargeFault,
@@ -3969,6 +3970,8 @@ export class OrderDO {
    * in an alarm handler would burn the alarm without rescheduling it.
    */
   async alarm(): Promise<void> {
+    // REVEIL-2 — this run's start: a wake asked at or before it is lost (`prochainReveil`).
+    const debut = Date.now();
     // SE-LIVE-2a — TWO destinations, ONE alarm, INDEPENDENT STATE. Each wire
     // keeps its own status and attempt count, so one being down never marks
     // the other delivered, undelivered, or re-sends it. The alarm re-arms
@@ -4042,7 +4045,10 @@ export class OrderDO {
     // and her details' erase. The nearest
     // wins; the others are re-derived when the alarm fires (setAlarm
     // overwrites, it never merges). REVEIL-1 — a wake a request booked while
-    // this run was going is kept when it is nearer than ours.
+    // this run was going is kept when it is nearer than ours. REVEIL-2 — a
+    // wake asked for this run's own instant (an ending's releases, queued just
+    // above) is folded into the alarm now running and never fires: it is
+    // asked again, just after this run began.
     const wants: number[] = [];
     if (stillPending > 0) wants.push(Date.now() + outboxBackoffMs(stillPending));
     if (stuckDueAt !== undefined) wants.push(stuckDueAt);
@@ -4050,11 +4056,9 @@ export class OrderDO {
     if (refundDueAt !== undefined) wants.push(refundDueAt);
     if (chargeDueAt !== undefined) wants.push(chargeDueAt);
     if (adresseDueAt !== undefined) wants.push(adresseDueAt);
-    if (wants.length > 0) {
-      const due = Math.min(...wants);
-      const existing = await this.state.storage.getAlarm().catch(() => null);
-      if (existing === null || existing > due) await this.state.storage.setAlarm(due);
-    }
+    const existing = await this.state.storage.getAlarm().catch(() => null);
+    const reveil = prochainReveil(debut, existing, wants);
+    if (reveil !== undefined) await this.state.storage.setAlarm(reveil);
   }
 
   /**

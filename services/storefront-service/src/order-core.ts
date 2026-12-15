@@ -1070,3 +1070,25 @@ export function composeOrderConfirmedEvent(
 export function outboxBackoffMs(attempts: number): number {
   return Math.min(60_000 * 2 ** Math.min(attempts, 10), 3_600_000);
 }
+
+/**
+ * REVEIL-2 — THE ORDER'S NEXT WAKE, CHOSEN AT THE END OF AN ALARM RUN. PURE so
+ * the runtime rule it answers is an assertion.
+ *
+ * A row queued while a run goes (an ending's two releases above all) asks the
+ * alarm for `Date.now()`. Inside the alarm the runtime's clock moves only on
+ * I/O, so that instant can be the very one the running alarm was set for; the
+ * runtime then takes the new wake for the one already running, and it never
+ * fires. So a wake at or before the run's start is taken as lost and asked
+ * again just after it, and no wake is ever set at or before that start.
+ *
+ * `debut` is `Date.now()` when the run began (never earlier than its alarm),
+ * `existing` what `getAlarm()` reads at the end of the run, `wants` the run's
+ * own due times. Returns the instant to set, or undefined to keep `existing`.
+ */
+export function prochainReveil(debut: number, existing: number | null, wants: readonly number[]): number | undefined {
+  if (existing !== null && existing <= debut) return debut + 1;
+  if (wants.length === 0) return undefined;
+  const due = Math.max(Math.min(...wants), debut + 1);
+  return existing === null || existing > due ? due : undefined;
+}
