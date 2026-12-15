@@ -85,6 +85,9 @@ describe('B09 — the photos', () => {
 
   it('let a sideways swipe reach the gallery, and keep 48px controls', () => {
     expect(CLIENTE_STYLES).toMatch(/\.cl-galerie-scene \{[^}]*touch-action: pan-y pinch-zoom;/);
+    // a mouse swipe must not select the photo: the next swipe would drag the
+    // selection, the browser cancels the pointer, and the page does not turn
+    expect(CLIENTE_STYLES).toMatch(/\.cl-galerie-scene \{[^}]*-webkit-user-select: none; user-select: none;/);
     expect(CLIENTE_STYLES).toMatch(/\.cl-galerie-fermer \{\s*min-height: 48px;/);
     expect(CLIENTE_STYLES).toMatch(/\.cl-galerie-nav \{\s*min-height: 48px;/);
     expect(CLIENTE_STYLES).toMatch(/\.cl-voix-play \{\s*width: 48px; height: 48px;/);

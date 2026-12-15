@@ -982,8 +982,14 @@ export const CLIENTE_STYLES = `
   }
   /* REDESIGN-R4 B09 — a sideways swipe belongs to the gallery (next / previous
      photo), so the browser keeps only vertical pan and pinch here; otherwise it
-     would claim the gesture and cancel the pointer before it ends. */
-  .cl-galerie-scene { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; touch-action: pan-y pinch-zoom; }
+     would claim the gesture and cancel the pointer before it ends. Nothing in
+     the scene can be selected either: a swipe made with a mouse selected the
+     photo, and the next swipe then DRAGGED that selection, which cancels the
+     pointer — the page did not turn. */
+  .cl-galerie-scene {
+    flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0;
+    touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none;
+  }
   .cl-galerie-img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
   .cl-galerie-bas {
     display: flex; align-items: center; justify-content: space-between;
