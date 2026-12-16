@@ -105,6 +105,17 @@ test.describe('B03 — the compact row under her header', () => {
     const errors = await ouvrir(page);
     let lectures = 0;
     page.on('request', (r) => { if (r.url().includes('/api/s/')) lectures += 1; });
+    // Her boutique rises in (0.32 s). A chip still moving makes the test driver
+    // retry its tap with its own scroll to the chip, which moves her place before
+    // she taps; a person taps a page that has settled, so the walk waits for it.
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+          .map((a) => a.finished.catch(() => undefined)),
+      ),
+    );
     await page.evaluate(() => window.scrollTo(0, 260));
     const y = await page.evaluate(() => window.scrollY);
     expect(y, 'the page is long enough to scroll').toBeGreaterThan(100);
