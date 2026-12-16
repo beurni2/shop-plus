@@ -133,12 +133,13 @@ export const VITRINE_STYLES = `
   .vt-avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: inherit; }
   .vt-namerow {
     display: flex; align-items: center; gap: 8px;
-    margin-top: 12px;
+    margin: 12px 0 0;
     /* Round 4, founder order (« make the headers the same ») — the mockup sets the
        shop NAME in a serif. The ONE vitrine departure from the family typeface,
        system-stack so nothing is downloaded on a patchy connection. */
     font-family: Georgia, 'Times New Roman', serif;
     font-size: 28px; font-weight: 700; letter-spacing: -0.2px; line-height: 1.08;
+    color: inherit; text-transform: none;
   }
   .vt-rosette {
     width: 20px; height: 20px; border-radius: 99px; flex: none;

@@ -43,11 +43,24 @@ describe('PAYER-TOUT-1 — the panier on the checkout', () => {
       repereRecap: 'près du marché',
       delivery: 'today',
       ligneUnique: true,
-      panier: { lignes: [{ nom: 'Robe bogolan', produitFcfa: 11_500 }, { nom: 'Sac en cuir', produitFcfa: 25_000 }] },
+      // PIN EVOLVED (R4-SUITE): the count is the service's, given here.
+      panier: { lignes: [{ nom: 'Robe bogolan', produitFcfa: 11_500 }, { nom: 'Sac en cuir', produitFcfa: 25_000 }], livraisons: 2 },
     });
     expect(html).toContain('data-role="panier-recap"');
     expect(texte(html)).toContain('2 livraisons par Séra');
     expect(texte(html)).toMatch(/2[\s  ]500/);
+  });
+
+  it('R4-SUITE — C4 never guesses the number of deliveries from the number of articles: no count from the service, no number', () => {
+    const html = renderC4(Q, {
+      zone: 'Gounghin',
+      repereRecap: 'près du marché',
+      delivery: 'today',
+      ligneUnique: true,
+      panier: { lignes: [{ nom: 'Robe bogolan', produitFcfa: 11_500 }, { nom: 'Sac en cuir', produitFcfa: 25_000 }] },
+    });
+    expect(texte(html)).toContain('Livraison par Séra');
+    expect(texte(html)).not.toMatch(/\d+ livraisons? par Séra/);
   });
 
   it('C6 confirmed lists each article\'s own order with its own « Suivre » (only the order id rides the button)', () => {

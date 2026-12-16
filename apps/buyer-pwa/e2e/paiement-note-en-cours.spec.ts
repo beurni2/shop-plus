@@ -3,14 +3,15 @@ import { commeInvitee } from './invitee';
 import { ouvrirPont, type Pont, type Registre } from './pont-worker';
 
 /**
- * ═══ HER PAYMENT IS ON ITS WAY, AND SHE RECORDS HER NOTE AGAIN ═══
+ * ═══ HER PAYMENT IS ON ITS WAY: NO WAY BACK, ONE ORDER, ONE CHARGE ═══
  *
  * She pays. The provider takes the charge, and its answer never reaches her
- * phone. She goes back to her delivery details, records her voice note again
- * and taps « Continuer », then « Payer ». Her first order may still be paid,
- * so no second order is made: the same price, the same order, the note it
- * already holds. One order, one charge — and when the provider confirms it,
- * she is paid once and her reseller sees one sale.
+ * phone. She used to be able to go back, record her voice note again and
+ * pay again; the R4-SUITE pass closed that road (it could make a second order
+ * beside the first). Now the screen offers no way back while the payment is
+ * on its way, and the lost answer's card asks about that same order. One
+ * order, one charge — and when the provider confirms it, she
+ * is paid once and her reseller sees one sale.
  *
  * The same when her phone reads her price as run out meanwhile: a price that
  * ran out never makes a new order while a charge was sent on it. And the same
@@ -112,17 +113,21 @@ async function marcher(
   await expect.poll(async () => (await pont.registre(premiere)).state, { timeout: 15_000 }).toBe('payment_pending');
   await avant(avancer);
 
-  // She goes back while it is on its way, and records her note again (Q1: the tree survives each tap).
-  await page.locator('[data-screen="C5"] [data-action="retour-c4"]').click();
-  await page.locator('[data-screen="C4"]').waitFor();
-  await page.locator('[data-screen="C4"] [data-action="retour-c3"]').first().click();
-  await page.locator('[data-screen="C3"]').waitFor();
-  await enregistrer(page, 'voix-refaire');
+  // PIN EVOLVED (R4-SUITE): she used to go back here, record her note again
+  // and pay, and this walk proved no second order came of it. That road is
+  // gone — it was the double-order road — so the walk now proves there is no
+  // way back while her payment is on its way, and that its answer, when it
+  // comes, is the one she lands on.
+  // PIN EVOLVED (R4-SUITE): until the service answers, the page says « envoi ».
+  await expect(page.locator('[data-screen="C5"][data-etat="envoi"]')).toBeVisible();
+  await expect(page.locator('[data-action="retour-c4"]'), 'no way back while her payment is on its way').toHaveCount(0);
   retenir = false;
   pont.relacher();
-
-  // Q2/Q4: « Continuer » and « Payer » are wired, and she reaches her order.
-  await payerMaintenant(page);
+  // The held answer never reaches her phone: the page says so, and its one
+  // button asks the service about THIS order (the same command), never a new one.
+  await page.locator('[data-screen="ENVOI-COUPE"]').waitFor({ timeout: 25_000 });
+  await expect(page.locator('[data-action="retour-c4"]'), 'still no way back').toHaveCount(0);
+  await page.locator('[data-action="verifier-commande"]').click();
   await page.locator('[data-screen="C6"]').waitFor({ timeout: 25_000 });
 
   // The ledger: every order she asked for is the first one, and it was charged once.
@@ -142,18 +147,18 @@ async function marcher(
   expect(erreurs).toEqual([]);
 }
 
-test('her payment is on its way when she records her note again: « Continuer » keeps her one order — one order, one charge', async ({ page }) => {
+test('her payment is on its way: no way back, and its own answer is the one she lands on — one order, one charge', async ({ page }) => {
   test.setTimeout(240_000);
   await marcher(page, async () => undefined);
 });
 
-test('the same when her phone reads the price as run out meanwhile: a price that ran out never makes a second order while a charge was sent on it', async ({ page }) => {
+test('the same when her phone reads the price as run out meanwhile: still no way back, still one order', async ({ page }) => {
   test.setTimeout(240_000);
   // Her phone's clock moves past the price's end (15 minutes) while the charge is on its way.
   await marcher(page, (avancer) => avancer(16 * 60_000));
 });
 
-test('the same when it is her retry that is on its way: her order reads « waiting », so « Continuer » keeps it', async ({ page }) => {
+test('the same when it is her retry that is on its way: no way back, one order, one charge', async ({ page }) => {
   test.setTimeout(240_000);
   await marcher(page, async () => undefined, true);
 });

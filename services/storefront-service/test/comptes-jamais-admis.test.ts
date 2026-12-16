@@ -131,11 +131,15 @@ describe('the erase sweep — fifty at a time, only a still-pending account whos
     const { m, livre } = memoire();
     const dus = ids(1000, 60);
     for (const [i, id] of dus.entries()) await planter(m, id, { effaceApres: passe(i) });
-    await inscrire(livre);
-    expect(dus.filter((id) => m.has(`account:${id}`))).toEqual(dus.slice(50));
-    for (const id of dus.slice(0, 50)) expect(restes(m, id), id).toEqual([]);
-    await inscrire(livre);
-    for (const id of dus) expect(restes(m, id), id).toEqual([]);
+    // A freed id can be drawn again (one in 10 000 per id), so a sign-up here
+    // may take one of theirs: what is left under it is HERS, not theirs.
+    const plantee = (id: string): boolean => (m.get(`account:${id}`) as { name?: string } | undefined)?.name === 'Plantée';
+    const premiere = await inscrire(livre);
+    expect(dus.filter(plantee)).toEqual(dus.slice(50));
+    for (const id of dus.slice(0, 50).filter((id) => id !== premiere)) expect(restes(m, id), id).toEqual([]);
+    const seconde = await inscrire(livre);
+    expect(dus.filter(plantee)).toEqual([]);
+    for (const id of dus.filter((id) => id !== premiere && id !== seconde)) expect(restes(m, id), id).toEqual([]);
     expect(dus.every((id) => [...m.keys()].some((k) => k.startsWith(`audit:${id}:`))), 'every history row stays').toBe(true);
   });
 

@@ -64,7 +64,7 @@ import type { LectureBoutique } from './compte/ecrans';
 import { observerPanier } from './vitrine/panier';
 import { observerFavoris } from './vitrine/favorites';
 import { vignette } from './vitrine/render';
-import { sessionActive } from './compte/garde';
+import { COMMANDES_OUBLIEES, sessionActive } from './compte/garde';
 import { icon } from './icons';
 import { iconBag } from './vitrine/icons';
 import type { StorefrontProfilePort } from './vitrine/profile';
@@ -797,6 +797,28 @@ if (app) {
     // the boutique. Every run clears what the road mounted before — never the
     // « Ma commande » band, which the shell prepends beside it and which is her
     // way back to a live order (verifier, LIEN-HORS-LIGNE-1).
+    // R4-SUITE — a product link that lands on her boutique (its `?pid=` lost,
+    // a panier no longer one, a paused shop) carries « Mon compte » in her
+    // row, as the boutique link does; no doors, they belong to that link.
+    const versBoutique = (): void => {
+      if (comptePortOffre === undefined) {
+        mountVitrine(app as HTMLElement, signedSlug);
+        return;
+      }
+      monterEntreeCompte(app as HTMLElement, {
+        port: comptePortOffre,
+        local: localStorageOrUndefined(),
+        onglet: sessionStorageOrUndefined(),
+        portes: false,
+        monterBoutique: (compte) => mountVitrine(app as HTMLElement, signedSlug, { compte }),
+        quitterSuivi: () => {
+          arreterCliente?.();
+          arreterCliente = null;
+        },
+        ouvrirSuivi: suiviDepuisCompte,
+        ...comptePlus,
+      });
+    };
     const monterOffre = async (): Promise<void> => {
     for (const enfant of Array.from(app.children)) {
       const role = enfant.getAttribute('data-role');
@@ -809,7 +831,7 @@ if (app) {
     // the same arrival, recorded by the mount — never her first article
     // dressed as the one she shared. The harness keeps its first-article entry.
     if (isRealPath && (pidParam === null || pidParam === '') && panierParam === null) {
-      mountVitrine(app as HTMLElement, signedSlug);
+      versBoutique();
       return;
     }
     // The article(s) this link names, asked of the service so it describes
@@ -830,7 +852,7 @@ if (app) {
         // on the SAME designed pause card the `/v/` road draws (the mount
         // resolves and reads the pause itself, exactly as the not-found road
         // below re-resolves). No offer, no price: she cannot sell.
-        mountVitrine(app as HTMLElement, signedSlug);
+        versBoutique();
         return;
       }
       if (!(e instanceof VitrineOffline)) throw e;
@@ -908,7 +930,7 @@ if (app) {
         // The ten-article bound is the LINK's: the read now asks at most ten, so a
         // longer link would otherwise pay its first ten in silence (verifier N4).
         if (produits.length < 2 || pids.length > 10) {
-          mountVitrine(app as HTMLElement, signedSlug);
+          versBoutique();
           return;
         }
         const main = document.createElement('main');
@@ -1139,6 +1161,11 @@ if (app) {
       }
     }
     };
+    // COMMANDES-DU-COMPTE-1 — the order this page was following left the
+    // phone with her session: the product page starts again, fresh.
+    window.addEventListener(COMMANDES_OUBLIEES, (e) => {
+      if ((e as CustomEvent<{ parcours?: boolean }>).detail?.parcours === true) void monterOffre();
+    });
     void monterOffre();
   } else if (clienteDemo && (CLIENTE_ECRANS as readonly string[]).includes(clienteDemo)) {
     // The PWA CLIENTE harness — every C1–C9 screen/state × the four habillages,
@@ -1326,11 +1353,22 @@ if (app) {
           return lecture.resolve(slug);
         },
       };
+      // R4-SUITE — a dead or paused shop says so first, never behind the
+      // doors: the doors wait for the read (bounded), under the boutique's
+      // own waiting frame. A read that cannot land still opens them.
+      monterAttenteVitrine(app as HTMLElement);
       monterEntreeCompte(app as HTMLElement, {
         port: comptePort,
         local: localStorageOrUndefined(),
         onglet: sessionStorageOrUndefined(),
+        portes: premiere.then((r) => r !== undefined, (e: unknown) => !(e instanceof VitrinePause)),
         monterBoutique: (compte) => monterBoutique(portPartage, compte),
+        // R4-SUITE — an order's tracking opened from « Mes
+        // commandes » stops reading once Back brings her boutique again.
+        quitterSuivi: () => {
+          arreterCliente?.();
+          arreterCliente = null;
+        },
         boutique: premiere.then((r) => {
           if (r === undefined) return undefined;
           const sf = r.storefront;
@@ -1472,6 +1510,19 @@ if (app) {
     app.prepend(btn);
   };
   poserBande();
+  // COMMANDES-DU-COMPTE-1 — signing out took her signed-in orders off this
+  // phone: the bands of this visit stop offering them at once.
+  window.addEventListener(COMMANDES_OUBLIEES, () => {
+    const restent = new Set(commandesGardees(garde).map((c) => c.orderId));
+    for (const id of [...commandesPayees.keys()]) if (!restent.has(id)) commandesPayees.delete(id);
+    const paniersRestants = new Map(paniersPayes(garde).map((p) => [p.groupId, p]));
+    for (const id of [...paniersPayesVus.keys()]) {
+      const reste = paniersRestants.get(id);
+      if (reste === undefined) paniersPayesVus.delete(id);
+      else paniersPayesVus.set(id, { ...reste, payee: true });
+    }
+    poserBande();
+  });
   for (const gardeeSure of commandesConnues) {
     if (gardeeSure.payee === true) continue;
     void resolveQuotePort().orderState(gardeeSure.orderId, gardeeSure.buyerRef).then((r) => {

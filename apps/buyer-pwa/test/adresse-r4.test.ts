@@ -292,8 +292,10 @@ describe('REDESIGN-R4 B29-B35 — the address page, its sheets, and the delivery
   it('B29 — the page asks with labels and its own actions: « Vérifier la livraison », then « Vérifier le paiement »', async () => {
     const script: Script = { state: 'payment_pending', creates: [] };
     const { c } = monter(script);
-    expect(c.innerHTML).toContain('<div class="cl-steptitle">Où vous livrer ?</div>');
-    expect(c.innerHTML).toContain('data-action="continuer-c3" disabled>Vérifier la livraison</button>');
+    // PIN EVOLVED (R4-SUITE): the step title is now the page's one h1 (was a div).
+    expect(c.innerHTML).toContain('<h1 class="cl-steptitle">Où vous livrer ?</h1>');
+    // PIN EVOLVED (R4-SUITE): the grey button still takes the tap (aria-disabled, not disabled), so it can say what is missing.
+    expect(c.innerHTML).toContain('data-action="continuer-c3" aria-disabled="true">Vérifier la livraison</button>');
     presser(c, 'quartier-ouvrir');
     presser(c, 'zone', { 'data-zone': 'Gounghin' });
     presser(c, 'quartier-confirmer');
@@ -301,8 +303,39 @@ describe('REDESIGN-R4 B29-B35 — the address page, its sheets, and the delivery
     taper(c, 'phone', PHONE);
     presser(c, 'continuer-c3');
     await souffler();
-    expect(c.innerHTML).toContain('<div class="cl-steptitle">Votre livraison</div>');
+    expect(c.innerHTML).toContain('<h1 class="cl-steptitle">Votre livraison</h1>');
     expect(c.innerHTML).toContain('data-action="continuer-c4">Vérifier le paiement</button>');
+  });
+
+  it('R4-SUITE — « Vérifier la livraison » on an unfinished page names the first thing missing, in page order (quartier, then repère or note, then numéro), and asks nothing of the service', async () => {
+    const script: Script = { state: 'payment_pending', creates: [] };
+    const { c } = monter(script);
+    const manque = (): string => /data-role="c3-manque"[^>]*>([^<]*)</.exec(c.innerHTML)?.[1] ?? '';
+    presser(c, 'continuer-c3');
+    await souffler();
+    expect(c.innerHTML).toContain('data-screen="C3"');
+    expect(manque()).toBe('Choisissez d’abord votre quartier.');
+    expect(c.innerHTML).toContain('aria-describedby="cl-c3-quartier-aide cl-c3-manque"');
+
+    presser(c, 'quartier-ouvrir');
+    presser(c, 'zone', { 'data-zone': 'Gounghin' });
+    presser(c, 'quartier-confirmer');
+    expect(c.innerHTML, 'given, the line about it goes').not.toContain('data-role="c3-manque"');
+
+    presser(c, 'continuer-c3');
+    expect(manque()).toBe('Écrivez un repère, ou laissez une note vocale.');
+    expect(c.innerHTML).toContain('data-role="repere" aria-describedby="cl-c3-repere-aide cl-c3-manque" aria-invalid="true"');
+
+    taper(c, 'repere', REPERE);
+    presser(c, 'continuer-c3');
+    expect(manque()).toBe('Écrivez votre numéro de 8 chiffres.');
+    expect(c.innerHTML).toContain('aria-invalid="true" type="tel"');
+
+    taper(c, 'phone', PHONE);
+    presser(c, 'continuer-c3');
+    await souffler();
+    expect(c.innerHTML).toContain('data-screen="C4"');
+    expect(script.creates, 'nothing was ordered on the way').toEqual([]);
   });
 
   it('B30 — a pressed chip is only a candidate: « Annuler » keeps the page as it was; « Confirmer ce quartier » makes it hers, and that is the quartier the order carries', async () => {

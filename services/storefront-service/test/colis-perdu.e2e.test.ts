@@ -7,6 +7,7 @@ import { MockPaymentProvider } from '@shop-plus/commerce-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OPS_SECRET, seance, boutiqueDe } from './seance';
 import { composeSandboxRefund } from '../../../scripts/sandbox-payment-confirm.mjs';
+import { arriveeALaPorte } from './arrivee';
 
 /**
  * ═══ A PARCEL LOST ON THE ROAD REFUNDS THE BUYER IN FULL ═══
@@ -428,6 +429,7 @@ describe('a parcel Séra declares lost on the road', () => {
     const D = payes.get(orderId)!;
     expect(D).toBe(fraisDe(orderId));
     // At her door the provider was asked for the product; the parcel is lost before it answers.
+    await arriveeALaPorte(mf, orderId);
     const porte = await post(`/checkout/order/${encodeURIComponent(orderId)}/door-charge`, { holderRef: 'holder-0008', commandId: 'cmd-door-0008' });
     expect(porte.status, porte.text).toBe(200);
     const BM = ((await doDe(orderId, '/entry/gains'))['split'] as { productSubtotal: number }).productSubtotal;

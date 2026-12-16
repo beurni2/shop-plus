@@ -535,8 +535,19 @@ function backBtn(action: string): string {
   return `<button class="cl-round-btn" data-action="${action}" aria-label="${t('cl.chrome.retour')}">${iconBack(17)}</button>`;
 }
 
+// R4-SUITE — each page's title is its one main heading (h1).
 function stepHead(action: string, title: string, titreId?: string): string {
-  return `<div class="cl-stephead">${backBtn(action)}<div class="cl-steptitle"${titreId !== undefined ? ` id="${titreId}"` : ''}>${title}</div></div>`;
+  return `<div class="cl-stephead">${backBtn(action)}<h1 class="cl-steptitle"${titreId !== undefined ? ` id="${titreId}"` : ''}>${title}</h1></div>`;
+}
+
+/**
+ * R4-SUITE — the step's title with NO way back: while her request
+ * is on its way (the hold, then the order), stepping back opened the other
+ * mode and a second order beside the first. She leaves this screen only on
+ * the service's answer.
+ */
+function stepHeadSansRetour(title: string): string {
+  return `<div class="cl-stephead"><h1 class="cl-steptitle">${title}</h1></div>`;
 }
 
 /**
@@ -561,9 +572,13 @@ export function renderOffline(): string {
 }
 
 export function renderSkeleton(): string {
+  // R4-SUITE — the price is asked after her address: the placeholder has the
+  // shape of a step (title, two cards, the button), never the product page,
+  // and says out loud what is happening.
   return [
-    '<div class="cl-skel" data-screen="squelette">',
-    '<div class="cl-skel-title"></div><div class="cl-skel-photo"></div><div class="cl-skel-name"></div><div class="cl-skel-band"></div><div class="cl-skel-cta"></div>',
+    '<div class="cl-skel" data-screen="squelette" role="status" aria-busy="true">',
+    `<p class="cl-skel-mot">${t('cl.squelette.prix')}</p>`,
+    '<div class="cl-skel-title" aria-hidden="true"></div><div class="cl-skel-carte" aria-hidden="true"></div><div class="cl-skel-carte" aria-hidden="true"></div><div class="cl-skel-cta" aria-hidden="true"></div>',
     '</div>',
   ].join('');
 }
@@ -724,9 +739,13 @@ export function renderC1(m: ClienteProduit, o: { epuise: boolean; sansVoix: bool
     `<div class="cl-verirow">${m.verifiee === true ? `<span class="cl-veri"><span class="cl-veri-txt">${t('cl.c1.vendeuse_verifiee')}</span><span class="cl-veri-check">${iconCheck(13, 2.6)}</span></span>` : ''}<button class="cl-voir" data-action="voir-boutique" data-slug="${esc(m.slug)}">${t('cl.c1.voir_boutique')}</button></div></div>`,
     `<button class="cl-shield" data-action="ouvrir-protections" aria-label="${t('cl.protections.titre')}">${iconShieldCheck(18, 1.9)}</button>`,
     '</div>',
+    // On a laptop the photo stands on the left and the purchase facts beside it
+    // (pack ch. 3); on a phone the two blocks simply follow each other.
+    '<div class="cl-c1-media">',
     photoFrame(m, out, o.diapo ?? 0),
     `<div class="cl-caption-row">${hero(m) !== undefined ? `<span>${t('cl.c1.photo_reelle')}</span>` : '<span></span>'}<span class="cl-vendu">${tf('cl.c1.vendu_par', { boutique: esc(m.shopName) })}</span></div>`,
-    `<div class="cl-prodtitle">${esc(m.productName)}</div>`,
+    '</div><div class="cl-c1-faits">',
+    `<h1 class="cl-prodtitle">${esc(m.productName)}</h1>`,
     `<div class="cl-chiprow">${m.variant ? `<span class="cl-variant">${esc(m.variant)}</span>` : ''}<span class="cl-prod-zone">${esc(m.zone)}</span></div>`,
     // REDESIGN-R4 B08 content order: the photo, the price and what it does
     // not include, THEN her voice note, then the delivery and protection rows.
@@ -752,7 +771,7 @@ export function renderC1(m: ClienteProduit, o: { epuise: boolean; sansVoix: bool
         `<button class="cl-conf-relance cl-c1-actualiser" data-action="actualiser-offre">${t('cl.c1.actualiser')}</button>`
       : `<button class="cl-cta cl-cta-c1" data-action="commander">${t('cl.c1.commander')}</button>`,
     `<div class="cl-footnote">${t('cl.chrome.numero_prive')}</div>`,
-    '</div>',
+    '</div></div>',
   ].join('');
 }
 
@@ -762,6 +781,22 @@ export function renderC1(m: ClienteProduit, o: { epuise: boolean; sansVoix: bool
  *  capture under way, the map asking her to confirm (GEO-ACHAT-2), the kept
  *  pin (with its way out), and the honest refusal that gates nothing. */
 export type GeoEtat = 'repos' | 'encours' | 'carte' | 'faite' | 'refus';
+
+/** The three things « Vérifier la livraison » waits for, in page order. */
+export type ManqueC3 = 'quartier' | 'repere' | 'numero';
+
+const MANQUE_C3: Record<ManqueC3, string> = {
+  quartier: t('cl.c3.manque_quartier'),
+  repere: t('cl.c3.manque_repere'),
+  numero: t('cl.c3.manque_numero'),
+};
+/** The line under a field that is still missing — what it needs, in her words. */
+function ligneManque(s: { readonly manque?: ManqueC3 | undefined }, champ: ManqueC3): string {
+  return s.manque === champ ? `<div class="cl-champ-erreur" id="cl-c3-manque" data-role="c3-manque" role="alert">${MANQUE_C3[champ]}</div>` : '';
+}
+/** The field's description ids, with the missing line's when it stands. */
+const decritPar = (s: { readonly manque?: ManqueC3 | undefined }, champ: ManqueC3, aide: string): string =>
+  s.manque === champ ? `${aide} cl-c3-manque` : aide;
 
 export interface C3State {
   readonly zone: string | null;
@@ -783,6 +818,8 @@ export interface C3State {
    *  geo === 'carte'; never the kept pin, never persisted. */
   readonly carte: { readonly lat: number; readonly lng: number } | null;
   readonly canContinue: boolean;
+  /** « Vérifier la livraison » was tapped too early: the first field still missing. */
+  readonly manque?: ManqueC3 | undefined;
   /** REDESIGN-R4 B31 — what the PAGE shows of her voice note. The recorder
    *  itself lives in its sheet (`voice`/`recTime` above); while that sheet
    *  stands, the page keeps showing what she had before opening it, because
@@ -1078,7 +1115,7 @@ function renderAdresseChamps(s: C3State): string {
         '</div>',
       ].join('')
     : [
-        `<button class="cl-field cl-field-choix" id="cl-c3-quartier" data-action="quartier-ouvrir" aria-haspopup="dialog" aria-describedby="cl-c3-quartier-aide">`,
+        `<button class="cl-field cl-field-choix" id="cl-c3-quartier" data-action="quartier-ouvrir" aria-haspopup="dialog" aria-describedby="${decritPar(s, 'quartier', 'cl-c3-quartier-aide')}">`,
         `<span class="cl-field-choix-txt">${t('cl.c3.quartier_choisir')}</span>`,
         `<span class="cl-ligne-chev">${iconChevron(16)}</span>`,
         '</button>',
@@ -1088,9 +1125,11 @@ function renderAdresseChamps(s: C3State): string {
     quartier,
     // The helper explains the empty field; a chosen quartier needs none.
     choisi ? '' : `<div class="cl-champ-aide" id="cl-c3-quartier-aide">${t('cl.c3.quartier_aide')}</div>`,
+    ligneManque(s, 'quartier'),
     `<label class="cl-champ-label" for="cl-c3-repere">${t('cl.c3.repere')}</label>`,
-    `<input class="cl-field" id="cl-c3-repere" data-role="repere" aria-describedby="cl-c3-repere-aide" value="${esc(s.repere)}" placeholder="${t('cl.c3.repere_exemple')}">`,
+    `<input class="cl-field" id="cl-c3-repere" data-role="repere" aria-describedby="${decritPar(s, 'repere', 'cl-c3-repere-aide')}"${s.manque === 'repere' ? ' aria-invalid="true"' : ''} value="${esc(s.repere)}" placeholder="${t('cl.c3.repere_exemple')}">`,
     `<div class="cl-champ-aide" id="cl-c3-repere-aide">${t('cl.c3.repere_aide')}</div>`,
+    ligneManque(s, 'repere'),
   ].join('');
 }
 
@@ -1114,10 +1153,13 @@ export function renderC3(s: C3State): string {
      * keeps every « Votre numéro reste privé » in this app a true sentence.
      */
     `<label class="cl-champ-label" for="cl-c3-tel">${t('cl.c3.numero')}</label>`,
-    `<input class="cl-field" id="cl-c3-tel" data-role="phone" aria-describedby="cl-c3-tel-aide" type="tel" inputmode="tel" autocomplete="tel" value="${esc(s.phone)}" placeholder="${t('cl.c3.numero_exemple')}">`,
+    `<input class="cl-field" id="cl-c3-tel" data-role="phone" aria-describedby="${decritPar(s, 'numero', 'cl-c3-tel-aide')}"${s.manque === 'numero' ? ' aria-invalid="true"' : ''} type="tel" inputmode="tel" autocomplete="tel" value="${esc(s.phone)}" placeholder="${t('cl.c3.numero_exemple')}">`,
     `<div class="cl-champ-aide" id="cl-c3-tel-aide">${t('cl.c3.numero_aide')}</div>`,
+    ligneManque(s, 'numero'),
     `<div class="cl-privline">${iconLock(14)}${t('cl.c3.relais')}</div>`,
-    `<button class="cl-cta cl-cta-c3${s.canContinue ? '' : ' cl-cta-off'}" data-action="continuer-c3"${s.canContinue ? '' : ' disabled'}>${t('cl.c3.verifier_livraison')}</button>`,
+    // R4-SUITE — grey, never dead: `aria-disabled` keeps the tap, and the tap
+    // names the first field still missing.
+    `<button class="cl-cta cl-cta-c3${s.canContinue ? '' : ' cl-cta-off'}" data-action="continuer-c3"${s.canContinue ? '' : ' aria-disabled="true"'}>${t('cl.c3.verifier_livraison')}</button>`,
     // GEO-CARTE-PRO — the carte face is NOT rendered here: `.cl-screen`'s
     // entry animation animates a transform, which would capture the face's
     // position:fixed and pin it to the scrolled screen box (driven red on
@@ -1165,7 +1207,7 @@ export interface C4State {
    */
   readonly panier?: {
     readonly lignes: readonly { readonly nom: string; readonly produitFcfa: number }[];
-    /** COLIS-FOURNISSEUR-1 — the deliveries the SERVICE counted (one per package). Absent ⇒ one per article. */
+    /** COLIS-FOURNISSEUR-1 — the deliveries the SERVICE counted (one per package). Absent ⇒ no number is named. */
     readonly livraisons?: number | undefined;
   } | undefined;
   /**
@@ -1177,8 +1219,7 @@ export interface C4State {
 }
 
 /** COLIS-FOURNISSEUR-1 — « 1 livraison » or « N livraisons », counted by the service. */
-function livraisonsPanier(p: { readonly lignes: readonly unknown[]; readonly livraisons?: number | undefined }): string {
-  const n = p.livraisons ?? p.lignes.length;
+function livraisonsPanier(n: number): string {
   return n === 1 ? t('cl.panier.livraison_une') : tf('cl.panier.livraisons', { n: String(n) });
 }
 
@@ -1199,7 +1240,7 @@ export function renderC4(q: ClienteQuote, s: C4State): string {
     '<div class="cl-opt cl-course" data-role="livraison-unique">',
     '<div class="cl-course-fil"></div>',
     '<div class="cl-course-corps">',
-    `<div class="cl-opt-row"><span class="cl-course-ic">${iconScooter(20, 1.8)}</span><span class="cl-course-col"><span class="cl-opt-title">${s.panier !== undefined ? livraisonsPanier(s.panier) : t('cl.c4.livraison_par_sera')}</span><span class="cl-opt-fee">${fmtFCFA(q.feeToday)}</span></span></div>`,
+    `<div class="cl-opt-row"><span class="cl-course-ic">${iconScooter(20, 1.8)}</span><span class="cl-course-col"><span class="cl-opt-title">${s.panier?.livraisons !== undefined ? livraisonsPanier(s.panier.livraisons) : t('cl.c4.livraison_par_sera')}</span><span class="cl-opt-fee">${fmtFCFA(q.feeToday)}</span></span></div>`,
     `<div class="cl-opt-sub">${t('cl.c4.verifie_scelle')}</div>`,
     `<div class="cl-course-preuves"><span class="cl-preuve">${iconCheck(12, 3)}${t('cl.c4.preuve_verifie')}</span><span class="cl-preuve">${iconCheck(12, 3)}${t('cl.c4.preuve_scelle')}</span><span class="cl-preuve">${iconCheck(12, 3)}${t('cl.c4.preuve_livre')}</span></div>`,
     '</div>',
@@ -1627,8 +1668,6 @@ const REFUS: Readonly<Record<string, RefusVue>> = {
 export const MESSAGES = {
   /** The price was re-asked automatically because the old one had run out. */
   prixRafraichiIdentique: t('cl.message.prix_rafraichi_identique'),
-  /** …and the amount moved. The new total is appended by the caller. */
-  prixRafraichiDifferent: t('cl.message.prix_rafraichi_different'),
   /** While the new price is on its way. */
   prixEnCoursDeMiseAJour: t('cl.message.prix_en_cours_de_mise_ajour'),
   /**
@@ -1992,6 +2031,8 @@ export interface C5State {
   readonly pay: ModePaiement | null;
   readonly paying: 'idle' | 'submitting' | 'provider';
   readonly bInel: boolean;
+  /** The price was asked again at « Payer » and her total moved (the server's two figures). */
+  readonly totalChange?: { readonly avant: number; readonly maintenant: number } | undefined;
   /**
    * REDESIGN-R4 B37 — the panier paid at once: each article with its own
    * product price from its own quote, and the deliveries counted, exactly as
@@ -2262,7 +2303,7 @@ export function renderC5(m: ClienteProduit, q: ClienteQuote, s: C5State): string
   if (s.paying === 'submitting') {
     return [
       '<div class="cl-screen" data-screen="C5" data-etat="envoi">',
-      stepHead('retour-c4', t('cl.c5.titre')),
+      stepHeadSansRetour(t('cl.c5.titre')),
       '<div class="cl-sub">',
       `<div class="cl-sub-overline">${t('cl.c5.envoi_overline')}</div>`,
       `<div class="cl-sub-title">${t('cl.c5.envoi_titre')}</div>`,
@@ -2274,7 +2315,7 @@ export function renderC5(m: ClienteProduit, q: ClienteQuote, s: C5State): string
   if (s.paying === 'provider') {
     return [
       '<div class="cl-screen" data-screen="C5" data-etat="operateur">',
-      stepHead('retour-c4', t('cl.c5.titre')),
+      stepHeadSansRetour(t('cl.c5.titre')),
       '<div class="cl-prov">',
       `<div class="cl-prov-phone">${iconPhone(30)}</div>`,
       `<div class="cl-prov-title">${OPERATEUR.titre}</div>`,
@@ -2313,13 +2354,16 @@ export function renderC5(m: ClienteProduit, q: ClienteQuote, s: C5State): string
           .join('')
       : '',
   ].join('');
-  const libelleLivraison = s.panier?.livraisons !== undefined ? livraisonsPanier(s.panier) : t('cl.c5.bill_livraison');
+  const libelleLivraison = s.panier?.livraisons !== undefined ? livraisonsPanier(s.panier.livraisons) : t('cl.c5.bill_livraison');
   return [
     '<div class="cl-screen cl-etape" data-screen="C5" data-etat="choix">',
     // REDESIGN-R4 B36 — the page asks its one question at the top, in the
     // words that used to head the options.
     stepHead('retour-c4', t('cl.c5.comment_payer'), 'cl-c5-titre'),
     stepRail(3),
+    s.totalChange !== undefined
+      ? `<div class="cl-prix-change" data-role="total-change" role="status">${tf('cl.c5.total_change', { maintenant: `<v>${fmtFCFA(s.totalChange.maintenant)}</v>`, avant: `<v>${fmtFCFA(s.totalChange.avant)}</v>` })}</div>`
+      : '',
     `<div class="cl-overline">${t('cl.c5.commande')}</div>`,
     '<div class="cl-bill">',
     lignesProduit,
@@ -2525,7 +2569,7 @@ export function renderC6(
     body = [
       '<div class="cl-conf" data-etat="confirmee">',
       `<div class="cl-conf-disc">${iconCheck(36, 2.6)}</div>`,
-      `<div class="cl-conf-title">${t('cl.panier.confirme_titre')}</div>`,
+      `<h1 class="cl-conf-title">${t('cl.panier.confirme_titre')}</h1>`,
       `<div class="cl-conf-body">${o.paid === undefined ? t('cl.c6.paiement_confirme') : tf('cl.c6.paiement_confirme_montant', { X: `<b>${fmtFCFA(o.paid.paidNow)}</b>` })}</div>`,
       reste,
       '</div>',
@@ -2537,7 +2581,7 @@ export function renderC6(
     body = [
       '<div class="cl-conf" data-etat="confirmee">',
       `<div class="cl-conf-disc">${iconCheck(36, 2.6)}</div>`,
-      `<div class="cl-conf-title">${t('cl.c6.confirmee_titre')}</div>`,
+      `<h1 class="cl-conf-title">${t('cl.c6.confirmee_titre')}</h1>`,
       `<div class="cl-conf-body">${o.paid === undefined ? t('cl.c6.paiement_confirme') : tf('cl.c6.paiement_confirme_montant', { X: `<b>${fmtFCFA(o.paid.paidNow)}</b>` })}</div>`,
       reste,
       '</div>',
@@ -2579,7 +2623,7 @@ export function renderC6(
     body = [
       '<div class="cl-conf" data-etat="attente-operateur">',
       `<div class="cl-conf-ring">${iconClock(34)}</div>`,
-      `<div class="cl-conf-title cl-conf-title-pending">${CONFIRMATION.attenteTitre}</div>`,
+      `<h1 class="cl-conf-title cl-conf-title-pending">${CONFIRMATION.attenteTitre}</h1>`,
       `<div class="cl-conf-body cl-conf-body-max">${CONFIRMATION.attenteCorps}</div>`,
       // THE LAST READ DID NOT ARRIVE — said plainly, so the manual check always
       // answers her (verifier BLOCKER 2). It ADDS a fact about the network and
@@ -2607,16 +2651,20 @@ export function renderC6(
       // colour — and a clock beside « Le paiement n'a pas abouti » contradicts
       // the sentence it sits next to. The 5-second test decides this.
       `<div class="cl-conf-ring cl-conf-ring-echec">${iconFlag(32)}</div>`,
-      `<div class="cl-conf-title cl-conf-title-pending">${CONFIRMATION.echecTitre}</div>`,
+      `<h1 class="cl-conf-title cl-conf-title-pending">${CONFIRMATION.echecTitre}</h1>`,
       `<div class="cl-conf-body cl-conf-body-max">${CONFIRMATION.echecCorps}</div>`,
       `<button class="cl-cta cl-cta-echec" data-action="reessayer-paiement">${CONFIRMATION.echecAction}</button>`,
+      // R4-SUITE — B40's « Retour »: her order is known failed, so
+      // the way back to the payment choice is safe here (and only here: there
+      // is none while a payment is on its way).
+      `<button class="cl-conf-relance" data-action="retour-echec">${t('cl.chrome.retour')}</button>`,
       '</div>',
     ].join('');
   } else if (o.confirmState === 'pending') {
     body = [
       '<div class="cl-conf" data-etat="attente">',
       `<div class="cl-conf-ring">${iconClock(34)}</div>`,
-      `<div class="cl-conf-title cl-conf-title-pending">${t('cl.c6.pending_titre')}</div>`,
+      `<h1 class="cl-conf-title cl-conf-title-pending">${t('cl.c6.pending_titre')}</h1>`,
       `<div class="cl-conf-body cl-conf-body-max">${t('cl.c6.pending_corps')}</div>`,
       `<div class="cl-conf-chip">${t('cl.c6.pending_chip')}</div>`,
       '</div>',
@@ -2625,7 +2673,7 @@ export function renderC6(
     body = [
       '<div class="cl-conf" data-etat="hors-ligne">',
       `<div class="cl-conf-ring">${iconWifiOff(32)}</div>`,
-      `<div class="cl-conf-title cl-conf-title-offline">${t('cl.c6.offline_titre')}</div>`,
+      `<h1 class="cl-conf-title cl-conf-title-offline">${t('cl.c6.offline_titre')}</h1>`,
       `<div class="cl-conf-body cl-conf-body-max">${t('cl.c6.offline_corps')}</div>`,
       '</div>',
     ].join('');
@@ -2867,6 +2915,8 @@ export interface C7State {
   readonly porte?: boolean | undefined;
   /** The automatic reads stopped ⇒ the refresh stays offered, if quietly. */
   readonly relance?: boolean | undefined;
+  /** PORTE-ARRIVEE-1 — she asked for her door before the rider was there. */
+  readonly codeALArrivee?: boolean | undefined;
   /** The LAST read did not reach the service — said, never swallowed. */
   readonly horsPortee?: boolean | undefined;
   /** livree ⇒ « C'est terminé » — dismissing clears the phone's memory of it. */
@@ -3121,12 +3171,17 @@ export function renderC7(s: C7State): string {
       ? `<div class="cl-payline cl-conf-reste" data-role="reste-porte">${fillMontants(PAIEMENT.ligneLivraison, { Y: s.reste })}</div>`
       : '',
     primaire,
+    // R4-SUITE — at her door, a problem is as easy to say as the check is to start.
+    atDoor ? `<button class="cl-door-bad cl-c7-signaler" data-action="signaler-c7">${t('cl.c7.signaler')}</button>` : '',
+    s.codeALArrivee === true && !atDoor
+      ? `<div class="cl-c7-frais" data-role="code-a-larrivee" role="status">${t('cl.suivi.code_a_larrivee')}</div>`
+      : '',
     codeCalme ? `<button class="cl-c7-btn cl-c7-plus" data-action="voir-code">${SUIVI.voirCode}</button>` : '',
     relanceCalme ? `<button class="cl-c7-btn cl-c7-plus" data-action="verifier-suivi">${t('cl.c7.actualiser')}</button>` : '',
     canSim ? `<button class="cl-sim" data-action="simuler">▶ ${tf('cl.demo.simuler', { etape: SIM_LABELS[s.step] ?? '' })}</button>` : '',
     '<div class="cl-c7-actions">',
     `<button class="cl-c7-btn" data-action="ouvrir-protections">${t('cl.protections.titre')}</button>`,
-    `<button class="cl-c7-btn cl-c7-report" data-action="signaler-c7">${t('cl.c7.signaler')}</button>`,
+    atDoor ? '' : `<button class="cl-c7-btn cl-c7-report" data-action="signaler-c7">${t('cl.c7.signaler')}</button>`,
     '</div>',
     `<div class="cl-footnote">${SUIVI.gps}</div>`,
     '</div>',
@@ -3160,6 +3215,10 @@ export interface C8State {
   readonly relance?: boolean | undefined;
   /** Every door try is used: the failure card offers only « Vérifier à nouveau ». */
   readonly epuisee?: boolean | undefined;
+  /** The door payment is on its way to the service, unanswered. */
+  readonly envoi?: boolean | undefined;
+  /** Her order could not be read just now (the tracking's offline line). */
+  readonly horsPortee?: boolean | undefined;
 }
 
 export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State): string {
@@ -3171,12 +3230,24 @@ export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State)
   // service once it answered; before that, no figure at all (never one article's).
   const montantStr = s.colis !== undefined ? (s.montantPorte === undefined ? '' : fmtFCFA(s.montantPorte)) : produitStr;
   let body: string;
-  if (s.door === 'accepted') {
+  if (s.door === 'accepted' && s.envoi === true) {
+    // « Envoi » until the service answers — the operator sentence waits for a
+    // request that exists (C5's sending screen, at her door).
+    body = [
+      '<div class="cl-sub" data-etat="envoi-porte">',
+      `<div class="cl-sub-overline">${t('cl.c5.envoi_overline')}</div>`,
+      `<div class="cl-sub-title">${t('cl.c5.envoi_titre')}</div>`,
+      `<div class="cl-sub-body">${montantStr === '' ? t('cl.porte.envoi_corps') : tf('cl.c5.envoi_corps', { X: `<b>${montantStr}</b>` })}</div>`,
+      '<div class="cl-bar-track"><div class="cl-bar-fill"></div></div>',
+      '</div>',
+    ].join('');
+  } else if (s.door === 'accepted') {
     body = [
       '<div class="cl-door-pay" data-etat="paiement-porte">',
       `<div class="cl-prov-phone">${iconPhone(30)}</div>`,
       `<div class="cl-prov-title">${OPERATEUR.porteTitre}</div>`,
       s.colis !== undefined && montantStr === '' ? '' : `<div class="cl-prov-body">${phraseOperateur(montantStr)}</div>`,
+      s.horsPortee === true ? `<div class="cl-conf-horsportee" data-role="porte-hors-portee">${SUIVI.horsPortee}</div>` : '',
       `<div class="cl-prov-wait"><span class="cl-prov-dots"><span class="cl-prov-dot"></span><span class="cl-prov-dot"></span><span class="cl-prov-dot"></span></span><span>${OPERATEUR.attente}</span></div>`,
       `<div class="cl-prov-law">${OPERATEUR.porteLoi}</div>`,
       // THE OPERATOR IS SILENT, NOT REFUSING: the waiting screen stays, and
@@ -3194,7 +3265,8 @@ export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State)
     body = [
       '<div class="cl-door-echec" data-etat="porte-echec">',
       `<div class="cl-conf-ring cl-conf-ring-echec">${iconFlag(32)}</div>`,
-      `<div class="cl-conf-title cl-conf-title-pending">${PORTE.echecTitre}</div>`,
+      // The page keeps ONE main heading (its step title): this card titles under it.
+      `<h2 class="cl-conf-title cl-conf-title-pending">${PORTE.echecTitre}</h2>`,
       // Every try used: a retry would be refused again, so she is sent to the
       // rider, and her order can still be read in case the payment landed.
       `<div class="cl-conf-body cl-conf-body-max">${s.epuisee === true ? PORTE.epuiseCorps : PORTE.echecCorps}</div>`,
@@ -3251,7 +3323,7 @@ export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State)
       `<div class="cl-door-garantie" data-role="sans-garantie">${t('cl.c8.sans_garantie')}</div>`,
       s.colis !== undefined
         ? renderColisPorte(s.colis)
-        : s.pay !== 'A' && s.duAlaPorte !== undefined
+        : s.pay !== 'A' && s.duAlaPorte !== undefined && s.duAlaPorte > 0
           ? `<div class="cl-owing" data-role="owing"><span>${PORTE.resteAPayer}</span><b>${uniteSecable(produitStr)}</b></div>`
           : '',
       '<div class="cl-door-paths">',
@@ -3334,6 +3406,12 @@ export function renderC9(o: {
   reel?: boolean | undefined;
   code?: string | undefined;
   arrivee?: boolean | undefined;
+  /** The automatic reads stopped after a run of failures (B50 « Actualiser la remise »). */
+  relance?: boolean | undefined;
+  /** Her one read is on the wire. */
+  lecture?: boolean | undefined;
+  /** The problem choices can open from here (B51). */
+  signaler?: boolean | undefined;
 }): string {
   const reel = o.reel === true;
   const figure = reel ? (o.code !== undefined ? codeAffiche(o.code) : undefined) : o.revealed ? CODE_REMISE : undefined;
@@ -3368,10 +3446,22 @@ export function renderC9(o: {
           : '',
         '</div>',
       ].join('');
+  // B50 — after the code: the page says when it stopped following the handover
+  // and offers one read; then the problem road (B51), as on every door step.
+  const relance = reel && o.relance === true
+    ? [
+        `<div class="cl-c7-frais" data-role="c9-relance" role="status">${t('cl.c9.relance')}</div>`,
+        o.lecture === true
+          ? `<button class="cl-cta cl-cta-off" data-action="verifier-suivi" disabled aria-busy="true">${t('cl.c7.actualisation')}</button>`
+          : `<button class="cl-cta" data-action="verifier-suivi">${t('cl.c9.actualiser')}</button>`,
+      ].join('')
+    : '';
   return [
     '<div class="cl-screen" data-screen="C9">',
     stepHead('retour-c7', t('cl.c9.titre')),
     body,
+    relance,
+    o.signaler === true ? `<button class="cl-door-bad cl-c7-signaler" data-action="signaler-c9">${t('cl.c7.signaler')}</button>` : '',
     '</div>',
   ].join('');
 }

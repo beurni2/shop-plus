@@ -100,6 +100,47 @@ test('B29/B30 · the quartier sheet: focus moves in, Tab stays in, Escape / the 
   await page.locator('[data-screen="C4"]').waitFor();
 });
 
+test('R4-SUITE · the grey « Vérifier la livraison » still answers: it takes her to the first field missing and says what it needs, and the line goes once she gives it', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?demo-cliente=C3');
+  await page.locator('[data-screen="C3"]').waitFor();
+  await page.locator('[data-role="repere"]').fill('');
+  await page.locator('[data-role="phone"]').fill('');
+  const bouton = page.locator('[data-action="continuer-c3"]');
+  const ligne = page.locator('[data-role="c3-manque"]');
+  await expect(bouton).toHaveAttribute('aria-disabled', 'true');
+
+  // nothing given: the quartier, first on the page
+  await bouton.click({ force: true });
+  await expect(ligne).toHaveText('Choisissez d’abord votre quartier.');
+  await expect(ligne).toHaveAttribute('role', 'alert');
+  await expect(page.locator('#cl-c3-quartier')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.locator('[data-action="zone"][data-zone="Pissy"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
+  await expect(ligne).toHaveCount(0);
+
+  // then the repère (or her note); typing it takes the line away at once
+  await bouton.click({ force: true });
+  await expect(ligne).toHaveText('Écrivez un repère, ou laissez une note vocale.');
+  await expect(page.locator('#cl-c3-repere')).toBeFocused();
+  await expect(page.locator('#cl-c3-repere')).toHaveAttribute('aria-invalid', 'true');
+  await page.keyboard.type('Face au grand portail');
+  await expect(ligne).toHaveCount(0);
+  await expect(page.locator('#cl-c3-repere')).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('#cl-c3-repere'), 'her caret stayed in the field').toBeFocused();
+
+  // then her number
+  await bouton.click({ force: true });
+  await expect(ligne).toHaveText('Écrivez votre numéro de 8 chiffres.');
+  await expect(page.locator('#cl-c3-tel')).toBeFocused();
+  await page.keyboard.type('70123456');
+  await expect(ligne).toHaveCount(0);
+  await expect(bouton).not.toHaveAttribute('aria-disabled', 'true');
+  await bouton.click();
+  await page.locator('[data-screen="C4"]').waitFor();
+});
+
 test('B31 · the voice sheet: nothing to keep before a take; « Garder » keeps it on the page; a new take cancelled keeps the old one', async ({ page }) => {
   await page.goto('/?demo-cliente=C3');
   await page.locator('[data-screen="C3"]').waitFor();
@@ -197,6 +238,12 @@ test('B33 · a position the phone cannot give: a named fact, the written road op
 test('B34 · « Votre livraison » reads her answers back; « Modifier mon adresse » returns with them intact; « Vérifier le paiement » goes on', async ({ page }) => {
   await page.goto('/?demo-cliente=C3');
   await page.locator('[data-screen="C3"]').waitFor();
+  // R4-SUITE — each step's title is the page's one main heading.
+  const titre = async (texte: RegExp): Promise<void> => {
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texte);
+  };
+  await titre(/Où vous livrer/);
   await page.locator('[data-action="quartier-ouvrir"]').click();
   await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
   await page.locator('[data-action="quartier-confirmer"]').click();
@@ -214,6 +261,7 @@ test('B34 · « Votre livraison » reads her answers back; « Modifier mon adres
   // first, never the middle of the page she left.
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await expect(c4.locator('.cl-steptitle')).toHaveText(/Votre livraison/);
+  await titre(/Votre livraison/);
   await expect(page.locator('[data-role="recap-quartier"]')).toContainText('Gounghin');
   await expect(page.locator('[data-role="recap-repere"]')).toContainText('Portail bleu après le maquis');
   await expect(page.locator('[data-role="recap-gps"]')).toHaveCount(0);
@@ -231,6 +279,7 @@ test('B34 · « Votre livraison » reads her answers back; « Modifier mon adres
   await page.locator('[data-action="choix-livraison"][data-choix="tomorrow"]').click();
   await page.locator('[data-action="continuer-c4"]').click();
   await page.locator('[data-screen="C5"]').waitFor();
+  await titre(/Comment/);
 });
 
 test('B30 · a position that lands while the quartier sheet stands waits under it: the sheet keeps answering, and the map opens once it is put away', async ({ page }) => {

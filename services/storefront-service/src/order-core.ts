@@ -212,7 +212,8 @@ export type DoorChargeRefusalReason =
   | 'reservation_held_by_another'
   | 'door_leg_not_expected'
   | 'order_not_confirmed'
-  | 'door_leg_not_due';
+  | 'door_leg_not_due'
+  | 'rider_not_arrived';
 
 export type DoorChargeDecision =
   | { readonly ok: true; readonly leg: RequiredLeg }
@@ -232,7 +233,7 @@ export type DoorChargeDecision =
  * make anything paid.** Only `payment.door_leg_confirmed.v1` does that, and only
  * through the frozen vault.
  *
- * THE FIVE REFUSALS, each by its own name because each needs a different true
+ * THE REFUSALS, each by its own name because each needs a different true
  * sentence on her screen:
  *   · `quote_not_reserved` / `reservation_held_by_another` — the caller's claim
  *     to this order against the receipt's holder, compared by the caller with
@@ -247,6 +248,13 @@ export type DoorChargeDecision =
  *   · `door_leg_not_due` — it is already paid (or was never due). Asking twice
  *     is refused HERE as well as by the leg's stable provider key, because two
  *     defences that fail closed independently is what a second collection costs.
+ *   · `rider_not_arrived` — Séra has not recorded the rider at her door. §5.5's
+ *     order puts transit and the buyer's inspection BEFORE the product leg, and
+ *     nothing checked it: the door page could take the product's price while
+ *     the parcel was still at the shop (PORTE-ARRIVEE-1; the founder's ruling
+ *     of 2026-12-16: the door payment
+ *     opens only once Séra records the rider at her door). Asked LAST, so a
+ *     paid or unconfirmed order keeps its more fundamental sentence.
  */
 export function decideDoorCharge(input: {
   readonly quote: Quote | undefined;
@@ -255,6 +263,8 @@ export function decideDoorCharge(input: {
   readonly receipt: ReservationReceipt | undefined;
   readonly orderState: string;
   readonly doorLegState: 'none' | 'due' | 'paid';
+  /** Séra's arrival fact for THIS order is recorded (the transit `arrivee` mark). */
+  readonly riderArrived: boolean;
 }): DoorChargeDecision {
   if (input.quote === undefined) return { ok: false, reason: 'stored_quote_unreadable' };
   if (input.receipt === undefined) return { ok: false, reason: 'quote_not_reserved' };
@@ -270,6 +280,7 @@ export function decideDoorCharge(input: {
   // the more fundamental one has to win.
   if (input.orderState !== 'confirmed') return { ok: false, reason: 'order_not_confirmed' };
   if (input.doorLegState !== 'due') return { ok: false, reason: 'door_leg_not_due' };
+  if (!input.riderArrived) return { ok: false, reason: 'rider_not_arrived' };
   return { ok: true, leg };
 }
 

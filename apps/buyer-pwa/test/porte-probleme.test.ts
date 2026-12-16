@@ -137,8 +137,9 @@ function devis(mode: string): Record<string, unknown> {
   };
 }
 
-/** The order confirmed and arrived at her door — the facts the tracking reads. */
-function vue(quoteId: string): Record<string, unknown> {
+/** The order confirmed and arrived at her door — the facts the tracking reads
+ *  (`arrivee: false`: still on the road, Séra has not recorded the arrival). */
+function vue(quoteId: string, arrivee = true): Record<string, unknown> {
   const porte = quoteId.endsWith('-porte');
   return {
     orderId: `ord-${quoteId}`,
@@ -149,12 +150,12 @@ function vue(quoteId: string): Record<string, unknown> {
     acceptedAt: ISO,
     readyAt: ISO,
     departedAt: ISO,
-    arrivedAt: ISO,
+    ...(arrivee ? { arrivedAt: ISO } : {}),
   };
 }
 
 /** `rendus`: the articles the rider re-sealed for home — their order carries its refund (the certified package view, e2e/colis.spec.ts). */
-function worker(opts: { readonly rendus?: ReadonlySet<string>; readonly porte?: { readonly status: number; readonly body: unknown } } = {}): { appels: Appel[]; fetch: typeof fetch } {
+function worker(opts: { readonly rendus?: ReadonlySet<string>; readonly porte?: { readonly status: number; readonly body: unknown }; readonly arrivee?: () => boolean } = {}): { appels: Appel[]; fetch: typeof fetch } {
   const appels: Appel[] = [];
   const impl = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const path = String(input).slice(BASE.length);
@@ -172,7 +173,7 @@ function worker(opts: { readonly rendus?: ReadonlySet<string>; readonly porte?: 
     const lecture = /^\/checkout\/order\/ord-([^/]+)$/.exec(path);
     if (lecture && method === 'GET') {
       const rendu = opts.rendus?.has(lecture[1]!) === true;
-      return reponse(200, { ...vue(lecture[1]!), ...(rendu ? { remboursement: { etat: 'en_cours', montant: 1_000, motif: 'retour' } } : {}) });
+      return reponse(200, { ...vue(lecture[1]!, opts.arrivee?.() ?? true), ...(rendu ? { remboursement: { etat: 'en_cours', montant: 1_000, motif: 'retour' } } : {}) });
     }
     // the door charge, when a walk scripts it: the Worker's own `{ error }` frame
     if (opts.porte !== undefined && /^\/checkout\/order\/ord-[^/]+\/door-charge$/.test(path) && method === 'POST') {
@@ -180,7 +181,7 @@ function worker(opts: { readonly rendus?: ReadonlySet<string>; readonly porte?: 
     }
     // the remise route: the code only when nothing is owed at the door (§6.3)
     const remise = /^\/checkout\/order\/ord-([^/]+)\/remise$/.exec(path);
-    if (remise) return remise[1]!.endsWith('-porte') ? reponse(404, { ok: false }) : reponse(200, { code: '654321' });
+    if (remise) return remise[1]!.endsWith('-porte') ? reponse(404, { ok: false }) : reponse(200, { ok: true, code: '654321' });
     return reponse(404, { error: 'not_found' });
   };
   return { appels, fetch: impl as typeof fetch };
@@ -339,6 +340,123 @@ describe('« UN PROBLÈME » — she shows the rider, who records it; nothing is
     expect(lu, 'nothing is owed at her door').not.toContain(NOTE.B);
   });
 
+  it('R4-SUITE — an order paid in full, reopened later on a phone with no door holder: at arrival « Vérifier mon produit » leads, « Signaler un problème » stands as visible beside it, the inspection opens with no « reste à payer », and « Tout est bon » leads to her code', async () => {
+    const w = worker();
+    globalThis.fetch = w.fetch;
+    const port = httpQuotePort(BASE);
+    const c = fauxConteneur();
+    // as « Ma commande » reopens it: no quote, no chosen mode, no door holder
+    arrets.push(
+      createCliente(c as unknown as HTMLElement, {
+        produit: PRODUIT,
+        ecran: 'C7',
+        suivi: {
+          orderId: 'ord-q-pagne-plein',
+          buyerRef: 'ref-elle',
+          etatCommande: (id, ref) => port.orderState(id, ref),
+          remise: (id, ref) => port.remise(id, ref),
+        },
+      }),
+    );
+    await souffler();
+    expect(c.innerHTML).toContain('data-screen="C7"');
+    expect(c.innerHTML).toContain('class="cl-cta cl-cta-door" data-action="porte"');
+    expect(c.innerHTML, 'the problem button is as visible as the check').toContain('class="cl-door-bad cl-c7-signaler" data-action="signaler-c7"');
+    presser(c, 'porte');
+    expect(c.innerHTML).toContain('data-etat="inspection"');
+    expect(lisible(c.innerHTML), 'nothing is owed at her door').not.toMatch(/Reste à payer/i);
+    presser(c, 'porte-bon');
+    await souffler();
+    expect(c.innerHTML).toContain('data-screen="C9"');
+  });
+
+  it('R4-SUITE — paid in full, she opens her code while the rider is still on the road: no « Signaler » on it until Séra records him at her door', async () => {
+    let arrive = false;
+    const w = worker({ arrivee: () => arrive });
+    globalThis.fetch = w.fetch;
+    const port = httpQuotePort(BASE);
+    const c = fauxConteneur();
+    arrets.push(
+      createCliente(c as unknown as HTMLElement, {
+        produit: PRODUIT,
+        ecran: 'C7',
+        suivi: {
+          orderId: 'ord-q-pagne-plein',
+          buyerRef: 'ref-elle',
+          etatCommande: (id, ref) => port.orderState(id, ref),
+          remise: (id, ref) => port.remise(id, ref),
+        },
+      }),
+    );
+    await souffler();
+    expect(c.innerHTML).toContain('data-screen="C7"');
+    presser(c, 'voir-code');
+    await souffler();
+    expect(c.innerHTML).toContain('data-screen="C9"');
+    expect(c.innerHTML, 'nothing in her hands to report yet').not.toContain('data-action="signaler-c9"');
+    arrive = true;
+    await vi.advanceTimersByTimeAsync(60_000);
+    await souffler();
+    expect(c.innerHTML).toContain('data-screen="C9"');
+    presser(c, 'signaler-c9');
+    expect(c.innerHTML).toContain('data-screen="C8"');
+    expect(c.innerHTML).toContain('data-etat="signalement"');
+  });
+
+  it('R4-SUITE — her code page: « Signaler un problème » is there and opens the problem choices; when the automatic checks stop, the page says so and « Actualiser la remise » asks once', async () => {
+    const w = worker();
+    let panne = false;
+    const appels: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      appels.push(`${init?.method ?? 'GET'} ${String(input).slice(BASE.length)}`);
+      if (panne && /^\/checkout\/order\/ord-[^/]+$/.test(String(input).slice(BASE.length))) throw new TypeError('Failed to fetch');
+      return w.fetch(input, init);
+    }) as typeof fetch;
+    const port = httpQuotePort(BASE);
+    const c = fauxConteneur();
+    arrets.push(
+      createCliente(c as unknown as HTMLElement, {
+        produit: PRODUIT,
+        ecran: 'C7',
+        suivi: {
+          orderId: 'ord-q-pagne-plein',
+          buyerRef: 'ref-elle',
+          etatCommande: (id, ref) => port.orderState(id, ref),
+          remise: (id, ref) => port.remise(id, ref),
+        },
+      }),
+    );
+    await souffler();
+    presser(c, 'porte');
+    presser(c, 'porte-bon');
+    await souffler();
+    expect(c.innerHTML).toContain('data-screen="C9"');
+    expect(c.innerHTML).toContain('data-role="code-revele"');
+    expect(c.innerHTML, 'no refresh while the page still updates by itself').not.toContain('data-action="verifier-suivi"');
+
+    // the network goes: the automatic checks stop after a run of failures
+    panne = true;
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(c.innerHTML).toContain('data-screen="C9"');
+    expect(c.innerHTML, 'the page says it no longer updates by itself').toContain('data-role="c9-relance"');
+    expect(lisible(c.innerHTML)).toContain('Actualiser la remise');
+    const avant = appels.length;
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(appels.length, 'stopped means stopped: no read in the background').toBe(avant);
+
+    panne = false;
+    presser(c, 'verifier-suivi');
+    await souffler();
+    expect(appels.slice(avant).filter((a) => a.startsWith('GET /checkout/order/')).length, 'one read, on her tap').toBe(1);
+    expect(c.innerHTML, 'the read answered: the page follows again').not.toContain('data-role="c9-relance"');
+
+    // the problem road from her code (pack B50 → B51)
+    presser(c, 'signaler-c9');
+    expect(c.innerHTML).toContain('data-screen="C8"');
+    expect(c.innerHTML).toContain('data-etat="signalement"');
+    expect(lisible(c.innerHTML)).toContain(MONTREZ);
+  });
+
   it('a package: « Un problème » → « Retour », then the rider records a return — the inspection shows it', async () => {
     const rendus = new Set<string>();
     const w = worker({ rendus });
@@ -416,6 +534,44 @@ describe('« UN PROBLÈME » — she shows the rider, who records it; nothing is
     expect(c.innerHTML).toContain('data-etat="paiement-porte"');
     expect(c.innerHTML, 'she can ask again').toContain('data-action="verifier-porte"');
     expect(c.innerHTML, 'or try the payment again').toContain('data-action="reessayer-porte"');
+  });
+
+  it('R4-SUITE — mode B at her door: « envoi » stands until the service answers the door payment, and with no network the wait says so, as the tracking does', async () => {
+    const w = worker();
+    let tenir: (() => void) | null = null;
+    let horsLigne = false;
+    const monde = w.fetch;
+    const c = monter({
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const chemin = String(input).slice(BASE.length);
+        if (horsLigne) throw new TypeError('Failed to fetch');
+        if (/\/door-charge$/.test(chemin)) {
+          await new Promise<void>((r) => { tenir = r; });
+          if (horsLigne) throw new TypeError('Failed to fetch');
+        }
+        return monde(input, init);
+      }) as typeof fetch,
+    });
+    await jusquAuSuivi(c, 'B');
+    presser(c, 'porte');
+    presser(c, 'porte-bon');
+    await souffler();
+    expect(c.innerHTML, 'the request is on its way: « envoi »').toContain('data-etat="envoi-porte"');
+    expect(c.innerHTML, 'no operator sentence before the service has started the request').not.toContain('data-etat="paiement-porte"');
+
+    // the network goes while it is on the wire: no answer, then her order cannot be read
+    horsLigne = true;
+    tenir!();
+    await souffler();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(c.innerHTML).toContain('data-etat="paiement-porte"');
+    expect(c.innerHTML, 'the same line as the tracking').toContain('data-role="porte-hors-portee"');
+    expect(lisible(c.innerHTML)).toContain('Nous n’arrivons pas à joindre le service pour l’instant.');
+
+    // the network is back: the next read answers, and the line goes
+    horsLigne = false;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(c.innerHTML).not.toContain('data-role="porte-hors-portee"');
   });
 
   it('on the tracking, « Signaler un problème » tells her to show the rider and never takes « Je suis à la porte » or « Voir mon code » away', async () => {

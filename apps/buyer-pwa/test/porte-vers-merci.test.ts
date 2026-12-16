@@ -153,6 +153,8 @@ interface ScriptPorte {
   livree: boolean;
   /** Every order read the flow makes, counted — the watch's pulse. */
   etatReads: number;
+  /** Séra has NOT recorded the rider at her door yet (PORTE-ARRIVEE-1). */
+  sansArrivee?: boolean;
 }
 
 function serviceScripte(script: ScriptPorte): (quartier: string) => Promise<QuoteFetch> {
@@ -166,7 +168,7 @@ function serviceScripte(script: ScriptPorte): (quartier: string) => Promise<Quot
     acceptedAt: ISO,
     readyAt: ISO,
     departedAt: ISO,
-    arrivedAt: ISO,
+    ...(script.sansArrivee === true ? {} : { arrivedAt: ISO }),
     ...(script.livree ? { livree: true } : {}),
     ...surcharge,
   });
@@ -185,7 +187,12 @@ function serviceScripte(script: ScriptPorte): (quartier: string) => Promise<Quot
     // BOUND (contract-certified): a 200 here is NOT a payment. The real
     // service answers the order with the door leg STILL DUE; only the
     // provider webhook moves it. This double must never answer `paid`.
-    payerALaPorte: async (): Promise<OrderFetch> => ({ status: 'order', order: ordre({ doorLeg: 'due' }) }),
+    // BOUND (PORTE-ARRIVEE-1, the founder's ruling): the real service
+    // refuses the product leg by name until Séra records the rider at her door.
+    payerALaPorte: async (): Promise<OrderFetch> =>
+      script.sansArrivee === true
+        ? { status: 'refused', reason: 'rider_not_arrived' }
+        : { status: 'order', order: ordre({ doorLeg: 'due' }) },
     // BOUND (contract-certified to the fixed server, 2026-08-21): §6.3 — the
     // code comes AFTER door payment. The real remise route withholds (uniform
     // `{ok:false}` 404 → `refused`) while the door leg is `due`; it answers the
@@ -390,5 +397,60 @@ describe('PORTE-VERS-MERCI — chaque route C8 → C9 garde la montre vivante', 
     expect(c.innerHTML).toContain('654 321');
 
     await laRemiseDoitFermer(c, script);
+  });
+  /**
+   * PORTE-ARRIVEE-1 — THE DOOR OPENS WHEN THE RIDER IS THERE (founder's
+   * ruling, 2026-12-16). « Voir mon code » on a pay-at-door order used to
+   * open the door page — its pay button live — while the parcel could still be
+   * at the shop. Before Séra records the rider at her door it now says so on
+   * the tracking; once the arrival is a fact, the door opens as before.
+   */
+  it('mode B — avant l’arrivée du livreur, « Voir mon code » ne mène pas à la porte ; après, oui', async () => {
+    const script: ScriptPorte = { doorLeg: 'due', livree: false, etatReads: 0, sansArrivee: true };
+    const c = monter(script);
+    presser(c, 'commander');
+    presser(c, 'quartier-ouvrir');
+    presser(c, 'zone', { 'data-zone': 'Gounghin' });
+    presser(c, 'quartier-confirmer');
+    taper(c, 'phone', '70 12 34 56');
+    taper(c, 'repere', 'Face à la pharmacie du marché');
+    presser(c, 'continuer-c3');
+    await souffler();
+    presser(c, 'continuer-c4');
+    presser(c, 'choix-paiement', { 'data-mode': 'B' });
+    presser(c, 'payer');
+    await souffler();
+    presser(c, 'suivre');
+    await souffler();
+    expect(c.innerHTML).toContain('data-screen="C7"');
+    expect(c.innerHTML, 'no product check before the rider is there').not.toContain('data-action="porte"');
+
+    presser(c, 'voir-code');
+    expect(c.innerHTML, 'the door page waits for the rider').not.toContain('data-screen="C8"');
+    expect(c.innerHTML).toContain('data-screen="C7"');
+    expect(c.innerHTML).toContain('data-role="code-a-larrivee"');
+    expect(c.innerHTML).toContain('Votre code et le paiement du produit s’ouvriront quand le livreur sera à votre porte.');
+
+    // Séra records the arrival; the watch reads it and the door opens.
+    script.sansArrivee = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(c.innerHTML).toContain('data-action="porte"');
+    expect(c.innerHTML, 'the waiting line goes with the wait').not.toContain('data-role="code-a-larrivee"');
+    presser(c, 'voir-code');
+    expect(c.innerHTML).toContain('data-screen="C8"');
+  });
+
+  it('mode B — a door request the service refuses for « not arrived » brings her back to the tracking with the same line', async () => {
+    const script: ScriptPorte = { doorLeg: 'due', livree: false, etatReads: 0 };
+    const c = monter(script);
+    await jusquALaPorte(c, 'B');
+    // The arrival fact she read is no longer the service's (a page left open):
+    // the service refuses the product leg by name.
+    script.sansArrivee = true;
+    presser(c, 'porte-bon');
+    await souffler();
+    expect(c.innerHTML).toContain('data-screen="C7"');
+    expect(c.innerHTML).toContain('data-role="code-a-larrivee"');
+    expect(c.innerHTML).not.toContain('data-etat="porte-echec"');
   });
 });

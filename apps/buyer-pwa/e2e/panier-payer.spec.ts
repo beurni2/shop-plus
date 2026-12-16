@@ -63,10 +63,13 @@ test('DEMO · boutique → « Payer les 2 articles ensemble » → one payment �
   await page.locator('[data-role="phone"]').fill('70 12 34 56');
   await page.locator('[data-action="continuer-c3"]').click();
 
-  // The récap: each article's line, and the parcels counted.
+  // The récap: each article's line.
   await page.locator('[data-screen="C4"]').waitFor({ timeout: 15_000 });
   await expect(page.locator('[data-role="panier-recap"] .cl-panier-recap-ligne')).toHaveCount(2);
-  await expect(page.locator('[data-role="livraison-unique"]')).toContainText('2 livraisons par Séra');
+  // PIN EVOLVED (R4-SUITE): the demo service sends no delivery count, and the
+  // récap no longer takes the number of articles for one (the money page's rule).
+  await expect(page.locator('[data-role="livraison-unique"]')).toContainText('Livraison par Séra');
+  await expect(page.locator('[data-role="livraison-unique"]')).not.toContainText('livraisons par Séra');
   await page.locator('[data-action="continuer-c4"]').click();
 
   // The payment: one button, one amount.

@@ -7,6 +7,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OPS_SECRET, seance, boutiqueDe } from './seance';
 import { composeSandboxRefund } from '../../../scripts/sandbox-payment-confirm.mjs';
+import { arriveeALaPorte } from './arrivee';
 
 /**
  * ═══ PORTE-CUSTODY part B — the door leg's provider truth reaches custody ═══
@@ -397,6 +398,7 @@ async function legKeyOf(orderId: string, leg: 'checkout' | 'door'): Promise<stri
  *  leg's key. NB-3 refuses a door webhook for a charge never initiated, so
  *  every door confirmation in this suite now walks this first. */
 async function porteDemandee(orderId: string, n: string): Promise<void> {
+  await arriveeALaPorte(mf, orderId);
   const res = await mf.dispatchFetch(`http://c/checkout/order/${encodeURIComponent(orderId)}/door-charge`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ holderRef: `holder-${n}`, commandId: `cmd-door-${n}` }),
@@ -948,6 +950,7 @@ describe('F-30 — the door-attempt ceiling, on the real Worker', () => {
 
   it('the third fresh command is refused by NAME before any write; a replay and the webhook are untouched', async () => {
     const o = await confirmedDoorOrder('0030');
+    await arriveeALaPorte(mf, o.orderId);
     expect((await vue(o.orderId))['doorLeg']).toBe('due');
     const charge = (n: string) =>
       mf.dispatchFetch(`http://c/checkout/order/${encodeURIComponent(o.orderId)}/door-charge`, {
@@ -1250,8 +1253,10 @@ describe('PORTE-FIL — her door payment reaches custody once, waits for her fil
     awaitingDoor.add(o.orderId);
     try {
       expect(dropDoor(o.orderId), 'custody has not heard her payment yet').toMatchObject({ status: 409, payload: { reason: 'door_payment_not_confirmed' } });
-      // The wake: the rider's arrival mark.
-      expect(await transit(o.orderId, 'arrivee')).toBe(200);
+      // The wake: a rider mark. PIN EVOLVED (PORTE-ARRIVEE-1): her door opens
+      // only after the arrival mark, so that mark can no longer come after
+      // her payment; the other mark is the wake, as in the lost-parcel case.
+      expect(await transit(o.orderId, 'en_route')).toBe(200);
       await jusqua(() => doorPostsFor(o.orderId).filter((p) => p.status === 200).length, (n) => n >= 1, 5_000);
       expect(doorPostsFor(o.orderId).filter((p) => p.status === 200), `custody's answers ${statuts(o.orderId)}`).toHaveLength(1);
       expect(await jusqua(() => signal(o.orderId), (s) => s?.status === 'delivered')).toMatchObject({ status: 'delivered', outcome: 'accepted' });
@@ -1328,9 +1333,10 @@ describe('PORTE-FIL — her door payment reaches custody once, waits for her fil
       expect.soft(essaye, 'a file in quarantine is a state, not a verdict: the signal waits').toMatchObject({ status: 'pending' });
       expect.soft(essaye?.outcome).toBeUndefined();
 
-      // The founder repairs the file; the rider's arrival mark is the wake.
+      // The founder repairs the file; a rider mark is the wake. PIN EVOLVED
+      // (PORTE-ARRIVEE-1): the arrival mark now comes before her payment.
       quarantaine.delete(o.orderId);
-      expect(await transit(o.orderId, 'arrivee')).toBe(200);
+      expect(await transit(o.orderId, 'en_route')).toBe(200);
       await jusqua(() => doorPostsFor(o.orderId).filter((p) => p.status === 200).length, (n) => n >= 1, 5_000);
       expect(doorPostsFor(o.orderId).filter((p) => p.status === 200), `custody's answers ${statuts(o.orderId)}`).toHaveLength(1);
       expect(await jusqua(() => signal(o.orderId), (s) => s?.status === 'delivered')).toMatchObject({ status: 'delivered', outcome: 'accepted' });

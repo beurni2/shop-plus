@@ -129,8 +129,9 @@ const TABLES = [
     etape4_titre: L(), etape4_corps: S(), etape5_titre: L(), etape5_corps: S(), etape6_titre: L(), etape6_corps: S(),
     intro: S(), gps: S(), verifier: L(), hors_portee: C(), voir_code: L(), terminee: L(), reentree: L(),
     c9_attente: C(), c9_arrivee: S(), code_demo: L(), merci_titre: L(), merci_corps: S(), merci_preuve: S(), merci_fermer: L(),
+    code_a_larrivee: S(),
   }],
-  ['cl.message', 'money', { prix_rafraichi_identique: S(), prix_rafraichi_different: S(), prix_en_cours_de_mise_ajour: S(), note_injouable: S() }],
+  ['cl.message', 'money', { prix_rafraichi_identique: S(), prix_en_cours_de_mise_ajour: S(), note_injouable: S() }],
   ['cl.paiement', 'money', {
     ligne_maintenant: C(['{X}']), ligne_livraison: C(['{Y}']), titre_a: L(), corps_a: C(), titre_b: L(), titre_bfin: L(),
     corps_b: C(['{D}']), corps_baccent: L(), avertissement_b: C(), redite: C(['{X}', '{Y}']), redite_a: C(['{X}', '{Y}']),
@@ -144,7 +145,7 @@ const TABLES = [
     echec_titre: L(), echec_corps: C(), echec_action: L(), reference: L(), etape_suivre: C(),
   }],
   ['cl.merci', 'selling', { titre_avant: L(), corps: G(), prenom_label: L(), prenom_manque: S(), action: L(), message: G(['{prenom}', '{article}', '{lien}']) }],
-  ['cl.porte', 'money', { reste_apayer: L(), echec_titre: L(), echec_corps: C(), epuise_corps: C(), echec_action: L() }],
+  ['cl.porte', 'money', { reste_apayer: L(), echec_titre: L(), echec_corps: C(), epuise_corps: C(), echec_action: L(), envoi_corps: C() }],
   ['cl.operateur', 'money', { titre: L(), corps: C(['{X}']), cle: L(), attente: S(), loi: C(), porte_titre: L(), porte_loi: C() }],
 ];
 
@@ -227,6 +228,10 @@ const ECRANS = {
   'cl.c3.zone_utiliser': M('neutral', L(['{quartier}'])), 'cl.c3.titre': M('neutral', L()), 'cl.c3.intro': M('neutral', S()),
   'cl.c3.voix_overline': M('neutral', L()), 'cl.c3.numero': M('neutral', L()), 'cl.c3.numero_exemple': M('neutral', L()),
   'cl.c3.relais': M('money', S()),
+  'cl.c3.manque_quartier': M('neutral', I()), 'cl.c3.manque_repere': M('neutral', I()), 'cl.c3.manque_numero': M('neutral', I()),
+  'cl.c5.total_change': M('money', C(['{maintenant}', '{avant}'])),
+  'cl.c9.relance': M('neutral', S()), 'cl.c9.actualiser': M('neutral', L()),
+  'cl.squelette.prix': M('money', S()),
   // REDESIGN-R4 B29-B33 — the labelled fields, their helper lines, the two sheets.
   'cl.c3.quartier_aide': M('neutral', I()), 'cl.c3.quartier_choisir': M('neutral', L()), 'cl.c3.quartier_confirmer': M('neutral', L()),
   'cl.c3.feuille_annuler': M('neutral', L()), 'cl.c3.repere_aide': M('neutral', I()), 'cl.c3.numero_aide': M('neutral', I()),

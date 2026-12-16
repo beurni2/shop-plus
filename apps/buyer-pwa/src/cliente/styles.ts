@@ -102,10 +102,9 @@ export const CLIENTE_STYLES = `
     background-size: 640px 100%;
   }
   @media (prefers-reduced-motion: no-preference) { .cl-skel > div { animation: clShimmer 1.2s linear infinite; } }
+  .cl-skel-mot { font-size: 14px; line-height: 1.5; color: #6F6355; }
   .cl-skel-title { height: 18px; width: 170px; border-radius: 9px; }
-  .cl-skel-photo { height: 240px; border-radius: 22px; }
-  .cl-skel-name { height: 34px; width: 230px; }
-  .cl-skel-band { height: 92px; border-radius: 22px; }
+  .cl-skel-carte { height: 96px; border-radius: 18px; }
   .cl-skel-cta { height: 54px; border-radius: 16px; }
 
   /* ══ C1 — en-tête boutique ══ */
@@ -219,11 +218,21 @@ export const CLIENTE_STYLES = `
   .cl-photo-caps { font-size: 10.5px; font-weight: 700; letter-spacing: .16em; color: #8D7C64; }
   .cl-photo-veil { position: absolute; inset: 0; background: rgba(244,239,230,.78); display: flex; align-items: center; justify-content: center; }
   .cl-epuise-stamp { border: 2px solid #1C1710; background: #FFFFFF; border-radius: 12px; padding: 9px 18px; font-family: var(--cld); font-weight: 800; font-size: 14px; letter-spacing: .2em; }
+  /* Laptop (pack ch. 3: « product detail image/content split », a 960 px work
+     area): the photo bounded on the left, the price, her note and « Commander »
+     beside it — never a phone column on a wide desk. 835 × the flow's 1.15
+     zoom = 960. Forms keep their narrow column. */
+  @media (min-width: 1024px) {
+    .cl-root:has(> .cl-stage > .cl-screen[data-screen="C1"]:not([data-panier])) { max-width: 835px; }
+    .cl-screen[data-screen="C1"]:not([data-panier]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; align-items: start; }
+    .cl-screen[data-screen="C1"] > .cl-head { grid-column: 1 / -1; }
+    .cl-c1-media { position: sticky; top: 16px; }
+  }
   .cl-caption-row { margin-top: 9px; display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: #6F6355; }
   /* VENDU-PAR (founder, 2026-08-14): the WHOLE boutique name displays, so it
    * must be allowed to wrap — nowrap on a long name clipped it at the card. */
   .cl-vendu { font-weight: 700; color: #1C1710; text-align: right; }
-  .cl-prodtitle { margin-top: 14px; font-family: var(--cld); font-weight: 800; font-size: 26px; line-height: 1.1; letter-spacing: -.02em; }
+  .cl-prodtitle { margin: 14px 0 0; font-family: var(--cld); font-weight: 800; font-size: 26px; line-height: 1.1; letter-spacing: -.02em; color: inherit; text-transform: none; }
   .cl-chiprow { margin-top: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .cl-variant { font-size: 11px; font-weight: 700; padding: 5px 11px; border-radius: 99px; white-space: nowrap; border: 1.5px solid #1C1710; }
   .cl-prod-zone { font-size: 12.5px; color: #6F6355; white-space: nowrap; }
@@ -346,7 +355,7 @@ export const CLIENTE_STYLES = `
 
   /* ══ C-STEP — en-tête d'étape ══ */
   .cl-stephead { display: flex; align-items: center; gap: 10px; }
-  .cl-steptitle { flex: 1; font-family: var(--cld); font-weight: 800; font-size: 20px; letter-spacing: -.02em; }
+  .cl-steptitle { flex: 1; margin: 0; font-family: var(--cld); font-weight: 800; font-size: 20px; letter-spacing: -.02em; color: inherit; text-transform: none; }
   .cl-intro { margin-top: 10px; font-size: 13.5px; line-height: 1.55; color: #4A3F33; }
   .cl-overline { margin-top: 18px; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #6F6355; }
 
@@ -378,6 +387,8 @@ export const CLIENTE_STYLES = `
   .cl-champ-label { display: block; margin-top: 18px; font-size: 13.5px; font-weight: 700; color: #1C1710; }
   .cl-champ-label + .cl-field, .cl-champ-label + .cl-zone-choisie { margin-top: 8px; }
   .cl-champ-aide { margin-top: 6px; font-size: 12px; line-height: 1.45; color: #6F6355; }
+  .cl-champ-erreur { margin-top: 6px; font-size: 13px; font-weight: 700; line-height: 1.45; color: #7E1A15; }
+  .cl-field[aria-invalid="true"] { border-color: #7E1A15; }
   .cl-field-choix { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 56px; text-align: left; color: #6F6355; }
   .cl-field-choix-txt { flex: 1; min-width: 0; }
   .cl-voix-gardee {
@@ -850,7 +861,8 @@ export const CLIENTE_STYLES = `
   .cl-conf-disc { width: 78px; height: 78px; border-radius: 99px; background: var(--vt-accent); color: var(--vt-on); display: flex; align-items: center; justify-content: center; box-shadow: 0 18px 40px -12px rgba(var(--vt-sh),.55); transition: background .3s; }
   @media (prefers-reduced-motion: no-preference) { .cl-conf-disc { animation: clPop .45s cubic-bezier(.2,.8,.2,1); } }
   .cl-conf-ring { width: 78px; height: 78px; border-radius: 99px; border: 2px solid #1C1710; color: #1C1710; display: flex; align-items: center; justify-content: center; }
-  .cl-conf-title { margin-top: 18px; font-family: var(--cld); font-weight: 800; font-size: 27px; letter-spacing: -.02em; }
+  /* The page titles are h1 now: the shell's h1 (capitals, ink) must not reach them. */
+  .cl-conf-title { margin: 18px 0 0; font-family: var(--cld); font-weight: 800; font-size: 27px; letter-spacing: -.02em; color: inherit; text-transform: none; }
   .cl-conf-title-pending { font-size: 26px; }
   .cl-conf-title-offline { font-size: 25px; }
   .cl-conf-body { margin-top: 8px; font-size: 14px; line-height: 1.55; color: #4A3F33; }
@@ -975,6 +987,7 @@ export const CLIENTE_STYLES = `
   /* « Signaler un problème » — danger à poids égal, gate-locked (Jamais θ, jamais ghost). */
   .cl-door-bad { min-height: 56px; padding-top: 8px; padding-bottom: 8px; border-radius: 16px; border: 1.5px solid #C4574B; background: #FFFFFF; color: #8C1D18; font-family: var(--cld); font-weight: 700; font-size: 14.5px; transition: transform .15s; }
   .cl-door-bad:active { transform: scale(.98); }
+  .cl-c7-signaler { display: block; width: 100%; margin-top: 10px; }
   .cl-door-equal { margin-top: 11px; text-align: center; font-size: 12px; line-height: 1.5; color: #6F6355; }
   .cl-door-pay { padding: 44px 0 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
   @media (prefers-reduced-motion: no-preference) { .cl-door-pay { animation: clIn .3s; } }

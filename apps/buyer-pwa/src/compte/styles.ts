@@ -83,6 +83,7 @@ export const COMPTE_STYLES = `
   /* COMPTE-CLIENTE-2 — the layer « Mon compte » opens over a product or a
      payment: the page stays mounted under it, and nothing behind it scrolls. */
   .compte-voile { position: fixed; inset: 0; z-index: 50; overflow-y: auto; background: var(--cpt-paper); }
+  .compte-voile:focus { outline: none; }
   body.compte-voile-ouvert { overflow: hidden; }
   .compte {
     width: 100%; max-width: calc(var(--touch) * 10); margin: 0 auto;
@@ -142,7 +143,8 @@ export const COMPTE_STYLES = `
     background: var(--cpt-card); padding: 0 var(--sp-xs) 0 var(--sp-md);
     transition: border-color ${ms(motion.fpIn.durationMs)}, box-shadow ${ms(motion.fpIn.durationMs)};
   }
-  .compte-saisie:focus-within { border-color: ${ACCENT}; box-shadow: 0 0 0 var(--sp-xs) ${DOUX}; }
+  /* R4-SUITE — a solid ring she can see in sunlight, not a soft halo. */
+  .compte-saisie:focus-within { border-color: ${ACCENT}; box-shadow: 0 0 0 var(--hair-strong) ${ACCENT}; }
   .compte-saisie:has(.compte-input[aria-invalid="true"]) { border-color: var(--cpt-danger-bord); box-shadow: none; }
   .compte .compte-input {
     flex: 1; min-width: 0; min-height: var(--touch); padding: 0;
@@ -174,6 +176,11 @@ export const COMPTE_STYLES = `
     margin: 0; display: grid; gap: var(--sp-sm); padding: var(--sp-md);
     border: 1px solid var(--cpt-danger-bord); border-radius: var(--cpt-r-art);
     background: var(--cpt-danger-fond); color: var(--cpt-danger);
+    font-size: ${CORPS}; font-weight: ${S.row.wght}; line-height: 1.45;
+  }
+  .compte-resume {
+    margin: 0; padding: var(--sp-sm) var(--sp-md); border-radius: var(--cpt-r-art);
+    border: 1px solid var(--cpt-danger-bord); background: var(--cpt-danger-fond); color: var(--cpt-danger);
     font-size: ${CORPS}; font-weight: ${S.row.wght}; line-height: 1.45;
   }
   .compte-note {

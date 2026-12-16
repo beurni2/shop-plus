@@ -8,6 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { OPS_SECRET, seance, boutiqueDe } from './seance';
 import { composeSandboxRefund } from '../../../scripts/sandbox-payment-confirm.mjs';
 import { groupIdFor } from '../src/payment-group-core.js';
+import { arriveeALaPorte } from './arrivee';
 
 /**
  * ═══ WHAT LANDS WHILE THE PROVIDER IS ASKED IS KEPT ═══
@@ -482,6 +483,7 @@ describe('a refund the provider answers slowly', () => {
     const paye = await w.webhook(confirmationPorteCheckout(orderId, (await w.audit(orderId)).legKeys['checkout']!, D));
     expect(paye.status, paye.text).toBe(200);
     // At her door the provider is asked for the product; it accepts and has not confirmed yet.
+    await arriveeALaPorte(w.mf, orderId);
     const porte = await w.post(`/checkout/order/${encodeURIComponent(orderId)}/door-charge`, { holderRef, commandId: 'cmd-door-al-0002' });
     expect(porte.status, porte.text).toBe(200);
     const doorKey = (await w.audit(orderId)).legKeys['door']!;
@@ -822,6 +824,7 @@ describe('a door charge the provider answers slowly', () => {
     expect((await w.audit(orderId)).state).toBe('confirmed');
 
     let repondu = false;
+    await arriveeALaPorte(w.mf, orderId);
     const porte = w.post(`/checkout/order/${encodeURIComponent(orderId)}/door-charge`, { holderRef, commandId: 'cmd-door-al-0007' })
       .finally(() => { repondu = true; });
     const auPorte = await w.jusqua(orderId, (a) => a.doorAttempts?.length === 1 && typeof a.legKeys?.['door'] === 'string');

@@ -6,6 +6,7 @@ import { Miniflare } from 'miniflare';
 import { MockPaymentProvider } from '@shop-plus/commerce-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OPS_SECRET, cleC, seance, boutiqueDe } from './seance';
+import { arriveeALaPorte } from './arrivee';
 
 /**
  * ═══ RENVOI-SERA — THE FOUNDER SENDS AN ORDER TO SÉRA AGAIN ═══
@@ -364,6 +365,7 @@ async function payer(c: Commande): Promise<void> {
 
 /** Her door collection asked, and the provider's door confirmation for it. */
 async function confirmationPorte(c: Commande, n: string): Promise<unknown> {
+  await arriveeALaPorte(mf, c.orderId);
   const d = await post(`/checkout/order/${encodeURIComponent(c.orderId)}/door-charge`, { holderRef: c.holderRef, commandId: `cmd-door-rs-${n}` });
   exiger(d.status === 200, `door-charge ${d.status} ${d.text}`);
   const audit = await doDe(c.orderId, '/entry/audit');

@@ -75,6 +75,9 @@ const tuilePanier = (page: Page, pid: string) => page.locator(`.vt-root .vt-tile
 test.describe('B03 — the compact row under her header', () => {
   test('three chips, each with its word, before her articles; « Mon compte » opens the invitation for a guest, and she comes back', async ({ page }) => {
     const errors = await ouvrir(page);
+    // R4-SUITE — her shop's name is the page's one main heading.
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(await page.locator('.vt-namerow v').innerText());
     await expect(rangee(page).locator('button')).toHaveCount(3);
     await expect(rangee(page)).toContainText('Mon compte');
     await expect(rangee(page)).toContainText('Coups de cœur');
@@ -94,6 +97,29 @@ test.describe('B03 — the compact row under her header', () => {
     await page.locator('[data-action="compte-boutique"]').click();
     await expect(page.locator('.vt-root[data-etat="ready"]')).toBeVisible();
     await expect(rangee(page).locator('button')).toHaveCount(3);
+    expect(errors).toEqual([]);
+  });
+
+  test('R4-SUITE — back from « Mon compte », her boutique is the one she left: no new read, her place kept, even offline; a heart she took meanwhile follows', async ({ page, context }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    const errors = await ouvrir(page);
+    let lectures = 0;
+    page.on('request', (r) => { if (r.url().includes('/api/s/')) lectures += 1; });
+    await page.evaluate(() => window.scrollTo(0, 260));
+    const y = await page.evaluate(() => window.scrollY);
+    expect(y, 'the page is long enough to scroll').toBeGreaterThan(100);
+    await rangee(page).locator('[data-role="mon-compte"]').click();
+    await expect(page.locator('[data-screen="compte-invitation"]')).toBeVisible();
+    // she marks a heart from another tab of this phone while her account is open
+    await page.evaluate(() => localStorage.setItem('shopplus.favoris.v1', JSON.stringify(['p2'])));
+    await context.setOffline(true);
+    await page.locator('[data-action="compte-boutique"]').click();
+    await expect(page.locator('.vt-root[data-etat="ready"]'), 'her boutique, not the offline card').toBeVisible();
+    expect(lectures, 'no new read of her boutique').toBe(0);
+    expect(Math.abs((await page.evaluate(() => window.scrollY)) - y), 'her place kept').toBeLessThan(4);
+    await expect(mesCoeurs(page).locator('.vt-action-n'), 'the heart taken meanwhile is counted').toHaveText('1');
+    await expect(page.locator('[data-role="mon-compte"]'), 'her keyboard place: the chip that opened it').toBeFocused();
+    await context.setOffline(false);
     expect(errors).toEqual([]);
   });
 

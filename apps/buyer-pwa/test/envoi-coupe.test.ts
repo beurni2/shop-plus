@@ -418,7 +418,10 @@ describe('ENVOI-COUPÉ — after « Payer », a lost or unreadable answer waits 
       // while it is on the wire: the sending screen, never the card with a live button
       expect(c.innerHTML, 'in flight: not the waiting card').not.toContain('data-screen="ENVOI-COUPE"');
       expect(c.innerHTML).not.toContain('data-action="verifier-commande"');
-      expect(c.innerHTML).toContain('data-etat="operateur"');
+      // PIN EVOLVED (R4-SUITE): « envoi » until the service answers — the
+      // operator sentence is said only once there is an order to say it about.
+      expect(c.innerHTML).toContain('data-etat="envoi"');
+      expect(c.innerHTML).not.toContain('data-etat="operateur"');
       await souffler();
 
       const envois = creations(w.appels);
@@ -441,6 +444,57 @@ describe('ENVOI-COUPÉ — after « Payer », a lost or unreadable answer waits 
       expect(lisible(c.innerHTML)).not.toContain('Rien n’a été payé');
     });
   }
+
+  it('R4-SUITE — the page reloads while her order is unanswered: it comes back on the waiting card, never on the payment choice, and its button sends THAT order again', async () => {
+    const w = worker({ coupes: ['jette'] });
+    globalThis.fetch = w.fetch;
+    const session = memoire();
+    const port = httpQuotePort(BASE);
+    const ouvrir = (): FauxConteneur => {
+      const c = fauxConteneur();
+      arrets.push(
+        createCliente(c as unknown as HTMLElement, {
+          produit: PRODUIT,
+          quoteSource: (quartier) =>
+            fetchClienteQuote(
+              port,
+              { slug: 'chez-awa', pid: 'pv-pagne', zoneTo: `${quartier}, Ouagadougou`, attributionResellerId: 'rs-0001' },
+              (intent) => requestKeyFor(intent, session),
+              (quoteId) => commandIdFor(quoteId, session),
+              1_000,
+              (quoteId, essai) => orderCommandIdFor(quoteId, essai, session),
+            ),
+          reprise: {
+            lien: 'chez-awa#pv-pagne',
+            storage: session,
+            etatCommande: async () => ({ status: 'unreachable' }),
+            remise: async () => ({ status: 'unreachable' }),
+          },
+        }),
+      );
+      return c;
+    };
+    const avant = ouvrir();
+    await jusquAPayer(avant);
+    carteDAttente(avant);
+    for (const arreter of arrets.splice(0)) arreter();
+
+    // The same tab, reloaded: what she left was a sent order with no answer.
+    const apres = ouvrir();
+    await souffler();
+    carteDAttente(apres);
+    expect(apres.innerHTML, 'no payment choice to start another order from').not.toContain('data-action="choix-paiement"');
+    expect(apres.innerHTML).not.toContain('data-action="payer"');
+    expect(apres.innerHTML).not.toContain('data-action="retour-c4"');
+    presser(apres, 'verifier-commande');
+    await souffler();
+    const envois = creations(w.appels);
+    expect(envois, 'the lost one, and the one her button sent').toHaveLength(2);
+    expect(envois[1]!.body['commandId'], 'the SAME command').toBe(envois[0]!.body['commandId']);
+    expect(envois[1]!.body['quoteId'], 'on the SAME price').toBe(envois[0]!.body['quoteId']);
+    expect(w.livre.commandes.size, 'one order').toBe(1);
+    expect(apres.innerHTML).toContain('data-screen="C6"');
+  });
 
   it('a second lost answer keeps her on the waiting card, the button still there; each press is ONE request', async () => {
     const w = worker({ coupes: ['jette', 'jette'] });
@@ -478,6 +532,32 @@ describe('ENVOI-COUPÉ — after « Payer », a lost or unreadable answer waits 
     expect(ids[2], 'the replay is the retry’s own command').toBe(ids[1]);
     expect(w.livre.commandes.size).toBe(1);
     expect(w.livre.commandes.get('q-pagne-plein')!.attempts, 'two deliberate tries, two attempts').toHaveLength(2);
+    expect(c.innerHTML).toContain('data-etat="attente-operateur"');
+  });
+
+  /**
+   * R4-SUITE — with no way back while a payment is on its way,
+   * the failed-payment screen keeps the pack's « Retour » (B40): her order is
+   * KNOWN failed, so she may go back to the payment choice and change her
+   * mind. A payment from there is a new attempt on that order, as
+   * « Réessayer » is — never a replay of the failed one.
+   */
+  it('after a payment that failed, « Retour » takes her back to the payment choice; paying again is a new attempt on the same order', async () => {
+    const w = worker({ coupes: [], premiereCharge: 'echoue' });
+    const c = monter(w);
+    await jusquAPayer(c);
+    expect(c.innerHTML).toContain('data-etat="echec"');
+    presser(c, 'retour-echec');
+    expect(c.innerHTML, 'back on the payment choice').toContain('data-screen="C5"');
+    expect(c.innerHTML).toContain('data-action="payer"');
+    expect(c.innerHTML, 'and from there, back to the delivery choice').toContain('data-action="retour-c4"');
+    presser(c, 'payer');
+    await souffler();
+    const ids = creations(w.appels).map((a) => String(a.body['commandId']));
+    expect(ids).toHaveLength(2);
+    expect(ids[1], 'a new attempt, never the failed answer replayed').not.toBe(ids[0]);
+    expect(w.livre.commandes.size, 'the same order').toBe(1);
+    expect(w.livre.commandes.get('q-pagne-plein')!.attempts).toHaveLength(2);
     expect(c.innerHTML).toContain('data-etat="attente-operateur"');
   });
 
@@ -760,15 +840,23 @@ describe('A PRICE THAT RAN OUT — never a second order while her first may stil
     return c;
   }
 
-  /** Her first order is on the wire, no answer yet; she steps back from the operator screen to the delivery choice. */
+  /**
+   * Her first order is on the wire, no answer yet. PIN EVOLVED (R4-SUITE):
+   * this used to press the operator screen's back arrow and land on C4. That
+   * arrow is gone — the road it opened was the double order — so the walk now
+   * proves there is no way back, and that a stale tap on it (a button drawn
+   * before the screen changed) leaves her on the operator screen.
+   */
   async function premiereCommandeSansReponse(w: ReturnType<typeof mondePrix>): Promise<FauxConteneur> {
     const c = monter(w.fetch);
     await jusquAPayer(c);
     expect(creations(w.appels), 'her first order was sent').toHaveLength(1);
-    expect(c.innerHTML, 'the operator screen, waiting').toContain('data-etat="operateur"');
-    presser(c, 'retour-c4');
+    // PIN EVOLVED (R4-SUITE): the sending screen, until the service answers.
+    expect(c.innerHTML, 'the sending screen, waiting').toContain('data-etat="envoi"');
+    expect(c.innerHTML, 'no way back while her first order is unanswered').not.toContain('data-action="retour-c4"');
+    c.dispatch('click', { target: new FauxElement({ 'data-action': 'retour-c4' }) });
     await souffler();
-    expect(c.innerHTML).toContain('data-screen="C4"');
+    expect(c.innerHTML, 'a stale back tap leaves her where she is').toContain('data-etat="envoi"');
     return c;
   }
 
@@ -800,8 +888,12 @@ describe('A PRICE THAT RAN OUT — never a second order while her first may stil
     const c = await premiereCommandeSansReponse(w);
     w.avance.ms = 11 * 60_000;
     await payerEncore(c);
-    expect(c.innerHTML, 'the service refused the hold on the old price').toContain('data-action="prix-a-jour"');
-    presser(c, 'prix-a-jour');
+    // PIN EVOLVED (R4-SUITE): with no way back from the operator screen she
+    // can no longer reach a second hold, so the service's « expired » card is
+    // never drawn while her first order is unanswered. A stale tap on its
+    // « Voir le prix à jour » still starts no second order.
+    expect(c.innerHTML, 'no road to a second hold').not.toContain('data-action="prix-a-jour"');
+    c.dispatch('click', { target: new FauxElement({ 'data-action': 'prix-a-jour' }) });
     await souffler();
     await payerEncore(c);
     const quotes = creations(w.appels).map((a) => a.body['quoteId']);
@@ -809,5 +901,59 @@ describe('A PRICE THAT RAN OUT — never a second order while her first may stil
     expect(new Set(quotes).size, 'every create names her first order’s price').toBe(1);
     w.lacher();
     await souffler();
+  });
+
+  /**
+   * R4-SUITE — A BUYER COULD START PAYING TWICE. On the operator screen her
+   * first order is on its way and its answer has not come back. A back arrow
+   * there opened C4, the other mode, and a second « Payer »: a second order
+   * and a second payment request beside the first, and the first order's
+   * answer — arriving in a generation she had left — was dropped, so « Ma
+   * commande » never knew it. Now: no way back until the answer is known, and
+   * no new order in either mode before it.
+   */
+  it('while her first order is unanswered: no way back, and neither a stale back tap nor the other mode starts a second order', async () => {
+    const w = mondePrix({ vieMs: 10 * 60_000, retenir: true });
+    const c = monter(w.fetch);
+    await jusquAPayer(c);
+    expect(c.innerHTML).toContain('data-etat="envoi"');
+    expect(c.innerHTML, 'no back arrow while it is sent').not.toContain('data-action="retour-c4"');
+
+    // stale taps, as a button drawn a moment earlier would send them
+    for (const [action, attrs] of [['retour-c4', {}], ['choix-paiement', { 'data-mode': 'B' }], ['payer', {}]] as const) {
+      c.dispatch('click', { target: new FauxElement({ 'data-action': action, ...attrs }) });
+      await souffler();
+    }
+    expect(c.innerHTML, 'still waiting on her first order').toContain('data-etat="envoi"');
+    expect(creations(w.appels), 'one order asked, in one mode').toHaveLength(1);
+    expect(w.appels.filter((a) => a.path.endsWith('/reserve')), 'no hold taken for another order').toHaveLength(1);
+
+    w.lacher();
+    await souffler();
+    expect(c.innerHTML, 'her first order’s answer is kept: she reaches the operator step').toContain('data-screen="C6"');
+    expect([...w.commandes.keys()]).toHaveLength(1);
+  });
+
+  it('while her hold is being taken (« Envoi sécurisé »): no way back either, and a stale back tap does not drop it', async () => {
+    const w = mondePrix({ vieMs: 10 * 60_000, retenir: false });
+    let lacherTenue: () => void = () => {};
+    const f = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      if (/\/reserve$/.test(String(input))) {
+        const suite = w.fetch(input, init);
+        return new Promise<Response>((resolve) => { lacherTenue = () => resolve(suite); });
+      }
+      return w.fetch(input, init);
+    }) as typeof fetch;
+    const c = monter(f);
+    await jusquAPayer(c);
+    expect(c.innerHTML).toContain('data-etat="envoi"');
+    expect(c.innerHTML, 'no back arrow while the hold is asked').not.toContain('data-action="retour-c4"');
+    c.dispatch('click', { target: new FauxElement({ 'data-action': 'retour-c4' }) });
+    await souffler();
+    expect(c.innerHTML).toContain('data-etat="envoi"');
+    lacherTenue();
+    await souffler();
+    expect(creations(w.appels), 'the hold went on to her one order').toHaveLength(1);
+    expect(c.innerHTML).toContain('data-screen="C6"');
   });
 });

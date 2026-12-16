@@ -7,6 +7,7 @@ import { MockPaymentProvider } from '@shop-plus/commerce-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OPS_SECRET, seance, boutiqueDe } from './seance';
 import { composeSandboxRefund } from '../../../scripts/sandbox-payment-confirm.mjs';
+import { arriveeALaPorte } from './arrivee';
 
 /**
  * ═══ A REFUND NEVER DEAD-ENDS, AND NO PAYOUT LINE IS WRITTEN FOR AN ORDER
@@ -427,6 +428,7 @@ describe('no payout line for an order being refunded or whose door leg is not pa
     expect(await alertesDe(orderId, 'eligibility_before_funded_legs'), 'still one').toHaveLength(1);
 
     // The buyer asks for the door collection; the provider confirms it.
+    await arriveeALaPorte(mf, orderId);
     const porte = await post(`/checkout/order/${encodeURIComponent(orderId)}/door-charge`, { holderRef: 'holder-0006', commandId: 'cmd-door-0006' });
     expect(porte.status, porte.text).toBe(200);
     const gains = await doDe(orderId, '/entry/gains');

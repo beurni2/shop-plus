@@ -9,6 +9,7 @@ import { Miniflare } from 'miniflare';
 import { cleAcheteur } from '@shop-plus/commerce-core';
 import { afterAll, describe, expect, it } from 'vitest';
 import { OPS_SECRET, seance, type Seance, boutiqueDe } from './seance';
+import { arriveeALaPorte } from './arrivee';
 
 /**
  * SP3.3a — THE PAYMENT LEGS ON REAL WORKERD (Miniflare), through the COMBINED
@@ -1899,6 +1900,7 @@ describe('ORDER-PAID-WIRE-1b verifier round — Option B, the honest clock, the 
     // The DOOR leg (11 500): the buyer ASKS for the collection first (the real
     // road — NB-3 refuses a door webhook for a charge never initiated), then
     // the provider's confirmation names that charge and the state moves.
+    await arriveeALaPorte(mf, orderId);
     const doorCharge = await mf.dispatchFetch(`http://c/checkout/order/${encodeURIComponent(orderId)}/door-charge`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -2289,6 +2291,7 @@ describe('NB-3 — the webhook names the charge this order initiated (real Worke
     expect((await getOrder(mf, orderId)).json['doorLeg']).toBe('due'); // unfunded, unpaid
 
     // …and the REAL road still works: the buyer asks, the provider confirms.
+    await arriveeALaPorte(mf, orderId);
     const doorCharge = await mf.dispatchFetch(`http://c/checkout/order/${encodeURIComponent(orderId)}/door-charge`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

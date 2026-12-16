@@ -9,6 +9,7 @@ import { MockPaymentProvider } from '@shop-plus/commerce-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { composeSandboxConfirmation } from '../../../scripts/sandbox-payment-confirm.mjs';
 import { OPS_SECRET, seance, boutiqueDe } from './seance';
+import { arriveeALaPorte } from './arrivee';
 
 /**
  * ═══ GARDE-ROUTE — the buyer's code reaches custody in time, an order that
@@ -411,6 +412,7 @@ async function colisALaPorte(n: string, avant: (oa: string, ob: string) => void 
   const charge = await post('/checkout/webhook/payment', composeSandboxConfirmation(groupId, qa.amountPaidAtCheckout + qb.amountPaidAtCheckout, new Date().toISOString(), k.json['legKey']), signe);
   if (charge.status !== 200) throw new Error(`setup: checkout leg ${charge.status} ${charge.text}`);
   const collectId = `${groupId}-porte-1`;
+  for (const id of [oa, ob]) await arriveeALaPorte(mf, id);
   const porte = await post(`/checkout/group/${groupId}/porte`, { packageId, orderIds: [oa, ob], holderRef, commandId: `cmd-porte-gr-${n}` });
   if (porte.status !== 200) throw new Error(`setup: porte ${porte.status} ${porte.text}`);
   const payer = async (): Promise<void> => {

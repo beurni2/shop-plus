@@ -6,6 +6,7 @@ import { MockPaymentProvider } from '@shop-plus/commerce-core';
 import { afterAll, describe, expect, it } from 'vitest';
 import { composeSandboxRefund } from '../../../scripts/sandbox-payment-confirm.mjs';
 import { cleC, seance, boutiqueDe } from './seance';
+import { arriveeALaPorte } from './arrivee';
 
 /**
  * ═══ Provider confirmations the order refuses, on the REAL Worker (miniflare
@@ -209,6 +210,7 @@ async function webhookPorte(event: unknown): Promise<{ status: number; body: Rec
 
 /** The buyer at her door: the order asks the provider for the product's payment. */
 async function chargerPorte(orderId: string, n: string): Promise<void> {
+  await arriveeALaPorte(monde(), orderId);
   const res = await monde().dispatchFetch(`http://c/checkout/order/${encodeURIComponent(orderId)}/door-charge`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ holderRef: `holder-${n}`, commandId: `cmd-door-${n}` }),

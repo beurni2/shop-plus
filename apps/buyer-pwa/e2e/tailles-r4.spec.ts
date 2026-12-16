@@ -179,6 +179,22 @@ test.describe('R4-30 — sizes: every page fits every phone and screen, and no w
       await page.goto(`${PUBLIE}/?/s/${SLUG}&pid=p1`);
       await expect(page.locator('[data-screen="C1"]')).toBeVisible();
       attendre(await mesurer(page), 'produit');
+      // R4-SUITE — on a computer the product page is the pack's split: the
+      // photo bounded on the left, the price and « Commander » beside it, on
+      // the first screen; on a phone the photo comes first, the price under it.
+      const photo = await page.locator('[data-screen="C1"] .cl-photo').evaluate((e) => e.getBoundingClientRect().toJSON() as DOMRect);
+      const prix = await page.locator('[data-role="price-band"]').evaluate((e) => e.getBoundingClientRect().toJSON() as DOMRect);
+      const commander = await page.locator('[data-action="commander"]').evaluate((e) => e.getBoundingClientRect().toJSON() as DOMRect);
+      if (w >= 1024) {
+        const racine = await page.locator('main.cl-root').evaluate((e) => e.getBoundingClientRect().toJSON() as DOMRect);
+        expect(racine.width, `the product page uses the desk, up to 960 px @${w}`).toBeGreaterThan(900);
+        expect(racine.width, `and never more than 960 px @${w}`).toBeLessThanOrEqual(961);
+        expect(prix.left, `the price stands beside the photo, not under it @${w}`).toBeGreaterThanOrEqual(photo.right);
+        expect(prix.top, `the price starts level with the photo @${w}`).toBeLessThan(photo.bottom);
+        expect(commander.bottom, `« Commander » is on the first screen @${w}`).toBeLessThanOrEqual(h);
+      } else {
+        expect(prix.top, `on a phone the price comes under the photo @${w}`).toBeGreaterThanOrEqual(photo.bottom);
+      }
     }
     expect(erreurs).toEqual([]);
   });

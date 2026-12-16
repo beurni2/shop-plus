@@ -55,6 +55,10 @@ export interface Reprise {
   /** Which order attempt this journey is on (`state.essai`) — so a retry after
    *  a reload mints a genuinely new command instead of replaying the old. */
   readonly essai: number;
+  /** R4-SUITE — on C5: her order was sent and its answer never reached this
+   *  page. The resume lands on « Vérifier ma commande », which sends that very
+   *  order again (the same price, the same attempt), never a new one. */
+  readonly envoi?: boolean;
 }
 
 export function garderReprise(r: Reprise, storage?: Storage): void {
@@ -76,6 +80,7 @@ export function garderReprise(r: Reprise, storage?: Storage): void {
         orderId: r.orderId,
         buyerRef: r.buyerRef,
         essai: r.essai,
+        envoi: r.envoi === true,
       }),
     );
   } catch {
@@ -127,7 +132,10 @@ export function lireReprise(storage: Storage | undefined, lien: string): Reprise
     if ((ecran === 'C6' || ecran === 'C7' || ecran === 'C8' || ecran === 'C9') && (!nonVide(orderId) || !nonVide(buyerRef))) {
       return undefined;
     }
-    const ecranSur = (ecran === 'C4' || ecran === 'C5') && zone === null ? 'C3' : ecran;
+    const envoi = ecran === 'C5' && o['envoi'] === true && pay !== null;
+    // An order on its way is never re-asked from C3: its own price is asked
+    // again as it was (the bare city when she gave no quartier).
+    const ecranSur = (ecran === 'C4' || ecran === 'C5') && zone === null && !envoi ? 'C3' : ecran;
     return {
       lien,
       ecran: ecranSur as EcranReprise,
@@ -139,6 +147,7 @@ export function lireReprise(storage: Storage | undefined, lien: string): Reprise
       orderId: orderId as string | null,
       buyerRef: buyerRef as string | null,
       essai,
+      ...(envoi ? { envoi: true } : {}),
     };
   } catch {
     return undefined;

@@ -276,6 +276,39 @@ test('the doors open on a real boutique link; « Continuer sans compte » opens 
   expect(erreurs).toEqual([]);
 });
 
+// R4-SUITE — every mistake at once: each said under its field, a count under
+// the title, the focus on the first, and nothing sent.
+test('sign up with several fields wrong: each is said under its own field at once, a line under the title counts them, the first takes the focus, and nothing is sent', async ({ page }) => {
+  const livre = new Livre();
+  const erreurs = await ouvrir(page, livre);
+  await action(page, 'compte-vers-inscription').click();
+  await champ(page, 'phone').pressSequentially('7012');
+  await champ(page, 'email').fill('awa@');
+  await action(page, 'compte-inscrire').click();
+  for (const c of ['firstName', 'lastName', 'phone', 'email', 'password']) {
+    await expect(page.locator(`[data-refus="${c}"]`), c).toBeVisible();
+    await expect(champ(page, c), c).toHaveAttribute('aria-invalid', 'true');
+  }
+  const resume = page.locator('[data-role="compte-resume"]');
+  await expect(resume).toHaveText('5 choses à corriger : regardez sous chaque case.');
+  expect(await resume.evaluate((e) => e.previousElementSibling?.classList.contains('compte-entete') ?? false), 'the count sits under the title').toBe(true);
+  await expect(champ(page, 'firstName')).toBeFocused();
+  expect(livre.appels).toEqual([]);
+  // One left: no count, its own line only.
+  await champ(page, 'firstName').fill('Awa');
+  await champ(page, 'lastName').fill('Ouédraogo');
+  await champ(page, 'phone').fill('');
+  await champ(page, 'phone').pressSequentially('70123456');
+  await champ(page, 'email').fill('');
+  await action(page, 'compte-inscrire').click();
+  await expect(page.locator('[data-refus="password"]')).toBeVisible();
+  for (const c of ['firstName', 'lastName', 'phone', 'email']) await expect(page.locator(`[data-refus="${c}"]`), c).toBeHidden();
+  await expect(resume).toHaveCount(0);
+  await expect(champ(page, 'password')).toBeFocused();
+  expect(livre.appels).toEqual([]);
+  expect(erreurs).toEqual([]);
+});
+
 test('sign up: her five fields (email left out), then her boutique greets her by name, and her profile holds her infos', async ({ page }) => {
   const livre = new Livre();
   const erreurs = await ouvrir(page, livre);
@@ -364,6 +397,34 @@ test('her profile: she edits her names and clears her email, never her number; t
   expect(erreurs).toEqual([]);
 });
 
+test('R4-SUITE — a save that answers late never pulls her off the page she has moved to; what it saved is kept', async ({ page }) => {
+  const livre = new Livre();
+  const erreurs = await ouvrir(page, livre);
+  await action(page, 'compte-vers-inscription').click();
+  await sInscrire(page);
+  await bande(page).click();
+  await vers(page, 'modifier');
+  // the save's answer is held while she moves on
+  let lacher: (() => void) | undefined;
+  const lachee = new Promise<void>((r) => { lacher = r; });
+  await page.route('**/api/buyer/profile', async (route) => {
+    if (route.request().method() === 'GET') return livre.servir(route);
+    await lachee;
+    return livre.servir(route);
+  });
+  await champ(page, 'firstName').fill('Aïcha');
+  await action(page, 'compte-enregistrer').click();
+  await revenir(page);
+  await vers(page, 'commandes');
+  lacher!();
+  await expect.poll(() => livre.appels.filter((a) => a.chemin === 'profile' && Object.keys(a.corps).length > 0).length).toBe(1);
+  await page.waitForTimeout(400);
+  await expect(page.locator('[data-screen="compte-commandes"]'), 'she stays on the page she opened').toBeVisible();
+  await revenir(page);
+  await expect(bonjour(page), 'and what was saved is kept').toHaveText('Bonjour, Aïcha');
+  expect(erreurs).toEqual([]);
+});
+
 test('a new password needs the old one; then she signs out and is a guest again', async ({ page }) => {
   const livre = new Livre();
   const erreurs = await ouvrir(page, livre);
@@ -447,6 +508,32 @@ test('no doors on a product link, on the reseller\'s own previews, or on the har
   await expect(page.locator('[data-screen="compte-porte"]')).toHaveCount(0);
   expect(livre.appels).toEqual([]);
 });
+
+// R4-SUITE — every product link that lands on her boutique carries « Mon
+// compte » in her row, as the boutique link does; still no doors (they belong
+// to the boutique link).
+for (const [cas, chemin, route] of [
+  ['its « pid » lost (Instagram, TikTok)', '/?/s/aicha-4821', null],
+  ['a panier link with one article left', '/?/s/aicha-4821&panier=p1,p9', null],
+  ['a paused shop', '/?/s/aicha-4821&pid=p1', { enPause: true, name: 'Chez Aïcha Mode' }],
+] as const) {
+  test(`R4-SUITE — a product link that lands on her boutique (${cas}) carries « Mon compte » in her row, and no doors`, async ({ page }) => {
+    const livre = new Livre();
+    const erreurs = await ouvrir(page, livre, chemin, route === null ? undefined : async () => {
+      await page.route('**/api/s/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(route) }));
+    });
+    await expect(page.locator(route === null ? '.vt-root[data-etat="ready"]' : '.vt-root[data-etat="pause"]')).toBeVisible();
+    await expect(page.locator('[data-screen="compte-porte"]')).toHaveCount(0);
+    const compte = page.locator('.vt-root [data-role="mon-compte"]');
+    await expect(compte).toHaveCount(1);
+    await expect(bande(page)).toHaveCount(1);
+    await compte.click();
+    await expect(page.locator('[data-screen="compte-invitation"]')).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('.vt-root [data-role="mon-compte"]')).toBeVisible();
+    expect(erreurs).toEqual([]);
+  });
+}
 
 test('her profile when the service refuses: said plainly (not « no network »), and « Réessayer » reads it again', async ({ page }) => {
   const livre = new Livre();
@@ -648,6 +735,41 @@ test('« Mes commandes »: her orders from any phone, newest first — a tap ope
   expect(erreurs).toEqual([]);
 });
 
+test('R4-SUITE — the tracking « Mes commandes » opened stops reading the order once Back brings her boutique again', async ({ page }) => {
+  await page.clock.install();
+  const livre = new Livre();
+  await dejaConnectee(page, livre);
+  livre.commandes.set('70123456', [{ orderId: 'ord-quote-1', buyerRef: 'REF-SECRETE-1', at: '2026-09-20T10:00:00.000Z' }]);
+  let lectures = 0;
+  const erreurs = await ouvrir(page, livre, '/?/v/aicha-4821', async () => {
+    await page.route('**/checkout/order/ord-quote-1', (route) => {
+      lectures += 1;
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ orderId: 'ord-quote-1', state: 'confirmed', amountPaidAtCheckout: 13_000, amountDueAtDelivery: 0, doorLeg: 'none', acceptedAt: '2026-09-20T10:05:00.000Z' }),
+      });
+    });
+  });
+  await bande(page).click();
+  await vers(page, 'commandes');
+  await page.locator('[data-action="compte-suivre"]').first().click();
+  await expect(page.locator('[data-screen="C7"]')).toBeVisible();
+  await expect.poll(() => lectures, { message: 'the tracking reads her order' }).toBeGreaterThan(0);
+  // The read's answer is on her screen (its time of acceptance) before the
+  // clock moves: the next read is planned when an answer lands, and a clock
+  // moved before that would plan it after the jump, under a loaded machine.
+  await expect(page.locator('[data-role="heure-etape"]')).toBeVisible();
+  await page.clock.runFor(60_000);
+  expect(lectures, 'and keeps reading while she looks at it').toBeGreaterThan(1);
+
+  await page.goBack();
+  await expect(page.locator('.vt-root[data-etat="ready"]'), 'Back brings her boutique').toBeVisible();
+  const avant = lectures;
+  await page.clock.runFor(5 * 60_000);
+  expect(lectures, 'no read once she has left the tracking').toBe(avant);
+  expect(erreurs).toEqual([]);
+});
+
 /* ═══ PORTE-AUTRE-TELEPHONE-1 — her door from « Mes commandes » on ANOTHER phone ═══
  *
  * Founder, 2026-10-02: « door payment from another phone stays off … fix
@@ -656,7 +778,7 @@ test('« Mes commandes »: her orders from any phone, newest first — a tap ope
  * order with its door's key; the rider is at her door: « Je suis à la porte »
  * → « Tout est bon » → the door charge under THAT key, and the code only once
  * the operator confirms. The control: an order whose row carries no key (she
- * prepaid it) offers no door. */
+ * prepaid it) asks no door payment (its product check opens her code). */
 function porteAilleurs(page: Page): { vu: { doorCharges: Record<string, unknown>[]; doorLeg: string }; servir: () => Promise<void> } {
   const vu = { doorCharges: [] as Record<string, unknown>[], doorLeg: 'due' };
   const servir = async (): Promise<void> => {
@@ -738,16 +860,24 @@ test('PORTE-AUTRE-TELEPHONE-1 — the same road from « Mon compte » opened OVE
   expect(erreurs).toEqual([]);
 });
 
-test('PORTE-AUTRE-TELEPHONE-1 · CONTROL — an order whose row carries no key (she prepaid it) opens its tracking with no door', async ({ page }) => {
+test('PORTE-AUTRE-TELEPHONE-1 · CONTROL — an order whose row carries no key (she prepaid it) opens its tracking with no door payment', async ({ page }) => {
   const livre = new Livre();
   await dejaConnectee(page, livre);
   livre.commandes.set('70123456', [{ orderId: 'ord-quote-prepaye-1', buyerRef: 'REF-PREPAYE-1', at: '2026-10-02T08:00:00.000Z' }]);
-  const erreurs = await ouvrir(page, livre, '/?/v/aicha-4821', porteAilleurs(page).servir);
+  const ailleurs = porteAilleurs(page);
+  const erreurs = await ouvrir(page, livre, '/?/v/aicha-4821', ailleurs.servir);
   await bande(page).click();
   await vers(page, 'commandes');
   await page.locator('[data-action="compte-suivre"]').click();
   await expect(page.locator('[data-screen="C7"]')).toBeVisible();
-  await expect(page.locator('[data-action="porte"]')).toHaveCount(0);
+  // PIN EVOLVED (R4-SUITE): at the rider's arrival every order offers her
+  // product check, a prepaid one too; with nothing owed at the door it asks
+  // for no money and opens her code.
+  await page.locator('[data-action="porte"]').click();
+  await page.locator('[data-screen="C8"]').waitFor();
+  await page.locator('[data-action="porte-bon"]').click();
+  await page.locator('[data-screen="C9"]').waitFor({ timeout: 10_000 });
+  expect(ailleurs.vu.doorCharges, 'no door payment for a prepaid order').toEqual([]);
   expect(erreurs).toEqual([]);
 });
 
@@ -814,9 +944,17 @@ test('PORTE-AUTRE-TELEPHONE-1 — paid at the door while signed in: the order jo
   expect(erreurs).toEqual([]);
 });
 
-test('« Supprimer mon compte »: her password first; then she is a guest, and the book holds nothing of her', async ({ page }) => {
+test('« Supprimer mon compte »: her password first; then she is a guest, and the book holds nothing of her — and the order she made signed in stays on this phone', async ({ page }) => {
   const livre = new Livre();
   await dejaConnectee(page, livre);
+  // R4-SUITE — « Vos commandes restent chez Shop+ »: an order on its way keeps
+  // its tracking here; only the marks that tied it to her account leave.
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('s-semee') !== null) return;
+    localStorage.setItem('sp-commandes:v1', JSON.stringify([{ orderId: 'ord-quote-du-compte', buyerRef: 'REF-COMPTE', at: '2026-12-16T08:00:00.000Z', payee: true }]));
+    localStorage.setItem('sp-commandes-compte:v1', JSON.stringify(['ord-quote-du-compte']));
+    sessionStorage.setItem('s-semee', '1');
+  });
   const erreurs = await ouvrir(page, livre);
   await bande(page).click();
   await action(page, 'compte-vers-supprimer').click();
@@ -832,6 +970,9 @@ test('« Supprimer mon compte »: her password first; then she is a guest, and t
   await invitee(page);
   expect(livre.comptes.has('70123456')).toBe(false);
   expect(await page.evaluate(() => localStorage.getItem('sp-compte:v1'))).toBeNull();
+  await expect(page.locator('[data-role="ma-commande"]')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('sp-commandes:v1') ?? '')).toContain('ord-quote-du-compte');
+  expect(await page.evaluate(() => localStorage.getItem('sp-commandes-compte:v1'))).toBeNull();
   expect(erreurs).toEqual([]);
 });
 
@@ -912,6 +1053,37 @@ test('MES-COMMANDES-PAYEES — the service answers the payment already confirmed
   await jusquAuPaiement(page);
   await page.locator('[data-etat="confirmee"]').waitFor({ timeout: 20_000 });
   await expect.poll(() => livre.commandes.get('70123456')?.map((c) => [c.orderId, c.buyerRef])).toEqual([[vu.commandes[0], BUYER_REF]]);
+  expect(erreurs).toEqual([]);
+});
+
+// COMMANDES-DU-COMPTE-1 — she signs out over the product page while it shows
+// an order her account holds: the page lets it go with her and starts again
+// (a fresh product page, and a refresh does not bring the order back).
+test('COMMANDES-DU-COMPTE-1 — signing out over her confirmed order on the product page: the page starts again, with no order on it', async ({ page }) => {
+  const livre = new Livre();
+  await dejaConnectee(page, livre);
+  let vu: { commandes: string[]; etat: string; creation: string } = { commandes: [], etat: 'confirmed', creation: 'confirmed' };
+  const erreurs = await ouvrir(page, livre, '/?/s/aicha-4821&pid=p1', async () => {
+    vu = await caisse(page);
+    vu.etat = 'confirmed';
+    vu.creation = 'confirmed';
+  });
+  await jusquAuPaiement(page);
+  await page.locator('[data-etat="confirmee"]').waitFor({ timeout: 20_000 });
+  await expect.poll(() => livre.commandes.get('70123456')?.map((c) => c.orderId)).toEqual([vu.commandes[0]]);
+  await bande(page).click();
+  const calque = page.locator('[data-role="compte-voile"]');
+  await calque.locator('[data-action="compte-vers-deconnexion"]').click();
+  await calque.locator('[data-role="compte-feuille"] [data-action="compte-deconnecter"]').click();
+  await expect(page.locator('[data-screen="C1"]')).toBeVisible();
+  await expect(page.locator('[data-screen="C6"]')).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem('sp-reprise:v1'))).toBeNull();
+  // The same link again in this tab (a reload here would miss the preview's
+  // assets under the rewritten path): still a fresh product page.
+  await page.goto('/?/s/aicha-4821&pid=p1');
+  await expect(page.locator('[data-screen="C1"]')).toBeVisible();
+  await expect(page.locator('[data-screen="C6"]')).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('sp-commandes:v1') ?? '')).not.toContain(vu.commandes[0]!);
   expect(erreurs).toEqual([]);
 });
 
@@ -1003,6 +1175,37 @@ test('Android « Retour » on « Mon compte » over the payment closes the layer
   await page.locator('[data-role="compte-voile"] [data-action="compte-boutique"]').click();
   await expect(page.locator('[data-role="compte-voile"]')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window.history.state as { compteCalque?: boolean } | null)?.compteCalque ?? false)).toBe(false);
+  expect(erreurs).toEqual([]);
+});
+
+// R4-SUITE — the layer over a product page holds the keys as the sign-out
+// question does: focus goes into it and stays there, Échap closes it, and
+// closing gives focus back to « Mon compte ».
+test('« Mon compte » over the product page: focus goes in and stays, Échap closes it, focus comes back to « Mon compte »', async ({ page }) => {
+  const livre = new Livre();
+  await dejaConnectee(page, livre);
+  const erreurs = await ouvrir(page, livre, '/?/s/aicha-4821&pid=p1', async () => { await caisse(page); });
+  await expect(page.locator('[data-screen="C1"]')).toBeVisible();
+  const dedans = () => page.evaluate(() => document.querySelector('[data-role="compte-voile"]')?.contains(document.activeElement) ?? false);
+  await bande(page).focus();
+  await page.keyboard.press('Enter');
+  const calque = page.locator('[data-role="compte-voile"]');
+  await expect(calque).toHaveCount(1);
+  await expect.poll(dedans, 'focus went into the layer').toBe(true);
+  for (let i = 0; i < 24; i += 1) {
+    await page.keyboard.press(i % 5 === 4 ? 'Shift+Tab' : 'Tab');
+    expect(await dedans(), `key ${i + 1}: focus left the layer`).toBe(true);
+  }
+  await page.keyboard.press('Escape');
+  await expect(calque).toHaveCount(0);
+  await expect(bande(page)).toBeFocused();
+  await expect.poll(() => page.evaluate(() => (window.history.state as { compteCalque?: boolean } | null)?.compteCalque ?? false)).toBe(false);
+  // Its own « Retour » gives focus back the same way.
+  await bande(page).click();
+  await expect.poll(dedans).toBe(true);
+  await calque.locator('[data-action="compte-boutique"]').click();
+  await expect(calque).toHaveCount(0);
+  await expect(bande(page)).toBeFocused();
   expect(erreurs).toEqual([]);
 });
 
@@ -1170,7 +1373,11 @@ test('PORTE-BELLE — the doors greet her boutique: her monogram, « Vendeuse v�
   expect(erreurs).toEqual([]);
 });
 
-test('PORTE-BELLE — while her boutique is still being read, the doors already work; when it lands, the head fills in', async ({ page }) => {
+// PIN EVOLVED (R4-SUITE): the doors waited for nothing, so a dead or paused
+// link offered them before saying there was nothing to buy. They now wait for
+// the read (bounded), under the boutique's own waiting frame, and open with
+// her boutique at once.
+test('PORTE-BELLE — while her boutique is still being read, her boutique\'s waiting frame stands and no doors yet; when it lands, the doors open with her name', async ({ page }) => {
   const livre = new Livre();
   let lacher: (() => void) | undefined;
   const lachee = new Promise<void>((r) => { lacher = r; });
@@ -1180,30 +1387,43 @@ test('PORTE-BELLE — while her boutique is still being read, the doors already 
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(BOUTIQUE) });
     });
   });
-  const tete = page.locator('[data-role="porte-tete"]');
-  await expect(tete).toHaveAttribute('data-etat', 'attente');
-  await expect(page.locator('[data-role="compte-porte-titre"]')).toHaveText('Bienvenue');
-  // The doors did not wait for the read: « Créer mon compte » opens the form now.
-  await action(page, 'compte-vers-inscription').click();
-  await expect(page.locator('[data-screen="compte-inscription"]')).toBeVisible();
-  await action(page, 'compte-vers-porte').click();
-  await expect(tete).toHaveAttribute('data-etat', 'attente');
+  await expect(page.locator('.vt-root[data-etat="loading"]')).toBeVisible();
+  await expect(page.locator('[data-screen="compte-porte"]')).toHaveCount(0);
   lacher!();
+  const tete = page.locator('[data-role="porte-tete"]');
   await expect(tete).toHaveAttribute('data-etat', 'boutique');
   await expect(page.locator('[data-role="compte-porte-titre"]')).toHaveText('Bienvenue chez Aïcha Mode');
+  await expect(page.locator('.vt-root[data-etat="loading"]')).toHaveCount(0);
+  await action(page, 'compte-vers-inscription').click();
+  await expect(page.locator('[data-screen="compte-inscription"]')).toBeVisible();
   expect(erreurs).toEqual([]);
 });
 
-test('PORTE-BELLE — no boutique behind the doors: the plain Shop+ welcome, and the doors still work', async ({ page }) => {
+// PIN EVOLVED (R4-SUITE): a dead link used to open the doors first (« the
+// plain Shop+ welcome »); it now says there is no boutique, with no doors.
+test('R4-SUITE — a dead boutique link says so first: the not-found card, never the doors', async ({ page }) => {
   const livre = new Livre();
   const erreurs = await ouvrir(page, livre, '/?/v/aicha-4821', async () => {
     await page.route('**/api/s/**', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'not_found' }) }));
   });
-  const tete = page.locator('[data-role="porte-tete"]');
-  await expect(tete).toHaveAttribute('data-etat', 'shop');
-  await expect(page.locator('[data-role="compte-porte-titre"]')).toHaveText('Bienvenue sur Shop+');
-  await action(page, 'compte-vers-connexion').click();
-  await expect(page.locator('[data-screen="compte-connexion"]')).toBeVisible();
+  await expect(page.locator('.vt-root[data-etat="invalid"]')).toBeVisible();
+  await expect(page.locator('[data-screen="compte-porte"]')).toHaveCount(0);
+  expect(livre.appels).toEqual([]);
+  expect(erreurs).toEqual([]);
+});
+
+test('R4-SUITE — a paused boutique link says so first: the pause card with « Mon compte » in reach, never the doors before it', async ({ page }) => {
+  const livre = new Livre();
+  const erreurs = await ouvrir(page, livre, '/?/v/aicha-4821', async () => {
+    await page.route('**/api/s/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ enPause: true, name: 'Chez Aïcha Mode' }) }));
+  });
+  await expect(page.locator('.vt-root[data-etat="pause"]')).toBeVisible();
+  await expect(page.locator('[data-screen="compte-porte"]')).toHaveCount(0);
+  // her account is still one tap away, and Back brings the pause card again
+  await bande(page).click();
+  await expect(page.locator('[data-screen="compte-invitation"]')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.vt-root[data-etat="pause"]')).toBeVisible();
   expect(erreurs).toEqual([]);
 });
 
@@ -1561,6 +1781,50 @@ test('COMMANDES-GARDEES-1 — « Mes commandes » survives the doors and « Mon 
   roles = await ordre();
   expect(roles.indexOf('mes-commandes')).toBeGreaterThanOrEqual(0);
   expect(roles.indexOf('mes-commandes')).toBeLessThan(roles.indexOf('mon-compte'));
+  expect(erreurs).toEqual([]);
+});
+
+// COMMANDES-DU-COMPTE-1 (the founder's choice, 2026-12-16) — on a shared phone, signing
+// out takes the orders she made signed in off it: the band stops offering
+// them at once, the phone forgets their tracking and door; a guest's stays.
+test('signing out takes her signed-in orders off this phone at once — band, tracking and door — and a guest order stays, and so does one her account does not hold yet', async ({ page }) => {
+  const livre = new Livre();
+  await dejaConnectee(page, livre);
+  await page.addInitScript((c) => {
+    if (sessionStorage.getItem('b-semees') !== null) return;
+    localStorage.setItem('sp-commandes:v1', JSON.stringify([
+      { orderId: 'ord-quote-du-compte', buyerRef: 'REF-COMPTE', at: '2026-12-16T08:00:00.000Z', payee: true },
+      { orderId: 'ord-quote-pas-encore', buyerRef: 'REF-ATTENTE', at: '2026-12-16T09:00:00.000Z' },
+      { ...c, payee: true },
+    ]));
+    localStorage.setItem('sp-portes:v1', JSON.stringify([{ orderId: 'ord-quote-du-compte', titulaire: 'TIT-COMPTE' }]));
+    localStorage.setItem('sp-commandes-compte:v1', JSON.stringify(['ord-quote-pas-encore', 'ord-quote-du-compte']));
+    // Made signed in, its payment's word not come yet: not in her account yet.
+    localStorage.setItem('sp-liens-dus:v1', JSON.stringify([{ orderId: 'ord-quote-pas-encore', buyerRef: 'REF-ATTENTE', session: 'SPC-AWAA-AWAA-AWAA-AWAA' }]));
+    sessionStorage.setItem('b-semees', '1');
+  }, COMMANDE_KEPT);
+  const erreurs = await ouvrir(page, livre, '/?/v/aicha-4821', async () => {
+    await lectures(page, {});
+  });
+  // The band offers only orders known paid (BANDE-PAYEE): the one still
+  // waiting for its payment's word is not on it, before or after.
+  await expect(page.locator('[data-role="mes-commandes"]')).toContainText('2');
+  await bande(page).click();
+  await seDeconnecter(page);
+  await expect(boutique(page)).toContainText('Chez Aïcha Mode');
+  // Her account's order left the band at once; the guest's order is its one line.
+  await expect(page.locator('[data-role="ma-commande"]')).toBeVisible();
+  await expect(page.locator('[data-role="mes-commandes"]')).toHaveCount(0);
+  const garde = await page.evaluate(() => ({
+    commandes: localStorage.getItem('sp-commandes:v1') ?? '',
+    portes: localStorage.getItem('sp-portes:v1'),
+    marques: localStorage.getItem('sp-commandes-compte:v1'),
+  }));
+  expect(garde.commandes).not.toContain('ord-quote-du-compte');
+  expect(garde.commandes).toContain(COMMANDE_KEPT.orderId);
+  expect(garde.commandes, 'not in her account yet: it stays, or it would be nowhere').toContain('ord-quote-pas-encore');
+  expect(garde.portes).toBeNull();
+  expect(garde.marques).toBeNull();
   expect(erreurs).toEqual([]);
 });
 
@@ -1967,7 +2231,10 @@ test('B28 — « Me déconnecter » asks first: Échap, « Annuler », a tap bes
   await demander();
   await expect(question).toHaveAttribute('aria-modal', 'true');
   await expect(question).toContainText('Me déconnecter ?');
-  await expect(question).toContainText('Le panier et les coups de cœur de ce téléphone restent sur ce téléphone.');
+  // PIN EVOLVED (COMMANDES-DU-COMPTE-1, the founder's choice): what leaves the phone and what stays.
+  await expect(question).toContainText('Les commandes passées avec votre compte quittent ce téléphone.');
+  await expect(question).toContainText('Une commande dont le paiement n’est pas encore confirmé reste ici.');
+  await expect(question).toContainText('Le panier, les coups de cœur et les commandes passées sans compte restent sur ce téléphone.');
   await expect(question.locator('.primary-action')).toHaveAttribute('data-action', 'compte-deconnecter');
   for (const touche of ['Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
     await page.keyboard.press(touche);
@@ -2116,5 +2383,42 @@ test('B25 — her session ended elsewhere while a page is open: saving asks her 
   await page.goBack();
   await expect(page.locator('[data-screen="compte-connexion"]')).toHaveCount(0);
   await expect(page.locator('[data-screen="compte-porte"]')).toBeVisible();
+  expect(erreurs).toEqual([]);
+});
+
+// R4-SUITE — the ring around a field she is typing in must be seen: a solid
+// mark at least 2 px wide, at 3:1 or more against the page (WCAG 1.4.11).
+test('a field she types in shows a ring at least 2 px wide, at 3:1 or more against the page', async ({ page }) => {
+  const livre = new Livre();
+  const erreurs = await ouvrir(page, livre);
+  // A first visit: the doors greet her, and « Se connecter » opens its form.
+  await action(page, 'compte-vers-connexion').click();
+  await page.locator('[data-champ="phone"]').focus();
+  const m = await page.evaluate(async () => {
+    const champ = document.querySelector('[data-champ="phone"]')!.closest('.compte-saisie') as HTMLElement;
+    // The ring grows in with the field's transition: read it once it has settled.
+    await Promise.all(champ.getAnimations().map((a) => a.finished));
+    const cs = getComputedStyle(champ);
+    let fond = 'rgba(0, 0, 0, 0)';
+    for (let e: HTMLElement | null = champ.parentElement; e !== null; e = e.parentElement) {
+      const c = getComputedStyle(e).backgroundColor;
+      if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') { fond = c; break; }
+    }
+    return { ombre: cs.boxShadow, bord: cs.borderTopColor, fond };
+  });
+  const rgb = (css: string): [number, number, number] => {
+    const x = /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/.exec(css);
+    return x === null ? [255, 255, 255] : [Number(x[1]), Number(x[2]), Number(x[3])];
+  };
+  const lum = ([r, g, b]: [number, number, number]): number => {
+    const f = (c: number) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  };
+  const ratio = (a: [number, number, number], b: [number, number, number]) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  const anneau = /(rgba?\([^)]*\))\s+0px\s+0px\s+0px\s+([\d.]+)px/.exec(m.ombre);
+  expect(anneau, `no solid ring: ${m.ombre}`).not.toBeNull();
+  expect(/rgba\([^)]*,\s*0?\.\d+\)/.test(anneau![1]!), `the ring is see-through: ${anneau![1]}`).toBe(false);
+  expect(Number(anneau![2]), 'ring width').toBeGreaterThanOrEqual(2);
+  expect(ratio(rgb(anneau![1]!), rgb(m.fond)), `ring ${anneau![1]} on ${m.fond}`).toBeGreaterThanOrEqual(3);
   expect(erreurs).toEqual([]);
 });

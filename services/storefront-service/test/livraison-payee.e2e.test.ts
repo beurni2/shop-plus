@@ -5,6 +5,7 @@ import { Miniflare } from 'miniflare';
 import { MockPaymentProvider } from '@shop-plus/commerce-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OPS_SECRET, boutiqueDe, seance, type Seance } from './seance';
+import { arriveeALaPorte } from './arrivee';
 
 /**
  * ═══ HER SALE SAYS WHEN THE ARTICLE IS STILL TO BE PAID AT THE DOOR — on the
@@ -212,6 +213,7 @@ async function commandePayee(S: Seance, n: string, mode: Mode): Promise<string> 
 
 /** The buyer pays the product at the door; the provider confirms that leg (the `gains-vrais.e2e` road). */
 async function payerALaPorte(orderId: string, n: string): Promise<void> {
+  await arriveeALaPorte(mf, orderId);
   const porte = await poste(`/checkout/order/${encodeURIComponent(orderId)}/door-charge`, { holderRef: `holder-${n}`, commandId: `cmd-door-${n}` });
   if (porte.status !== 200) throw new Error(`setup: door charge ${porte.status} ${porte.text}`);
   const split = (await auDo(orderId, '/entry/gains'))['split'] as { productSubtotal: number };

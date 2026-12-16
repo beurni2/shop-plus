@@ -25,6 +25,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { composeSandboxConfirmation } from '../../../scripts/sandbox-payment-confirm.mjs';
 import { WEBHOOK_SECRET as REGLE_WEBHOOK_SECRET, offerDouble, porteRegle, regleWorker, type PorteBoutik } from './regle-helpers';
 import { OPS_SECRET, seance, boutiqueDe } from './seance';
+import { arriveeALaPorte } from './arrivee';
 
 /**
  * ═══ MESSAGES-PARTAGES — every message Shop+ sends or receives at a door
@@ -355,6 +356,7 @@ async function colisPayeALaPorte(n: string) {
   const charge = await post('/checkout/webhook/payment', composeSandboxConfirmation(groupId, qa.amountPaidAtCheckout + qb.amountPaidAtCheckout, new Date().toISOString(), k.json['legKey']), signe);
   if (charge.status !== 200) throw new Error(`setup: checkout leg ${charge.status} ${charge.text}`);
   const collectId = `${groupId}-porte-1`;
+  for (const id of [oa, ob]) await arriveeALaPorte(mf, id);
   const porte = await post(`/checkout/group/${groupId}/porte`, { packageId, orderIds: [oa, ob], holderRef, commandId: `cmd-porte-mp-${n}` });
   if (porte.status !== 200) throw new Error(`setup: porte ${porte.status} ${porte.text}`);
   const kd = await call(`/checkout/webhook/leg-key/${encodeURIComponent(collectId)}?leg=door`, { headers: signe });

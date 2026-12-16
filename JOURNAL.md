@@ -1,6 +1,62 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-16 · R4-SUITE — the redesign's second pass: thirty-six corrections in the seller app, the buyer site and the door rule (PORTE-ARRIVEE-1, COMMANDES-DU-COMPTE-1) · Shop+ redesign thread · PR (opened after this entry), NOT merged, NOT deployed
+
+**Founder.** After the follow-up batch went live he asked for a full check of the whole Shop+ redesign (2026-12-16 16:01 UTC). The read found 36 things to correct; his card of 16:38:19 UTC, « Yes, all 36 as recommended », is the go to BUILD all of them, with his two choices: **A** (PORTE-ARRIVEE-1) — the door page and the door payment open only once Séra records the rider at her door, in the app AND in the order service; **B** (COMMANDES-DU-COMPTE-1) — signing out takes off this phone the orders made while signed in; a guest's orders stay (COMMANDES-GARDEES-1, unchanged); the sign-out question says so. Built from main `338dc2e`. Merge waits for his « go »; the order service change needs a storefront redeploy (his tap). One PR, two commits: the seller app alone, then the buyer site with the order service.
+
+**Seller app (Expo).**
+- *The phone's Back.* Android's Back left the app from any screen past the tabs. It now walks the app's own « Retour » one step (the editor's own back while it saves); on a tab it leaves as before.
+- *Her added amount after a restart.* An add kept offline showed the app's default amount after a relaunch, and « Appliquer » could write that default onto her product. Her amount is now read back from the send waiting on the phone at launch, and no figure shows until it is read.
+- *Boutique when her shop cannot be read.* The page said « Aucun produit ajouté » and pushed her to add products; it now says the read did not work, offers « Réessayer », and keeps her waiting adds on screen.
+- *Back after her session ended.* She landed on the screen she left, without its item (a blank product, a false « no longer under review »). She now comes back to that screen's tab.
+- *Accueil when her sales read is incomplete:* the same short note « Mes gains » and « Ventes » already show.
+- *Personnaliser while a save runs:* one back control (the App's « ← Retour » chip is gone there), and it waits for the save.
+- *Opportunités:* her place in the list is kept when she comes back from a product.
+- *Profil:* « Retour » during a profile save lands on Profil, not Accueil.
+- *« Partager un produit »:* a failed read says so and offers « Réessayer » (was « Lecture en cours… » for ever).
+- *Leftover styles* of replaced screens removed (46 rules, none drawn).
+- Walks: `test/rendu-r4-suite-revendeuse.test.tsx`, every case written RED on main first, on the real App with only `globalThis.fetch` faked.
+
+**Order service (PORTE-ARRIVEE-1).** The door charge is refused with its own reason, `rider_not_arrived`, until Séra's arrival fact is recorded for that order (each article of a package carries its own); it is asked LAST, so a paid, unconfirmed or ended course keeps its more fundamental answer (an ended course still answers `course_refusee`, never « wait for the rider »). The panier's group door charge reads the same fact. The service tests that pay at the door now record the arrival first (`test/arrivee.ts`), and the crossing walks pin the new order of steps.
+
+**Buyer site.**
+- *Paying twice.* While her first request is unanswered there is no way back from the payment screens, and no new order in either mode until the first one's answer is known. A reload while it is unanswered comes back on the waiting card (« Vérifier ma commande »), never on the payment choice; the snapshot gained one yes/no key for it (`envoi`).
+- *Door rule A in the app.* « Voir mon code » and « Je suis à la porte » for an order paying at the door wait for the arrival; before it the tracking says the code comes when the rider is there.
+- *Arrival for an order paid in full, reopened later:* « Vérifier mon produit » leads, « Signaler un problème » is as visible beside it; « Tout est bon » goes straight to her code (nothing to charge). Her code page has « Signaler un problème » — once the rider is recorded at her door — and, when the automatic checks stop, says so with « Actualiser la remise ».
+- *Background checks* patch the tracking, payment-wait and door-wait pages in place: focus and place kept.
+- *A changed price at « Payer »:* a line that stays, old and new total side by side, her mode un-chosen, and she chooses again.
+- *« Où vous livrer ? »:* the grey « Vérifier la livraison » still takes the tap (aria-disabled) and takes her to the first missing field, saying what it needs.
+- *« Votre opérateur vous demande… »* waits for the service's answer (« envoi » until then); at the door with no network the same « hors portée » line as the tracking.
+- *Back from « Mon compte »:* the boutique she left comes back as it was — no new read, her place kept, even offline; only for the same person (a sign-out in between reads it again).
+- *The tracking opened from « Mes commandes »* stops reading the order when she leaves it.
+- *« Mon compte » over a product page:* focus moves in and stays in, Échap closes, and closing gives focus back.
+- *Account forms:* every mistake at once, with a summary under the title when there are two or more.
+- *Main headings:* the shop name, the product name and each step's title are the page's one h1.
+- *Rule B at sign-out:* the orders her account already holds leave this phone (band, tracking, door, paid paniers); an order still waiting for its payment's word stays (its account link is still owed, so it would be nowhere); a product page showing such an order starts again. Deleting the account keeps the orders on this phone (« Vos commandes restent chez Shop+ ») and drops only the marks.
+- *Small:* « Mon compte » says what she kept before signing in stays on this phone; loading, offline, not-found and paused pages and the phone's bar are Shop+ indigo (her own colours on her shop); product links landing on her boutique carry « Mon compte »; a dead or paused link says so before any account choice; on a laptop (≥ 1024 px) the product page puts the photo left and the price right; « une minute » where the ceiling lifts within the minute; a visible focus ring on account fields; a late save keeps her data and no longer moves her; « Votre livraison » shows a delivery count only when the service gives one; a paid panier article at the door shows no « Reste à payer : 0 FCFA »; the placeholder before the price has a step's shape and is read out.
+
+**Choices made while building (journalled for his eye).** On a shop link the doors wait for the shop read (bounded, 12 s) under the waiting frame, so a dead or paused shop says so first (the PORTE-BELLE walks' pin evolved). The « Note vocale » button measured exactly 44 px: a measuring artefact, no change. The phone's bar is indigo everywhere, her own shop included (the bar is the site's, not hers). « Signaler » on the tracking keeps the door-problem style. The error summary appears only for two or more mistakes. A changed total un-chooses her mode. On the real road the operator screen no longer shows before the service answers.
+
+**The independent review (ONE fresh-context pass, given the spec quotes, the diff and the done-list; handled once, never re-run).** 0 blocker · 4 major · 4 minor.
+- MAJOR — sign-out dropped an order whose account link was still owed (made signed in, payment word not come): it would have been on no phone and in no account. FIXED: only orders the account already holds leave; the question says « Une commande dont le paiement n’est pas encore confirmé reste ici. » Known and pre-existing: the owed link itself is dropped at sign-out, so such an order stays a phone order.
+- MAJOR — deleting the account forgot the orders, against its own « Vos commandes restent ». FIXED: the orders stay, the marks go.
+- MAJOR — signing out over the product page left the order she had just paid on screen. FIXED: the page starts again, and its tab snapshot is cleared.
+- MAJOR — a reload while her order was unanswered came back on the payment choice. FIXED as above.
+- MINOR — her code page offered « Signaler » before the rider was recorded for an order paid in full. FIXED.
+- MINOR — the door payment's failure card was a second h1. FIXED (h2 under the step title).
+- MINOR — the door payment out of reach keeps the operator's waiting card with the « hors portée » line and its two ways on: KEPT, because a lost answer is not a refusal (the charge may have reached the operator) and that money screen's states are pinned by the door walks.
+- MINOR — the phone's bar is indigo on her own shop: KEPT, the choice above.
+
+**Pre-existing flaky test fixed at its root (his card of 2026-12-02).** `comptes-jamais-admis`: the account-id draw can give back an id freed earlier in the same test (1 in 10 000), and the test then read the new account's records as leftovers. It now names its two fresh accounts and leaves them out of the leftover checks; proven with a draw forced to repeat (old test red with the exact message seen, new test green).
+
+**Evidence.** Gate board on the final tree (`pnpm gates`, fonts as on the runner): typecheck of every package; buyer 94 files / 1 806 tests, seller app 131 / 1 342, order service 169 / 1 827; screen walks 465 of 466 green. The one red (two orders on one phone): the tap on « Voir mon code » was aimed just before the arrival read landed, and « Vérifier mon produit » took the top of the page under it — seen only under the board's load; the walk and its two siblings with the same race now wait for the arrival before tapping, re-run green (×4, ×3). Two new catalog sentences were over the instruction reading budget (2.38 and 2.50 syllables a word for 2.3): now « Écrivez un repère, ou laissez une note vocale. » and « Écrivez votre numéro de 8 chiffres. »; the catalog lint, the 22 inline-copy gates and their walks re-run as expected. Every other gate as expected.
+Mutations, every anchor checked: 35 of 35 killed — 11 on the unit tests of the build, 14 on the walks (fixes undone one by one on the published build, the two first-visit colours included), 3 on the reload-while-unanswered rule, 7 on the review fixes (owed orders kept, snapshot cleared, product page restarted, deletion keeps the orders, « Signaler » only after arrival, one h1, the sign-out walk). Size: worst case 346 031 B of 348 160, first-load script 163 095 B of 163 840.
+
+**Evolved pins.** Each carries « PIN EVOLVED » at its line: the payment walks that went back from the operator screen (no way back now; a held answer is a lost answer and lands on the waiting card); the prepaid tracking that offered no product check; the door walks of the service and the site (arrival first); the demo panier's « 2 livraisons » (no count without the service's); the sign-out question's sentence; the doors on a shop link; the orange browser bar; the minute ceiling; the step titles now h1; the snapshot's eleventh key; the seller walks that pressed the App chip in Personnaliser and the « Lecture en cours… » share sheet.
+
+**Open.** His eyes on a real Android phone (Back, edge to edge). Room on the buyer site is now small: ≈ 2.1 KB of the payload and ≈ 0.7 KB of the first-load script — the next buyer change will likely need his signature on a new limit. Rule B reads the phone's own notes of orders made signed in, which keep the 30 newest: an older one would stay at sign-out. A storefront redeploy IS owed after the merge (his tap): rule A changes the Worker. Release on « go »: merge → main `ci` → the buyer site and the app publish themselves → storefront-deploy from main once no other merge is pending → re-run the watch's failed jobs.
+
 ## 2026-12-16 · REDESIGN-R4 follow-up — very big text on her order and her panier road, a price that moved in her panier, one answer to a contest, two background walks that could stall · Shop+ redesign thread · PR (opened after this entry), NOT merged, NOT deployed
 
 **Founder.** After phase 10 I listed five leftovers (2026-12-16 01:14 UTC). His « yes do it » (01:15:01 UTC) is the go to BUILD items 2 to 5; « yes on 3 » (01:15:24 UTC) confirmed the service change of item 3. Item 1, his eyes on a real Android phone, stays his. Built from main `7abaffa`; merge and the storefront redeploy wait for his « go » and his tap.
