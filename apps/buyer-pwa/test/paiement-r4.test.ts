@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { clienteQuoteFromServer } from '../src/cliente/quote-model';
 import type { ServerQuote } from '../src/cliente/quote-port';
-import { CONFIRMATION, renderC5, renderC6, type C5State, type ClienteQuote } from '../src/cliente/screens';
+import { CONFIRMATION, renderC5, renderC6, renderC8, renderSkeleton, type C5State, type ClienteQuote } from '../src/cliente/screens';
 import { ROBE } from '../src/cliente/seed';
 import { t } from '../src/i18n';
 
@@ -38,7 +38,8 @@ const option = (html: string, mode: 'A' | 'B'): string => new RegExp(`<button[^>
 describe('B36 — the two options are a real radio choice', () => {
   it('the page asks its question as its title, and the group is named by it', () => {
     const html = renderC5(ROBE, Q, C5);
-    expect(html).toContain(`<div class="cl-steptitle" id="cl-c5-titre">${t('cl.c5.comment_payer')}</div>`);
+    // PIN EVOLVED (R4-SUITE): the step title is now the page's one h1 (was a div).
+    expect(html).toContain(`<h1 class="cl-steptitle" id="cl-c5-titre">${t('cl.c5.comment_payer')}</h1>`);
     expect(html).toContain('role="radiogroup" aria-labelledby="cl-c5-titre"');
     // The heading it replaced is not said twice.
     expect(html.split(t('cl.c5.comment_payer'))).toHaveLength(2);
@@ -164,5 +165,26 @@ describe('B39 — while she waits on the operator', () => {
       `<button class="cl-cta cl-cta-relance" data-action="verifier-paiement">${CONFIRMATION.attenteAction}</button>`,
     );
     expect(renderC6(ROBE, { confirmState: 'attente', paid: undefined, relance: false })).not.toContain('verifier-paiement');
+  });
+});
+
+describe('R4-SUITE — the placeholder while her price is asked', () => {
+  it('is announced (a status, busy, with its sentence) and has the shape of a step, not of the product page', () => {
+    const html = renderSkeleton();
+    expect(html).toMatch(/data-screen="squelette" role="status" aria-busy="true"/);
+    expect(html).toContain(t('cl.squelette.prix'));
+    expect(html.match(/cl-skel-carte/g)?.length).toBe(2);
+    expect(html).not.toContain('cl-skel-photo');
+    expect(html).not.toContain('cl-skel-band');
+  });
+});
+
+describe('R4-SUITE — one main heading per page', () => {
+  it('the door payment that did not go through keeps the step title as its one h1; the card titles under it', () => {
+    for (const epuisee of [false, true]) {
+      const html = renderC8(ROBE, null, { door: 'echec', pay: 'B', reason: null, duAlaPorte: 11_500, epuisee });
+      expect(html.match(/<h1\b/g)?.length, 'one h1').toBe(1);
+      expect(html).toMatch(/<h2 class="cl-conf-title[^"]*">/);
+    }
   });
 });

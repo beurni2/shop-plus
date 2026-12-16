@@ -166,7 +166,8 @@ test('« Oui, supprimer mon compte » meets the ceiling: she stays signed in, «
 
   livre.plafond = true;
   await action(page, 'compte-supprimer').click();
-  await expect(page.locator('[data-role="compte-alerte"]')).toHaveText('Trop d’essais. Attendez quelques minutes, puis réessayez.');
+  // PIN EVOLVED (R4-SUITE): the ceiling lifts within the minute, so it says one minute.
+  await expect(page.locator('[data-role="compte-alerte"]')).toHaveText('Trop d’essais. Attendez une minute, puis réessayez.');
   await expect(page.locator('[data-screen="compte-supprimer"]'), 'the tree survived; she is still on the screen').toBeVisible();
   await expect(action(page, 'compte-supprimer'), 'the act stays').toBeEnabled();
   expect(livre.appels.filter((a) => a.chemin === 'delete')).toEqual([{ chemin: 'delete', bearer: SESSION, status: 429 }]);

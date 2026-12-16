@@ -45,6 +45,9 @@ describe('buyer-pwa catalog', () => {
     // v0.8.0 (GRAND TEINT): the theme palette is `.colours` (British); the
     // page background is `paper`, the theme colour is the app `primary`.
     expect(manifest.background_color).toBe(shopPlusTheme.colours.paper);
-    expect(manifest.theme_color).toBe(shopPlusTheme.colours.primary);
+    // PIN EVOLVED (R4-SUITE): the phone's bar is Shop+'s Modern Indigo (canon
+    // shop-r4), no longer the legacy Latérite orange.
+    const { shopR4Colour } = await import('@platform/ui-tokens/shop-r4');
+    expect(manifest.theme_color).toBe(shopR4Colour.primary);
   });
 });

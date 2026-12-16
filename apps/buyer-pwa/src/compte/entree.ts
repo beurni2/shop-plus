@@ -3,7 +3,7 @@ import { icon } from '../icons';
 import { grandTeintIcon } from '../grand-teint-icons';
 import { verdictBande, type OrderOutcome } from '../cliente/quote-port';
 import type { ComptePort } from './port';
-import { decidee, estInvitee, liensDus, marquerDecidee, oublierLien, retenirLien, sessionActive, type LienDu } from './garde';
+import { decidee, estInvitee, liensDus, marquerCommandeDuCompte, marquerDecidee, oublierLien, retenirLien, sessionActive, type LienDu } from './garde';
 import { monterCompte, type BoutiquePorte, type EcranCompte, type LectureBoutique } from './ecrans';
 
 /**
@@ -37,6 +37,14 @@ export interface OptsEntree {
   readonly boutique?: Promise<BoutiquePorte | undefined>;
   /** « Mes commandes » — open one order's tracking (with its door's key, when her account kept one). */
   readonly ouvrirSuivi?: (orderId: string, buyerRef: string, porte?: string) => void;
+  /** R4-SUITE — this step takes the screen back (her boutique,
+   *  her account, the doors): whatever tracking was on it stops reading. */
+  readonly quitterSuivi?: () => void;
+  /** R4-SUITE — whether the doors open on arrival (absent: they do). A shop
+   *  link that is dead or paused says so FIRST, never behind the doors; a
+   *  product link that lands on her boutique has no doors (they belong to the
+   *  boutique link), only « Mon compte » in her row. */
+  readonly portes?: boolean | Promise<boolean>;
   /** MON-COMPTE-PLUS — « Mon panier » / « Mes coups de cœur »: read a boutique
    *  and link back into it. */
   readonly lireBoutique?: (slug: string) => Promise<LectureBoutique>;
@@ -93,6 +101,7 @@ function placerBande(app: HTMLElement, b: HTMLElement): void {
 
 export function monterEntreeCompte(app: HTMLElement, opts: OptsEntree): void {
   const vider = (): void => {
+    opts.quitterSuivi?.();
     for (const enfant of Array.from(app.children)) {
       if (!BANDES_COMMANDE.has(enfant.getAttribute('data-role') ?? '')) enfant.remove();
     }
@@ -113,22 +122,47 @@ export function monterEntreeCompte(app: HTMLElement, opts: OptsEntree): void {
 
   /** REDESIGN-R4 — her account, opened from her boutique's row, as one step. */
   let pasCompte = false;
+  let portes = opts.portes !== false;
+  /**
+   * R4-SUITE — the boutique she left for her account, kept whole:
+   * coming back shows it again where she was, with no new read (offline, a
+   * new read was the offline card over the shop she was just reading). Only
+   * her panier, hearts and name are read again, from the phone. Only for the
+   * same person: once she signed in or out, the page she left was drawn for
+   * someone else (her gift list, her name), and is drawn again.
+   */
+  let gardee: { readonly noeuds: Element[]; readonly y: number; readonly qui: string | undefined } | undefined;
+  const qui = (): string | undefined =>
+    sessionActive(opts.local, opts.onglet)?.session ?? (estInvitee(opts.onglet) ? '' : undefined);
+  const revenir = (): void => {
+    const g = gardee;
+    gardee = undefined;
+    if (g === undefined || g.qui === undefined || g.qui !== qui()) {
+      suivre();
+      return;
+    }
+    vider();
+    app.append(...g.noeuds);
+    window.scrollTo?.(0, g.y);
+    for (const n of g.noeuds) n.dispatchEvent(new Event('vt-revenue'));
+    app.querySelector<HTMLElement>('[data-role="mon-compte"]')?.focus({ preventScroll: true });
+  };
   const surRetourCompte = (): void => {
     // A page of her account closing onto « Mon compte » is not this step's return.
     if ((window.history.state as { compteVue?: unknown } | null)?.compteVue === true) return;
     window.removeEventListener('popstate', surRetourCompte);
     pasCompte = false;
-    suivre();
+    revenir();
   };
   /** Done with her account (back, signed in or out, gone without one): the
    *  step's return brings her boutique back. */
   const quitterCompte = (): void => {
     if (pasCompte) window.history.back();
-    else suivre();
+    else revenir();
   };
   function suivre(): void {
     const g = sessionActive(opts.local, opts.onglet);
-    if (g === undefined && !estInvitee(opts.onglet)) {
+    if (portes && g === undefined && !estInvitee(opts.onglet)) {
       ouvrirCompte('porte');
       return;
     }
@@ -136,6 +170,11 @@ export function monterEntreeCompte(app: HTMLElement, opts: OptsEntree): void {
     opts.monterBoutique({
       prenom: () => sessionActive(opts.local, opts.onglet)?.prenom,
       ouvrir: () => {
+        gardee = {
+          noeuds: Array.from(app.children).filter((e) => !BANDES_COMMANDE.has(e.getAttribute('data-role') ?? '')),
+          y: window.scrollY,
+          qui: qui(),
+        };
         if (!pasCompte) {
           try {
             window.history.pushState({ compteVue: true }, '');
@@ -150,7 +189,15 @@ export function monterEntreeCompte(app: HTMLElement, opts: OptsEntree): void {
     });
   }
 
-  suivre();
+  if (typeof opts.portes !== 'object') {
+    suivre();
+    return;
+  }
+  const lues = opts.portes.then((p) => { portes = p; }, () => undefined);
+  // Only a visit the doors would greet waits for the read; a signed-in or
+  // guest visit goes straight on to her boutique.
+  if (sessionActive(opts.local, opts.onglet) === undefined && !estInvitee(opts.onglet)) void lues.then(suivre);
+  else suivre();
 }
 
 /**
@@ -170,10 +217,49 @@ export function monterBandeCompte(
   // under it (verifier minor 3): opening adds ONE history entry, Back takes it
   // and closes; a button close takes it back itself.
   let entree = false;
+  // R4-SUITE — the layer holds the keys as the sign-out question does: Tab
+  // stays inside it, Échap closes it, and closing gives focus back.
+  let retour: HTMLElement | null = null;
+  const surTouche = (ev: KeyboardEvent): void => {
+    const voile = document.querySelector<HTMLElement>('[data-role="compte-voile"]');
+    if (voile === null || ev.defaultPrevented) return;
+    const ici = document.activeElement;
+    // The sign-out question inside answers its own keys.
+    if (voile.querySelector('.compte-feuille') !== null) return;
+    if (ev.key === 'Escape') {
+      ev.preventDefault();
+      fermer();
+      return;
+    }
+    if (ev.key !== 'Tab') return;
+    const prenables = Array.from(voile.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'))
+      .filter((e) => e.getClientRects().length > 0);
+    const premier = prenables[0];
+    const dernier = prenables[prenables.length - 1];
+    if (premier === undefined || dernier === undefined) {
+      ev.preventDefault();
+      voile.focus();
+      return;
+    }
+    const dedans = ici instanceof Node && voile.contains(ici);
+    if (ev.shiftKey && (!dedans || ici === premier || ici === voile)) {
+      ev.preventDefault();
+      dernier.focus();
+    } else if (!ev.shiftKey && (!dedans || ici === dernier)) {
+      ev.preventDefault();
+      premier.focus();
+    }
+  };
   const retirer = (): void => {
     document.querySelector('[data-role="compte-voile"]')?.remove();
     document.body.classList.remove('compte-voile-ouvert');
+    document.removeEventListener('keydown', surTouche);
     poser();
+  };
+  const rendreFocus = (): void => {
+    const cible = retour !== null && retour.isConnected ? retour : app.querySelector<HTMLElement>('[data-role="mon-compte"]');
+    retour = null;
+    cible?.focus();
   };
   const surRetour = (): void => {
     // REDESIGN-R4 B21 — a page of her account closing onto « Mon compte » stays in the layer.
@@ -181,6 +267,7 @@ export function monterBandeCompte(
     entree = false;
     window.removeEventListener('popstate', surRetour);
     retirer();
+    rendreFocus();
   };
   const fermer = (): void => {
     if (entree) {
@@ -189,8 +276,13 @@ export function monterBandeCompte(
       window.history.back();
     }
     retirer();
+    rendreFocus();
   };
   const ouvrir = (ecran: EcranCompte): void => {
+    if (document.querySelector('[data-role="compte-voile"]') === null) {
+      const ici = document.activeElement;
+      retour = ici instanceof HTMLElement && ici !== document.body ? ici : null;
+    }
     retirer();
     if (!entree) {
       window.history.pushState({ compteCalque: true }, '');
@@ -202,15 +294,19 @@ export function monterBandeCompte(
     voile.setAttribute('data-role', 'compte-voile');
     voile.setAttribute('role', 'dialog');
     voile.setAttribute('aria-modal', 'true');
+    voile.setAttribute('aria-label', t('compte.bande.titre'));
+    voile.tabIndex = -1;
     const main = document.createElement('main');
     voile.append(main);
     document.body.append(voile);
     document.body.classList.add('compte-voile-ouvert');
+    document.addEventListener('keydown', surTouche);
     monterCompte(main, {
       port: opts.port, local: opts.local, onglet: opts.onglet, ecran, versBoutique: fermer, enCalque: true,
       ...(opts.ouvrirSuivi !== undefined ? { ouvrirSuivi: (orderId: string, buyerRef: string, porte?: string) => { fermer(); opts.ouvrirSuivi?.(orderId, buyerRef, porte); } } : {}),
       ...plus(opts),
     });
+    if (!voile.contains(document.activeElement)) voile.focus();
   };
   function poser(): void {
     placerBande(app, bande(sessionActive(opts.local, opts.onglet)?.prenom, ouvrir));
@@ -250,6 +346,8 @@ export function creerRattacheur(
       marquerDecidee(onglet, c.orderId);
       const g = sessionActive(local, onglet);
       if (g === undefined) return;
+      // COMMANDES-DU-COMPTE-1 — made signed in: signing out takes it off this phone.
+      marquerCommandeDuCompte(local, c.orderId);
       const l = { orderId: c.orderId, buyerRef: c.buyerRef, session: g.session, ...(c.porte !== undefined ? { porte: c.porte } : {}) };
       dus.set(c.orderId, l);
       retenirLien(local, onglet, l);

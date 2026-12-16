@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { composeSandboxRefund } from '../../../scripts/sandbox-payment-confirm.mjs';
 import { OPS_SECRET, cleC, seance, type Seance, boutiqueDe } from './seance';
 import { fichierVoisin } from './bundle-voisin';
+import { arriveeALaPorte } from './arrivee';
 
 /**
  * ═══ THE FOUNDER'S « VOS GAINS » LISTS A SALE ONLY WHEN ITS MONEY CAME IN
@@ -313,6 +314,7 @@ async function commandePayee(mf: Miniflare, S: Seance, n: string, mode: Mode, ph
 
 /** The buyer pays the product at the door; the provider confirms that leg. */
 async function payerALaPorte(mf: Miniflare, orderId: string, n: string): Promise<void> {
+  await arriveeALaPorte(mf, orderId);
   const porte = await poste(mf, `/checkout/order/${encodeURIComponent(orderId)}/door-charge`, { holderRef: `holder-${n}`, commandId: `cmd-door-${n}` });
   if (porte.status !== 200) throw new Error(`setup: door charge ${porte.status} ${porte.text}`);
   const split = safeJson(await auDo(mf, orderId, '/entry/gains'))['split'] as { productSubtotal: number };

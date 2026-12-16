@@ -531,15 +531,29 @@ describe('Review fixes — no figure it cannot vouch for, no share into a closed
     screen.unmount();
   });
 
-  it('her products’ supply is not read yet: the sheet says it is reading, never « Aucun produit »', async () => {
+  // PIN EVOLVED (R4-SUITE): this walk pinned « Lecture en cours… »
+  // after the read had already FAILED, with no way to ask again. A failed read
+  // now says so and offers « Réessayer »; « Lecture en cours… » is for a read
+  // that is really on its way.
+  it('her products’ supply could not be read: the sheet says so and asks again on her press, never « Aucun produit » nor a reading that never ends', async () => {
     const { routes } = monde({ offres: { [PV_A]: 5 }, curated: [PV_A] });
-    const enPanne: Route = (path) => (path === '/supply-projections' ? { status: 500, json: { error: 'internal' } as never } : null);
-    const { screen } = await surPage([enPanne, ...routes]);
+    let panne = true;
+    const enPanne: Route = (path) => (panne && path === '/supply-projections' ? { status: 500, json: { error: 'internal' } as never } : null);
+    const { screen, w } = await surPage([enPanne, ...routes]);
     await screen.press('Partager un produit');
     await laisser(screen);
     expect(screen.shows('Quel produit partager ?'), 'CONTROL — the sheet is open').toBe(true);
-    expect(screen.shows('Lecture en cours…'), JSON.stringify(screen.texts())).toBe(true);
+    expect(screen.shows('1 produit n’a pas pu être lu. Réessayez.'), JSON.stringify(screen.texts())).toBe(true);
+    expect(screen.shows('Lecture en cours…'), 'no reading is on its way').toBe(false);
     expect(screen.shows('Aucun produit prêt à partager pour le moment.')).toBe(false);
+    // The supply answers again; her press reads it and the product is offered.
+    panne = false;
+    const lectures = w.calls.filter((c) => c.path === '/supply-projections').length;
+    await screen.press('Réessayer');
+    await laisser(screen, 10);
+    expect(w.calls.filter((c) => c.path === '/supply-projections').length, 'her press asked again').toBeGreaterThan(lectures);
+    expect(screen.shows('Quel produit partager ?'), 'the sheet stays open').toBe(true);
+    expect(lignes(screen).map((n) => String(n.props['accessibilityLabel']))).toEqual(['Choisir Bazin riche']);
     screen.unmount();
   });
 

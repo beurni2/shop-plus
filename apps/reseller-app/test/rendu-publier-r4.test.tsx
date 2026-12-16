@@ -122,11 +122,8 @@ async function nommer(screen: Ecran): Promise<void> {
   await laisser(screen);
 }
 
-/** The K screen's own back: the last « Retour » drawn (the App chip is first). */
-const retourK = (screen: Ecran) => {
-  const n = screen.tree.root.findAll((x) => x.props?.['accessibilityLabel'] === 'Retour' && typeof x.props['onPress'] === 'function').length;
-  return screen.press('Retour', n - 1);
-};
+// PIN EVOLVED (R4-SUITE): the App's « ← Retour » chip is gone from Personnaliser; the editor's own « Retour » is the one control left.
+const retourK = (screen: Ecran) => screen.press('Retour');
 
 const creations = (w: { calls: { path: string; method: string }[] }) => w.calls.filter((c) => c.path === '/storefronts' && c.method === 'POST');
 const publications = (w: { calls: { path: string; method: string }[] }) => w.calls.filter((c) => c.path === `/storefronts/${SF_ID}/publish`);

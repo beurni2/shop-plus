@@ -11,6 +11,7 @@ import { OPS_SECRET, seance, type Seance, boutiqueDe } from './seance';
 import { ecrire, effacer, fichierDe, valeur } from './registre-stockage';
 import { JOUR, MINUTE, alarmeMs, alarmeNs, lireTout, plusTot, plusTotTexte, sansCleNiAlarme, vieillir } from './vieillir';
 import { composeSandboxRefund } from '../../../scripts/sandbox-payment-confirm.mjs';
+import { arriveeALaPorte } from './arrivee';
 
 /**
  * ═══ ADRESSE-30-JOURS — her phone, landmark, exact point and voice note leave
@@ -1246,6 +1247,7 @@ describe('a package paid at the door: an article given back is erased 30 days af
     const paye = await post('/checkout/webhook/payment', confirmation(groupId, cle.json['legKey'], total, `whk-${groupId}`, new Date().toISOString()), signe);
     if (paye.status !== 200) throw new Error(`setup: group webhook ${paye.status} ${paye.text}`);
     await attendre(() => ids.every((id) => confirmes.has(id) && financees.has(id) && armees.has(id)), `the confirmed wires of ${nom}`);
+    for (const id of ids) await arriveeALaPorte(mf, id);
     const perdu = await post(`/checkout/group/${groupId}/porte`, { packageId, orderIds: ids, holderRef, commandId: `cmd-porte-aj-${nom}-1` });
     if (perdu.json['error'] !== 'timeout') throw new Error(`setup: door payment ${perdu.status} ${perdu.text}`);
     const ns = await mf.getDurableObjectNamespace('ORDER');
@@ -1332,6 +1334,7 @@ describe('single orders: given back at the door, a late-saved alert, a later end
       C[k] = await commande(k.toLowerCase(), { mode: DOOR, contact: contactDe(i) });
       await payer(C[k]!);
     }
+    await arriveeALaPorte(mf, C['R1']!.orderId);
     const porte = await post(`/checkout/order/${encodeURIComponent(C['R1']!.orderId)}/door-charge`, { holderRef: 'holder-aj-r1', commandId: 'cmd-door-aj-r1' });
     if (porte.status !== 200) throw new Error(`setup: door charge ${porte.status} ${porte.text}`);
     for (const [k, i] of [['AV', 53], ['E', 54], ['F', 55], ['M2', 56], ['N7', 57]] as const) {

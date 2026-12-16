@@ -1135,25 +1135,39 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       return lireJson(await res.text())['doorSignal'] as Json | undefined;
     }
 
-    it('her door payment confirmed before custody had her file reaches custody once the file is open, and her code then moves the package to her', async () => {
+    /**
+     * 6 · HER DOOR OPENS WHEN THE RIDER IS THERE (PORTE-ARRIVEE-1, the
+     * founder's choice of 2026-12-16). PIN EVOLVED: this crossing used to have
+     * her pay before custody had her file; the rider's arrival now comes
+     * first, so that moment can no longer happen. Before Séra records the
+     * rider at her door, even with him on the road, Shop+ refuses her door
+     * payment by name; once « Je suis arrivé » crosses from Séra on its own
+     * wire, her door opens, custody hears her payment once, and her code
+     * moves the package to her.
+     */
+    it('6 · her door payment is refused by name until Séra records the rider at her door; then it reaches custody once, and her code moves the package to her', async () => {
       const RIDER = 'rider-p18-6';
       const c = await commanderALaPorte('0006');
       await payer(c);
-      const demande = await shop(`/checkout/order/${encodeURIComponent(c.orderId)}/door-charge`, null, { holderRef: 'holder-p18-0006', commandId: 'cmd-door-p18-0006' });
-      exiger(demande.status === 200, `door-charge ${demande.status} ${JSON.stringify(demande.json)}`);
-      const confirmation = await confirmationPorte(c);
-      const paye = await shop('/checkout/webhook/door', null, confirmation, webhook);
-      exiger(paye.status === 200, `door webhook ${paye.status} ${JSON.stringify(paye.json)}`);
-      await jusqua(() => porteChezShop(c.orderId), (s) => Number(s?.['attempts'] ?? 0) >= 1 || (s !== undefined && s['status'] !== 'pending'), ARM_SIGNAL_MS);
-      // The state this crossing is about: custody was asked while it had no file for her.
-      exiger((await registre(c.orderId)).status !== 200, `custody already had the file of ${c.orderId}`);
+      const demanderLaPorte = () => shop(`/checkout/order/${encodeURIComponent(c.orderId)}/door-charge`, null, { holderRef: 'holder-p18-0006', commandId: 'cmd-door-p18-0006' });
+      const tot = await demanderLaPorte();
+      expect({ status: tot.status, body: tot.json }, 'her door before any rider').toEqual({ status: 422, body: { error: 'rider_not_arrived' } });
 
       const k = await course(c, RIDER, 'c6');
       const part = await garde('/rider/transit/depart', k.codeRider, { orderId: c.orderId, command_id: 'c6-dep' });
       exiger(part.status === 200, `depart ${part.status} ${JSON.stringify(part.json)}`);
       await jusqua(() => armeChezShop(c.orderId), (s) => s === 'delivered', ARM_SIGNAL_MS);
+      const enRoute = await demanderLaPorte();
+      expect({ status: enRoute.status, body: enRoute.json }, 'her door while the rider is on the road').toEqual({ status: 422, body: { error: 'rider_not_arrived' } });
       const arrive = await garde('/rider/transit/arrive', k.codeRider, { orderId: c.orderId, command_id: 'c6-arr' });
       exiger(arrive.status === 200, `arrive ${arrive.status} ${JSON.stringify(arrive.json)}`);
+      // Séra's arrival crosses on its own wire: her door opens once Shop+ holds it.
+      const demande = await jusqua(demanderLaPorte, (r) => r.status === 200, ARM_SIGNAL_MS);
+      exiger(demande.status === 200, `door-charge after the arrival ${demande.status} ${JSON.stringify(demande.json)}`);
+      const confirmation = await confirmationPorte(c);
+      const paye = await shop('/checkout/webhook/door', null, confirmation, webhook);
+      exiger(paye.status === 200, `door webhook ${paye.status} ${JSON.stringify(paye.json)}`);
+      await jusqua(() => porteChezShop(c.orderId), (s) => Number(s?.['attempts'] ?? 0) >= 1 || (s !== undefined && s['status'] !== 'pending'), ARM_SIGNAL_MS);
       const debut = new Date().toISOString();
       const accord = await garde('/rider/door/inspection', k.codeRider, {
         orderId: c.orderId, command_id: 'c6-insp', inspectionCategory: 'fashion_bags_fabrics',
@@ -1197,20 +1211,26 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       const RIDER = 'rider-p18-6b';
       const c = await commanderALaPorte('0063');
       await payer(c);
-      const demande = await shop(`/checkout/order/${encodeURIComponent(c.orderId)}/door-charge`, null, { holderRef: 'holder-p18-0063', commandId: 'cmd-door-p18-0063' });
-      exiger(demande.status === 200, `door-charge ${demande.status} ${JSON.stringify(demande.json)}`);
-      const confirmation = await confirmationPorte(c);
-      const paye = await shop('/checkout/webhook/door', null, confirmation, webhook);
-      exiger(paye.status === 200, `door webhook ${paye.status} ${JSON.stringify(paye.json)}`);
 
       const k = await course(c, RIDER, 'c6b');
       const part = await garde('/rider/transit/depart', k.codeRider, { orderId: c.orderId, command_id: 'c6b-dep' });
       exiger(part.status === 200, `depart ${part.status} ${JSON.stringify(part.json)}`);
       await jusqua(() => armeChezShop(c.orderId), (s) => s === 'delivered', ARM_SIGNAL_MS);
-      // The moment this crossing brings custody back to holds her payment, told while custody was not yet waiting for it.
-      await jusqua(() => porteChezShop(c.orderId), (s) => Number(s?.['attempts'] ?? 0) >= 1, ARM_SIGNAL_MS);
+      // PIN EVOLVED (PORTE-ARRIVEE-1): she pays once the rider is at her door,
+      // still before her inspection; she used to pay before he set off.
       const arrive = await garde('/rider/transit/arrive', k.codeRider, { orderId: c.orderId, command_id: 'c6b-arr' });
       exiger(arrive.status === 200, `arrive ${arrive.status} ${JSON.stringify(arrive.json)}`);
+      const demande = await jusqua(
+        () => shop(`/checkout/order/${encodeURIComponent(c.orderId)}/door-charge`, null, { holderRef: 'holder-p18-0063', commandId: 'cmd-door-p18-0063' }),
+        (r) => r.status === 200,
+        ARM_SIGNAL_MS,
+      );
+      exiger(demande.status === 200, `door-charge ${demande.status} ${JSON.stringify(demande.json)}`);
+      const confirmation = await confirmationPorte(c);
+      const paye = await shop('/checkout/webhook/door', null, confirmation, webhook);
+      exiger(paye.status === 200, `door webhook ${paye.status} ${JSON.stringify(paye.json)}`);
+      // The moment this crossing brings custody back to holds her payment, told while custody was not yet waiting for it.
+      await jusqua(() => porteChezShop(c.orderId), (s) => Number(s?.['attempts'] ?? 0) >= 1, ARM_SIGNAL_MS);
       // Custody awaits her payment only once her inspection is accepted: before it, nothing can have been taken.
       exiger((await porteChezShop(c.orderId))?.['outcome'] !== 'accepted', 'custody took her door payment before the moment this crossing brings it back to');
       const avant = await photo('custody-service', 'CustodyDO', 'CUSTODY', c.orderId);

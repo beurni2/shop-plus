@@ -197,7 +197,9 @@ describe('reprise — the allowlist: what is stored is exactly what is named', (
     expect(r!.ecran).toBe('C7');
   });
 
-  it('the serialized record carries the ten named keys and NOTHING else — no code, no marks, no amounts can ride', () => {
+  // PIN EVOLVED (R4-SUITE): an eleventh key, `envoi` — a yes/no that her order
+  // went out unanswered, so a reload comes back on its waiting card.
+  it('the serialized record carries the eleven named keys and NOTHING else — no code, no marks, no amounts can ride', () => {
     const s = memStorage();
     // Even a caller handing extra fields cannot smuggle them in: the writer
     // copies field by field, never spreads.
@@ -206,7 +208,7 @@ describe('reprise — the allowlist: what is stored is exactly what is named', (
     expect(brut).not.toBeNull();
     const o = JSON.parse(brut ?? '{}') as Record<string, unknown>;
     expect(Object.keys(o).sort()).toEqual(
-      ['buyerRef', 'delivery', 'ecran', 'essai', 'lien', 'orderId', 'pay', 'phone', 'repere', 'zone'].sort(),
+      ['buyerRef', 'delivery', 'ecran', 'envoi', 'essai', 'lien', 'orderId', 'pay', 'phone', 'repere', 'zone'].sort(),
     );
     expect(brut).not.toContain('654321');
     expect(brut).not.toContain('livree');

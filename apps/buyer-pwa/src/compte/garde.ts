@@ -21,6 +21,9 @@
  */
 
 import { oublierListesSignees } from '../vitrine/liste';
+import { oublierCommande, oublierPorte } from '../cliente/quote-port';
+import { retirerArticlePaye } from '../cliente/panier-port';
+import { REPRISE_CLE } from '../cliente/reprise';
 
 const CLE_SESSION = 'sp-compte:v1';
 const CLE_INVITEE = 'sp-compte-invitee:v1';
@@ -116,6 +119,77 @@ export function oublierSessions(local: Stockage, onglet: Stockage): void {
     }
   }
 }
+
+/**
+ * ═══ R4-SUITE — WHAT SIGNING OUT TAKES OFF A SHARED PHONE ═══
+ *
+ * (Founder's ruling, 2026-12-16.) An order she makes while signed in is her
+ * account's: signing out takes it off this phone — its tracking, its door and
+ * its code — and « Mes commandes » gives it back when she signs in again. Only
+ * an order her account already holds: one still waiting for its payment's
+ * word has not joined it yet (MES-COMMANDES-PAYEES), so it stays on the phone,
+ * or it would be nowhere. Closing her account takes nothing: her orders stay
+ * with Shop+, and an order on its way still needs its code. A guest's orders
+ * stay, as COMMANDES-GARDEES-1 keeps them. The phone notes which orders were
+ * made signed in, beside the orders it keeps (the lasting store), when the
+ * order is created.
+ */
+const CLE_DU_COMPTE = 'sp-commandes-compte:v1';
+const DU_COMPTE_MAX = 30;
+
+function lireDuCompte(s: Stockage): string[] {
+  try {
+    const lu = JSON.parse(s?.getItem(CLE_DU_COMPTE) ?? '[]') as unknown;
+    return Array.isArray(lu) ? lu.filter((x): x is string => typeof x === 'string' && x !== '') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function marquerCommandeDuCompte(local: Stockage, orderId: string): void {
+  try {
+    local?.setItem(CLE_DU_COMPTE, JSON.stringify([orderId, ...lireDuCompte(local).filter((x) => x !== orderId)].slice(0, DU_COMPTE_MAX)));
+  } catch {
+    /* the store refused — the order still lives on the service and in her account */
+  }
+}
+
+/** The notes go: what stays on this phone is the phone's now. */
+export function oublierMarquesDuCompte(local: Stockage): void {
+  try {
+    local?.removeItem(CLE_DU_COMPTE);
+  } catch {
+    /* nothing more to forget than the store will let go */
+  }
+}
+
+/** Her signed-in orders that her account holds leave this phone; the page is
+ *  told, and whether the journey of this tab was following one of them. */
+export function oublierCommandesDuCompte(local: Stockage, onglet: Stockage): void {
+  const dus = new Set(liensDus(local, onglet).map((l) => l.orderId));
+  const ids = lireDuCompte(local).filter((id) => !dus.has(id));
+  const garde = local ?? undefined;
+  for (const id of ids) {
+    oublierCommande(id, garde);
+    oublierPorte(id, garde);
+    retirerArticlePaye(id, garde);
+  }
+  oublierMarquesDuCompte(local);
+  let parcours = false;
+  try {
+    const r = JSON.parse(onglet?.getItem(REPRISE_CLE) ?? 'null') as { orderId?: unknown } | null;
+    if (typeof r?.orderId === 'string' && ids.includes(r.orderId)) {
+      onglet?.removeItem(REPRISE_CLE);
+      parcours = true;
+    }
+  } catch {
+    /* no journey to read */
+  }
+  if (ids.length > 0) globalThis.dispatchEvent?.(new CustomEvent(COMMANDES_OUBLIEES, { detail: { parcours } }));
+}
+
+/** Told on the page when signing out took orders off this phone. */
+export const COMMANDES_OUBLIEES = 'sp-commandes-oubliees';
 
 /**
  * ═══ MES-COMMANDES-PAYEES — AN ORDER OWED TO HER ACCOUNT, NOT YET IN IT ═══

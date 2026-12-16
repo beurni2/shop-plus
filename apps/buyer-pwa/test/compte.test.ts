@@ -290,7 +290,9 @@ describe('the screens', () => {
 
 /* ═══ COMPTE-CLIENTE-2 — the way back, her orders, leaving, and « garder mon compte ouvert » ═══ */
 
-import { liensDus, oublierSessions, rafraichirSession, sessionActive } from '../src/compte/garde';
+import { COMMANDES_OUBLIEES, liensDus, oublierCommandesDuCompte, oublierSessions, rafraichirSession, sessionActive } from '../src/compte/garde';
+import { commandesGardees, garderCommande, garderPorte } from '../src/cliente/quote-port';
+import { garderPanierPaye, paniersPayes } from '../src/cliente/panier-port';
 import { renderCommandes, renderDeconnexion, renderInvitation, renderRecuperation, renderSupprimer } from '../src/compte/ecrans';
 import { creerRattacheur, lierLesCommandesDues } from '../src/compte/entree';
 
@@ -415,6 +417,8 @@ describe('COMPTE-CLIENTE-2 — the screens', () => {
     expect(raisons.match(/<li/g)?.length).toBe(3);
     expect(raisons).toContain('Retrouvez vos commandes');
     expect(raisons).toContain('Gardez vos articles');
+    // R4-SUITE — the same truth the sign-up page tells: what she kept before signing in stays here.
+    expect(raisons).toContain('Ce que vous gardez avant de vous connecter reste sur ce téléphone.');
     expect(raisons).toContain('Compte facultatif');
     // The reasons sit inside their card, as on the doors: never the card's class on the list itself.
     expect(html).toContain('<div class="porte-atouts" data-role="compte-invitation-raisons"><ul class="porte-atouts-liste">');
@@ -449,7 +453,9 @@ describe('COMPTE-CLIENTE-2 — the screens', () => {
     expect(html).toContain('Me déconnecter ?');
     expect([...html.matchAll(/class="primary-action"[^>]*data-action="([^"]+)"/g)].map((m) => m[1])).toEqual(['compte-deconnecter']);
     expect(html).toContain('data-action="compte-revenir"');
-    expect(html).toContain('Le panier et les coups de cœur de ce téléphone restent sur ce téléphone.');
+    // PIN EVOLVED (COMMANDES-DU-COMPTE-1, the founder's choice): what leaves the phone and what stays.
+    expect(html).toContain('Les commandes passées avec votre compte quittent ce téléphone. Vous les retrouvez en vous connectant. Une commande dont le paiement n’est pas encore confirmé reste ici.');
+    expect(html).toContain('Le panier, les coups de cœur et les commandes passées sans compte restent sur ce téléphone.');
   });
 });
 
@@ -480,6 +486,44 @@ describe('COMPTE-CLIENTE-2 · MES-COMMANDES-PAYEES — her orders join « Mes co
     await attendre();
     expect(envoyes).toEqual([{ session: SESSION, ajouter: [{ orderId: 'ord-1', buyerRef: 'r1' }] }]);
     expect(liensDus(local, onglet).map((l) => l.orderId)).toEqual(['ord-2']);
+  });
+
+  it('COMMANDES-DU-COMPTE-1 (the founder\'s choice) — signing out takes the orders her account holds off this phone: tracking, door, panier line; a guest\'s order stays, and so does one still waiting for its payment\'s word', async () => {
+    const local = memoire();
+    const onglet = memoire();
+    const rattacher = creerRattacheur(livre().port, local, onglet);
+    // A guest order first, then she signs in and orders three times (one in a panier).
+    garderCommande({ orderId: 'ord-invitee', buyerRef: 'r0', at: '2026-12-16T10:00:00.000Z' }, local);
+    garderPorte('ord-invitee', 'T-0', local);
+    rattacher({ orderId: 'ord-invitee', buyerRef: 'r0' });
+    garderSession(local, { session: SESSION, prenom: 'Awa' });
+    garderCommande({ orderId: 'ord-1', buyerRef: 'r1', at: '2026-12-16T11:00:00.000Z' }, local);
+    garderPorte('ord-1', 'T-1', local);
+    rattacher({ orderId: 'ord-1', buyerRef: 'r1', porte: 'T-1' });
+    garderPanierPaye({ groupId: 'grp-1', holderRef: 'H', at: '2026-12-16T12:00:00.000Z', articles: [{ orderId: 'ord-2', buyerRef: 'r2', nom: 'Pagne' }] }, local);
+    rattacher({ orderId: 'ord-2', buyerRef: 'r2' });
+    garderCommande({ orderId: 'ord-3', buyerRef: 'r3', at: '2026-12-16T13:00:00.000Z' }, local);
+    rattacher({ orderId: 'ord-3', buyerRef: 'r3' });
+    // The service said the money moved for the first two: they joined her account.
+    rattacher({ orderId: 'ord-1', buyerRef: 'r1', porte: 'T-1', payee: true });
+    rattacher({ orderId: 'ord-2', buyerRef: 'r2', payee: true });
+    await attendre();
+    expect(liensDus(local, onglet).map((l) => l.orderId)).toEqual(['ord-3']);
+    // This tab was following ord-1.
+    onglet.setItem('sp-reprise:v1', JSON.stringify({ lien: 'chez-awa#p1', ecran: 'C7', orderId: 'ord-1', buyerRef: 'r1' }));
+    const dits: unknown[] = [];
+    const ecoute = (e: Event): void => { dits.push((e as CustomEvent).detail); };
+    globalThis.addEventListener?.(COMMANDES_OUBLIEES, ecoute);
+    oublierCommandesDuCompte(local, onglet);
+    globalThis.removeEventListener?.(COMMANDES_OUBLIEES, ecoute);
+    expect(commandesGardees(local).map((c) => c.orderId), 'the unpaid one stays: her account does not hold it yet').toEqual(['ord-3', 'ord-invitee']);
+    expect(JSON.parse(local.getItem('sp-portes:v1') ?? '[]')).toEqual([{ orderId: 'ord-invitee', titulaire: 'T-0' }]);
+    expect(paniersPayes(local)).toEqual([]);
+    expect(onglet.getItem('sp-reprise:v1'), 'the tab no longer resumes her order').toBeNull();
+    if (typeof globalThis.addEventListener === 'function') expect(dits, 'the page is told once, and that this tab followed one').toEqual([{ parcours: true }]);
+    // Nothing left to take: a second sign-out changes nothing and says nothing.
+    oublierCommandesDuCompte(local, onglet);
+    expect(commandesGardees(local).map((c) => c.orderId)).toEqual(['ord-3', 'ord-invitee']);
   });
 
   it('PORTE-AUTRE-TELEPHONE-1 — a door order\'s key is remembered with the owed link, survives a fresh page, and is sent with it once « paid »', async () => {

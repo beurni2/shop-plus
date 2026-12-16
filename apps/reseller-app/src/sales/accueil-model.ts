@@ -82,7 +82,14 @@ export interface AccueilEcran {
    *  « Mes ventes » never describe one situation two ways. */
   readonly apercuEtatKey?: string;
   readonly apercuHintKey?: string;
+  /** R4-SUITE — « Mes gains »'s own notes that say its figures are
+   *  not the whole of her sales (a partial read, a read stopped at its
+   *  ceiling), shown under the cards. Absent when the figures are whole. */
+  readonly gainsNotes?: readonly { readonly key: string; readonly params?: Record<string, string> }[];
 }
+
+/** The notes that qualify the figures themselves; the others stay on « Mes gains ». */
+const NOTES_DES_CHIFFRES: readonly string[] = ['gains.incomplet', 'gains.plafond'];
 
 const AUCUNE: readonly VenteLigne[] = [];
 
@@ -144,6 +151,12 @@ function silence(gains: GainsEcran): AccueilGains {
  */
 export function ecranAccueil(gains: GainsEcran, ventes: VentesEcran): AccueilEcran {
   const apercu = ventes.kind === 'liste' ? ventes.lignes.slice(0, APERCU_MAX) : AUCUNE;
+  const notes =
+    gains.kind === 'echelle'
+      ? gains.noticeKeys
+          .filter((k) => NOTES_DES_CHIFFRES.includes(k))
+          .map((key) => (gains.noticeParams[key] !== undefined ? { key, params: gains.noticeParams[key] } : { key }))
+      : [];
 
   return {
     gains:
@@ -170,5 +183,6 @@ export function ecranAccueil(gains: GainsEcran, ventes: VentesEcran): AccueilEcr
           apercuEtatKey: ventes.titreKey,
           ...(ventes.hintKey !== undefined ? { apercuHintKey: ventes.hintKey } : {}),
         }),
+    ...(notes.length > 0 ? { gainsNotes: notes } : {}),
   };
 }

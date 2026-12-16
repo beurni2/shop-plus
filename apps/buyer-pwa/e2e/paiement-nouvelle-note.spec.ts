@@ -5,7 +5,8 @@ import { ouvrirPont, type Pont } from './pont-worker';
 /**
  * ═══ HER PAYMENT FAILED, SHE RECORDED HER NOTE AGAIN, AND PAID ═══
  *
- * Her payment does not go through. She goes back to her delivery details,
+ * Her payment does not go through. From the failure screen's « Retour » she
+ * goes back to her delivery details,
  * records her voice note again, and pays. The note she pays with is a new one,
  * so her payment is a NEW order with its own price, its own note and its own
  * erase; the failed order keeps the note it had. The new order is paid, and
@@ -61,9 +62,8 @@ test('her payment fails; she goes back, records her note again and pays: a new o
   test.setTimeout(240_000);
   const erreurs: string[] = [];
   page.on('pageerror', (e) => erreurs.push(String(e.message ?? e)));
-  let retenir = false;
   await commeInvitee(page);
-  await pont.brancher(page, (method, path) => retenir && method === 'POST' && path === '/checkout/order');
+  await pont.brancher(page);
   await page.goto(`${BASE}/?/s/${pont.slug}&pid=${ROBE.pv}`);
   await page.locator('[data-screen="C1"]').waitFor({ timeout: 20_000 });
   await page.locator('[data-action="commander"]').click();
@@ -82,18 +82,20 @@ test('her payment fails; she goes back, records her note again and pays: a new o
   const echouee = demandees().at(-1)!;
   expect((await pont.registre(echouee)).state).toBe('payment_failed');
 
-  // She taps « Réessayer le paiement », then goes back while it is on its way (Q1: the tree survives each tap).
-  retenir = true;
-  await page.locator('[data-action="reessayer-paiement"]').click();
+  // PIN EVOLVED (R4-SUITE): there is no way back while a payment is on its
+  // way any more (that road made a second order beside an unanswered one).
+  // From a payment KNOWN failed, the failure screen's « Retour » takes her back
+  // to the payment choice, and from there to her delivery details (Q1: the
+  // tree survives each tap).
+  await page.locator('[data-etat="echec"] [data-action="retour-echec"]').click();
   await page.locator('[data-screen="C5"] [data-action="retour-c4"]').click();
   await page.locator('[data-screen="C4"]').waitFor();
   await page.locator('[data-screen="C4"] [data-action="retour-c3"]').first().click();
   await page.locator('[data-screen="C3"]').waitFor();
   // She records her note again.
   await enregistrer(page, 'voix-refaire');
-  retenir = false;
-  await expect.poll(() => demandees().length, { timeout: 10_000 }).toBe(2);
-  expect((await pont.registre(echouee)).state, 'the retry she left did not go through either').toBe('payment_failed');
+  expect(demandees(), 'going back asked for nothing').toHaveLength(1);
+  expect((await pont.registre(echouee)).state).toBe('payment_failed');
   await pont.paiement({});
 
   // Q2/Q4: « Continuer » and « Payer » are wired, and she reaches her payment.

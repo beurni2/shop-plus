@@ -66,7 +66,8 @@ test('the page declares itself an installable PWA: manifest, a served 192/512 ic
     expect(octets.readUInt32BE(16), `${icone.src} width`).toBe(taille);
     expect(octets.readUInt32BE(20), `${icone.src} height`).toBe(taille);
   }
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#C2571B');
+  // PIN EVOLVED (R4-SUITE): Shop+'s Modern Indigo, never the old orange.
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#3730A3');
   const touche = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href');
   expect(touche).toBeTruthy();
   const toucheReponse = await page.request.get(new URL(touche ?? '', 'http://127.0.0.1:4173/').href);

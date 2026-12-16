@@ -42,14 +42,20 @@ export function FeuilleProduits({
   ouverte,
   produits,
   enLecture,
+  nonLus,
+  onRelire,
   onChoisir,
   onAjouter,
   onRetour,
 }: {
   readonly ouverte: boolean;
   readonly produits: readonly ProduitAPartager[];
-  /** Some of her products' supply is not read yet: « none » would be a guess. */
+  /** A read of her products' supply is on its way: « none » would be a guess. */
   readonly enLecture: boolean;
+  /** Her products whose supply the last read could not tell (R4-SUITE). */
+  readonly nonLus: number;
+  /** Asks the supply again (her shop page's own « Réessayer »). */
+  readonly onRelire: () => void;
   readonly onChoisir: (pid: string) => void;
   /** The existing road to add a product (her products to sell). */
   readonly onAjouter: () => void;
@@ -88,6 +94,11 @@ export function FeuilleProduits({
           ) : enLecture ? (
             <View style={S.liste}>
               <Text style={S.vide}>{t('indispo.lecture_encours')}</Text>
+            </View>
+          ) : nonLus > 0 ? (
+            <View style={S.liste}>
+              <Text style={S.vide}>{nonLus === 1 ? t('vitrine.non_lu_un') : tf('vitrine.non_lus', { n: String(nonLus) })}</Text>
+              <SecondaryButton label={t('opportunites.relire')} onPress={onRelire} />
             </View>
           ) : (
             <View style={S.liste}>

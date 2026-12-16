@@ -33,6 +33,7 @@ import {
   splitFor, MERCI, MESSAGES, SUIVI_STEPS, VOIX,
   type ArticlePanierVue, type ClienteProduit, type ClienteQuote, type ConfirmEtat, type DoorEtat,
   type GeoEtat, type Livraison, type ModePaiement, type ModeSplit, type VoiceEtat,
+  type ManqueC3,
 } from './screens';
 import { t, tf } from '../i18n';
 import { fmtFCFA } from './money';
@@ -47,6 +48,43 @@ import { iconPause, iconPauseSmall, iconPlay, iconPlaySmall } from './icons';
 function fmtSecondes(sec: number): string {
   const total = Math.max(0, Math.floor(sec));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/**
+ * The screens a watch reads again and again: the payment wait (C6), the
+ * tracking (C7), the door wait (C8) and her code (C9). A read changes a line or
+ * two there, so only those lines move: the control she is on, and the place a
+ * screen reader was reading, stay where they were.
+ */
+/** Where each field « Vérifier la livraison » can name lives on C3. */
+const CHAMP_C3: Record<ManqueC3, string> = { quartier: '#cl-c3-quartier', repere: '#cl-c3-repere', numero: '#cl-c3-tel' };
+
+const ECRANS_RELUS: ReadonlySet<string> = new Set(['C6', 'C7', 'C8', 'C9']);
+
+/** Bring `vers` to `depuis`, keeping every node whose tag is unchanged. */
+function patcher(vers: Node, depuis: Node): void {
+  const avant = Array.from(vers.childNodes);
+  const apres = Array.from(depuis.childNodes);
+  apres.forEach((neuf, i) => {
+    const ancien = avant[i];
+    if (ancien === undefined) {
+      vers.appendChild(neuf);
+      return;
+    }
+    if (ancien.nodeType !== neuf.nodeType || ancien.nodeName !== neuf.nodeName) {
+      vers.replaceChild(neuf, ancien);
+      return;
+    }
+    if (!(ancien instanceof Element) || !(neuf instanceof Element)) {
+      if (ancien.nodeValue !== neuf.nodeValue) ancien.nodeValue = neuf.nodeValue;
+      return;
+    }
+    if (ancien.outerHTML === neuf.outerHTML) return;
+    for (const a of Array.from(ancien.attributes)) if (!neuf.hasAttribute(a.name)) ancien.removeAttribute(a.name);
+    for (const a of Array.from(neuf.attributes)) if (ancien.getAttribute(a.name) !== a.value) ancien.setAttribute(a.name, a.value);
+    patcher(ancien, neuf);
+  });
+  for (const reste of avant.slice(apres.length)) vers.removeChild(reste);
 }
 import { prixExpire, type OrderFetch, type QuoteFetch, type RemiseFetch, type ReserveFetch } from './quote-model';
 import { garderCommande, garderPorte, localStorageOrUndefined, oublierCommande, oublierPorte, type ServerOrder } from './quote-port';
@@ -340,6 +378,10 @@ interface FlowState {
   horlogeDouteuse: boolean;
   /** One automatic refresh per price, so a stale quote cannot loop forever. */
   prixRafraichi: boolean;
+  /** The automatic refresh moved her total: the old and the new, said on C5 until she leaves it. */
+  totalChange: { avant: number; maintenant: number } | null;
+  /** « Vérifier la livraison » was tapped on an unfinished page: the first field it named. */
+  c3Manque: ManqueC3 | null;
   /* ── SP3.3c — the order, and the operator's answer ─────────────────────── */
   /** The order this checkout created, once the service has created one. */
   orderId: string | null;
@@ -372,6 +414,10 @@ interface FlowState {
    *  waiting screen and offers « Vérifier à nouveau » and « Réessayer le
    *  paiement ». Never a failure — only the operator's silence. */
   relancePorte: boolean;
+  /** The door payment is on its way to the service, no answer yet: « envoi ». */
+  porteEnvoi: boolean;
+  /** The last door read did not land (the tracking's own offline line). */
+  porteHorsPortee: boolean;
   /** The service refused the door payment because every try is used: no retry from here, only the read. */
   porteEpuisee: boolean;
   /** COLIS-FOURNISSEUR-1 — the package's articles still hers to pay for: all but those the rider recorded as given back. */
@@ -412,6 +458,9 @@ interface FlowState {
   /** The LAST tracking read did not reach the service. Same law as C6's
    *  `horsPortee`: it says nothing about the delivery, ever. */
   suiviHorsPortee: boolean;
+  /** PORTE-ARRIVEE-1 — she asked for her door before the rider was
+   *  there: the tracking says when it opens, until the arrival is a fact. */
+  codeALArrivee: boolean;
   /** REDESIGN-R4 B43/B57 — when the service last ANSWERED a tracking read
    *  (this phone's clock). A failed read leaves it as it was: the facts on
    *  screen keep their age, and say it. */
@@ -638,6 +687,8 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     live: null,
     horlogeDouteuse: false,
     prixRafraichi: false,
+    totalChange: null,
+    c3Manque: null,
     orderId: null,
     essai: 0,
     relance: false,
@@ -646,6 +697,8 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     montants: null,
     essaiPorte: 0,
     relancePorte: false,
+    porteEnvoi: false,
+    porteHorsPortee: false,
     porteEpuisee: false,
     gardes: init.suivi?.colis?.articles.map((a) => a.orderId) ?? [],
     rendus: [],
@@ -659,6 +712,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     codeRemise: null,
     suiviRelance: false,
     suiviHorsPortee: false,
+    codeALArrivee: false,
     suiviLuA: null,
     suiviEnLecture: false,
     termineeVue: false,
@@ -700,6 +754,9 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       : (init.suivi?.payerALaPorte ?? (state.orderId !== null ? init.reprise?.porte?.(state.orderId) : undefined) ?? null);
   /** A door she can pay at: her order's own, or — for an article in a package — the package's one door. */
   const porteOuverte = (): boolean => porteHandle() !== null || init.suivi?.colis !== undefined;
+  /** R4-SUITE — nothing owed at her door (paid in full, or paid there already):
+   *  her product check needs no door holder, only the order's own word. */
+  const rienALaPorte = (): boolean => state.doorLeg === 'none' || state.doorLeg === 'paid';
 
   /**
    * THE ONE QUOTE EVERY SCREEN READS. The server's answer wins the moment it
@@ -1345,6 +1402,10 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     // own resets (« Commander » → C3 vide · C4 → livraison non choisie) always
     // win over the prefill. Inverting this leaked the demo zone/repère into
     // the live buyer path (verifier finding, 2026-07-22).
+    if (screen !== 'C5') state.totalChange = null;
+    state.c3Manque = null;
+    state.porteEnvoi = false;
+    state.porteHorsPortee = false;
     prefill(screen);
     Object.assign(state, extra);
     state.screen = screen;
@@ -1372,6 +1433,13 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     telValide() &&
     (state.pin !== null ||
       (!!state.zone && (state.repere.trim().length > 0 || state.voice === 'recorded' || state.voice === 'queued')));
+  /** The first field `canC3` still waits for, in the page's own order. */
+  const manqueC3 = (): ManqueC3 | null =>
+    state.pin === null && !state.zone
+      ? 'quartier'
+      : state.pin === null && state.repere.trim().length === 0 && state.voice !== 'recorded' && state.voice !== 'queued'
+        ? 'repere'
+        : !telValide() ? 'numero' : null;
 
   // REDESIGN-R4 B30/B31 — a position that lands while a sheet stands waits
   // under it as « searching »: the map face is a page of its own (with its
@@ -1385,6 +1453,8 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     // coordinate reaches a render, because the map must centre on it.
     carte: state.geo === 'carte' && pinCandidat !== null ? { lat: pinCandidat.lat, lng: pinCandidat.lng } : null,
     canContinue: canC3(),
+    // A line about a field she has since given would be a false one.
+    ...(state.c3Manque !== null && state.c3Manque === manqueC3() ? { manque: state.c3Manque } : {}),
     // REDESIGN-R4 B31 — while the voice sheet stands, the page keeps showing
     // what she had before opening it: nothing in the sheet is hers yet.
     ...(voixAvant !== null
@@ -1457,6 +1527,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         return q === null ? renderRefus('') : renderC5(m, q, {
           delivery: state.delivery ?? 'today', pay: state.pay,
           paying: state.paying, bInel: state.bInel,
+          ...(state.totalChange !== null ? { totalChange: state.totalChange } : {}),
           // REDESIGN-R4 B37 — the panier's articles and deliveries, read as C4 reads them.
           ...(init.panier !== undefined
             ? { panier: { lignes: init.panier.lignes(), ...(init.panier.livraisons?.() !== undefined ? { livraisons: init.panier.livraisons()! } : {}) } }
@@ -1518,9 +1589,10 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
             // the door whenever the arrival fact lagged. Only `livree` still
             // closes the road: a delivered order has no code left to give.
             voirCode: !state.livree,
-            porte: porteOuverte(),
+            porte: porteOuverte() || rienALaPorte(),
             relance: state.suiviRelance,
             horsPortee: state.suiviHorsPortee,
+            codeALArrivee: state.codeALArrivee && state.marques.arrivedAt === undefined,
             terminee: (state.livree || state.remboursement?.etat === 'fait' || state.remboursement?.etat === 'rien') && !state.termineeVue,
             remboursement: state.remboursement ?? undefined,
             produit: produitSuivi(),
@@ -1544,9 +1616,11 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         // PAYER-TOUT-1 — a panier article's tracking has no quote, and needs
         // none: what she owes at this door is her ORDER's own amount, as the
         // server last carried it.
-        return q === null && !porteOuverte() ? renderRefus('') : renderC8(m, q, {
+        return q === null && !porteOuverte() && !rienALaPorte() ? renderRefus('') : renderC8(m, q, {
           door: state.door,
           relance: state.relancePorte,
+          envoi: state.porteEnvoi,
+          horsPortee: state.porteHorsPortee,
           epuisee: state.porteEpuisee,
           pay: state.pay ?? 'B',
           reason: state.reason,
@@ -1567,6 +1641,11 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         // card is this phone's own memory (B55).
         return renderC10({ produit: produitSuivi(), commande: state.orderId ?? undefined });
       case 'C9': {
+        // Only where the door step can open: C8 holds no state without one.
+        // On a real order, only once Séra records the rider at her door: before
+        // that there is nothing in her hands to report (« Signaler » on the
+        // tracking stays for the road).
+        const peutSignaler = (q !== null || porteOuverte() || rienALaPorte()) && (!reel || state.marques.arrivedAt !== undefined);
         if (reel) {
           /**
            * ═══ VRAI-SUIVI — THE REAL C9 SHOWS THE REMISE ROUTE'S CODE, OR
@@ -1579,9 +1658,12 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
             reel: true,
             ...(state.codeRemise !== null ? { code: state.codeRemise } : {}),
             arrivee: state.marques.arrivedAt !== undefined,
+            relance: state.suiviRelance,
+            lecture: state.suiviEnLecture,
+            signaler: peutSignaler,
           });
         }
-        return renderC9({ revealed: state.leg2 === 'confirmed' });
+        return renderC9({ revealed: state.leg2 === 'confirmed', signaler: peutSignaler });
       }
     }
   }
@@ -1722,17 +1804,18 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     if (auto) {
       // TELL HER WHAT CHANGED, calmly, and only if something did.
       const total = fetched.quote.totalToday;
-      toast(
-        totalAvant !== null && totalAvant !== total
-          ? `${MESSAGES.prixRafraichiDifferent} ${fmtFCFA(total)}`
-          : MESSAGES.prixRafraichiIdentique,
-      );
+      const change = totalAvant !== null && totalAvant !== total;
+      // A moved total is said in a line that stays on C5, old beside new; a
+      // toast would be gone before she read it, and one more tap on the same
+      // spot would pay it.
+      if (!change) toast(MESSAGES.prixRafraichiIdentique);
       // KEEP HER WHERE SHE WAS, WITH HER MODE — unless the new quote makes that
       // mode impossible, in which case the existing « Pas disponible » state on
-      // C5 already speaks for itself and she chooses again.
+      // C5 already speaks for itself and she chooses again. A new total is new
+      // terms: she chooses again too, so her next tap is a choice made on it.
       const modeEncorePossible = modeAvant === 'A' || (modeAvant === 'B' && !fetched.bIndisponible);
       if (modeAvant !== null) {
-        jump('C5', { delivery: 'today', pay: modeEncorePossible ? modeAvant : null });
+        jump('C5', { delivery: 'today', pay: modeEncorePossible && !change ? modeAvant : null, totalChange: change ? { avant: totalAvant, maintenant: total } : null });
         return;
       }
     }
@@ -1758,6 +1841,15 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         state.essai = reprendre.essai;
         jump('C6', { ...extras, confirmState: 'attente', delivery: reprendre.delivery ?? 'today', pay: reprendre.pay, step: 1 });
         suivreLePaiement(reprendre.orderId, generation, 0);
+        return;
+      }
+      // R4-SUITE — her order was sent and no answer came before the page
+      // went: the card the page itself showed, whose one button sends THAT
+      // order again (the same price comes back for the same request key, the
+      // same attempt gives the same command), never a new one in either mode.
+      if (reprendre.ecran === 'C5' && reprendre.envoi === true && reprendre.pay !== null) {
+        chargeEnvoyee = true;
+        jump('C5', { ...extras, delivery: reprendre.delivery ?? 'today', pay: reprendre.pay, envoiCoupe: true });
         return;
       }
       // Mode B may have died with the re-asked quote — the same rule the
@@ -1866,9 +1958,18 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     if (payer === null || id === null) return;
     state.door = 'accepted';
     state.relancePorte = false;
+    state.porteEnvoi = true;
+    state.porteHorsPortee = false;
     render();
     void payer(id, state.essaiPorte).then((r) => {
       if (gen !== generation) return;
+      state.porteEnvoi = false;
+      state.porteHorsPortee = r.status === 'unreachable';
+      render();
+      if (r.status === 'refused' && r.reason === 'rider_not_arrived') {
+        retourAvantArrivee();
+        return;
+      }
       if (r.status === 'refused' && r.reason === 'course_refusee') {
         // REMBOURSEMENT-1 — Séra refused the parcel: there is nothing left to
         // pay at this door. Her tracking says what comes back (or that nothing does).
@@ -1946,6 +2047,20 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     });
   }
 
+  /**
+   * PORTE-ARRIVEE-1 — the service refused the product leg because Séra
+   * has not recorded the rider at THIS article's door (a package's articles
+   * each hear the rider's arrival on their own). Nothing was asked of her
+   * operator: back to her tracking, which says when the door opens. The
+   * arrival mark this page held is set aside; the watch's next read puts back
+   * exactly what the service holds.
+   */
+  function retourAvantArrivee(): void {
+    const { arrivedAt: _plusUnFait, ...marques } = state.marques;
+    jump('C7', { marques, codeALArrivee: true });
+    demarrerSuivi();
+  }
+
   /** « Je suis à la porte »: the door, and — for a package — what the rider recorded. */
   function allerALaPorte(): void {
     jump('C8', { door: 'inspecting', leg2: 'idle', reason: null });
@@ -1959,9 +2074,18 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     state.door = 'accepted';
     state.relancePorte = false;
     state.montantPorte = null;
+    state.porteEnvoi = true;
+    state.porteHorsPortee = false;
     render();
     void colis.payer(gardes, state.essaiPorte).then((r) => {
       if (gen !== generation) return;
+      state.porteEnvoi = false;
+      state.porteHorsPortee = r.status === 'unreachable';
+      render();
+      if (r.status === 'refused' && r.reason === 'rider_not_arrived') {
+        retourAvantArrivee();
+        return;
+      }
       if (r.status === 'refused' && r.reason === 'course_refusee') {
         jump('C7');
         demarrerSuivi();
@@ -2013,6 +2137,8 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     if (lire === null) return;
     void lire(orderId, state.buyerRef ?? '').then((r) => {
       if (gen !== generation) return;
+      // The tracking's rule at the door: a read that did not land says so.
+      state.porteHorsPortee = r.status !== 'order';
       if (r.status === 'order') {
         state.doorLeg = r.order.doorLeg ?? null;
         absorberMarques(r.order); // VRAI-SUIVI — the door watch reads orders too
@@ -2336,7 +2462,9 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
   function passerLaCommande(mode: ModePaiement, gen: number): void {
     const live = state.live;
     if (live === null) return;
-    state.paying = 'provider';
+    // « Envoi » until the service answers: there is no request at her
+    // operator to tell her about before the order exists (C6 says it then).
+    state.paying = 'submitting';
     render();
     noteDeLaCommande = priseActuelle();
     chargeEnvoyee = true;
@@ -2485,6 +2613,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         orderId: state.orderId,
         buyerRef: state.buyerRef,
         essai: state.essai,
+        envoi: state.screen === 'C5' && chargeEnvoyee && state.orderId === null,
       },
       rep.storage,
     );
@@ -2534,7 +2663,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     // same decoded node, put back when its markup is unchanged, never shrinks.
     const photoAvant = container.querySelector<HTMLImageElement>('img.cl-photo-img');
     const photoGardee = photoAvant !== null && photoAvant.complete && photoAvant.naturalWidth > 0 ? photoAvant : null;
-    container.innerHTML = [
+    const html = [
       '<div class="cl-status"></div>',
       '<div class="cl-lisere"></div>',
       state.offline ? renderOffline() : '',
@@ -2555,6 +2684,16 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       feuilleVisible() && state.feuille === 'voix' ? renderVoixFeuille(c3State()) : '',
       renderToasts(state.toasts),
     ].join('');
+    if (typeof document !== 'undefined' && ecranPeint === state.screen && ECRANS_RELUS.has(state.screen) && container.firstChild !== null) {
+      const ici = document.activeElement;
+      const gabarit = document.createElement('template');
+      gabarit.innerHTML = html;
+      patcher(container, gabarit.content);
+      // The control she was on is gone (its line ended): her place is the page.
+      if (ici !== null && ici !== document.body && !ici.isConnected) container.querySelector<HTMLElement>('.cl-stage')?.focus({ preventScroll: true });
+    } else {
+      container.innerHTML = html;
+    }
     if (photoGardee !== null) {
       const neuve = container.querySelector('img.cl-photo-img');
       if (neuve !== null && neuve.outerHTML === photoGardee.outerHTML) neuve.replaceWith(photoGardee);
@@ -2700,7 +2839,14 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     if (!btn) return;
     const on = canC3();
     btn.classList.toggle('cl-cta-off', !on);
-    btn.disabled = !on;
+    if (on) btn.removeAttribute('aria-disabled');
+    else btn.setAttribute('aria-disabled', 'true');
+    // She typed what the line asked for: the line and the field's mark go.
+    if (state.c3Manque !== null && state.c3Manque !== manqueC3()) {
+      state.c3Manque = null;
+      container.querySelector('[data-role="c3-manque"]')?.remove();
+      container.querySelector('[data-screen="C3"] [aria-invalid="true"]')?.removeAttribute('aria-invalid');
+    }
   }
 
   /*
@@ -2943,6 +3089,10 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         state.screen = init.livraisonListe !== undefined ? 'C1' : 'C3';
         render(); return;
       case 'retour-c4':
+        // R4-SUITE — while her hold or her order is on its way
+        // there is no way back: a stale tap must not drop the answer (the
+        // generation would move) nor open the other mode beside it.
+        if (state.paying !== 'idle') return;
         clearT(); state.paying = 'idle'; state.refus = null; state.apresRenvoi = false; state.screen = 'C4'; render(); return;
       // REFUS-NOMMÉS-1 (F-53) — the two door refusals (a gift, a buyer the
       // door ladder turns away) send her back to the payment choice with
@@ -2950,6 +3100,14 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       // will take. The next Payer holds the FULL quote fresh.
       case 'payer-tout':
         clearT(); state.paying = 'idle'; state.refus = null; state.apresRenvoi = false; state.pay = 'A'; state.screen = 'C5'; render(); return;
+      // R4-SUITE — B40 « Retour », from a payment KNOWN failed:
+      // back to the payment choice. What she pays from there is a new attempt
+      // on that order (a new command id), as « Réessayer » is; a fresh price
+      // (her note changed, the other mode) is a new order, which a failed one
+      // allows (`nouvelleCommandePermise`).
+      case 'retour-echec':
+        if (state.screen !== 'C6' || state.confirmState !== 'echec') return;
+        clearT(); state.essai += 1; state.relance = false; state.paying = 'idle'; state.refus = null; state.apresRenvoi = false; state.screen = 'C5'; render(); return;
       case 'retour-c7':
         jump('C7', { step: Math.max(state.step, 1) });
         // VRAI-SUIVI — landing back on the tracking restarts its watch, in
@@ -3240,7 +3398,14 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         // Retirer is total: no coordinate survives it anywhere in this app.
         state.pin = null; state.geo = 'repos'; render(); return;
       case 'continuer-c3':
-        if (!canC3()) return;
+        if (!canC3()) {
+          // The grey button still answers: it takes her to the first thing
+          // missing and says what it needs.
+          state.c3Manque = manqueC3();
+          render();
+          container.querySelector<HTMLElement>(CHAMP_C3[state.c3Manque ?? 'numero'])?.focus();
+          return;
+        }
         // SP3.2b — the destination is now known, so this is where the price is
         // asked for. No quoteSource ⇒ the harness path, unchanged. Her note
         // changed since her last order: a fresh price, so a new order — only
@@ -3272,9 +3437,12 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         return;
       // — C5 —
       case 'choix-paiement':
+        if (state.paying !== 'idle') return; // R4-SUITE
         choisirMode((el.getAttribute('data-mode') as ModePaiement) ?? 'A'); return;
       case 'payer': {
-        if (!state.pay) return;
+        // R4-SUITE — never a second request while the first is
+        // unanswered, in either mode.
+        if (!state.pay || state.paying !== 'idle') return;
         const live = state.live;
         if (live !== null) {
           const mode = state.pay;
@@ -3476,6 +3644,15 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         // opens — where she pays and the code reveals on confirmation. Full
         // prepay and an already-paid door keep the direct reveal below.
         if (porteOuverte() && state.confirmState === 'confirmed' && state.doorLeg === 'due') {
+          // PORTE-ARRIVEE-1 (the founder's choice, 2026-12-16) — the
+          // door, and its payment, open only once Séra records the rider at
+          // her door; before that the tracking says when (the service refuses
+          // the product leg too).
+          if (reel && state.marques.arrivedAt === undefined) {
+            state.codeALArrivee = true;
+            render();
+            return;
+          }
           allerALaPorte();
           return;
         }
@@ -3580,9 +3757,14 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         return;
       }
       case 'porte':
+        // The button stands only at arrival; a stale tap waits for the fact too.
+        if (reel && state.marques.arrivedAt === undefined && state.doorLeg === 'due') return;
         allerALaPorte(); return;
       case 'signaler-c7':
         state.problem = true; render(); return;
+      // B50 → B51 — from her code, the same problem choices as at the door.
+      case 'signaler-c9':
+        jump('C8', { door: 'report', reason: null }); return;
       // — C8 —
       case 'porte-bon':
         /**

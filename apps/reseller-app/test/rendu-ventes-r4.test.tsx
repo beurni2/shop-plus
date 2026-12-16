@@ -453,3 +453,34 @@ describe('R52 — her first sale has not come yet', () => {
     screen.unmount();
   });
 });
+
+describe('R4-SUITE — after the book ends her session, she comes back to the tab, not to a page that needs its item', () => {
+  it('on a sale’s page the session ends; once she signs in again she is on « Mes ventes », never on an empty sale page', async () => {
+    await seedAdmise();
+    await moinsDeMouvement();
+    const monde: Monde = { ventes: [EN_COURS, ARRETEE], incomplet: false, livreDebout: true };
+    let finie = false;
+    const fin: Route[] = [
+      (path) => (finie && (path === '/reseller/ventes' || path === '/reseller/session') ? { status: 401, json: { ok: false, reason: 'no_session' } } : null),
+      (path) => (path === '/reseller/login' ? { status: 200, json: { ok: true, ...COMPTE, session: 'SPS-NEUF-NEUF-NEUF-R4VV' } } : null),
+    ];
+    wire([...fin, ...routes(monde)]);
+    const screen = await mountApp();
+    await surMesVentes(screen, () => screen.shows('ARRÊTÉE AVANT LA LIVRAISON'));
+    await screen.press('Ouvrir la vente', 1);
+    await attendre(screen, () => screen.shows('Cette vente s’est arrêtée'), 'the stopped sale’s page');
+
+    finie = true;
+    await screen.press('Actualiser la vente');
+    await attendre(screen, () => screen.shows('Votre session est finie. Connectez-vous à nouveau pour continuer.'), 'the entrance, saying why');
+    finie = false;
+    await screen.type('awa@example.bf', 'Votre email');
+    await screen.type('grain-de-nere-77', 'Votre mot de passe');
+    await screen.press('Me connecter');
+    await attendre(screen, () => screen.canPress('Ventes'), 'back in the app');
+    await attendre(screen, () => screen.canPress('Mes gains'), '« Mes ventes », her list');
+    expect(screen.shows('Cette vente n’est plus dans ce que nous avons lu.'), 'never a sale page with no sale').toBe(false);
+    expect(screen.canPress('Actualiser la vente')).toBe(false);
+    screen.unmount();
+  });
+});

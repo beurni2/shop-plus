@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react-test-renderer';
 import { mountApp, wire, wiredEnv, type Route } from './rendu';
 import { resetFiles } from './doubles/expo-file-system';
 
@@ -116,9 +117,10 @@ async function surPersonnaliser(porte: Porte, extra: Record<string, unknown> = {
 }
 
 /** The K screen's own back: the last « Retour » drawn (the App chip is first). */
+// PIN EVOLVED (R4-SUITE): the App's « ← Retour » chip is gone from
+// Personnaliser, so the editor's own « Retour » is the one control left.
 async function retour(screen: Ecran): Promise<void> {
-  const n = screen.tree.root.findAll((x) => x.props?.['accessibilityLabel'] === 'Retour' && typeof x.props['onPress'] === 'function').length;
-  await screen.press('Retour', n - 1);
+  await screen.press('Retour');
   await laisser(screen);
 }
 
@@ -547,6 +549,38 @@ describe('R36 — Organiser mes produits', () => {
     await retour(screen);
     await retour(screen);
     expect(screen.shows('En attente d’envoi'), 'no row waits: the order was never kept').toBe(false);
+    screen.unmount();
+  });
+});
+
+describe('R4-SUITE — Personnaliser has ONE back, its own, and it waits for a save (Android Back included)', () => {
+  it('while the identity save is held, neither the phone’s Back nor a « ← Retour » leaves; after the yes she is on the hub; Back from a page goes to the hub, not out', async () => {
+    const porte: Porte = { reponse: 'retenue', envois: [] };
+    const { screen, m } = await surPersonnaliser(porte);
+    expect(screen.canPress('← Retour'), 'one named back on the editor: its own').toBe(false);
+    await screen.press('Identité');
+    await screen.type('Nouvelle phrase', 'PHRASE D’ACCUEIL');
+    await screen.press('Enregistrer l’identité');
+    expect(screen.shows('Envoi en cours…')).toBe(true);
+    const { BackHandler } = await import('./doubles/react-native');
+    BackHandler.quitte = false;
+    await act(async () => {
+      BackHandler.simuler();
+    });
+    await laisser(screen);
+    expect(screen.shows('Envoi en cours…'), 'she stays on her form while it sends').toBe(true);
+    porte.relacher?.();
+    await laisser(screen, 12);
+    expect(m.stocke.sf.tagline).toBe('Nouvelle phrase');
+    expect(screen.canPress('Identité'), 'the yes brings her to the editor’s hub').toBe(true);
+    await screen.press('Identité');
+    await act(async () => {
+      BackHandler.simuler();
+    });
+    await laisser(screen);
+    expect(screen.canPress('Enregistrer l’identité'), 'the page closed').toBe(false);
+    expect(screen.canPress('Identité'), 'she is on the editor’s hub, not out of it').toBe(true);
+    expect(BackHandler.quitte).toBe(false);
     screen.unmount();
   });
 });

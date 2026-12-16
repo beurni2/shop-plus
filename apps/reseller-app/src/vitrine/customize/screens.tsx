@@ -24,7 +24,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, findNodeHandle, type ImageStyle, type ScrollViewInstance, type TextInputInstance, type TextStyle, type ViewStyle } from 'react-native';
+import { BackHandler, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, findNodeHandle, type ImageStyle, type ScrollViewInstance, type TextInputInstance, type TextStyle, type ViewStyle } from 'react-native';
 // R4 sizes — this full-screen sheet keeps clear of the phone's bars: React
 // Native's own SafeAreaView pads iOS only, and Android draws edge to edge.
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -224,6 +224,16 @@ export function WovenBand({ accent, gold, height }: { accent: string; gold: stri
 }
 
 function KHeader({ title, onBack, pill }: { title: string; onBack: () => void; pill?: React.ReactNode }) {
+  // R4-SUITE — the phone's Back presses THIS back, the editor's
+  // own: one page at a time, and asleep while a save is answered (each page
+  // hands in a no-op then). Registered after the App's, so it is asked first.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [onBack]);
   return (
     <View style={S.header}>
       <Pressable style={({ pressed }) => [S.backBtn, pressed && S.pressed]} onPress={onBack} accessibilityRole="button" accessibilityLabel={t('k.retour')}>

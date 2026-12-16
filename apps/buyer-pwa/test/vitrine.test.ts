@@ -851,7 +851,9 @@ describe('BUYER-LIVE-WIRE-6 — offline is not a wrong link (audit F3)', () => {
     // the pause card and returns); the offline road after it is unchanged.
     // VITRINE-VRAIE-1 — the read now asks for the link's own article(s), and
     // the waiting frame leaves before either card mounts.
-    expect(main).toMatch(/resolved = await port\.resolve\(signedSlug, demandes\.length > 0 \? \{ pids: demandes \} : undefined\);\s*\} catch \(e\) \{\s*retirerAttente\(\);\s*if \(e instanceof VitrinePause\) \{[^}]*mountVitrine\(app as HTMLElement, signedSlug\);\s*return;\s*\}\s*if \(!\(e instanceof VitrineOffline\)\) throw e;\s*mountVitrine\(app as HTMLElement, signedSlug, \{ etat: 'offline', raison: e\.raison, reessayer: \(\) => void monterOffre\(\) \}\);/);
+    // PIN EVOLVED (R4-SUITE): the pause card is mounted through her boutique's
+    // road with « Mon compte » (versBoutique), no longer a bare mount.
+    expect(main).toMatch(/resolved = await port\.resolve\(signedSlug, demandes\.length > 0 \? \{ pids: demandes \} : undefined\);\s*\} catch \(e\) \{\s*retirerAttente\(\);\s*if \(e instanceof VitrinePause\) \{[^}]*versBoutique\(\);\s*return;\s*\}\s*if \(!\(e instanceof VitrineOffline\)\) throw e;\s*mountVitrine\(app as HTMLElement, signedSlug, \{ etat: 'offline', raison: e\.raison, reessayer: \(\) => void monterOffre\(\) \}\);/);
     expect(flows).toMatch(/if \(harness\.reessayer !== undefined\) harness\.reessayer\(\);/);
   });
 });

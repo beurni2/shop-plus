@@ -6,6 +6,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
 import { composeSandboxConfirmation, composeSandboxRefund } from '../../../scripts/sandbox-payment-confirm.mjs';
 import { OPS_SECRET, seance, type Seance, boutiqueDe } from './seance';
+import { arriveeALaPorte } from './arrivee';
 
 /**
  * PAYER-TOUT-1 (founder ruling 2026-09-22, « 1 then 2 », option 1) — ONE
@@ -549,6 +550,7 @@ describe('PAYER-TOUT-1 — one payment for the panier, one order per article, on
       expect(a.state).toBe('confirmed');
       expect(a.doorLeg).toBe('due');
       // Her door, per article, under the SAME holder that paid the panier.
+      await arriveeALaPorte(mf, id);
       const door = await post(mf, `/checkout/order/${id}/door-charge`, { holderRef, commandId: `cmd-door-${id.slice(-6)}` });
       expect(door.status, door.text).toBe(200);
       expect((await audit(mf, id)).legKeys['door']).toMatch(/^pk-/);

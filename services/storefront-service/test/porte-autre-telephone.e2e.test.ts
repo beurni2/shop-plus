@@ -216,6 +216,13 @@ describe('PORTE-AUTRE-TELEPHONE-1 — her door from « Mes commandes » on anoth
     expect(port.porteGardee(a.orderId, port.httpQuotePort('http://sf'), telB, ongletB), 'phone B kept nothing itself').toBeUndefined();
     const payer = port.porteGardee(a.orderId, port.httpQuotePort('http://sf'), telB, ongletB, sienne?.porte);
     expect(payer, 'her account gives phone B the door').toBeTypeOf('function');
+    // PORTE-ARRIVEE-1 (PIN EVOLVED: Séra's arrival used to come after her
+    // request) — her door opens only once Séra recorded the rider there.
+    const arrivee = await mf.dispatchFetch('http://sf/fulfillment/transit', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${PROGRESS_SECRET}` },
+      body: JSON.stringify({ orderId: a.orderId, stage: 'arrivee', asOf: new Date().toISOString() }),
+    });
+    expect(arrivee.status).toBe(200);
     const demande = await payer!(a.orderId, 0);
     expect(demande.status, JSON.stringify(demande)).toBe('order');
     expect(demande.status === 'order' && demande.order.doorLeg).toBe('due');
@@ -224,11 +231,6 @@ describe('PORTE-AUTRE-TELEPHONE-1 — her door from « Mes commandes » on anoth
     const ns = await mf.getDurableObjectNamespace('ORDER');
     const audit = (await (await ns.get(ns.idFromName(a.orderId)).fetch('https://do/entry/audit')).json()) as { doorAttempts: unknown[] };
     expect(audit.doorAttempts).toHaveLength(1);
-    const arrivee = await mf.dispatchFetch('http://sf/fulfillment/transit', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${PROGRESS_SECRET}` },
-      body: JSON.stringify({ orderId: a.orderId, stage: 'arrivee', asOf: new Date().toISOString() }),
-    });
-    expect(arrivee.status).toBe(200);
     expect((await port.httpQuotePort('http://sf').remise(a.orderId, a.buyerRef)).status, 'no code while the product is unpaid').toBe('refused');
 
     expect(await poster('/checkout/webhook/door', webhook(a.orderId, await legKeyOf(a.orderId, 'door'), 11_500, true))).toBe(200);

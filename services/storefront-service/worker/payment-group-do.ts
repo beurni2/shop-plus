@@ -1162,6 +1162,9 @@ export class PaymentGroupDO {
           // An article that cannot be read may be one she keeps: nothing is asked for the rest until it reads.
           if (lu.json === null || lu.status >= 500) return refusal('paiement_occupe', { orderId: autre });
           if ((lu.json as { ok?: boolean }).ok === true) return refusal('article_garde_absent', { orderId: autre });
+          // PORTE-ARRIVEE-1 — an article whose arrival Séra has not told yet
+          // is still owed at her door: nothing is asked until it is there.
+          if ((lu.json as { reason?: string }).reason === 'rider_not_arrived') return refusal('rider_not_arrived', { orderId: autre });
         }
       }
     }

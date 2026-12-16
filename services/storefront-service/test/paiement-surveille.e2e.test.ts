@@ -7,6 +7,7 @@ import { MockPaymentProvider } from '@shop-plus/commerce-core';
 import { afterAll, describe, expect, it } from 'vitest';
 import { OPS_SECRET, cleC, seance, boutiqueDe } from './seance';
 import { aEntenduSansConfirmation } from '../worker/payment-group-do';
+import { arriveeALaPorte } from './arrivee';
 
 /**
  * ═══ A CHARGE THAT MAY HAVE TAKEN MONEY IS ALWAYS WATCHED ═══
@@ -294,6 +295,7 @@ describe('a door payment the provider accepted and never confirmed', () => {
     expect(cree.status, cree.text).toBe(200);
     const orderId = `ord-${q.quoteId}`;
     expect((await w.webhook(confirmation(orderId, (await w.audit(orderId)).legKeys['checkout']!, q.amountPaidAtCheckout))).status).toBe(200);
+    await arriveeALaPorte(w.mf, orderId);
     const porte = await w.post(`/checkout/order/${encodeURIComponent(orderId)}/door-charge`, { holderRef, commandId: 'cmd-door-ps-0101' });
     expect(porte.status, porte.text).toBe(200);
     const tentative = (await w.audit(orderId)).doorAttempts.at(-1)!;
@@ -331,6 +333,7 @@ describe('a door payment the provider accepted and never confirmed', () => {
     const [oa, ob] = [`ord-${qa.quoteId}`, `ord-${qb.quoteId}`];
     for (const id of [oa, ob]) expect((await w.audit(id)).state).toBe('confirmed');
     // One door payment for both: the provider accepts it and never confirms.
+    for (const id of [oa, ob]) await arriveeALaPorte(w.mf, id);
     const porte = await w.post(`/checkout/group/${groupId}/porte`, { packageId, orderIds: [oa, ob], holderRef, commandId: 'cmd-porte-ps-0102' });
     expect(porte.status, porte.text).toBe(200);
     // Told before its time, an article answers « nothing open » with its door leg, so the group tells it again later.
@@ -379,6 +382,7 @@ describe('a door payment the provider accepted and never confirmed', () => {
     expect(cree.status, cree.text).toBe(200);
     const orderId = `ord-${q.quoteId}`;
     expect((await w.webhook(confirmation(orderId, (await w.audit(orderId)).legKeys['checkout']!, q.amountPaidAtCheckout))).status).toBe(200);
+    await arriveeALaPorte(w.mf, orderId);
     const porte = await w.post(`/checkout/order/${encodeURIComponent(orderId)}/door-charge`, { holderRef, commandId: 'cmd-door-ps-0103' });
     expect(porte.status, porte.text).toBe(200);
     const tentative = (await w.audit(orderId)).doorAttempts.at(-1)!;

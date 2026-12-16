@@ -3,7 +3,7 @@ import { esc } from '../format';
 import { caretApresChiffres, telEnPaires } from '../cliente/telephone';
 import { dateCourte, referenceCourte } from '../cliente/screens';
 import type { ArticleCompte, ArticlesCompte, CommandeCompte, ComptePort, Echec, ProfilCliente } from './port';
-import { garderSession, marquerInvitee, oublierSessions, rafraichirSession, sessionActive } from './garde';
+import { garderSession, marquerInvitee, oublierCommandesDuCompte, oublierMarquesDuCompte, oublierSessions, rafraichirSession, sessionActive } from './garde';
 import { icon } from '../icons';
 import { iconBack, iconBag, iconChevron, iconHeart, iconPersonne, iconShieldCheck } from '../vitrine/icons';
 import { grandTeintIcon } from '../grand-teint-icons';
@@ -178,8 +178,10 @@ function phraseRefus(e: Echec): { champ?: string; texte: string } {
     case 'bad_credentials': return { texte: t('compte.refus.identifiants') };
     case 'bad_password': return { champ: 'currentPassword', texte: t('compte.refus.mot_actuel') };
     case 'bad_code': return { champ: 'code', texte: t('compte.refus.code') };
-    case 'too_many_attempts':
-    case 'too_many_requests': return { texte: t('compte.refus.trop') };
+    // The password throttle holds a quarter hour; the address ceiling lifts
+    // within the minute (Retry-After: 60) — each says the wait it means.
+    case 'too_many_attempts': return { texte: t('compte.refus.trop') };
+    case 'too_many_requests': return { texte: t('compte.refus.trop_vite') };
     default: return { texte: t('compte.refus.indisponible') };
   }
 }
@@ -754,6 +756,8 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
   const { port } = opts;
   let profil: ProfilCliente | null = null;
   let enCours = false;
+  /** Each page drawn counts one: an answer knows whether its page still stands. */
+  let affichages = 0;
   /** « Mes commandes » as last read: her read tokens live HERE, never in the page. */
   let commandes: readonly CommandeCompte[] = [];
   /** MON-COMPTE-PLUS — her panier and hearts as her account last answered, and
@@ -776,6 +780,7 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
   const valeur = (cle: string): string => main.querySelector<HTMLInputElement>(`[data-champ="${cle}"]`)?.value ?? '';
 
   const effacerRefus = (): void => {
+    main.querySelector('[data-role="compte-resume"]')?.remove();
     for (const p of main.querySelectorAll<HTMLElement>('[data-refus]')) p.hidden = true;
     for (const i of main.querySelectorAll<HTMLInputElement>('[data-champ]')) i.removeAttribute('aria-invalid');
     const a = main.querySelector<HTMLElement>('[data-role="compte-alerte"]');
@@ -814,6 +819,34 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
     a.hidden = false;
   };
 
+  /** R4-SUITE — every field to fix at once, each said under it; the first
+   *  takes the focus, and with more than one, a line under the title counts
+   *  them. Nothing is sent while one remains. */
+  type Faute = { champ: string; texte: string };
+  const fautes = (liste: readonly (Faute | false)[]): boolean => {
+    const vues = liste.filter((f): f is Faute => f !== false);
+    if (vues.length === 0) return false;
+    for (const f of vues) {
+      const sous = main.querySelector<HTMLElement>(`[data-refus="${f.champ}"]`);
+      if (sous !== null) {
+        sous.textContent = f.texte;
+        sous.hidden = false;
+      }
+      main.querySelector<HTMLInputElement>(`[data-champ="${f.champ}"]`)?.setAttribute('aria-invalid', 'true');
+    }
+    const entete = main.querySelector('[data-role="compte-form"]')?.closest('[data-screen]')?.querySelector('.compte-entete');
+    if (vues.length > 1 && entete != null) {
+      const resume = document.createElement('p');
+      resume.className = 'compte-resume';
+      resume.setAttribute('data-role', 'compte-resume');
+      resume.setAttribute('role', 'alert');
+      resume.textContent = tf('compte.fautes', { n: String(vues.length) });
+      entete.after(resume);
+    }
+    main.querySelector<HTMLInputElement>(`[data-champ="${vues[0]!.champ}"]`)?.focus();
+    return true;
+  };
+
   /** While a request is out, the form's one submit is busy and cannot fire twice. */
   const occupe = (oui: boolean): void => {
     enCours = oui;
@@ -837,6 +870,7 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
   const SANS_COMPTE: ReadonlySet<EcranCompte> = new Set(['porte', 'invitation', 'inscription', 'connexion', 'recuperation']);
 
   const afficher = (ecran: EcranCompte, extra: { note?: string; telephone?: string } = {}): void => {
+    affichages += 1;
     enCours = false;
     document.body.classList.remove('compte-feuille-ouverte');
     main.innerHTML =
@@ -1147,6 +1181,7 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
         // phone forgets her at once; the service is told on a best effort.
         retirerFeuille();
         const g = session();
+        oublierCommandesDuCompte(opts.local, opts.onglet);
         oublierSessions(opts.local, opts.onglet);
         marquerInvitee(opts.onglet);
         profil = null;
@@ -1204,11 +1239,13 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
     const phone = valeur('phone').trim();
     const email = valeur('email').trim();
     const password = valeur('password');
-    if (!nomValide(firstName)) return montrerRefus({ champ: 'firstName', texte: t('compte.champ.prenom') });
-    if (!nomValide(lastName)) return montrerRefus({ champ: 'lastName', texte: t('compte.champ.nom') });
-    if (!numeroComplet(phone)) return montrerRefus({ champ: 'phone', texte: t('compte.champ.telephone') });
-    if (email !== '' && !EMAIL.test(email)) return montrerRefus({ champ: 'email', texte: t('compte.champ.email') });
-    if (password.length < 8) return montrerRefus({ champ: 'password', texte: t('compte.champ.mot_de_passe') });
+    if (fautes([
+      !nomValide(firstName) && { champ: 'firstName', texte: t('compte.champ.prenom') },
+      !nomValide(lastName) && { champ: 'lastName', texte: t('compte.champ.nom') },
+      !numeroComplet(phone) && { champ: 'phone', texte: t('compte.champ.telephone') },
+      email !== '' && !EMAIL.test(email) && { champ: 'email', texte: t('compte.champ.email') },
+      password.length < 8 && { champ: 'password', texte: t('compte.champ.mot_de_passe') },
+    ])) return;
     occupe(true);
     const r = await port.inscrire({ firstName, lastName, phone, password, ...(email !== '' ? { email } : {}) });
     occupe(false);
@@ -1219,8 +1256,10 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
   const connecter = async (): Promise<void> => {
     const phone = valeur('phone').trim();
     const password = valeur('password');
-    if (!numeroComplet(phone)) return montrerRefus({ champ: 'phone', texte: t('compte.champ.telephone') });
-    if (password === '') return montrerRefus({ champ: 'password', texte: t('compte.champ.mot_vide') });
+    if (fautes([
+      !numeroComplet(phone) && { champ: 'phone', texte: t('compte.champ.telephone') },
+      password === '' && { champ: 'password', texte: t('compte.champ.mot_vide') },
+    ])) return;
     occupe(true);
     const r = await port.connecter(phone, password);
     occupe(false);
@@ -1233,16 +1272,21 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
   const ecrire = async (patch: Parameters<ComptePort['modifierProfil']>[1], note: string): Promise<void> => {
     const g = session();
     if (g === undefined) return sessionPerdue();
+    const page = affichages;
     occupe(true);
     const r = await port.modifierProfil(g.session, patch);
+    // R4-SUITE — she may have left this page while it was sending: what was
+    // saved is kept, but only the page that asked may move her.
+    const resteIci = main.isConnected && affichages === page;
     if (r.kind === 'ok') {
       profil = r.value;
       rafraichirSession(opts.local, opts.onglet, { session: g.session, prenom: r.value.firstName, telephone: r.value.phone });
       // Saved: back to « Mon compte », the page's step taken, and it says so.
       // The button stays busy until then: a second tap sends nothing.
-      revenir(note);
+      if (resteIci) revenir(note);
       return;
     }
+    if (!resteIci) return;
     occupe(false);
     if (r.kind === 'session_perdue') return sessionPerdue();
     montrerRefus(phraseRefus(r));
@@ -1253,19 +1297,23 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
     const firstName = valeur('firstName').trim();
     const lastName = valeur('lastName').trim();
     const email = valeur('email').trim();
-    if (!nomValide(firstName)) return montrerRefus({ champ: 'firstName', texte: t('compte.champ.prenom') });
-    if (!nomValide(lastName)) return montrerRefus({ champ: 'lastName', texte: t('compte.champ.nom') });
-    if (email !== '' && !EMAIL.test(email)) return montrerRefus({ champ: 'email', texte: t('compte.champ.email') });
+    if (fautes([
+      !nomValide(firstName) && { champ: 'firstName', texte: t('compte.champ.prenom') },
+      !nomValide(lastName) && { champ: 'lastName', texte: t('compte.champ.nom') },
+      email !== '' && !EMAIL.test(email) && { champ: 'email', texte: t('compte.champ.email') },
+    ])) return;
     await ecrire({ firstName, lastName, email }, t('compte.modifier.fait'));
   };
 
   const changerMotDePasse = async (): Promise<void> => {
     const currentPassword = valeur('currentPassword');
     const newPassword = valeur('newPassword');
-    if (currentPassword === '') return montrerRefus({ champ: 'currentPassword', texte: t('compte.champ.mot_actuel') });
-    if (newPassword.length < 8) return montrerRefus({ champ: 'newPassword', texte: t('compte.champ.mot_de_passe') });
     // B26 — the new one typed twice, the same: checked here, before any request.
-    if (valeur('confirmPassword') !== newPassword) return montrerRefus({ champ: 'confirmPassword', texte: t('compte.champ.mot_confirmer') });
+    if (fautes([
+      currentPassword === '' && { champ: 'currentPassword', texte: t('compte.champ.mot_actuel') },
+      newPassword.length < 8 && { champ: 'newPassword', texte: t('compte.champ.mot_de_passe') },
+      valeur('confirmPassword') !== newPassword && { champ: 'confirmPassword', texte: t('compte.champ.mot_confirmer') },
+    ])) return;
     await ecrire({ currentPassword, newPassword }, t('compte.mdp.fait'));
   };
 
@@ -1275,11 +1323,13 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
     const firstName = valeur('firstName').trim();
     const lastName = valeur('lastName').trim();
     const newPassword = valeur('newPassword');
-    if (!numeroComplet(phone)) return montrerRefus({ champ: 'phone', texte: t('compte.champ.telephone') });
-    if (code === '') return montrerRefus({ champ: 'code', texte: t('compte.champ.code') });
-    if (!nomValide(firstName)) return montrerRefus({ champ: 'firstName', texte: t('compte.champ.prenom') });
-    if (!nomValide(lastName)) return montrerRefus({ champ: 'lastName', texte: t('compte.champ.nom') });
-    if (newPassword.length < 8) return montrerRefus({ champ: 'newPassword', texte: t('compte.champ.mot_de_passe') });
+    if (fautes([
+      !numeroComplet(phone) && { champ: 'phone', texte: t('compte.champ.telephone') },
+      code === '' && { champ: 'code', texte: t('compte.champ.code') },
+      !nomValide(firstName) && { champ: 'firstName', texte: t('compte.champ.prenom') },
+      !nomValide(lastName) && { champ: 'lastName', texte: t('compte.champ.nom') },
+      newPassword.length < 8 && { champ: 'newPassword', texte: t('compte.champ.mot_de_passe') },
+    ])) return;
     occupe(true);
     const r = await port.recuperer(phone, code, newPassword, { firstName, lastName });
     occupe(false);
@@ -1291,10 +1341,13 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
     const g = session();
     if (g === undefined) return sessionPerdue();
     const currentPassword = valeur('currentPassword');
-    if (currentPassword === '') return montrerRefus({ champ: 'currentPassword', texte: t('compte.champ.mot_vide') });
+    if (fautes([currentPassword === '' && { champ: 'currentPassword', texte: t('compte.champ.mot_vide') }])) return;
     occupe(true);
     const r = await port.supprimer(g.session, currentPassword);
     if (r.kind === 'ok') {
+      // Her orders stay (« Vos commandes restent chez Shop+ »): an order on
+      // its way still needs its tracking and its code on this phone.
+      oublierMarquesDuCompte(opts.local);
       oublierSessions(opts.local, opts.onglet);
       marquerInvitee(opts.onglet);
       profil = null;

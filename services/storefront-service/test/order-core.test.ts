@@ -817,7 +817,9 @@ describe('decideDoorCharge — §5.5’s boundary, one condition at a time', () 
   const HOLDER = 'holder-1';
   /** The state an Option-B order is in when the buyer is standing at her door:
    *  checkout leg funded (`confirmed`), product leg still owed (`due`). */
-  const AT_THE_DOOR = { orderState: 'confirmed', doorLegState: 'due' } as const;
+  // PIN EVOLVED (PORTE-ARRIVEE-1): « standing at her door » now includes
+  // Séra's arrival fact — without it the product leg is not hers to pay yet.
+  const AT_THE_DOOR = { orderState: 'confirmed', doorLegState: 'due', riderArrived: true } as const;
 
   function ask(over: Partial<Parameters<typeof decideDoorCharge>[0]> = {}) {
     const { quote } = doorQuote('quote-door-charge');
@@ -861,6 +863,14 @@ describe('decideDoorCharge — §5.5’s boundary, one condition at a time', () 
     for (const orderState of ['quote_issued', 'reserved', 'payment_pending', 'payment_failed', 'paid', 'cancelled']) {
       expect(ask({ orderState }), orderState).toEqual({ ok: false, reason: 'order_not_confirmed' });
     }
+  });
+
+  it('PORTE-ARRIVEE-1 — before Séra records the rider at her door, the product leg is refused by name; after, it is asked', () => {
+    expect(ask({ riderArrived: false })).toEqual({ ok: false, reason: 'rider_not_arrived' });
+    expect(ask({ riderArrived: true }).ok).toBe(true);
+    // ASKED LAST: a paid door and an unconfirmed order keep their own sentence.
+    expect(ask({ riderArrived: false, doorLegState: 'paid' })).toEqual({ ok: false, reason: 'door_leg_not_due' });
+    expect(ask({ riderArrived: false, orderState: 'payment_pending' })).toEqual({ ok: false, reason: 'order_not_confirmed' });
   });
 
   it('a door leg already PAID is refused — the second defence against a second collection', () => {

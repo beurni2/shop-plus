@@ -317,52 +317,44 @@ const screenOf = (page: Page): Promise<string | null> =>
 
 /* ══════════════════════════════════════════════════════════════════════════ */
 
-test('BLOCKER 3 · flow.ts retour-c4 clearT() — backing out of the in-flight payment never lands on « confirmé »', async ({ page }) => {
+test('BLOCKER 3 · no way back while her payment is on its way, and its answer is kept (R4-SUITE)', async ({ page }) => {
   /**
-   * UPDATED BY SP3.3c, AND THE SUBJECT MOVED WITH THE CODE.
-   *
-   * This used to wait on « ENVOI SÉCURISÉ » and then on 1 200 + 2 400 ms of
-   * timers. Those timers are gone: the flow now RESERVES, then ORDERS, then
-   * reads the order back. The window in which she can still press Retour is the
-   * window in which one of those requests is on the wire — so the order is held
-   * open here to make that window real, and the screen showing is `operateur`.
-   *
-   * WHAT MUST STILL HOLD, unchanged: cancel means cancel. `clearT()` bumps the
-   * generation, so the order's LATE answer writes nothing, schedules no read,
-   * and cannot teleport her onto a confirmation she walked away from.
+   * PIN EVOLVED (R4-SUITE). This walk used to press the operator screen's
+   * back arrow while her order was on the wire and prove the late answer was
+   * dropped. That arrow was the double-order road: back, the other mode, and a
+   * second « Payer » made a second order and a second payment request beside
+   * the first, whose answer this phone then threw away. So now there is NO
+   * way back until the service answers, and the answer lands where it should:
+   * on the operator step, never on « confirmé » (only the webhook can say so).
    */
   const wire = await scriptService(page, { orderDelayMs: 1_500 });
   await askForPrice(page);
   await toPayer(page, 'A');
   await page.locator('[data-action="payer"]').click();
-  await page.locator('[data-etat="operateur"]').waitFor();
-  await page.locator('[data-etat="operateur"] [data-action="retour-c4"]').click();
-  await expect(page.locator('[data-screen="C4"]')).toBeVisible();
+  // PIN EVOLVED (R4-SUITE): « l’opérateur vous demande… » waits for the
+  // service's answer; until then the page says « envoi ».
+  await page.locator('[data-etat="envoi"]').waitFor();
+  await expect(page.locator('[data-etat="operateur"]'), 'the operator is not named before the service answers').toHaveCount(0);
+  await expect(page.locator('[data-action="retour-c4"]'), 'no way back while her order is unanswered').toHaveCount(0);
 
-  // long past the order's own 1 500 ms and the first scheduled read at 1 500 ms
-  await page.waitForTimeout(5_000);
-  expect(await screenOf(page)).toBe('C4');
+  await page.locator('[data-screen="C6"]').waitFor({ timeout: 10_000 });
   const text = await stage(page);
-  expect(text, 'she cancelled and was told the operator confirmed').not.toContain('confirmé');
-  expect(text).not.toContain('Commande confirmée');
-  expect(wire.orderReads.length, 'a cancelled checkout kept polling the server').toBe(0);
+  expect(text, 'no confirmation before the webhook').not.toContain('Commande confirmée');
+  expect(wire.orders.length, 'one order asked').toBe(1);
 });
 
-test('BLOCKER 3b · flow.ts generation guard — a reservation answering AFTER she leaves schedules nothing', async ({ page }) => {
-  // the reserve is still in flight when she taps Retour, so `clearT()` has no
-  // timer to kill: only the generation check can stop the late resolution.
-  await scriptService(page, { reserveDelayMs: 900 });
+test('BLOCKER 3b · no way back while her hold is being taken either (R4-SUITE)', async ({ page }) => {
+  // PIN EVOLVED (R4-SUITE): the reserve's in-flight window has no back
+  // arrow now; when it answers, she goes on to her one order.
+  const wire = await scriptService(page, { reserveDelayMs: 900 });
   await askForPrice(page);
   await toPayer(page, 'A');
   await page.locator('[data-action="payer"]').click();
   await page.locator('[data-etat="envoi"]').waitFor();
-  await page.locator('[data-etat="envoi"] [data-action="retour-c4"]').click();
-  await expect(page.locator('[data-screen="C4"]')).toBeVisible();
-
-  // 900 (reserve) + 1 200 + 2 400 = 4 500 ms of scheduling that must not happen
-  await page.waitForTimeout(6_000);
-  expect(await screenOf(page)).toBe('C4');
-  expect(await stage(page), 'a late reservation dragged her onto « confirmé »').not.toContain('confirmé');
+  await expect(page.locator('[data-action="retour-c4"]'), 'no way back while the hold is asked').toHaveCount(0);
+  await page.locator('[data-screen="C6"]').waitFor({ timeout: 10_000 });
+  expect(wire.orders.length, 'the hold went on to her one order').toBe(1);
+  expect(await stage(page)).not.toContain('Commande confirmée');
 });
 
 test('BLOCKER 4 · flow.ts demanderLePrix catch — a rejecting quote source gives an honest card, never a frozen skeleton', async ({ page }) => {
@@ -457,7 +449,11 @@ test('ITEM 3 · the automatic refresh SAYS SO and keeps her payment mode', async
  * and nothing is ordered on her first tap, she is shown the new terms, and the
  * payment that follows her second tap is made on the quote she was shown.
  */
-test('R4-18 · the price changed while she chose: the new total is said, and nothing is held or ordered until she taps again on it', async ({ page }) => {
+// PIN EVOLVED (R4-SUITE): the new total was a 3-second toast and her mode stayed
+// chosen, so one more tap on the same spot paid a price she may not have read.
+// Now a line that stays names the old total beside the new one, and she
+// chooses again before anything can be paid.
+test('R4-18 · the price changed while she chose: a line that stays says the old and the new total, she chooses again, and nothing is held or ordered until she does', async ({ page }) => {
   // The first price dies a second after it is issued; the refreshed one is
   // 500 F dearer (the delivery fee moved) and stays alive.
   const wire = await scriptService(page, { ttlParDevis: [700, 15 * 60_000], fraisParDevis: [1_000, 1_500] });
@@ -469,18 +465,26 @@ test('R4-18 · the price changed while she chose: the new total is said, and not
   await page.waitForTimeout(1_200);
   await page.locator('[data-action="payer"]').click();
 
-  // She is told, in words, that the total moved — and to what.
-  await expect(page.locator('.cl-toasts')).toContainText('Le prix a été mis à jour. Nouveau total', { timeout: 10_000 });
-  await expect(page.locator('.cl-toasts')).toContainText(/13\s000/);
-  // She is back on the payment screen, her mode kept, the button now carrying the NEW amount…
-  await expect(page.locator('[data-screen="C5"]')).toBeVisible();
-  const apres = await page.locator('[data-action="payer"]').innerText();
-  expect(apres.replace(/\s/g, ''), 'the button still shows the old amount').toContain('13000');
+  // She is told, in a line that stays, that the total moved — from what, to what.
+  const ligne = page.locator('[data-screen="C5"] [data-role="total-change"]');
+  await expect(ligne).toBeVisible({ timeout: 10_000 });
+  await expect(ligne).toHaveAttribute('role', 'status');
+  expect((await ligne.innerText()).replace(/\s/g, '')).toMatch(/13000FCFA.*12500FCFA/);
+  await page.waitForTimeout(4_000);
+  await expect(ligne, 'the line went away like a toast').toBeVisible();
+  // No mode is chosen any more: the button pays nothing until she chooses again.
+  await expect(page.locator('[data-action="choix-paiement"][aria-checked="true"]')).toHaveCount(0);
+  await expect(page.locator('[data-action="payer"]')).toBeDisabled();
+  await expect(page.locator('[data-action="payer"]')).toHaveText('Choisissez pour continuer');
   // …and NOTHING went out on her first tap: no hold, no order, on either price.
   expect(wire.reserves, 'a hold was taken on a price she had not seen').toEqual([]);
   expect(wire.orders, 'an order left on a price she had not seen').toEqual([]);
 
-  // Her second tap is her consent to the new terms: the hold and the order are on the REFRESHED quote.
+  // She chooses again, on the new total: the hold and the order are on the REFRESHED quote.
+  await page.locator('[data-action="choix-paiement"][data-mode="A"]').click();
+  const apres = await page.locator('[data-action="payer"]').innerText();
+  expect(apres.replace(/\s/g, ''), 'the button still shows the old amount').toContain('13000');
+  await expect(ligne, 'the change stays said while she decides').toBeVisible();
   await page.locator('[data-action="payer"]').click();
   await expect.poll(() => wire.orders.length, { timeout: 10_000 }).toBe(1);
   expect(wire.reserves.map((r) => r.url)).toEqual([expect.stringContaining('/checkout/quote/quote-full-2/reserve')]);
@@ -778,6 +782,46 @@ test('R4 B43 · B44 · B46 · the real tracking: where the parcel is, when each 
   await page.locator('[data-screen="C8"]').waitFor();
 });
 
+test('R4-SUITE · the payment wait and the tracking are read again without being rebuilt: her place (focus) stays on the same control', async ({ page }) => {
+  test.setTimeout(120_000);
+  const EN_ROUTE = { acceptedAt: MARQUES_ARRIVEE.acceptedAt, readyAt: MARQUES_ARRIVEE.readyAt, departedAt: MARQUES_ARRIVEE.departedAt };
+  const wire = await scriptService(page, {
+    // five reads while the operator is silent, then confirmed; the tracking's reads say « en route »
+    orderStates: ['payment_pending', 'payment_pending', 'payment_pending', 'payment_pending', 'confirmed'],
+    marques: [{}, {}, {}, {}, {}, EN_ROUTE],
+  });
+  await askForPrice(page);
+  await toPayer(page, 'A');
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-etat="attente-operateur"]').waitFor({ timeout: 10_000 });
+
+  // the payment wait: the page itself holds her focus, and keeps it across reads
+  const lues = wire.orderReads.length;
+  await page.evaluate(() => {
+    const scene = document.querySelector<HTMLElement>('.cl-stage')!;
+    (scene as unknown as Record<string, unknown>)['__sienne'] = true;
+    scene.focus();
+  });
+  await expect.poll(() => wire.orderReads.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(lues + 2);
+  expect(await page.evaluate(() => (document.activeElement as unknown as Record<string, unknown> | null)?.['__sienne'] === true), 'the waiting page was rebuilt under her').toBe(true);
+
+  await page.locator('[data-etat="confirmee"]').waitFor({ timeout: 40_000 });
+  await page.locator('[data-action="suivre"]').click();
+  await page.locator('[data-screen="C7"]').waitFor();
+  await expect(page.locator('[data-role="titre-suivi"]')).toHaveText('Votre colis est en route', { timeout: 10_000 });
+
+  // the tracking: she is on « Garanties » with the keyboard; the watch reads twice
+  const bouton = page.locator('[data-action="ouvrir-protections"]');
+  await bouton.focus();
+  await page.evaluate(() => {
+    (document.activeElement as unknown as Record<string, unknown>)['__sienne'] = true;
+  });
+  const suivies = wire.orderReads.length;
+  await expect.poll(() => wire.orderReads.length, { timeout: 20_000 }).toBeGreaterThanOrEqual(suivies + 2);
+  expect(await page.evaluate(() => (document.activeElement as unknown as Record<string, unknown> | null)?.['__sienne'] === true), 'the tracking was rebuilt under her').toBe(true);
+  await expect(bouton).toBeFocused();
+});
+
 test('SP3.3c · `paid` WITHOUT `confirmed` is NOT a confirmation — it is a confirmation refused', async ({ page }) => {
   // The vault reaches `paid` and confirms in the same request, so a `paid` an
   // HTTP read can see is an order whose `confirmOrder` answered
@@ -843,7 +887,8 @@ test('SP3.3c · the retry tap is ANSWERED IMMEDIATELY — no dead tap on a money
   await page.locator('[data-action="reessayer-paiement"]').click();
   // The failed screen is gone AT ONCE and she is on the in-flight screen —
   // before the second order has answered, which is the whole point.
-  await expect(page.locator('[data-etat="operateur"]')).toBeVisible({ timeout: 1_000 });
+  // PIN EVOLVED (R4-SUITE): that screen says « envoi » until the service answers.
+  await expect(page.locator('[data-etat="envoi"]')).toBeVisible({ timeout: 1_000 });
   await expect(page.locator('[data-etat="echec"]')).toHaveCount(0);
 });
 
@@ -1412,6 +1457,9 @@ test('R4-24 · the code shown and shown again, the rider not done: no thank-you,
   await page.locator('[data-etat="confirmee"]').waitFor({ timeout: 15_000 });
   await page.locator('[data-action="suivre"]').click();
   await page.locator('[data-action="voir-code"]').waitFor({ timeout: 15_000 });
+  // The arrival read lands first: « Vérifier mon produit » then takes the top
+  // of the page and the buttons move under a tap aimed a moment before.
+  await expect(page.locator('[data-action="porte"]')).toBeVisible({ timeout: 15_000 });
 
   for (let fois = 0; fois < 2; fois++) {
     await page.locator('[data-action="voir-code"]').click();
@@ -1533,7 +1581,7 @@ test('PORTE-APRES-RECHARGE-1 · « C’est terminé » forgets her door holder w
   expect(await page.evaluate(() => localStorage.getItem('sp-portes:v1'))).toBeNull();
 });
 
-test('PORTE-APRES-RECHARGE-1 · CONTROL — a prepaid order keeps no door holder, and its reopened tracking offers no door', async ({ page }) => {
+test('PORTE-APRES-RECHARGE-1 · CONTROL — a prepaid order keeps no door holder, and its reopened tracking asks no door payment', async ({ page }) => {
   test.setTimeout(90_000);
   // The door option EXISTS (a door quote, a door holder) — she chooses to pay
   // everything now, and the phone must keep no holder for that order.
@@ -1555,7 +1603,14 @@ test('PORTE-APRES-RECHARGE-1 · CONTROL — a prepaid order keeps no door holder
   // it proves, before asserting there is no door.
   await expect.poll(() => wire.orderReads.length, { timeout: 15_000 }).toBeGreaterThan(luesAvant);
   await expect(page.locator('[data-screen="C7"] .cl-tl-dot-done')).toHaveCount(4, { timeout: 15_000 });
-  await expect(page.locator('[data-action="porte"]')).toHaveCount(0);
+  // PIN EVOLVED (R4-SUITE): at the rider's arrival every order offers her
+  // product check, a prepaid one too. It needs no door holder: « Tout est
+  // bon » asks for no money and opens her code.
+  await page.locator('[data-action="porte"]').click();
+  await page.locator('[data-screen="C8"]').waitFor();
+  await page.locator('[data-action="porte-bon"]').click();
+  await page.locator('[data-screen="C9"]').waitFor({ timeout: 10_000 });
+  expect(wire.doorCharges, 'no door payment for a prepaid order').toEqual([]);
 });
 
 /**
@@ -1608,7 +1663,11 @@ test('COMMANDES-GARDEES-1 · two orders on one phone, no account: the band lists
   await page.locator('[data-action="ouvrir-commande"][data-order="ord-quote-full-1"]').click();
   await page.locator('[data-screen="C7"]').waitFor();
   await expect(page.locator('.cl-cmd')).toHaveText('Réf. EFULL1');
-  // …and its code, from the remise route, at her door.
+  // …and its code, from the remise route, at her door. The tap waits for the
+  // arrival to be read: when it lands, « Vérifier mon produit » takes the top
+  // of the page and the buttons move, so a tap aimed a moment before could
+  // land on it (seen once on a loaded runner).
+  await expect(page.locator('[data-action="porte"]')).toBeVisible({ timeout: 15_000 });
   await page.locator('[data-action="voir-code"]').click();
   await page.locator('[data-screen="C9"]').waitFor({ timeout: 15_000 });
   expect((await stage(page)).replace(/\s+/g, ' ')).toContain('654 321');
@@ -1690,10 +1749,11 @@ test('VRAI-SUIVI · re-entry — « Ma commande » reopens the REAL tracking of 
   await expect(page.locator('.cl-cmd')).toHaveText('Réf. EFULL1');
   // The re-entry polls the REAL service: the arrival fact lands, step 5.
   await page.locator('[data-action="voir-code"]').waitFor({ timeout: 15_000 });
-  // No Simuler — and no door road either: a re-entry has no live checkout
-  // handle, so a door charge could never complete from here.
+  // No Simuler. PIN EVOLVED (R4-SUITE): her product check stands at the
+  // arrival, as for every order; this order is paid in full, so it asks for
+  // no money (the prepaid control above walks it to her code).
   await expect(page.locator('[data-action="simuler"]')).toHaveCount(0);
-  await expect(page.locator('[data-action="porte"]')).toHaveCount(0);
+  await expect(page.locator('[data-action="porte"]')).toBeVisible();
   // Her code, from the remise route, under the STORED bearer ref.
   await page.locator('[data-action="voir-code"]').click();
   await page.locator('[data-role="code-revele"]').waitFor({ timeout: 10_000 });
@@ -1728,6 +1788,8 @@ test('REMBOURSEMENT-1 · a refused parcel: from her code screen to the refund ca
   await page.locator('[data-etat="confirmee"]').waitFor({ timeout: 15_000 });
   await page.locator('[data-action="suivre"]').click();
   await page.locator('[data-screen="C7"]').waitFor();
+  // Read 1 lands the arrival on C7 (the buttons move when it does): tap after it.
+  await expect(page.locator('[data-action="porte"]')).toBeVisible({ timeout: 15_000 });
   await page.locator('[data-action="voir-code"]').click();
   await page.locator('[data-screen="C9"]').waitFor();
 

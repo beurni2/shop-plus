@@ -1624,25 +1624,25 @@ describe('PERSONNALISER — SECTIONS RETIRÉES + CADRAGE-PARITÉ, walked', () =>
     expect(screen.texts().join(' '), 'the Sections row must be gone').not.toContain('Sections');
 
     // Each named row REACHES its screen (something only that screen renders),
-    // and « Retour » comes back — the tree survives the whole round. TWO
-    // controls answer to « Retour » here: the App chrome's « ← Retour » chip
-    // (render order 0) and the K screen's own back (1) — the walk presses the
-    // K screen's, because that is the one the removal could have broken.
+    // and « Retour » comes back — the tree survives the whole round. ONE
+    // control answers to « Retour » here since R4-SUITE: the K
+    // screen's own back, the one the removal could have broken.
     await screen.press('Identité');
     expect(screen.shows('NOM DE LA BOUTIQUE'), 'K2 identité opened').toBe(true);
-    await screen.press('Retour', 1);
+    // PIN EVOLVED (R4-SUITE): the App's « ← Retour » chip is gone from Personnaliser; the editor's own « Retour » is the one control left.
+    await screen.press('Retour');
     // PIN EVOLVED (REDESIGN-R4 R26): the rows read the pack's words, in its
     // order — « Photos de couverture et profil », « Apparence », « Produits à la une ».
     await screen.press('Photos de couverture et profil');
     expect(screen.shows('Ajouter une couverture'), 'K3 couverture opened').toBe(true);
-    await screen.press('Retour', 1);
+    await screen.press('Retour');
     await screen.press('Apparence');
     // PIN EVOLVED (REDESIGN-R4 R31): K4 is « Choisir une apparence »; the old brand caps are retired.
     expect(screen.shows('Choisir une apparence'), 'K4 thème opened').toBe(true);
-    await screen.press('Retour', 1);
+    await screen.press('Retour');
     await screen.press('Produits à la une');
     expect(screen.shows('Bazin riche'), 'K5 à-la-une opened on her real article').toBe(true);
-    await screen.press('Retour', 1);
+    await screen.press('Retour');
     expect(screen.shows('Personnaliser'), 'back on K1 after the full round').toBe(true);
     screen.unmount();
   });

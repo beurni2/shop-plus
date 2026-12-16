@@ -1296,6 +1296,12 @@
   "screenClass": "label"
  },
  {
+  "key": "cl.suivi.code_a_larrivee",
+  "fr": "Votre code et le paiement du produit s’ouvriront quand le livreur sera à votre porte.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
   "key": "cl.suivi.terminee",
   "fr": "C’est terminé",
   "register": "money",
@@ -1440,8 +1446,8 @@
   "screenClass": "status"
  },
  {
-  "key": "cl.message.prix_rafraichi_different",
-  "fr": "Le prix a été mis à jour. Nouveau total :",
+  "key": "cl.squelette.prix",
+  "fr": "Nous calculons votre prix pour cette adresse…",
   "register": "money",
   "screenClass": "status"
  },
@@ -1672,6 +1678,12 @@
   "fr": "Reste à payer, après inspection",
   "register": "money",
   "screenClass": "label"
+ },
+ {
+  "key": "cl.porte.envoi_corps",
+  "fr": "Nous envoyons votre demande de paiement à l’opérateur.",
+  "register": "money",
+  "screenClass": "checkout"
  },
  {
   "key": "cl.porte.echec_titre",
@@ -3012,6 +3024,24 @@
   "screenClass": "label"
  },
  {
+  "key": "cl.c3.manque_quartier",
+  "fr": "Choisissez d’abord votre quartier.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "cl.c3.manque_repere",
+  "fr": "Écrivez un repère, ou laissez une note vocale.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "cl.c3.manque_numero",
+  "fr": "Écrivez votre numéro de 8 chiffres.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
   "key": "cl.c3.quartier_aide",
   "fr": "Choisissez dans la liste, ou écrivez le vôtre.",
   "register": "neutral",
@@ -3226,6 +3256,12 @@
   "fr": "Le prix de la course est fixé par Séra. Il est affiché à part — jamais caché dans le prix du produit.",
   "register": "money",
   "screenClass": "status"
+ },
+ {
+  "key": "cl.c5.total_change",
+  "fr": "Le total vient de changer : {maintenant} au lieu de {avant}. Choisissez à nouveau comment payer.",
+  "register": "money",
+  "screenClass": "checkout"
  },
  {
   "key": "cl.c4.prix_change",
@@ -3662,6 +3698,18 @@
  {
   "key": "cl.c9.titre",
   "fr": "Votre code de remise",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c9.relance",
+  "fr": "Cette page ne se met plus à jour toute seule.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "cl.c9.actualiser",
+  "fr": "Actualiser la remise",
   "register": "neutral",
   "screenClass": "label"
  },
@@ -4128,6 +4176,12 @@
   "screenClass": "label"
  },
  {
+  "key": "compte.fautes",
+  "fr": "{n} choses à corriger : regardez sous chaque case.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
   "key": "compte.champ.prenom",
   "fr": "Écrivez votre prénom.",
   "register": "neutral",
@@ -4202,6 +4256,12 @@
  {
   "key": "compte.refus.trop",
   "fr": "Trop d’essais. Attendez quelques minutes, puis réessayez.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "compte.refus.trop_vite",
+  "fr": "Trop d’essais. Attendez une minute, puis réessayez.",
   "register": "neutral",
   "screenClass": "status"
  },
@@ -4765,7 +4825,7 @@
  },
  {
   "key": "compte.invitation.articles_texte",
-  "fr": "Votre panier et vos coups de cœur vous suivent sur tous vos téléphones.",
+  "fr": "Votre panier et vos coups de cœur vous suivent sur tous vos téléphones. Ce que vous gardez avant de vous connecter reste sur ce téléphone.",
   "register": "neutral",
   "screenClass": "status"
  },
@@ -4879,13 +4939,13 @@
  },
  {
   "key": "compte.deconnexion.commandes",
-  "fr": "Vos commandes restent dans votre compte. Vous les retrouvez en vous connectant.",
+  "fr": "Les commandes passées avec votre compte quittent ce téléphone. Vous les retrouvez en vous connectant. Une commande dont le paiement n’est pas encore confirmé reste ici.",
   "register": "neutral",
   "screenClass": "status"
  },
  {
   "key": "compte.deconnexion.telephone",
-  "fr": "Le panier et les coups de cœur de ce téléphone restent sur ce téléphone.",
+  "fr": "Le panier, les coups de cœur et les commandes passées sans compte restent sur ce téléphone.",
   "register": "neutral",
   "screenClass": "status"
  }

@@ -192,3 +192,63 @@ test('VIGNETTES-1 (F-22) — on the real port the grid tile asks the media servi
   await expect(page.locator('[data-screen="C1"]')).toBeVisible();
   await expect(page.locator('.cl-photo-img')).toHaveAttribute('src', 'https://media.example/media/p2-hero');
 });
+
+// R4-SUITE — a first visit waits for her shop under its own frame (the doors
+// come only once the shop is known): that frame is Shop+'s page too.
+test('R4-SUITE — on a first visit, the wait before her shop is known is Shop+ indigo', async ({ page }) => {
+  await page.route('**/checkout/**', (route) => route.abort('failed'));
+  let lacher: () => void = () => undefined;
+  const tenue = new Promise<void>((r) => { lacher = r; });
+  await page.route('**/api/s/**', async (route) => {
+    await tenue;
+    return route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"not_found"}' });
+  });
+  await page.goto('/?/v/aicha-4821');
+  const attente = page.locator('.vt-root[data-etat="loading"]');
+  await expect(attente).toBeVisible();
+  await expect(attente).toHaveClass(/vt-theme-indigo/);
+  await expect(attente).not.toHaveClass(/vt-theme-laterite/);
+  lacher();
+  await expect(page.locator('.vt-root[data-etat="invalid"]')).toBeVisible();
+});
+
+// R4-SUITE — Shop+'s own pages (the wait, the dead link, the offline card)
+// wear Shop+'s indigo; only HER shop wears her habillage. The phone's bar is
+// Shop+'s indigo everywhere.
+test('R4-SUITE — the wait, the dead link and the offline card are Shop+ indigo; her shop keeps her own habillage', async ({ page }) => {
+  await page.route('**/checkout/**', (route) => route.abort('failed'));
+  // the wait: held until the walk has looked at it
+  let lacher: () => void = () => undefined;
+  const tenue = new Promise<void>((r) => { lacher = r; });
+  await page.route('**/api/s/**', async (route) => {
+    await tenue;
+    return route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"not_found"}' });
+  });
+  await commeInvitee(page);
+  await page.goto('/?/v/aicha-4821');
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#3730A3');
+  const attente = page.locator('.vt-root[data-etat="loading"]');
+  await expect(attente).toBeVisible();
+  await expect(attente).toHaveClass(/vt-theme-indigo/);
+  await expect(attente).not.toHaveClass(/vt-theme-laterite/);
+  lacher();
+  const mort = page.locator('.vt-root[data-etat="invalid"]');
+  await expect(mort).toBeVisible();
+  await expect(mort).toHaveClass(/vt-theme-indigo/);
+  await expect(mort).not.toHaveClass(/vt-theme-laterite/);
+
+  await service(page, 'coupe');
+  await page.goto('/?/v/aicha-4821');
+  const coupe = page.locator('.vt-root[data-etat="offline"]');
+  await expect(coupe).toBeVisible();
+  await expect(coupe).toHaveClass(/vt-theme-indigo/);
+
+  // her shop, with her Forêt: her habillage, not Shop+'s
+  await page.unroute('**/api/s/**');
+  await page.route('**/api/s/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...BOUTIQUE, theme: 'foret' }) }));
+  await page.goto('/?/v/aicha-4821');
+  const sienne = page.locator('.vt-root[data-etat="ready"]');
+  await expect(sienne).toBeVisible();
+  await expect(sienne).toHaveClass(/vt-theme-foret/);
+});

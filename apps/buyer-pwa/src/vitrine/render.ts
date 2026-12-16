@@ -172,7 +172,7 @@ export function hero(sf: Storefront, trust: VitrineTrust, opts: { compact?: bool
   const panel = [
     '<div class="vt-hero-id" data-role="vitrine-identity">',
     avatar,
-    `<div class="vt-namerow"><v>${esc(sf.name)}</v>${verifiee ? `<span class="vt-rosette">${iconCheck(12, '#FFFFFF', 3)}</span>` : ''}</div>`,
+    `<h1 class="vt-namerow"><v>${esc(sf.name)}</v>${verifiee ? `<span class="vt-rosette">${iconCheck(12, '#FFFFFF', 3)}</span>` : ''}</h1>`,
   ];
   if (!opts.compact && sf.tagline) panel.push(`<div class="vt-tagline"><v>${esc(sf.tagline)}</v></div>`);
   panel.push(`<div class="vt-zone">${iconPin(13, '#C89A3F', 2)}${verifiee ? `${t('vit.verifiee')} ` : ''}<v>${esc(sf.zone)}</v></div>`);

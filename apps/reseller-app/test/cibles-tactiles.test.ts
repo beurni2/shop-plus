@@ -83,14 +83,14 @@ describe('App.tsx (token expressions) — the five sub-token controls now read t
   // it styled (SP-I05 amended) — four sub-token controls remain.
   // PIN EVOLVED (REDESIGN-R4 phase 2): `toutVoirPill` left with the old home;
   // its « Toutes mes ventes » is a kit GhostButton, sized by the kit.
-  it('vitrinePersoBtn · vitrineRetirer · vitrineIconBtn (toutVoirPill retired)', () => {
+  // PIN EVOLVED (R4-SUITE): `vitrineIconBtn` styled no control any
+  // more and left with the redesign's leftover styles; the pin keeps it out.
+  it('vitrinePersoBtn · vitrineRetirer (toutVoirPill and vitrineIconBtn retired)', () => {
     expect(app, 'the retired pill came back').not.toMatch(/toutVoirPill/);
+    expect(app, 'the retired icon button came back').not.toMatch(/vitrineIconBtn/);
     for (const name of ['vitrinePersoBtn', 'vitrineRetirer']) {
       expect(bloc(name), `${name} minHeight must be the touch token`).toMatch(/minHeight: touch\.minTargetPx/);
       expect(bloc(name), `${name} still carries a spacing-sum height`).not.toMatch(/(?:min)?[Hh]eight: spacing\./);
     }
-    const icone = bloc('vitrineIconBtn');
-    expect(icone).toMatch(/width: touch\.minTargetPx/);
-    expect(icone).toMatch(/height: touch\.minTargetPx/);
   });
 });

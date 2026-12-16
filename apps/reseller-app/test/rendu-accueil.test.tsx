@@ -534,7 +534,8 @@ describe('ACCUEIL-PRO — the first screen carries real bytes or honest silence'
     expect(String((envoye[0]!.body as Record<string, unknown>)['shortCode'])).toMatch(/^BOUTIQUETEST-\d{4}$/);
 
     // Leave the customize stack (no dock there), then hop home by the tab.
-    await screen.press('← Retour');
+    // PIN EVOLVED (R4-SUITE): Personnaliser's own « Retour » is its one way out; the App chip is gone there.
+    await screen.press('Retour');
     await screen.settle();
     await screen.press('Accueil');
     await screen.settle();

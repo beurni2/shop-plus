@@ -98,6 +98,9 @@ test.describe('B08 — the product page', () => {
     const c1 = page.locator(C1);
     await expect(c1).toBeVisible();
     await expect(page.locator('.cl-prodtitle')).toHaveText('Sac à main caramel');
+    // R4-SUITE — the product's name is the page's one main heading.
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sac à main caramel');
     // « no technical signature claim before launch gate »
     await expect(c1).not.toContainText('SIGNÉE');
     await expect(c1).not.toContainText(/sign[ée]/i);

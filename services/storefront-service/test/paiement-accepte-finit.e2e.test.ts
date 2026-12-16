@@ -8,6 +8,7 @@ import { OPS_SECRET, cleC, seance, boutiqueDe } from './seance';
 import { offerDouble, type PorteBoutik } from './regle-helpers';
 import { ecrire, effacer, fichierDe, valeur } from './registre-stockage';
 import { MINUTE, vieillir } from './vieillir';
+import { arriveeALaPorte } from './arrivee';
 
 /**
  * ═══ A PAYMENT THE PROVIDER ACCEPTED ENDS BY ITSELF AT THE USUAL TIME ═══
@@ -747,6 +748,7 @@ async function colisAPayer(w: ReturnType<typeof monde>, n: string) {
   const conf = await w.webhook(confirmation(groupId, key, qa.amountPaidAtCheckout + qb.amountPaidAtCheckout));
   if (conf.status !== 200) throw new Error(`setup: confirmation ${conf.status} ${conf.text}`);
   const ids = [`ord-${qa.quoteId}`, `ord-${qb.quoteId}`];
+  for (const id of ids) await arriveeALaPorte(w.mf, id);
   return { groupId, packageId, holderRef, ids };
 }
 
@@ -804,6 +806,7 @@ describe('one article\'s door payment cut off while the provider was asked', () 
     const orderId = `ord-${q.quoteId}`;
     expect((await w.webhook(confirmation(orderId, (await w.audit(orderId)).legKeys['checkout']!, q.amountPaidAtCheckout))).status).toBe(200);
     // Her door payment comes on the day of delivery, long after she paid at checkout: that payment's watch is over.
+    await arriveeALaPorte(w.mf, orderId);
     await sleep(TTL + 1_000);
 
     await w.relancer({ PAYMENT_SANDBOX_BEHAVIOR: JSON.stringify({ callTimeMs: 15_000 }) });

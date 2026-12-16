@@ -5,6 +5,7 @@ import { MockPaymentProvider } from '@shop-plus/commerce-core';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OPS_SECRET, seance, type Seance, boutiqueDe } from './seance';
+import { arriveeALaPorte } from './arrivee';
 
 /**
  * ═══ PORTE-APRES-RECHARGE-1 (AUDIT-4 A-01, founder « go », 2026-10-01) — her
@@ -180,18 +181,22 @@ describe('PORTE-APRES-RECHARGE-1 — her door after the tab died, on the real Wo
     const payer = port.porteGardee(orderId, port.httpQuotePort('http://sf'), telephone, memoire());
     expect(payer, 'the phone kept the holder, so her door exists').toBeTypeOf('function');
 
-    const demande = await payer!(orderId, 0);
-    expect(demande.status, JSON.stringify(demande)).toBe('order');
-    expect(demande.status === 'order' && demande.order.doorLeg).toBe('due');
-    const avant = await port.httpQuotePort('http://sf').orderState(orderId, buyerRef);
-    expect(avant.status === 'order' && avant.order.doorLeg, 'a request to collect is not a payment').toBe('due');
-
-    // Séra's arrival fact, then — still unpaid — no code.
+    // PORTE-ARRIVEE-1 (PIN EVOLVED: Séra's arrival used to come after her
+    // request) — her door opens only once Séra recorded the rider there.
+    const tot = await payer!(orderId, 0);
+    expect(tot, 'no door payment before the rider is at her door').toMatchObject({ status: 'refused', reason: 'rider_not_arrived' });
     const arrivee = await mf.dispatchFetch('http://sf/fulfillment/transit', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${PROGRESS_SECRET}` },
       body: JSON.stringify({ orderId, stage: 'arrivee', asOf: new Date().toISOString() }),
     });
     expect(arrivee.status).toBe(200);
+
+    const demande = await payer!(orderId, 0);
+    expect(demande.status, JSON.stringify(demande)).toBe('order');
+    expect(demande.status === 'order' && demande.order.doorLeg).toBe('due');
+    const avant = await port.httpQuotePort('http://sf').orderState(orderId, buyerRef);
+    expect(avant.status === 'order' && avant.order.doorLeg, 'a request to collect is not a payment').toBe('due');
+    // Still unpaid — no code.
     expect((await port.httpQuotePort('http://sf').remise(orderId, buyerRef)).status, 'no code while the product is unpaid').toBe('refused');
 
     // The operator confirms the door collection the Worker started.
@@ -215,6 +220,8 @@ describe('PORTE-APRES-RECHARGE-1 — her door after the tab died, on the real Wo
     const espion = { ...reel, doorCharge: (id: string, cmd: string, h: string) => { commandes.push(cmd); return reel.doorCharge(id, cmd, h); } };
     const { orderId, payerDansLOnglet } = await commandeALaPorte(port, modele, telephone, onglet, espion);
     expect(await poster('/checkout/webhook/payment', webhook(orderId, await legKeyOf(orderId, 'checkout'), 1_000, false))).toBe(200);
+    // PORTE-ARRIVEE-1 — the rider is at her door before she can pay there.
+    await arriveeALaPorte(mf, orderId);
 
     expect(((await payerDansLOnglet(orderId, 0)) as { status: string }).status).toBe('order');
     // The tab reloads: its memory dies, its sessionStorage survives.

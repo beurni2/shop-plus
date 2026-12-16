@@ -68,6 +68,8 @@ interface Monde {
   ventes: readonly unknown[];
   /** Her session was ended on the book (revoked, expired): every read is 401. */
   sessionMorte?: boolean;
+  /** The book could not read all her sales (R4-SUITE). */
+  incomplet?: boolean;
 }
 
 function routes(m: Monde): Route[] {
@@ -106,7 +108,7 @@ function routes(m: Monde): Route[] {
         ? m.sessionMorte === true
           ? { status: 401, json: { error: 'unauthorized' } }
           : m.livreDebout
-          ? { status: 200, json: { ok: true, ventes: m.ventes, incomplet: false } as never }
+          ? { status: 200, json: { ok: true, ventes: m.ventes, incomplet: m.incomplet === true } as never }
           : { status: 503, json: { ok: false, reason: 'down' } }
         : null,
   ];
@@ -243,6 +245,33 @@ describe('R09 — her daily home: her shop, her sales, then her gains', () => {
     await screen.press('Toutes mes ventes');
     await attendre(screen, () => screen.shows('La suite (route, livraison) arrive avec Séra.'), '« Mes ventes » opened');
     screen.unmount();
+  });
+
+  it('R4-SUITE — a read the book says is incomplete: her money card says so under her figures, as « Mes gains » does; a whole read says nothing', async () => {
+    const INCOMPLET = "Nous n'avons pas pu tout lire. Cette liste n'est pas complète.";
+    await seedAdmise();
+    const monde: Monde = { boutique: 'avec_produit', livreDebout: true, ventes: [VENTE], incomplet: true };
+    wire(routes(monde));
+    const screen = await mountApp();
+    await attendre(screen, () => screen.shows(`+ ${formatFcfa(NET)} net`), 'her sale on the home');
+    const lu = screen.texts();
+    const i = (t: string) => lu.indexOf(t);
+    expect(i(INCOMPLET), JSON.stringify(lu)).toBeGreaterThan(i('Mes gains'));
+    expect(lu.slice(i('Mes gains')), 'her figure stays').toContain(formatFcfa(NET));
+    // Control: « Mes gains » says the same sentence.
+    await screen.press('Ventes'); await screen.press('Mes gains');
+    await attendre(screen, () => screen.shows(INCOMPLET) && !screen.shows('Ventes à suivre'), '« Mes gains » says it too');
+    screen.unmount();
+
+    resetFiles();
+    vi.resetModules();
+    wiredEnv();
+    await seedAdmise();
+    wire(routes({ ...monde, incomplet: false }));
+    const entier = await mountApp();
+    await attendre(entier, () => entier.shows(`+ ${formatFcfa(NET)} net`), 'her sale on the home');
+    expect(entier.shows(INCOMPLET), 'a whole read says nothing').toBe(false);
+    entier.unmount();
   });
 
   it('« Partager ma boutique »: the share sheet opens on her shop link, no product to pick, she stays home — and her first-shop list counts the share', async () => {

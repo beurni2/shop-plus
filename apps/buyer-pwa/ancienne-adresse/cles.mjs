@@ -13,6 +13,7 @@ export const CLES = [
   'sp-articles-dus:v1',
   'sp-articles-au-compte:v1',
   'sp-commandes:v1',
+  'sp-commandes-compte:v1',
   'sp-commande:v1',
   'sp-portes:v1',
   'sp-paniers-payes:v1',

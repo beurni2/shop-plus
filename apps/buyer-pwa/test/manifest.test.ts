@@ -2,7 +2,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { shopPlusTheme } from '@platform/ui-tokens/legacy';
+import { shopR4Colour } from '@platform/ui-tokens/shop-r4';
 import { precacheEtVersion } from '../vite.config';
 
 /**
@@ -28,6 +28,11 @@ function dimensionsPng(chemin: string): { largeur: number; hauteur: number } {
 }
 
 describe('the manifest declares real icons', () => {
+  it('the installed app\'s bar is Shop+\'s Modern Indigo too', () => {
+    const brut = JSON.parse(readFileSync(join(appDir, 'public/manifest.webmanifest'), 'utf8')) as { theme_color: string };
+    expect(brut.theme_color).toBe(shopR4Colour.primary);
+  });
+
   it('192 and 512, PNG, any+maskable, relative to the manifest (one build serves any base)', () => {
     expect(manifest.icons.map((i) => i.sizes).sort()).toEqual(['192x192', '512x512']);
     for (const icone of manifest.icons) {
@@ -40,12 +45,13 @@ describe('the manifest declares real icons', () => {
     }
   });
 
+  // PIN EVOLVED (R4-SUITE): the browser bar is Shop+'s Modern Indigo, never the old orange (the legacy primary).
   it('the touch icon exists at 180 px and both HTML heads name it with theme-color = the primary token', () => {
     expect(dimensionsPng(join(appDir, 'public/icons/apple-touch-icon.png'))).toEqual({ largeur: 180, hauteur: 180 });
     const index = readFileSync(join(appDir, 'index.html'), 'utf8');
     const fallback = readFileSync(join(appDir, 'public/404.html'), 'utf8');
     for (const [nom, html, base] of [['index.html', index, '/'], ['404.html', fallback, '/']] as const) {
-      expect(html, `${nom}: theme-color`).toContain(`<meta name="theme-color" content="${shopPlusTheme.colours.primary}" />`);
+      expect(html, `${nom}: theme-color`).toContain(`<meta name="theme-color" content="${shopR4Colour.primary}" />`);
       expect(html, `${nom}: apple-touch-icon`).toContain(`<link rel="apple-touch-icon" href="${base}icons/apple-touch-icon.png" />`);
     }
   });

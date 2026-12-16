@@ -56,6 +56,8 @@ describe('renderC3 — the position block (GEO-ACHAT-1)', () => {
     // The refusal face and a pressable « Continuer » coexist: the pin is
     // comfort, never a gate (the quartier-list law, applied to GPS).
     expect(html).toContain('data-action="continuer-c3"');
+    // PIN EVOLVED (R4-SUITE): a grey « Vérifier la livraison » is aria-disabled now (it keeps the tap).
+    expect(html).not.toContain('data-action="continuer-c3" aria-disabled');
     expect(html).not.toContain('data-action="continuer-c3" disabled');
   });
 });

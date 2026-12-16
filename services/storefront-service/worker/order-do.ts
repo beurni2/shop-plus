@@ -6239,20 +6239,25 @@ export class OrderDO {
     const titulaire = (await timingSafeEqual(holderRef, receipt?.holderRef ?? TITULAIRE_LEURRE)) && receipt !== undefined;
     const log = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? [];
     const spine = quote === undefined ? undefined : rebuildOrderSpine(quote, origin, log);
+    const transit = (await this.state.storage.get<TransitRecord>(TRANSIT_KEY)) ?? {};
     const decision = decideDoorCharge({
       quote,
       holderMatches: titulaire,
       receipt,
       orderState: spine?.journey.state ?? '',
       doorLegState: spine?.doorLegState ?? 'none',
+      // PORTE-ARRIVEE-1 — each article's own arrival fact: the rider's
+      // « Je suis arrivé » is walked over every article of the package.
+      riderArrived: transit.arrivedAt !== undefined,
     });
-    if (!decision.ok) return Response.json({ ok: false, reason: decision.reason }, { status: 422 });
-    if (
+    const finie =
       (await this.state.storage.get(BOUTIK_REFUSED_KEY)) !== undefined ||
-      (await this.state.storage.get(REFUND_KEY)) !== undefined
-    ) {
-      return Response.json({ ok: false, reason: 'course_refusee' }, { status: 422 });
+      (await this.state.storage.get(REFUND_KEY)) !== undefined;
+    // An ended course says so, never « wait for the rider ».
+    if (!decision.ok && !(decision.reason === 'rider_not_arrived' && finie)) {
+      return Response.json({ ok: false, reason: decision.reason }, { status: 422 });
     }
+    if (finie || !decision.ok) return Response.json({ ok: false, reason: 'course_refusee' }, { status: 422 });
     return Response.json({ ok: true, orderId: origin.orderId, amount: decision.leg.amount });
   }
 
@@ -6270,23 +6275,28 @@ export class OrderDO {
     const log = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? [];
     const spine = quote === undefined ? undefined : rebuildOrderSpine(quote, origin, log);
 
+    const transit = (await this.state.storage.get<TransitRecord>(TRANSIT_KEY)) ?? {};
     const decision = decideDoorCharge({
       quote,
       holderMatches: titulaire,
       ...(receipt !== undefined ? { receipt } : { receipt: undefined }),
       orderState: spine?.journey.state ?? '',
       doorLegState: spine?.doorLegState ?? 'none',
+      // PORTE-ARRIVEE-1 — the product is paid at HER door: only once
+      // Séra recorded the rider there (founder's ruling, 2026-12-16).
+      riderArrived: transit.arrivedAt !== undefined,
     });
-    if (!decision.ok) {
-      return Response.json({ ok: false, reason: decision.reason }, { status: 422 });
-    }
     // REMBOURSEMENT-1 — Séra refused the parcel: nothing more is collected at
     // a door it is leaving (her refund is already decided from what she paid).
     // REMBOURSEMENT-2 — nor once any refund is open (the supplier's refusal).
-    if (
+    const finie =
       (await this.state.storage.get(BOUTIK_REFUSED_KEY)) !== undefined ||
-      (await this.state.storage.get(REFUND_KEY)) !== undefined
-    ) {
+      (await this.state.storage.get(REFUND_KEY)) !== undefined;
+    // An ended course says so, never « wait for the rider ».
+    if (!decision.ok && !(decision.reason === 'rider_not_arrived' && finie)) {
+      return Response.json({ ok: false, reason: decision.reason }, { status: 422 });
+    }
+    if (finie || !decision.ok) {
       return Response.json({ ok: false, reason: 'course_refusee' }, { status: 422 });
     }
 

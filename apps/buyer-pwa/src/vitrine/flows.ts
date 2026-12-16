@@ -246,7 +246,9 @@ export function monterAttenteVitrine(host: HTMLElement): () => void {
   root.className = 'vt-root';
   root.setAttribute('data-screen', 'vitrine');
   root.setAttribute('data-etat', 'loading');
-  applyTheme(root, DEFAULT_THEME);
+  // No shop is in hand yet: the wait is Shop+'s own page, so it wears Shop+'s
+  // indigo, never one seller's habillage.
+  applyTheme(root, 'indigo');
   root.innerHTML = renderVitrineSkeleton();
   host.appendChild(root);
   return () => root.remove();
@@ -457,8 +459,8 @@ export function mountVitrine(
    * again (its history step still current) or put away (the step was replaced
    * when she left from it). A « retirer » never writes back an old list.
    */
-  window.addEventListener('pageshow', (ev) => {
-    if (!ev.persisted || vue === null) return;
+  const relireDuTelephone = (): void => {
+    if (vue === null) return;
     resetPanierCache();
     resetFavoritesCache();
     const pids = new Set(Array.from(root.querySelectorAll('.vt-root [data-pid]'), (e) => e.getAttribute('data-pid') ?? ''));
@@ -478,7 +480,13 @@ export function mountVitrine(
         root.querySelector('[data-role="vitrine-couche"]')?.remove();
       }
     }
+  };
+  window.addEventListener('pageshow', (ev) => {
+    if (ev.persisted) relireDuTelephone();
   });
+  // R4-SUITE — the same re-read when « Mon compte » hands this
+  // boutique back as she left it (her panier, hearts or name may have moved).
+  root.addEventListener('vt-revenue', relireDuTelephone);
   /** A page re-render took the layer's nodes: forget it, history step included. */
   const oublierCouche = (): void => {
     if (couche === null && !coucheEnHistoire) return;
@@ -740,7 +748,9 @@ export function mountVitrine(
     // up across navigations is a leak wearing a feature's clothes).
     demonteVideos();
     if (needsEnteteSheet(entete)) ensureEnteteSheet();
-    applyTheme(root, sf?.theme ?? DEFAULT_THEME);
+    // Her habillage only on HER shop; the wait, offline, dead-link and paused
+    // pages are Shop+'s own and wear its indigo.
+    applyTheme(root, sf !== undefined ? (sf.theme ?? DEFAULT_THEME) : 'indigo');
     root.setAttribute('data-etat', etat);
     // REDESIGN-R4 — every draw below replaces the page: an open panier or
     // coups de cœur page goes with it, and only the screens that draw her row

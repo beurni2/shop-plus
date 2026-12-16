@@ -10,6 +10,7 @@ import { composeSandboxConfirmation, composeSandboxRefund } from '../../../scrip
 import { fichierDe } from './registre-stockage';
 import { OPS_SECRET, seance, boutiqueDe } from './seance';
 import { lireOctets } from './vieillir';
+import { arriveeALaPorte } from './arrivee';
 
 /**
  * COLIS-FOURNISSEUR-1 (founder rulings 2026-09-23, decisions a–d, « build
@@ -422,6 +423,15 @@ describe('COLIS-FOURNISSEUR-1 — one package and one delivery fee per supplier,
     const packageId = (paid.json['colis'] as { packageId: string }[])[0]!.packageId;
     await confirmer(groupId, D);
     const [oa, ob] = [`ord-${qa.quoteId}`, `ord-${qb.quoteId}`];
+    // PORTE-ARRIVEE-1 — her door opens only once Séra recorded the rider there:
+    // before it, by name; with one article told and not the other, the other
+    // is still owed at her door, so paying for the first alone is refused too.
+    const tot = await post(`/checkout/group/${groupId}/porte`, { packageId, orderIds: [oa, ob], holderRef, commandId: 'cmd-porte-tot' });
+    expect({ status: tot.status, error: tot.json['error'] }).toEqual({ status: 422, error: 'rider_not_arrived' });
+    await arriveeALaPorte(cible, oa);
+    const moitie = await post(`/checkout/group/${groupId}/porte`, { packageId, orderIds: [oa], holderRef, commandId: 'cmd-porte-moitie' });
+    expect({ status: moitie.status, error: moitie.json['error'], orderId: moitie.json['orderId'] }).toEqual({ status: 422, error: 'rider_not_arrived', orderId: ob });
+    await arriveeALaPorte(cible, ob);
     for (const id of [oa, ob]) expect((await audit(id)).doorLeg).toBe('due');
 
     // The single door is closed to a package's article.
@@ -522,6 +532,7 @@ describe('COLIS-FOURNISSEUR-1 — one package and one delivery fee per supplier,
       expect(paid.status, paid.text).toBe(200);
       const groupId = String(paid.json['groupId']);
       await confirmer(groupId, D);
+      for (const q of [qa, qb]) await arriveeALaPorte(cible, `ord-${q.quoteId}`);
       return { qa, qb, holderRef, groupId, packageId: (paid.json['colis'] as { packageId: string }[])[0]!.packageId, oa: `ord-${qa.quoteId}`, ob: `ord-${qb.quoteId}` };
     };
 
@@ -638,6 +649,7 @@ describe('COLIS-FOURNISSEUR-1 — one package and one delivery fee per supplier,
       }
       const [oa, ob] = [`ord-${qa.quoteId}`, `ord-${qb.quoteId}`];
 
+      for (const id of [oa, ob]) await arriveeALaPorte(cible, id);
       // Her door payment for both: the provider does not answer.
       const perdu = await post(`/checkout/group/${groupId}/porte`, { packageId, orderIds: [oa, ob], holderRef, commandId: `cmd-porte-${n}a` });
       expect(perdu.json['error']).toBe('timeout');
@@ -941,6 +953,7 @@ describe('COLIS-FOURNISSEUR-1 — one package and one delivery fee per supplier,
     const packageId = (paid.json['colis'] as { packageId: string }[])[0]!.packageId;
     await confirmer(groupId, D);
     const [oa, ob] = [`ord-${qa.quoteId}`, `ord-${qb.quoteId}`];
+    for (const id of [oa, ob]) await arriveeALaPorte(cible, id);
     const collectId = `${groupId}-porte-1`;
     for (const id of [oa, ob]) sansDossier.add(id);
     try {
@@ -1037,6 +1050,7 @@ describe('COLIS-FOURNISSEUR-1 — one package and one delivery fee per supplier,
     const packageId = (paid.json['colis'] as { packageId: string }[])[0]!.packageId;
     await confirmer(groupId, D);
     const [oa, ob] = [`ord-${qa.quoteId}`, `ord-${qb.quoteId}`];
+    for (const id of [oa, ob]) await arriveeALaPorte(cible, id);
     const porte = await post(`/checkout/group/${groupId}/porte`, { packageId, orderIds: [oa, ob], holderRef, commandId: 'cmd-porte-rs' });
     expect(porte.status, porte.text).toBe(200);
     const collectId = `${groupId}-porte-1`;
@@ -1092,6 +1106,7 @@ describe('COLIS — one door payment pays every article she keeps', () => {
     const packageId = (paid.json['colis'] as { packageId: string }[])[0]!.packageId;
     await confirmer(groupId, D);
     const [oa, ob] = [`ord-${qa.quoteId}`, `ord-${qb.quoteId}`];
+    for (const id of [oa, ob]) await arriveeALaPorte(cible, id);
     for (const id of [oa, ob]) expect((await audit(id)).doorLeg).toBe('due');
 
     // The sac is neither given back nor in any payment: she keeps it.
@@ -1123,6 +1138,7 @@ describe('COLIS — one door payment pays every article she keeps', () => {
       const packageId = (paid.json['colis'] as { packageId: string }[])[0]!.packageId;
       await confirmer(groupId, D);
       const [oa, ob] = [`ord-${qa.quoteId}`, `ord-${qb.quoteId}`];
+      for (const id of [oa, ob]) await arriveeALaPorte(cible, id);
       for (const id of [oa, ob]) expect((await audit(id)).doorLeg).toBe('due');
 
       // The sac's own record cannot be read for one life: bytes no serializer
