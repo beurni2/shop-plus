@@ -26,6 +26,7 @@
 import { provenance } from '@shop-plus/observability';
 import { estRestauration, restauration } from './restauration.js';
 import { journalService, nomErreur } from './order-do.js';
+import { prochainReveil } from '../src/order-core.js';
 
 export const DISPATCH_INDEX_NAME = 'dispatch-orders';
 /**
@@ -251,6 +252,8 @@ export class DispatchIndexDO {
   }
 
   async alarm(): Promise<void> {
+    // REVEIL-2 — this run's start: a wake asked at or before it is lost (`prochainReveil`).
+    const debut = Date.now();
     const ns = this.env.ORDER;
     if (ns === undefined || !(await this.aMarcher())) return;
     const lue = await this.state.storage.get<Marche>(MARCHE);
@@ -277,6 +280,8 @@ export class DispatchIndexDO {
       } satisfies Marche,
       ...(fini ? { [MARCHE_VERSION]: provenance().release } : {}),
     });
-    if (!fini) await this.state.storage.setAlarm(Date.now());
+    // The next step's wake: `Date.now()` here can still be the running alarm's own instant (the clock moves only on I/O), which never fires.
+    const reveil = prochainReveil(debut, await this.state.storage.getAlarm(), fini ? [] : [Date.now()]);
+    if (reveil !== undefined) await this.state.storage.setAlarm(reveil);
   }
 }

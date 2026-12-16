@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { inPanier, panierOf, resetPanierCache, togglePanier } from '../src/vitrine/panier';
+import { accepterPrix, inPanier, noterPrixMontres, panierOf, prixVu, resetPanierCache, retirerDuPanier, togglePanier } from '../src/vitrine/panier';
 
 // Same node-environment Storage fake as favorites.test.ts — the module's real
 // surface, Map-backed.
@@ -79,5 +79,81 @@ describe('panier — a device-local, per-boutique saved list', () => {
     localStorage.setItem('shopplus.panier.v1', '{not json');
     resetPanierCache();
     expect(panierOf('aicha-4821')).toEqual([]);
+  });
+});
+
+/**
+ * R4-16 — THE PRICE SHE SAW, kept beside her panier so her panier page can name
+ * an article whose price changed since. Its own key: the panier's stored shape
+ * (pids, nothing else) never changes, so an older page, her account's copy and
+ * the checkout read it exactly as before.
+ */
+describe('panier — the price she saw, per article', () => {
+  beforeEach(() => {
+    resetPanierCache();
+    localStorage.clear();
+  });
+
+  it('an add notes the price her tile showed; the panier itself still stores pids only', () => {
+    togglePanier('aicha-4821', 'pv-1', 11_500);
+    expect(prixVu('aicha-4821', 'pv-1')).toBe(11_500);
+    expect(JSON.parse(localStorage.getItem('shopplus.panier.v1')!)).toEqual({ 'aicha-4821': ['pv-1'] });
+    resetPanierCache(); // a fresh load
+    expect(prixVu('aicha-4821', 'pv-1')).toBe(11_500);
+  });
+
+  it('taking an article off forgets its price, and adding it back notes today\'s', () => {
+    togglePanier('aicha-4821', 'pv-1', 11_500);
+    togglePanier('aicha-4821', 'pv-1');
+    expect(prixVu('aicha-4821', 'pv-1')).toBeUndefined();
+    expect(localStorage.getItem('shopplus.panier.prix.v1')).toBe('{}');
+    togglePanier('aicha-4821', 'pv-1', 12_500);
+    expect(prixVu('aicha-4821', 'pv-1')).toBe(12_500);
+  });
+
+  it('paid articles leave with their prices; the others keep theirs', () => {
+    togglePanier('aicha-4821', 'pv-1', 1_000);
+    togglePanier('aicha-4821', 'pv-2', 2_000);
+    retirerDuPanier('aicha-4821', ['pv-1']);
+    expect(prixVu('aicha-4821', 'pv-1')).toBeUndefined();
+    expect(prixVu('aicha-4821', 'pv-2')).toBe(2_000);
+  });
+
+  it('a price the page showed is noted only where none was: what she saw stays what she saw', () => {
+    togglePanier('aicha-4821', 'pv-1', 1_000);
+    togglePanier('aicha-4821', 'pv-2'); // kept before prices were noted
+    noterPrixMontres('aicha-4821', new Map([['pv-1', 1_500], ['pv-2', 2_500], ['pv-hors', 9_000]]));
+    expect(prixVu('aicha-4821', 'pv-1')).toBe(1_000);
+    expect(prixVu('aicha-4821', 'pv-2')).toBe(2_500);
+    expect(prixVu('aicha-4821', 'pv-hors')).toBeUndefined(); // not in her panier
+  });
+
+  it('her yes makes the new price the one she saw — only for articles in her panier, only in this boutique', () => {
+    togglePanier('aicha-4821', 'pv-1', 1_000);
+    togglePanier('binta-7305', 'pv-1', 1_000);
+    accepterPrix('aicha-4821', new Map([['pv-1', 1_500], ['pv-hors', 9_000]]));
+    expect(prixVu('aicha-4821', 'pv-1')).toBe(1_500);
+    expect(prixVu('aicha-4821', 'pv-hors')).toBeUndefined();
+    expect(prixVu('binta-7305', 'pv-1')).toBe(1_000);
+  });
+
+  it('an unreadable or odd price store claims nothing, and a broken store never crashes the add', () => {
+    localStorage.setItem('shopplus.panier.prix.v1', '{not json');
+    resetPanierCache();
+    expect(prixVu('aicha-4821', 'pv-1')).toBeUndefined();
+    localStorage.setItem('shopplus.panier.prix.v1', JSON.stringify({ 'aicha-4821': { 'pv-1': '1000', 'pv-2': -5, 'pv-3': 2.5, 'pv-4': 4_000 } }));
+    resetPanierCache();
+    expect(prixVu('aicha-4821', 'pv-1')).toBeUndefined();
+    expect(prixVu('aicha-4821', 'pv-2')).toBeUndefined();
+    expect(prixVu('aicha-4821', 'pv-3')).toBeUndefined();
+    expect(prixVu('aicha-4821', 'pv-4')).toBe(4_000);
+    const original = localStorage.setItem.bind(localStorage);
+    localStorage.setItem = () => { throw new Error('quota'); };
+    try {
+      expect(togglePanier('aicha-4821', 'pv-9', 3_000)).toBe(true);
+      expect(prixVu('aicha-4821', 'pv-9')).toBe(3_000); // this visit still knows
+    } finally {
+      localStorage.setItem = original;
+    }
   });
 });

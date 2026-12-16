@@ -42,9 +42,12 @@ describe('the walk that wakes every order once — its arms and its door', () =>
     expect(compte(avant, `${appelArme}\\.catch\\(\\(e\\) => this\\.rearmeEchoue\\(e\\)\\)`)).toBe(1);
     expect(src).toMatch(/private rearmeEchoue\(e: unknown\): void \{\s*journalService\(\)\.error\('alarm_rearm_failed', \{[^}]*error: nomErreur\(e\)/);
 
-    // The alarm's one arm is its last act, awaited; nothing in the alarm catches, so any fault fails the step.
+    // The alarm's one arm is its last act, awaited, at the instant REVEIL-2's rule picks (never the
+    // running alarm's own); nothing in the alarm catches, so any fault fails the step.
     expect(compte(alarme, appelArme)).toBe(1);
-    expect(alarme).toMatch(new RegExp(`if \\(!fini\\) await this\\.state\\.storage\\.${appelArme};\\s*\\}\\s*\\}\\s*$`));
+    expect(alarme).toMatch(
+      /const reveil = prochainReveil\(debut, await this\.state\.storage\.getAlarm\(\), fini \? \[\] : \[Date\.now\(\)\]\);\s*if \(reveil !== undefined\) await this\.state\.storage\.setAlarm\(reveil\);\s*\}\s*\}\s*$/,
+    );
     expect(alarme).not.toMatch(/\btry\b|\.catch\(/);
   });
 

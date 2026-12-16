@@ -486,13 +486,19 @@ export const COMPTE_STYLES = `
   /* ── The bands at the head of the shell: « Ma commande », « Mes articles »,
      « Mon compte » — one family: a round, the words, the way in ── */
   .ma-commande {
-    width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--sp-md);
+    width: 100%; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sp-md); row-gap: var(--sp-xs);
     min-height: calc(var(--touch) + var(--sp-md)); padding: var(--sp-sm) var(--sp-lg);
     border: 0; border-bottom: 1px solid var(--cpt-hair);
     background: var(--cpt-card); color: var(--cpt-ink);
     font-family: var(--cpt-texte); font-size: ${LIGNE}; font-weight: ${S.row.wght};
     text-align: left; cursor: pointer;
   }
+  /* R4 sizes — the words keep at least two thumbs of room beside the round
+     and fill the rest, as one row (« Ma commande · Suivre » on a 320 px phone
+     too); where even that does not fit (200 % text on a small phone), they go
+     under the round, and what sits on the right follows, on the right. */
+  .ma-commande > :nth-child(2) { flex: 1 1 calc(var(--touch) * 2); min-width: 0; }
+  .ma-commande > :nth-child(3) { margin-left: auto; }
   .ma-commande:active { background: var(--cpt-dim); }
   .ma-commande:focus-visible { outline: var(--hair-strong) solid var(--cpt-accent); outline-offset: calc(var(--hair-strong) * -1); }
   .bande-pastille {

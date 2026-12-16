@@ -85,7 +85,11 @@ export const CLIENTE_STYLES = `
   /* CONFIANCE-LISIBLE-1 (F-57) — the stage takes focus on a NEW screen so the
      screen is announced; a ring around the whole stage would be noise. */
   .cl-stage:focus { outline: none; }
-  .cl-screen { padding: 16px 20px 46px; }
+  /* R4 sizes (200 % text) — every screen is the « cl-ecran » container: the
+     big-text rules at the end of this sheet read how many letters wide it is.
+     Its overlays (sheets, map face, gallery, toasts) are siblings of the
+     stage, never children, so the containment pins nothing that is fixed. */
+  .cl-screen { padding: 16px 20px 46px; container: cl-ecran / inline-size; }
   @media (prefers-reduced-motion: no-preference) {
     .cl-screen { animation: clIn .32s cubic-bezier(.2,.8,.2,1); }
   }
@@ -255,7 +259,10 @@ export const CLIENTE_STYLES = `
   .cl-pb-overline { font-size: 10.5px; font-weight: 700; letter-spacing: .14em; opacity: .85; }
   .cl-pb-pill { display: inline-flex; align-items: center; gap: 5px; border: 1px solid color-mix(in srgb, var(--vt-on) 40%, transparent); border-radius: 99px; padding: 4px 9px; font-size: 9.5px; font-weight: 700; letter-spacing: .12em; white-space: nowrap; }
   .cl-pb-amount { display: flex; align-items: baseline; margin-top: 6px; }
-  .cl-pb-hero { font-family: var(--cld); font-weight: 800; font-size: 40px; line-height: 1; letter-spacing: -.02em; font-feature-settings: 'tnum'; white-space: nowrap; }
+  /* R4 sizes: 40 px on every phone at its normal size (20 % of the narrowest
+     screen is wider than that); under very large text the figure shrinks with
+     the screen instead of being cut by the band's rounded edge. */
+  .cl-pb-hero { font-family: var(--cld); font-weight: 800; font-size: 40px; font-size: min(40px, 20cqi); line-height: 1; letter-spacing: -.02em; font-feature-settings: 'tnum'; white-space: nowrap; }
   .cl-pb-suffix { font-family: var(--cld); font-weight: 700; font-size: 16px; }
   .cl-pb-foot { margin-top: 11px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--vt-on) 22%, transparent); font-size: 11px; line-height: 1.5; opacity: .85; }
   /* Épuisée — fond neutre (Jamais θ) ; fg suit θ.on par construction (§8.3). */
@@ -317,7 +324,7 @@ export const CLIENTE_STYLES = `
      own line, contents still centred — and the e2e now asserts it was swept. */
   .cl-cta {
     display: block;
-    margin-top: 14px; width: 100%; height: 56px; border-radius: 16px; border: none;
+    margin-top: 14px; width: 100%; min-height: 56px; padding-top: 8px; padding-bottom: 8px; border-radius: 16px; border: none;
     /* CHECKOUT-POLI-1 — a breath of light at the top of the button; still θ,
        so every habillage keeps its own primary. The COLOR stays on
        background-color (the habillage e2e reads it there); the gradient rides
@@ -506,6 +513,8 @@ export const CLIENTE_STYLES = `
     margin-top: -18px; border-radius: 22px 22px 0 0; background: #FFF8EE;
     padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px));
     box-shadow: 0 -6px 18px rgba(28, 23, 16, .12);
+    /* R4 sizes — the map's sheet reads its own width, as the screens do. */
+    container: cl-ecran / inline-size;
   }
   .cl-geo-poignee { width: 44px; height: 5px; border-radius: 3px; background: #E5DCC9; margin: 2px auto 10px; }
   .cl-geo-coords {
@@ -928,10 +937,10 @@ export const CLIENTE_STYLES = `
   .cl-tl-t-future { font-weight: 500; color: #8A7D6B; }
   .cl-now-badge { background: var(--vt-accent); color: var(--vt-on); font-size: 9px; font-weight: 800; letter-spacing: .1em; padding: 3px 7px; border-radius: 99px; white-space: nowrap; }
   .cl-tl-d { margin-top: 2px; font-size: 12.5px; line-height: 1.45; color: #6F6355; }
-  .cl-sim { margin-top: 12px; width: 100%; height: 46px; border-radius: 14px; border: 1.5px dashed #C9BDA3; background: transparent; color: #6F6355; font-weight: 600; font-size: 13px; transition: transform .15s; }
+  .cl-sim { margin-top: 12px; width: 100%; min-height: 46px; border-radius: 14px; border: 1.5px dashed #C9BDA3; background: transparent; color: #6F6355; font-weight: 600; font-size: 13px; transition: transform .15s; }
   .cl-sim:active { transform: scale(.98); }
   .cl-c7-actions { margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .cl-c7-btn { height: 50px; border-radius: 14px; border: 1.5px solid #E5DCC9; background: #FFFFFF; color: #1C1710; font-weight: 700; font-size: 12.5px; transition: transform .15s; }
+  .cl-c7-btn { min-height: 50px; border-radius: 14px; border: 1.5px solid #E5DCC9; background: #FFFFFF; color: #1C1710; font-weight: 700; font-size: 12.5px; transition: transform .15s; }
   .cl-c7-btn:active { transform: scale(.97); }
   /* « Signaler un problème » — danger affordance, gate-locked (Jamais θ). */
   .cl-c7-report { border-color: #D9A49C; color: #8C1D18; }
@@ -960,11 +969,11 @@ export const CLIENTE_STYLES = `
   .cl-check-titre + .cl-checklist { margin-top: 8px; }
   .cl-door-garantie { margin-top: 10px; font-size: 12.5px; line-height: 1.5; color: #4A3F33; }
   .cl-door-paths { margin-top: 15px; display: grid; grid-template-columns: 1fr; gap: 10px; }
-  .cl-door-good { height: 56px; border-radius: 16px; border: 1.5px solid #1C1710; background: #FFFFFF; color: #1C1710; font-family: var(--cld); font-weight: 700; font-size: 14.5px; transition: transform .15s; }
+  .cl-door-good { min-height: 56px; padding-top: 8px; padding-bottom: 8px; border-radius: 16px; border: 1.5px solid #1C1710; background: #FFFFFF; color: #1C1710; font-family: var(--cld); font-weight: 700; font-size: 14.5px; transition: transform .15s; }
   .cl-door-good:disabled { opacity: .5; }
   .cl-door-good:active { transform: scale(.98); }
   /* « Signaler un problème » — danger à poids égal, gate-locked (Jamais θ, jamais ghost). */
-  .cl-door-bad { height: 56px; border-radius: 16px; border: 1.5px solid #C4574B; background: #FFFFFF; color: #8C1D18; font-family: var(--cld); font-weight: 700; font-size: 14.5px; transition: transform .15s; }
+  .cl-door-bad { min-height: 56px; padding-top: 8px; padding-bottom: 8px; border-radius: 16px; border: 1.5px solid #C4574B; background: #FFFFFF; color: #8C1D18; font-family: var(--cld); font-weight: 700; font-size: 14.5px; transition: transform .15s; }
   .cl-door-bad:active { transform: scale(.98); }
   .cl-door-equal { margin-top: 11px; text-align: center; font-size: 12px; line-height: 1.5; color: #6F6355; }
   .cl-door-pay { padding: 44px 0 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
@@ -1020,7 +1029,7 @@ export const CLIENTE_STYLES = `
   /* ══ C2 — sheet protections ══ */
   .cl-scrim { position: fixed; inset: 0; z-index: 60; background: rgba(24,18,11,.45); display: flex; align-items: flex-end; }
   @media (prefers-reduced-motion: no-preference) { .cl-scrim { animation: clFade .2s ease; } }
-  .cl-sheet { background: #FCF9F2; width: 100%; max-width: 430px; margin: 0 auto; border-radius: 30px 30px 0 0; padding: 10px 22px 44px; max-height: 86%; overflow-y: auto; box-shadow: 0 -18px 50px rgba(24,18,11,.25); }
+  .cl-sheet { background: #FCF9F2; width: 100%; max-width: 430px; margin: 0 auto; border-radius: 30px 30px 0 0; padding: 10px 22px 44px; max-height: 86%; overflow-y: auto; box-shadow: 0 -18px 50px rgba(24,18,11,.25); container: cl-ecran / inline-size; }
   @media (prefers-reduced-motion: no-preference) { .cl-sheet { animation: clUp .34s cubic-bezier(.32,.72,.25,1); } }
   /* R4 B30/B31 — the .cl-root prefix, as for the map face and the gallery: the
      address sheets are direct children of main, where the legacy kill rule
@@ -1119,6 +1128,82 @@ export const CLIENTE_STYLES = `
   .cl-galerie-compteur {
     color: #F4EFE6; font-family: var(--clt); font-size: 12.5px; font-weight: 700;
     font-variant-numeric: tabular-nums;
+  }
+
+  /* ══ R4 SIZES — VERY BIG TEXT (pack R4-30: « 200 % text ») ══
+
+     Chrome on Android turns the phone's text size into a page zoom: at 200 %
+     a 360 px phone lays the page out on 180 px, a 320 px phone on 160 px.
+     Other browsers and in-app views grow the letters and keep the width. Both
+     end the same way: far fewer letters fit on a line. Two rules answer it,
+     and neither can touch a phone at its normal size.
+
+     1 · Under 260 px the flow's own ×1.15 magnification gives way: the phone
+     already magnifies, and the two together left 156 px for every sentence.
+     No phone is that narrow at its normal size (the smallest we serve is 320). */
+  @media (max-width: 259px) {
+    .cl-root { zoom: 1; }
+    .cl-screen { padding-left: 12px; padding-right: 12px; }
+    .cl-sheet, .cl-geo-sheet { padding-left: 14px; padding-right: 14px; }
+  }
+  /* 2 · When a screen is narrower than 14 of its own letters (about 224 px at
+     normal text; the narrowest normal screen measures 238), the screen is in
+     big text: welds give way, rows that held a label and an amount side by
+     side let the amount go under, chips and titles wrap, the step names stack.
+     Measured in letters, not pixels, so it follows the text size wherever it
+     comes from. A browser without container queries keeps today's layout. */
+  @container cl-ecran (max-width: 14em) {
+    :where(.cl-screen, .cl-sheet, .cl-geo-sheet) * { overflow-wrap: break-word; hyphens: auto; }
+    /* …but a name, a step title or a chip is never cut by a hyphen: it moves
+       whole. The big centred titles (« Commande confirmée. ») keep the hyphen:
+       a word wider than the phone is better cut « Com-mande » than « Command e ». */
+    .cl-shopname, .cl-vendu, .cl-prodtitle, .cl-c7-nom, .cl-panier-nom, .cl-bill-article,
+    .cl-steptitle, .cl-sheet-title, .cl-tl-titre, .cl-tl-t, .cl-sub-title, .cl-opt-title,
+    .cl-now-badge, .cl-reco, .cl-variant, .cl-pb-pill, .cl-rail-lab { hyphens: manual; }
+    .cl-root .cl-bill-row b, .cl-root .cl-bill-total b, .cl-root .cl-owing b { flex: 0 1 auto; min-width: 0; white-space: normal; overflow-wrap: normal; text-align: right; }
+    /* The total's figure never splits, so it shrinks with the screen instead:
+       « 1 262 500 » in its own face needs 104 px of the 100 a 320 px phone
+       leaves it at 200 % (Chrome lays that phone out on 160 px). */
+    .cl-root .cl-bill-total b { font-size: min(22px, 15cqi); }
+    .cl-nb::after { content: '\\200B'; }
+    .cl-reconcile-promesse, .cl-redite-fin, .cl-titre-fin, .cl-envoi-fin, .cl-prov-cle,
+    .cl-prod-zone, .cl-variant, .cl-pb-pill, .cl-now-badge, .cl-code-figure { white-space: normal; }
+    .cl-root .cl-ecouter { white-space: normal; text-align: left; }
+    /* A neighbourhood's name (« Zone industrielle de Kossodo ») goes on two
+       lines inside its chip, which grows; one word wider than the chip
+       (« Toudoubwéogo » on 160 px) is cut inside it, never past the screen.
+       The sheet's chips keep 48 px. */
+    .cl-chips .cl-chip { white-space: normal; overflow-wrap: anywhere; height: auto; min-height: 44px; max-width: 100%; padding: 6px 11px; }
+    .cl-feuille .cl-chips .cl-chip { min-height: 48px; }
+    /* Each protection: its icon above its words, which then get the sheet's width. */
+    .cl-prot-row { flex-direction: column; gap: 8px; }
+    /* C1 — her name keeps the room beside the avatar; the shield goes under. */
+    .cl-head { flex-wrap: wrap; row-gap: 8px; }
+    .cl-idcol { flex: 1 1 6em; }
+    .cl-head .cl-shield { margin-left: auto; }
+    .cl-pb-amount { flex-wrap: wrap; }
+    .cl-steptitle { flex: 1 1 auto; min-width: 0; }
+    .cl-voix-top { flex-wrap: wrap; }
+    /* The three step names: one under the other's end, never on top of it. */
+    .cl-rail-lab { display: flex; flex-wrap: wrap; column-gap: 1.2em; row-gap: 2px; }
+    /* A label and its amount: side by side while both fit, the amount under
+       the label (still on the right) when they do not. Never letter by letter. */
+    .cl-bill-row, .cl-bill-total, .cl-owing, .cl-opt-row { flex-wrap: wrap; }
+    .cl-bill-row b, .cl-bill-total b, .cl-owing b, .cl-opt-fee { margin-left: auto; }
+    .cl-revue-ligne { flex-direction: column; align-items: stretch; gap: 2px; }
+    .cl-revue-v { text-align: left; }
+    .cl-ligne { flex-wrap: wrap; }
+    .cl-ligne-col { flex: 1 1 7em; }
+    .cl-c7-actions { grid-template-columns: minmax(0, 1fr); }
+    /* The real road (her quartier kept, the panier, Séra's delivery card): a
+       name keeps a readable width and what sits beside it goes under, on the
+       right; the three proofs stack. */
+    .cl-zone-choisie, .cl-panier-ligne, .cl-panier-recap-ligne { flex-wrap: wrap; }
+    .cl-zone-choisie-col, .cl-panier-nom { flex: 1 1 7em; }
+    .cl-zone-choisie .cl-zone-changer, .cl-panier-prix, .cl-panier-suivre { margin-left: auto; }
+    .cl-course .cl-opt-row { padding-right: 0; }
+    .cl-course-col { flex: 1 1 7em; }
+    .cl-course-preuves { grid-template-columns: minmax(0, 1fr); }
   }
 
   /* ══ MOTION (§5 — pixel keyframes; reduced-motion coupe tout) ══ */

@@ -323,8 +323,28 @@ describe('ECRANS-REVENDEUSE-1 — her appeal on the real Worker, through her app
     expect(vus.at(-1)?.status).toBe(400);
     const autre = await seance(mf, 'er2b');
     expect(await p.contester(autre.session, tenue, PREMIERS), 'another reseller cannot').toEqual({ ok: false, reason: 'refused' });
-    expect(vus.at(-1)?.corps).toBe('{"ok":false,"reason":"not_yours"}');
+    expect(vus.at(-1)?.corps).toBe('{"ok":false,"reason":"unknown_order"}');
     expect((await lectureFondateur(tenue))['appeal'], 'nothing was recorded').toBeNull();
+  });
+
+  it('R4-11 — another reseller\'s sale and an order nobody has get the very same answer: her contest never tells which orders exist', async () => {
+    const S = await seance(mf, 'er2c');
+    const tenue = await commandePayee(S, 'r204', commeTape(await sonNumero(S)));
+    expect((await livree(tenue)).status).toBe(200);
+    const autre = await seance(mf, 'er2d');
+    const brut = async (orderId: string) => {
+      const res = await mf.dispatchFetch(`${BASE}/reseller/ventes/${encodeURIComponent(orderId)}/contester`, {
+        method: 'POST', headers: autre.bearer, body: JSON.stringify({ texte: PREMIERS }),
+      });
+      return { status: res.status, type: res.headers.get('Content-Type'), cache: res.headers.get('Cache-Control'), corps: await res.text() };
+    };
+    const etrangere = await brut(tenue);
+    const inconnue = await brut('ord-personne-r4-11');
+    expect(etrangere).toEqual(inconnue);
+    expect(etrangere).toEqual({ status: 404, type: 'application/json', cache: 'private, no-store', corps: '{"ok":false,"reason":"unknown_order"}' });
+    // …and her own contest of the same sale still goes through.
+    expect((await vraiContester(S, tenue, { texte: PREMIERS })).status).toBe(200);
+    expect(((await lectureFondateur(tenue))['appeal'] as Record<string, unknown>)['texte']).toBe(PREMIERS);
   });
 });
 

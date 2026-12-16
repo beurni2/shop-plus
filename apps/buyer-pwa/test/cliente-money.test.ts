@@ -207,7 +207,8 @@ describe('every rendered amount carries the money bytes; no bare F, no breakable
     // from `produitFcfa` re-read as if the two were the same thing. They are
     // equal by §5.5 today; the screen must follow the SPLIT if that changes.
     const c8 = renderC8(ROBE, Q, { door: 'inspecting', pay: 'B', reason: null, duAlaPorte: 11_500 });
-    expect(c8).toContain(`11${N}500${N}FCFA`);
+    // The text she reads (R4 sizes: an empty big-text marker sits before « FCFA »).
+    expect(stripTags(c8)).toContain(`11${N}500${N}FCFA`);
     // mode A owes nothing — the band must not render.
     expect(renderC8(ROBE, Q, { door: 'inspecting', pay: 'A', reason: null, duAlaPorte: 0 })).not.toContain('Reste à payer');
   });
