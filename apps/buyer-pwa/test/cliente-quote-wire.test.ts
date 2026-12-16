@@ -455,12 +455,15 @@ describe('THE CLIENT PERFORMS NO MONEY ARITHMETIC — and REFUSES a bill that do
     if (!got.ok) return;
     expect(got.quote.totalToday).toBe(12_900);
     const c5 = renderC5(ROBE, got.quote, { delivery: 'today', pay: 'A', paying: 'idle', bInel: true });
-    expect(c5).toContain(`12${N}900${N}FCFA`);
-    expect(c5).toContain(`12${N}000${N}FCFA`);
-    expect(c5).toContain(`900${N}FCFA`);
+    // Read as the text she reads, tags removed: since R4 sizes an amount on the
+    // bill carries an empty big-text marker before its « FCFA » (no character).
+    const lu = c5.replace(/<[^>]+>/g, '');
+    expect(lu).toContain(`12${N}900${N}FCFA`);
+    expect(lu).toContain(`12${N}000${N}FCFA`);
+    expect(lu).toContain(`900${N}FCFA`);
     // the retired hardcoded mock figures appear NOWHERE
-    expect(c5).not.toContain(`12${N}500${N}FCFA`);
-    expect(c5).not.toContain(`11${N}500${N}FCFA`);
+    expect(lu).not.toContain(`12${N}500${N}FCFA`);
+    expect(lu).not.toContain(`11${N}500${N}FCFA`);
     // and the reconcile sentence RENDERS those same three server bytes. Read
     // with the tags removed: since SP3.3b1 the promise clause is its own
     // no-wrap element (it was being stranded on its own line at 360px), so the

@@ -14,7 +14,7 @@
  */
 
 import { isFavorite, resetFavoritesCache, toggleFavorite } from './favorites';
-import { inPanier, resetPanierCache, togglePanier } from './panier';
+import { accepterPrix, inPanier, noterPrixMontres, resetPanierCache, togglePanier } from './panier';
 import { t } from '../i18n';
 import { deployBaseFromPath, recordVitrineArrival, signedHref, vitrineHref } from '../vitrine-link';
 import { demoStorefrontPort, resolveStorefrontPort, VitrineOffline, VitrinePause, type StorefrontProfilePort } from './profile';
@@ -43,6 +43,7 @@ import {
   renderCoucheFavoris,
   renderCouchePanier,
   pidsAPayer,
+  prixDuPanier,
   renderListeAmie,
   renderListeBand,
   renderListeChargement,
@@ -406,6 +407,9 @@ export function mountVitrine(
       'beforeend',
       couche === 'panier' ? renderCouchePanier(vue.sf, vue.described, vue.incomplet) : renderCoucheFavoris(vue.sf, vue.described),
     );
+    // R4-16 — the prices this page showed are the prices she saw, for any
+    // article whose price her phone had not noted yet.
+    if (couche === 'panier') noterPrixMontres(vue.sf.slug, prixDuPanier(vue.sf, vue.described));
     const page = root.querySelector<HTMLElement>('[data-role="vitrine-couche"]');
     if (page === null) return;
     page.scrollTop = defilement;
@@ -1055,11 +1059,27 @@ export function mountVitrine(
       // hold her panier); the row's count and an open B14 page follow.
       const pid = target.getAttribute('data-pid') ?? '';
       if (vue !== null) {
-        const on = togglePanier(vue.sf.slug, pid);
+        // R4-16 — the price her tile showed as she added it.
+        const on = togglePanier(vue.sf.slug, pid, articlesPourModif(vue.sf, vue.described).get(pid)?.priceFcfa);
         applyPanierState(root, pid, on);
         rafraichirActions();
         if (couche !== null) dessinerCouche();
         toast(root, t(on ? 'vit.panier_ajoute' : 'vit.panier_retire'));
+      }
+    } else if (action === 'panier-accepter-prix') {
+      // R4-16 — she accepted the new prices her panier page showed: those
+      // prices become the ones she saw, and the road to paying opens.
+      if (vue !== null) {
+        const montres = new Map<string, number>();
+        for (const paire of (target.getAttribute('data-prix') ?? '').split(',')) {
+          const i = paire.lastIndexOf(':');
+          const f = Number(paire.slice(i + 1));
+          if (i > 0 && Number.isSafeInteger(f)) montres.set(paire.slice(0, i), f);
+        }
+        accepterPrix(vue.sf.slug, montres);
+        dessinerCouche();
+        root.querySelector<HTMLElement>('[data-role="vitrine-couche"] .vt-primbtn')?.focus({ preventScroll: true });
+        toast(root, t(montres.size === 1 ? 'vit.panier_prix_accepte' : 'vit.panier_prix_acceptes'));
       }
     } else if (action === 'panier-payer') {
       // PAYER-TOUT-1 — her kept articles, paid at once on the signed road:
@@ -1567,7 +1587,7 @@ export function mountVitrine(
         const disponibles = new Set(catalogue.map((p) => p.pid));
         for (const a of listeAmie.liste.articles) {
           if (!a.offert && disponibles.has(a.pid) && !inPanier(dernierPret.sf.slug, a.pid)) {
-            const on = togglePanier(dernierPret.sf.slug, a.pid);
+            const on = togglePanier(dernierPret.sf.slug, a.pid, catalogue.find((p) => p.pid === a.pid)?.priceFcfa);
             applyPanierState(root, a.pid, on);
           }
         }

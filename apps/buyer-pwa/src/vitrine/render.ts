@@ -39,7 +39,7 @@ import {
 } from './icons';
 import { VITRINE_THEMES } from './themes';
 import { isFavorite } from './favorites';
-import { inPanier, panierOf } from './panier';
+import { inPanier, panierOf, prixVu } from './panier';
 import { pidsPayes } from '../cliente/panier-port';
 import { localStorageOrUndefined } from '../cliente/quote-port';
 import { listeGardee, type CadeauListe, type ListePublique } from './liste';
@@ -640,6 +640,7 @@ export function renderCouchePanier(sf: Storefront, described?: readonly VitrineP
   const parPid = new Map(orderedProducts(sf, undefined, described).map((p) => [p.pid, p]));
   const dejaPayes = pidsPayes(sf.slug, localStorageOrUndefined());
   const aPayer = pidsAPayer(sf, described);
+  const nouveaux = prixActualises(sf, described);
   let epuises = 0;
   let absents = 0;
   let nonCharges = 0;
@@ -663,21 +664,39 @@ export function renderCouchePanier(sf: Storefront, described?: readonly VitrineP
     // when it now reads épuisé: its row says « Déjà commandé », and the money
     // moment stays calm.
     if (!p.inStock && !paye) epuises += 1;
+    // R4-16 — a price that changed since she saw it is named on its own row,
+    // with the price she saw: the row's price above is today's.
+    const avant = nouveaux.get(pid);
     const etat = paye
       ? `<span class="vt-ligne-etat" data-etat="commande">${t('vit.panier_etat_commande')}</span>`
-      : p.inStock
-        ? `<span class="vt-ligne-etat" data-etat="dispo">${t('vit.panier_etat_dispo')}</span>`
-        : `<span class="vt-ligne-etat vt-ligne-etat-epuise" data-etat="epuise">${t('vit.panier_etat_epuise')}</span>`;
+      : avant !== undefined
+        ? `<span class="vt-ligne-etat vt-ligne-etat-epuise" data-etat="prix">${tf('vit.panier_etat_prix', { avant: `<v>${fmtFcfa(avant)}</v>` })}</span>`
+        : p.inStock
+          ? `<span class="vt-ligne-etat" data-etat="dispo">${t('vit.panier_etat_dispo')}</span>`
+          : `<span class="vt-ligne-etat vt-ligne-etat-epuise" data-etat="epuise">${t('vit.panier_etat_epuise')}</span>`;
     const retirer = `<button type="button" class="vt-ligne-retirer" data-action="panier" data-pid="${esc(pid)}" aria-label="${tf('vit.panier_retirer_nom_aria', { nom: esc(p.name) })}">${iconCroix(14, 'currentColor', 2.4)}</button>`;
     // PAYER-TOUT-1 — an article her phone records as ordered is never offered
     // for payment again, so its row does not open its purchase page either.
     lignes.push(ligne(p, etat, retirer, p.inStock && !paye, 'panier-article'));
   }
-  const changes = epuises + absents;
+  /**
+   * B15 (pack R4-16) — what changed, in the pack's order: what she cannot buy
+   * now, then the prices that changed, then that her other articles stay.
+   * Nothing leaves her panier by itself, and nothing is paid at a price she
+   * has not accepted.
+   */
+  const indisponibles = epuises + absents;
+  const prix = nouveaux.size;
+  const restants = saved.length - indisponibles - prix - nonCharges;
   const alerte =
-    changes > 0
+    indisponibles + prix > 0
       ? `<div class="vt-couche-alerte" data-role="panier-change" role="status"><strong>${t('vit.panier_change_titre')}</strong>` +
-        `<span>${changes === 1 ? t('vit.panier_change_un') : tf('vit.panier_change_plusieurs', { n: String(changes) })}</span></div>`
+        (indisponibles > 0
+          ? `<span>${indisponibles === 1 ? t('vit.panier_change_un') : tf('vit.panier_change_plusieurs', { n: String(indisponibles) })}</span>`
+          : '') +
+        (prix > 0 ? `<span data-role="panier-prix-change">${prix === 1 ? t('vit.panier_prix_un') : tf('vit.panier_prix_plusieurs', { n: String(prix) })}</span>` : '') +
+        (restants > 0 ? `<span>${t('vit.panier_restants')}</span>` : '') +
+        '</div>'
       : '';
   const pasCharges = nonCharges > 0 ? `<p class="vt-couche-corps" data-role="panier-non-charges">${t('vit.panier_non_charges')}</p>` : '';
   /**
@@ -687,7 +706,15 @@ export function renderCouchePanier(sf: Storefront, described?: readonly VitrineP
    * bound said plainly, never a button that would be refused.
    */
   let suite: string;
-  if (aPayer.length >= 2 && aPayer.length <= PANIER_PAYER_MAX) {
+  if (prix > 0) {
+    // R4-16 — her yes to the new price comes before any road to paying it.
+    // The button carries the prices this page showed: those, and only those,
+    // become the prices she saw.
+    const montres = [...nouveaux.keys()].map((pid) => `${pid}:${parPid.get(pid)!.priceFcfa}`).join(',');
+    suite =
+      `<button type="button" class="vt-primbtn" data-action="panier-accepter-prix" data-prix="${esc(montres)}">${t(prix === 1 ? 'vit.panier_accepter_prix_un' : 'vit.panier_accepter_prix_plusieurs')}</button>` +
+      `<button type="button" class="vt-ghostbtn vt-couche-second" data-action="couche-fermer">${t('vit.continuer_achats')}</button>`;
+  } else if (aPayer.length >= 2 && aPayer.length <= PANIER_PAYER_MAX) {
     suite =
       `<button type="button" class="vt-primbtn" data-action="panier-payer">${tf('vit.panier_payer_tout', { n: String(aPayer.length) })}</button>` +
       `<button type="button" class="vt-ghostbtn vt-couche-second" data-action="couche-fermer">${t('vit.continuer_achats')}</button>`;
@@ -746,6 +773,32 @@ export function renderCoucheFavoris(sf: Storefront, described?: readonly Vitrine
 
 /** The service pays at most ten articles at once (its fan-out bound). */
 export const PANIER_PAYER_MAX = 10;
+
+/**
+ * R4-16 — her saved articles she could pay now whose price is not the one she
+ * last saw: pid → the price she saw, in her order. An article with no price
+ * noted (kept before prices were noted) is never called changed.
+ */
+export function prixActualises(sf: Storefront, described?: readonly VitrineProduct[]): Map<string, number> {
+  const parPid = new Map(orderedProducts(sf, undefined, described).map((p) => [p.pid, p]));
+  const out = new Map<string, number>();
+  for (const pid of pidsAPayer(sf, described)) {
+    const vu = prixVu(sf.slug, pid);
+    if (vu !== undefined && vu !== parPid.get(pid)!.priceFcfa) out.set(pid, vu);
+  }
+  return out;
+}
+
+/** The boutique's price today for each of her saved articles it describes — what her panier page shows. */
+export function prixDuPanier(sf: Storefront, described?: readonly VitrineProduct[]): Map<string, number> {
+  const parPid = new Map(orderedProducts(sf, undefined, described).map((p) => [p.pid, p]));
+  const out = new Map<string, number>();
+  for (const pid of panierOf(sf.slug)) {
+    const p = parPid.get(pid);
+    if (p !== undefined) out.set(pid, p.priceFcfa);
+  }
+  return out;
+}
 
 /** The in-stock articles the band's « payer ensemble » sends, in her order —
  *  never one her phone records as already ordered in a panier payment (the

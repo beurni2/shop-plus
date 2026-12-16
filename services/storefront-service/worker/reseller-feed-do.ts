@@ -57,6 +57,7 @@
  */
 
 import { estRestauration, restauration } from './restauration.js';
+import { prochainReveil } from '../src/order-core.js';
 
 export const RESELLER_FEED_NAME = 'reseller-feed';
 const ROW_PREFIX = 'row:';
@@ -254,6 +255,8 @@ export class ResellerFeedDO {
 
   /** VENTES-LIVREES-2 — one batch of the catch-up, then the next alarm until every row was asked. */
   async alarm(): Promise<void> {
+    // REVEIL-2 — this run's start: a wake asked at or before it is lost (`prochainReveil`).
+    const debut = Date.now();
     const ns = this.env.ORDER;
     if (ns === undefined) return;
     const avant = (await this.state.storage.get<RecuRattrapage>(RATTRAPAGE_RECU)) ?? { lignes: 0, marquees: 0, illisibles: 0 };
@@ -298,7 +301,9 @@ export class ResellerFeedDO {
       ...(curseur !== undefined ? { curseur } : {}),
       ...(fini ? { fin: new Date().toISOString() } : {}),
     } satisfies RecuRattrapage);
-    if (!fini) await this.state.storage.setAlarm(Date.now());
+    // The next batch's wake: `Date.now()` here can still be the running alarm's own instant (the clock moves only on I/O), which never fires.
+    const reveil = prochainReveil(debut, await this.state.storage.getAlarm(), fini ? [] : [Date.now()]);
+    if (reveil !== undefined) await this.state.storage.setAlarm(reveil);
   }
 
   async fetch(request: Request): Promise<Response> {

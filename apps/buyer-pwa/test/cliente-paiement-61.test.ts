@@ -159,7 +159,8 @@ describe('§6.1 — the two bold lines carry the SERVER’S OWN split, never a c
     const html = renderC5(ROBE, modelFrom(FULL, DOOR), C5);
     expect(html.match(/class="cl-bill-total"/g) ?? []).toHaveLength(1);
     // four §6.1 lines (two per option), and not one of them says « Total »
-    const lignes = html.match(/<div class="cl-payline"[^>]*>([^<]*)<\/div>/g) ?? [];
+    // (.*?), not [^<]*: a line may carry the empty big-text weld marker (R4 sizes).
+    const lignes = html.match(/<div class="cl-payline"[^>]*>(.*?)<\/div>/g) ?? [];
     expect(lignes).toHaveLength(4);
     for (const l of lignes) expect(l).not.toContain('Total');
   });

@@ -1238,6 +1238,23 @@ test('PORTE-BELLE — « Ma commande » says « Suivre », never the order\'s co
   expect(erreurs).toEqual([]);
 });
 
+test('R4 sizes — on a 320 px phone at its normal text size, « Ma commande » keeps its round, its words and « Suivre » on one row', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const livre = new Livre();
+  await page.addInitScript(() => {
+    localStorage.setItem('sp-commande:v1', JSON.stringify({ orderId: 'ord-quote-8ef5bb44-41fd-4f73', buyerRef: 'REF-BANDE', at: '2026-09-24T08:00:00.000Z' }));
+  });
+  await ouvrir(page, livre, '/?/v/aicha-4821', async () => {
+    await lectures(page, { 'ord-quote-8ef5bb44-41fd-4f73': 'confirmed' });
+  });
+  await expect(page.locator('[data-role="ma-commande-suivre"]')).toBeVisible();
+  // Where each of the three sits, top to bottom: one row means one middle line.
+  const milieux = await page.locator('[data-role="ma-commande"] > *').evaluateAll((els) =>
+    els.map((e) => { const r = e.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
+  expect(milieux).toHaveLength(3);
+  expect(Math.max(...milieux) - Math.min(...milieux), '« Suivre » dropped under « Ma commande »').toBeLessThanOrEqual(2);
+});
+
 
 /* ═══ SUIVI-REFERENCE — the founder's report (2026-09-24): « When I tap suivre ma commande I see this » ═══
  * His screenshot: the tracking opened from « Suivre », « Le suivi » crushed onto

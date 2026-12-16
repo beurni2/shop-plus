@@ -12,7 +12,7 @@ const __m = new Map<string, string>();
 import { beforeEach, describe, expect, it } from 'vitest';
 import { renderCouchePanier, renderVitrineReady } from '../src/vitrine/render';
 import { applyPanierState } from '../src/vitrine/flows';
-import { panierOf, resetPanierCache, togglePanier } from '../src/vitrine/panier';
+import { accepterPrix, panierOf, prixVu, resetPanierCache, togglePanier } from '../src/vitrine/panier';
 
 /**
  * PANIER-VITRINE-1 — continuity without an account (founder order 2026-08-22):
@@ -37,7 +37,7 @@ const SF = {
 };
 const TRUST = { deliveredCount: 3, rating: '', reviewCount: 0, demo: false };
 const HERO = 'https://media.example/media/h.jpg';
-const prods = (over: Partial<{ pid: string; inStock: boolean }>[] = []) =>
+const prods = (over: Partial<{ pid: string; inStock: boolean; priceFcfa: number }>[] = []) =>
   ['p1', 'p2', 'p3'].map((pid, i) => ({
     pid, name: `Article ${i + 1}`, priceFcfa: 1_000 * (i + 1),
     inStock: true, assetRefs: [HERO],
@@ -173,6 +173,109 @@ describe('B14 « Mon panier » — her saved articles, one price each, NO TOTAL'
     togglePanier('chez-awa-1', 'fantome');
     const page = pagePanier(prods([{ pid: 'p3', inStock: false }]));
     expect(page).toContain('2 articles ne peuvent pas être achetés pour le moment.');
+  });
+});
+
+/**
+ * R4-16 (pack B15 « Votre panier a changé ») — a price that changed since she
+ * saw it is named on its row with the price she saw; the page says so in the
+ * pack's order (what she cannot buy, then the prices, then that the others
+ * stay); and her yes to the new price comes before any road to paying it.
+ * Nothing leaves her panier by itself, and still no total.
+ */
+describe('R4-16 — a price that changed since she saw it: named, kept, and agreed to before paying', () => {
+  const NNBSP = '\u202f';
+  const rangee = (page: string, pid: string): string => page.split(`data-role="panier-article" data-pid="${pid}"`)[1]!.split('</li>')[0]!;
+  it('the changed article is named on its row with the price she saw; today\'s price is the row\'s price; the pay road waits for her yes', () => {
+    togglePanier('chez-awa-1', 'p1', 1_000);
+    togglePanier('chez-awa-1', 'p2', 2_000);
+    const page = pagePanier(prods([{ pid: 'p1', priceFcfa: 1_500 }]));
+    const p1 = rangee(page, 'p1');
+    expect(p1).toContain(`<span class="vt-ligne-prix"><v>1${NNBSP}500${NNBSP}FCFA</v></span>`);
+    expect(p1).toContain(`data-etat="prix">Prix actualisé · avant <v>1${NNBSP}000${NNBSP}FCFA</v></span>`);
+    expect(rangee(page, 'p2')).toContain('data-etat="dispo"');
+    expect(page).toContain('data-role="panier-change"');
+    expect(page).toContain('Le prix d’un article a changé. Vérifiez-le avant de payer.');
+    expect(page).toContain('Vos autres articles restent dans votre panier.');
+    expect(page).not.toContain('data-action="panier-payer"');
+    expect(page).toContain('<button type="button" class="vt-primbtn" data-action="panier-accepter-prix" data-prix="p1:1500">Accepter le nouveau prix</button>');
+    expect(page).toContain('Continuer mes achats');
+    expect(page).not.toContain('Total');
+    expect(panierOf('chez-awa-1')).toEqual(['p1', 'p2']); // nothing leaves by itself
+  });
+
+  it('once she accepts, the price she saw is today\'s: no tag, no alert, and the pay-together button is back', () => {
+    togglePanier('chez-awa-1', 'p1', 1_000);
+    togglePanier('chez-awa-1', 'p2', 2_000);
+    accepterPrix('chez-awa-1', new Map([['p1', 1_500]]));
+    const page = pagePanier(prods([{ pid: 'p1', priceFcfa: 1_500 }]));
+    expect(page).not.toContain('data-etat="prix"');
+    expect(page).not.toContain('data-role="panier-change"');
+    expect(page).toContain('Payer les 2 articles ensemble');
+  });
+
+  it('a price that went DOWN is a change too, said the same calm way', () => {
+    togglePanier('chez-awa-1', 'p1', 1_000);
+    togglePanier('chez-awa-1', 'p2', 2_000);
+    const page = pagePanier(prods([{ pid: 'p1', priceFcfa: 800 }]));
+    expect(page).toContain(`data-etat="prix">Prix actualisé · avant <v>1${NNBSP}000${NNBSP}FCFA</v>`);
+    expect(page).toContain('data-prix="p1:800"');
+  });
+
+  it('two changed prices: counted in words, one button for both, carrying exactly the prices the page showed', () => {
+    togglePanier('chez-awa-1', 'p1', 1_000);
+    togglePanier('chez-awa-1', 'p2', 2_000);
+    togglePanier('chez-awa-1', 'p3', 3_000);
+    const page = pagePanier(prods([{ pid: 'p1', priceFcfa: 1_200 }, { pid: 'p3', priceFcfa: 3_300 }]));
+    expect(page).toContain('Le prix de 2 articles a changé. Vérifiez-les avant de payer.');
+    expect(page).toContain('data-prix="p1:1200,p3:3300">Accepter les nouveaux prix</button>');
+    expect(page.match(/data-etat="prix"/g) ?? []).toHaveLength(2);
+  });
+
+  it('in the pack\'s order: what she cannot buy, then the prices, then that the others stay', () => {
+    togglePanier('chez-awa-1', 'p1', 1_000);
+    togglePanier('chez-awa-1', 'p2', 2_000);
+    togglePanier('chez-awa-1', 'p3', 3_000);
+    const page = pagePanier(prods([{ pid: 'p1', priceFcfa: 1_100 }, { pid: 'p3', inStock: false }]));
+    const alerte = page.split('data-role="panier-change"')[1]!.split('</div>')[0]!;
+    const i = alerte.indexOf('Un article ne peut pas être acheté pour le moment.');
+    const j = alerte.indexOf('Le prix d’un article a changé.');
+    const k = alerte.indexOf('Vos autres articles restent dans votre panier.');
+    expect(i).toBeGreaterThan(-1);
+    expect(j).toBeGreaterThan(i);
+    expect(k).toBeGreaterThan(j);
+  });
+
+  it('only an article she could pay now is called changed: never an épuisé one, never one already ordered', async () => {
+    const { garderPanierPaye } = await import('../src/cliente/panier-port');
+    togglePanier('chez-awa-1', 'p1', 1_000);
+    togglePanier('chez-awa-1', 'p2', 2_000);
+    togglePanier('chez-awa-1', 'p3', 3_000);
+    garderPanierPaye(
+      { groupId: 'grp-1', holderRef: 'h', at: '2026-12-16T00:00:00.000Z', slug: 'chez-awa-1', articles: [{ orderId: 'o-2', buyerRef: 'r', nom: 'Article 2', pid: 'p2' }] },
+      localStorage,
+    );
+    const page = pagePanier(prods([{ pid: 'p2', priceFcfa: 2_500 }, { pid: 'p3', priceFcfa: 3_500, inStock: false }]));
+    expect(page).not.toContain('data-etat="prix"');
+    expect(page).not.toContain('data-action="panier-accepter-prix"');
+    expect(rangee(page, 'p3')).toContain('data-etat="epuise"');
+  });
+
+  it('one article she can buy, its price changed: her yes before « Ouvrir l’article »', () => {
+    togglePanier('chez-awa-1', 'p1', 1_000);
+    const page = pagePanier(prods([{ pid: 'p1', priceFcfa: 1_250 }]));
+    expect(page).toContain('data-action="panier-accepter-prix" data-prix="p1:1250"');
+    expect(page).not.toContain('Ouvrir l’article</button>');
+    expect(page).not.toContain('Vos autres articles restent'); // no others to keep
+  });
+
+  it('an article kept before prices were noted is never called changed (no price, no claim)', () => {
+    togglePanier('chez-awa-1', 'p1');
+    togglePanier('chez-awa-1', 'p2');
+    expect(prixVu('chez-awa-1', 'p1')).toBeUndefined();
+    const page = pagePanier(prods([{ pid: 'p1', priceFcfa: 9_999 }]));
+    expect(page).not.toContain('data-etat="prix"');
+    expect(page).toContain('Payer les 2 articles ensemble');
   });
 });
 

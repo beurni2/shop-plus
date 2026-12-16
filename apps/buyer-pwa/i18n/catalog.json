@@ -4692,6 +4692,54 @@
   "screenClass": "status"
  },
  {
+  "key": "vit.panier_etat_prix",
+  "fr": "Prix actualisé · avant {avant}",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "vit.panier_prix_un",
+  "fr": "Le prix d’un article a changé. Vérifiez-le avant de payer.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "vit.panier_prix_plusieurs",
+  "fr": "Le prix de {n} articles a changé. Vérifiez-les avant de payer.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "vit.panier_restants",
+  "fr": "Vos autres articles restent dans votre panier.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "vit.panier_accepter_prix_un",
+  "fr": "Accepter le nouveau prix",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "vit.panier_accepter_prix_plusieurs",
+  "fr": "Accepter les nouveaux prix",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "vit.panier_prix_accepte",
+  "fr": "Nouveau prix accepté",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "vit.panier_prix_acceptes",
+  "fr": "Nouveaux prix acceptés",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
   "key": "vit.continuer_achats",
   "fr": "Continuer mes achats",
   "register": "selling",

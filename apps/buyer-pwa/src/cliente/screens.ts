@@ -2073,6 +2073,36 @@ function fillMontants(copy: string, montants: Readonly<Record<string, number>>):
   return out;
 }
 
+/** R4 sizes — the empty break-point marker: no character, only a place where big text may break. */
+const MARQUE_NB = '<span class="cl-nb"></span>';
+
+/**
+ * R4 sizes (200 % text) — a weld that gives way only when it must.
+ *
+ * The no-break spaces in these sentences stop a lone word or a lone amount
+ * from being stranded on a phone at its normal text size, and they still do.
+ * Under very large text the welded run itself can be wider than the screen
+ * (« maintenant : 11 500 FCFA » ran past the edge of a 360 px phone). So each
+ * weld carries an empty marker that the big-text rule alone turns into a break
+ * point (styles.ts, « cl-ecran »). No character is added: what she reads, and
+ * what every test reads, is the same text. The no-break space before « : »,
+ * « ; », « ! », « ? », « » » and after « « » is French typography, never a
+ * weld, and is left alone.
+ */
+function soudures(html: string): string {
+  return html.replace(/([^\u00ab])\u00a0(?![:;!?\u00bb])/g, '$1\u00a0' + MARQUE_NB);
+}
+
+/**
+ * R4 sizes — an amount's « FCFA » may go under its figure, in big-text mode
+ * only (the same marker as above), rather than run past the screen; the
+ * figure itself never splits. The marker sits BEFORE the narrow space, so
+ * « FCFA » keeps its U+202F in the markup too and the amount's text is unchanged.
+ */
+function uniteSecable(montant: string): string {
+  return montant.replace(NNBSP + 'FCFA', `${MARQUE_NB}${NNBSP}FCFA`);
+}
+
 /**
  * OPTION B'S TITLE, with its tail as one no-wrap unit (see `PAIEMENT.titreBFin`).
  *
@@ -2102,7 +2132,7 @@ const TITRE_A = PAIEMENT.titreA.replace(` — ${PAIEMENT.reco}`, ` — <span cla
  *  Their ids let the option's radio be DESCRIBED by its two amounts. */
 function lignesSplit(split: ModeSplit, mode: ModePaiement): string {
   return [
-    `<div class="cl-payline" data-role="payline-maintenant" id="cl-mode-${mode}-maintenant">${fillMontants(PAIEMENT.ligneMaintenant, { X: split.paidNow })}</div>`,
+    `<div class="cl-payline" data-role="payline-maintenant" id="cl-mode-${mode}-maintenant">${soudures(fillMontants(PAIEMENT.ligneMaintenant, { X: split.paidNow }))}</div>`,
     `<div class="cl-payline" data-role="payline-livraison" id="cl-mode-${mode}-livraison">${fillMontants(PAIEMENT.ligneLivraison, { Y: split.dueAtDelivery })}</div>`,
   ].join('');
 }
@@ -2250,7 +2280,7 @@ export function renderC5(m: ClienteProduit, q: ClienteQuote, s: C5State): string
       `<div class="cl-prov-title">${OPERATEUR.titre}</div>`,
       `<div class="cl-prov-body">${phraseOperateur(payNowStr)}</div>`,
       `<div class="cl-prov-wait"><span class="cl-prov-dots"><span class="cl-prov-dot"></span><span class="cl-prov-dot"></span><span class="cl-prov-dot"></span></span><span>${OPERATEUR.attente}</span></div>`,
-      `<div class="cl-prov-law">${OPERATEUR.loi}</div>`,
+      `<div class="cl-prov-law">${soudures(OPERATEUR.loi)}</div>`,
       '</div></div>',
     ].join('');
   }
@@ -2276,10 +2306,10 @@ export function renderC5(m: ClienteProduit, q: ClienteQuote, s: C5State): string
   // Its deliveries are named only when the SERVICE counted them: a count made
   // from the number of articles would be a guess on the money page.
   const lignesProduit = [
-    `<div class="cl-bill-row"><span class="cl-fil-art">${ligneProduit}</span><b>${produitStr}</b></div>`,
+    `<div class="cl-bill-row"><span class="cl-fil-art">${ligneProduit}</span><b>${uniteSecable(produitStr)}</b></div>`,
     s.panier !== undefined
       ? s.panier.lignes
-          .map((l) => `<div class="cl-bill-row cl-bill-article" data-role="panier-bill-ligne"><span><v>${esc(l.nom)}</v></span><b>${fmtFCFA(l.produitFcfa)}</b></div>`)
+          .map((l) => `<div class="cl-bill-row cl-bill-article" data-role="panier-bill-ligne"><span><v>${esc(l.nom)}</v></span><b>${uniteSecable(fmtFCFA(l.produitFcfa))}</b></div>`)
           .join('')
       : '',
   ].join('');
@@ -2293,8 +2323,8 @@ export function renderC5(m: ClienteProduit, q: ClienteQuote, s: C5State): string
     `<div class="cl-overline">${t('cl.c5.commande')}</div>`,
     '<div class="cl-bill">',
     lignesProduit,
-    `<div class="cl-bill-row cl-bill-liv"><span class="cl-fil-sera">${libelleLivraison}</span><b>${feeStr}</b></div>`,
-    `<div class="cl-bill-total"><span>${t('cl.c5.bill_total')}</span><b>${totalStr}</b></div>`,
+    `<div class="cl-bill-row cl-bill-liv"><span class="cl-fil-sera">${soudures(libelleLivraison)}</span><b>${uniteSecable(feeStr)}</b></div>`,
+    `<div class="cl-bill-total"><span>${t('cl.c5.bill_total')}</span><b>${uniteSecable(totalStr)}</b></div>`,
     '</div>',
     `<div class="cl-reconcile" data-role="reconcile">${reconcile}</div>`,
     ecouterNote,
@@ -2319,7 +2349,7 @@ export function renderC5(m: ClienteProduit, q: ClienteQuote, s: C5State): string
             PAIEMENT.corpsBAccent,
             `<b>${PAIEMENT.corpsBAccent}</b>`,
           )}</div>`,
-          `<div class="cl-payopt-warn" data-role="frais-non-remboursables" id="cl-mode-B-avertissement">${PAIEMENT.avertissementB}</div>`,
+          `<div class="cl-payopt-warn" data-role="frais-non-remboursables" id="cl-mode-B-avertissement">${soudures(PAIEMENT.avertissementB)}</div>`,
           '</button>',
         ].join(''),
     '</div>',
@@ -2331,7 +2361,7 @@ export function renderC5(m: ClienteProduit, q: ClienteQuote, s: C5State): string
     // and passed, which is why it read as a flake for three runs. Welding the
     // whole clause moves the only break point to after « colis », measured at
     // 0.553 (real face) and 0.700 (fallback) at 360px, 0.639 / 0.808 at 320px.
-    `<div class="cl-quote">${t('cl.c5.citation')}</div>`,
+    `<div class="cl-quote">${soudures(t('cl.c5.citation'))}</div>`,
     redite === '' ? '' : `<div class="cl-redite" data-role="redite">${redite}</div>`,
     `<button class="cl-cta cl-cta-c5${can ? '' : ' cl-cta-off'}" data-action="payer"${can ? '' : ' disabled'}>${ctaLabel}</button>`,
     // CHECKOUT-POLI-1 — each operator gets its own colour point (::before, so
@@ -3222,7 +3252,7 @@ export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State)
       s.colis !== undefined
         ? renderColisPorte(s.colis)
         : s.pay !== 'A' && s.duAlaPorte !== undefined
-          ? `<div class="cl-owing" data-role="owing"><span>${PORTE.resteAPayer}</span><b>${produitStr}</b></div>`
+          ? `<div class="cl-owing" data-role="owing"><span>${PORTE.resteAPayer}</span><b>${uniteSecable(produitStr)}</b></div>`
           : '',
       '<div class="cl-door-paths">',
       `<button class="cl-door-good" data-action="porte-bon"${s.colis !== undefined && s.colis.articles.every((a) => s.colis!.rendus.includes(a.orderId)) ? ' disabled' : ''}>${t('cl.c8.tout_bon')}</button>`,

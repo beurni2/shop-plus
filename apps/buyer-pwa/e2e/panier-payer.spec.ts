@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { defauts, lettresDoublees } from './grand-texte';
 
 /**
  * PAYER-TOUT-1 — THE WALKS (founder ruling 2026-09-22: « buyers able to buy
@@ -446,4 +447,50 @@ test('REAL · pay at the door: the one payment is the delivery fees; each articl
   await expect.poll(() => w.doorCharges.length).toBe(1);
   expect(w.doorCharges[0]!.url).toContain('/checkout/order/ord-q-p1-B/door-charge');
   expect(w.doorCharges[0]!.body['holderRef']).toBe(titulaire);
+});
+
+/**
+ * R4 sizes (pack R4-30) — the panier road at 200 % text. The demo steps are
+ * walked in `texte-200-r4.spec.ts`; these screens exist only on the real road:
+ * her articles listed, her kept quartier, Séra's one delivery card with its
+ * proofs, the group bill and each article's tracking. Chrome's way (the page
+ * laid out on 180 and 160 px) and the letters doubled on a 360 px phone.
+ */
+test('R4 sizes · the panier road at 200 % text: every screen of it fits', async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const vus: string[] = [];
+  for (const [largeur, lettres] of [[180, false], [160, false], [360, true]] as const) {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.setViewportSize({ width: largeur, height: 800 });
+    await service(page);
+    const voir = async (ecran: string): Promise<void> => {
+      if (lettres) await lettresDoublees(page);
+      // The product page's price figure under doubled letters is the one place left open (texte-200-r4).
+      for (const d of await defauts(page, lettres ? ['.cl-pb-hero'] : [])) vus.push(`${ecran} ${lettres ? 'letters ×2 on 360' : `at ${largeur}`}: ${d}`);
+    };
+    await page.goto(ENTRY);
+    await page.locator('[data-screen="C1"][data-panier]').waitFor();
+    await voir('her articles');
+    await page.locator('[data-action="commander"]').click();
+    await page.locator('[data-screen="C3"]').waitFor();
+    await page.locator('[data-action="quartier-ouvrir"]').click();
+    await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+    await page.locator('[data-action="quartier-confirmer"]').click();
+    await page.locator('[data-role="zone-choisie"]').waitFor();
+    await voir('her kept quartier');
+    await page.locator('[data-role="repere"]').fill('Face à la pharmacie du marché');
+    await page.locator('[data-role="phone"]').fill('70 12 34 56');
+    await page.locator('[data-action="continuer-c3"]').click();
+    await page.locator('[data-screen="C4"]').waitFor({ timeout: 15_000 });
+    await voir('Séra’s delivery card');
+    await page.locator('[data-action="continuer-c4"]').click();
+    await page.locator('[data-screen="C5"]').waitFor();
+    await page.locator('[data-action="choix-paiement"][data-mode="A"]').click();
+    await voir('the group bill');
+    await page.locator('[data-action="payer"]').click();
+    await page.locator('[data-role="panier-suivi"]').waitFor({ timeout: 20_000 });
+    await voir('each article’s tracking');
+  }
+  expect(vus).toEqual([]);
 });

@@ -20,6 +20,7 @@ export const CLES = [
   'sp-reprise:v1',
   'shopplus.listes.v1',
   'shopplus.panier.v1',
+  'shopplus.panier.prix.v1',
   'shopplus.favoris.v1',
   'shopplus.favoris-boutiques.v1',
   'shop-plus.arrivals.v1',

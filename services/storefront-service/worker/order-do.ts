@@ -2687,8 +2687,9 @@ export class OrderDO {
      * RELATED-PARTY-1 — HER appeal: one sentence, only from the reseller the
      * order is attributed to (the router resolved her session; the claim is
      * checked HERE against the frozen quote, so no session can contest
-     * another's sale), only while a non-clear decision stands unresolved,
-     * once. Refusals are named; the sentence is stored on the log verbatim.
+     * another's sale, and another's sale is refused as an unknown order), only
+     * while a non-clear decision stands unresolved, once. Refusals are named;
+     * the sentence is stored on the log verbatim.
      */
     if (request.method === 'POST' && pathname === '/entry/related-party/appeal') {
       const body = (await request.json().catch(() => null)) as
@@ -2706,8 +2707,10 @@ export class OrderDO {
       if (quote === undefined) {
         return Response.json({ ok: false, reason: 'stored_quote_unreadable' }, { status: 422 });
       }
+      // R4-11 — another reseller's sale answers exactly as an order nobody has:
+      // a session must not learn, by contesting ids, which orders exist.
       if (quote.attributionResellerId !== body.claimedBy) {
-        return Response.json({ ok: false, reason: 'not_yours' }, { status: 404 });
+        return Response.json({ ok: false, reason: 'unknown_order' }, { status: 404 });
       }
       const log = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? [];
       const spine = rebuildOrderSpine(quote, origin, log);
