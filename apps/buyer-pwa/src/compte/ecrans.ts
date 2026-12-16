@@ -1073,6 +1073,16 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
     ici.outerHTML = renderCommandes(r.kind === 'ok' ? r.value : 'echec');
   };
 
+  /** R4-SUITE — the hub drawn again when its read answers keeps her keyboard
+   *  place: the control she reached, or its « Retour » when that one is gone. */
+  const redessiner = (html: string): void => {
+    const ici = document.activeElement;
+    const action = ici instanceof HTMLElement && main.contains(ici) ? (ici.getAttribute('data-action') ?? '') : null;
+    main.innerHTML = html;
+    if (action === null) return;
+    (main.querySelector<HTMLElement>(`[data-action="${action}"]`) ?? main.querySelector<HTMLElement>('[data-action="compte-boutique"]'))?.focus();
+  };
+
   /** The profile is read on every arrival — the service, not this phone, is
    *  where her infos live. A lost session sends her to sign in, said plainly. */
   const lireProfil = async (note?: string): Promise<void> => {
@@ -1085,11 +1095,11 @@ export function monterCompte(main: HTMLElement, opts: OptsCompte): void {
     if (r.kind === 'ok') {
       profil = r.value;
       rafraichirSession(opts.local, opts.onglet, { session: g.session, prenom: r.value.firstName, telephone: r.value.phone });
-      main.innerHTML = renderProfil(r.value, note, opts.enCalque === true);
+      redessiner(renderProfil(r.value, note, opts.enCalque === true));
       return;
     }
     if (r.kind === 'session_perdue') return sessionPerdue();
-    main.innerHTML = renderProfil(r.kind === 'hors_ligne' ? 'hors_ligne' : 'indisponible', undefined, opts.enCalque === true);
+    redessiner(renderProfil(r.kind === 'hors_ligne' ? 'hors_ligne' : 'indisponible', undefined, opts.enCalque === true));
   };
 
   /** Signed in: kept on this phone when she ticked « Rester connectée », in
