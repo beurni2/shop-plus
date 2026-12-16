@@ -737,36 +737,57 @@ test('« Mes commandes »: her orders from any phone, newest first — a tap ope
 
 test('R4-SUITE — the tracking « Mes commandes » opened stops reading the order once Back brings her boutique again', async ({ page }) => {
   await page.clock.install();
+  // Her phone's reads are counted where the page sends them, the moment it
+  // sends them. Counted at the network instead, a read arrived a beat late
+  // under load, after the line that looked for it.
+  await page.addInitScript(() => {
+    const envoyer = window.fetch.bind(window);
+    const w = window as unknown as { lecturesSuivi: number };
+    w.lecturesSuivi = 0;
+    window.fetch = (entree: RequestInfo | URL, options?: RequestInit) => {
+      const url = typeof entree === 'string' ? entree : entree instanceof URL ? entree.href : entree.url;
+      if (url.includes('/checkout/order/ord-quote-1')) w.lecturesSuivi += 1;
+      return envoyer(entree, options);
+    };
+  });
+  const lectures = () => page.evaluate(() => (window as unknown as { lecturesSuivi: number }).lecturesSuivi);
   const livre = new Livre();
   await dejaConnectee(page, livre);
   livre.commandes.set('70123456', [{ orderId: 'ord-quote-1', buyerRef: 'REF-SECRETE-1', at: '2026-09-20T10:00:00.000Z' }]);
-  let lectures = 0;
+  let servies = 0;
   const erreurs = await ouvrir(page, livre, '/?/v/aicha-4821', async () => {
     await page.route('**/checkout/order/ord-quote-1', (route) => {
-      lectures += 1;
+      servies += 1;
+      // From her second read on, her parcel is ready: a new time on her screen
+      // says that read's answer landed, and so that the next one is planned.
+      const pret = servies > 1 ? { readyAt: '2026-09-20T10:20:00.000Z' } : {};
       return route.fulfill({
         status: 200, contentType: 'application/json',
-        body: JSON.stringify({ orderId: 'ord-quote-1', state: 'confirmed', amountPaidAtCheckout: 13_000, amountDueAtDelivery: 0, doorLeg: 'none', acceptedAt: '2026-09-20T10:05:00.000Z' }),
+        body: JSON.stringify({ orderId: 'ord-quote-1', state: 'confirmed', amountPaidAtCheckout: 13_000, amountDueAtDelivery: 0, doorLeg: 'none', acceptedAt: '2026-09-20T10:05:00.000Z', ...pret }),
       });
     });
   });
+  const heures = page.locator('[data-role="heure-etape"]');
   await bande(page).click();
   await vers(page, 'commandes');
   await page.locator('[data-action="compte-suivre"]').first().click();
   await expect(page.locator('[data-screen="C7"]')).toBeVisible();
-  await expect.poll(() => lectures, { message: 'the tracking reads her order' }).toBeGreaterThan(0);
   // The read's answer is on her screen (its time of acceptance) before the
   // clock moves: the next read is planned when an answer lands, and a clock
   // moved before that would plan it after the jump, under a loaded machine.
-  await expect(page.locator('[data-role="heure-etape"]')).toBeVisible();
-  await page.clock.runFor(60_000);
-  expect(lectures, 'and keeps reading while she looks at it').toBeGreaterThan(1);
+  await expect(heures).toHaveCount(1);
+  // One step of the clock, to her next read (2 s) and well inside a read's
+  // own 12-second limit: one long jump cut every read it started, and the
+  // watch then stopped by itself before she went back, so a Back that went
+  // on reading could no longer show.
+  await page.clock.runFor(2_500);
+  expect(await lectures(), 'and keeps reading while she looks at it').toBe(2);
+  await expect(heures, 'its answer reaches her screen').toHaveCount(2);
 
   await page.goBack();
   await expect(page.locator('.vt-root[data-etat="ready"]'), 'Back brings her boutique').toBeVisible();
-  const avant = lectures;
   await page.clock.runFor(5 * 60_000);
-  expect(lectures, 'no read once she has left the tracking').toBe(avant);
+  expect(await lectures(), 'no read once she has left the tracking').toBe(2);
   expect(erreurs).toEqual([]);
 });
 
@@ -1206,6 +1227,35 @@ test('« Mon compte » over the product page: focus goes in and stays, Échap cl
   await calque.locator('[data-action="compte-boutique"]').click();
   await expect(calque).toHaveCount(0);
   await expect(bande(page)).toBeFocused();
+  expect(erreurs).toEqual([]);
+});
+
+// R4-SUITE — her place in that layer survives her profile landing: the hub is
+// drawn again when its read answers, and a key she pressed while it was out
+// keeps the control it reached (under load the focus fell out of the layer).
+test('« Mon compte » over the product page: a Tab taken while her profile is still read keeps its place when it lands', async ({ page }) => {
+  const livre = new Livre();
+  await dejaConnectee(page, livre);
+  let lacher: () => void = () => undefined;
+  const lache = new Promise<void>((r) => { lacher = r; });
+  const erreurs = await ouvrir(page, livre, '/?/s/aicha-4821&pid=p1', async () => {
+    await caisse(page);
+    await page.route('**/api/buyer/profile', async (route) => {
+      await lache;
+      await livre.servir(route);
+    });
+  });
+  await expect(page.locator('[data-screen="C1"]')).toBeVisible();
+  const calque = page.locator('[data-role="compte-voile"]');
+  await bande(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(calque.locator('[data-role="compte-chargement"]'), 'her profile is still being read').toBeVisible();
+  await page.keyboard.press('Tab');
+  const retour = calque.locator('[data-action="compte-boutique"]');
+  await expect(retour).toBeFocused();
+  lacher();
+  await expect(bonjour(page)).toHaveText('Bonjour, Awa');
+  await expect(retour, 'her place kept when the hub is drawn again').toBeFocused();
   expect(erreurs).toEqual([]);
 });
 
