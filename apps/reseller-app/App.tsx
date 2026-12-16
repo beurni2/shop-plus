@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { AppState, FlatList, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
+import { AppState, BackHandler, FlatList, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
 // R4 sizes (founder's card 2026-12-15 « Yes, add it »): React Native's own
 // SafeAreaView pads on iOS only. Android draws edge to edge, so the app sat
 // under the status bar and the buttons bar. This one pads on both.
@@ -869,8 +869,20 @@ type FinDeSession = 'session.finie' | 'session.deconnectee';
  *
  * Only the screen she was on carries over, and only when the BOOK ended her
  * session: she logs back in where she was, and that screen reads afresh with
- * the new session. A sign-out she chose starts at the beginning.
+ * the new session — or, when it showed one item held in memory, the screen
+ * that opened it (`pileSansObjet`). A sign-out she chose starts at the beginning.
  */
+/**
+ * R4-SUITE — the screens that show ONE item held in this session's
+ * memory (a product, a sale, a held gain, a link). The next session starts with
+ * none, so she comes back to the screen that opened it, never to an empty one.
+ */
+const ECRANS_A_OBJET: ReadonlySet<Screen> = new Set<Screen>(['fiche', 'mon-produit', 'lien', 'vente', 'gain-retenu']);
+function pileSansObjet(pile: readonly Screen[]): Screen[] {
+  const i = pile.findIndex((e) => ECRANS_A_OBJET.has(e));
+  return i < 0 ? [...pile] : pile.slice(0, Math.max(1, i));
+}
+
 export default function App() {
   const [session, setSession] = useState<{ n: number; fin: FinDeSession | null; pile: Screen[] | null }>({ n: 0, fin: null, pile: null });
   const finirSessionApp = useCallback(
@@ -1053,6 +1065,18 @@ function AppSession({ fin, pile, onFin }: {
     () => new Set(attentes.filter((e) => e.status === 'pending' && e.name === 'listing.remove').map((e) => e.pid)),
     [attentes],
   );
+  // R4-SUITE — the amount a kept add will sign lives in the file on
+  // the phone, not in this session: after a relaunch her waiting card reads it
+  // from there, so the figure she sees, and the one her sheet opens on, is the
+  // one the replay signs — never the default.
+  const margesEnAttente = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const e of attentes) {
+      const v = e.payload['markup'];
+      if (e.status === 'pending' && e.name === 'listing.publish' && typeof v === 'number') m[e.pid] = v;
+    }
+    return m;
+  }, [attentes]);
   const echecsAttente = useMemo(() => attentes.filter((e) => e.status === 'failed'), [attentes]);
   // REVENDEUSE-VRAIE-1 (A-06) — her boutique's changes, kept while the network is away.
   const patchEnAttente = useMemo(() => {
@@ -1118,6 +1142,26 @@ function AppSession({ fin, pile, onFin }: {
     [stack],
   );
   const back = useCallback(() => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)), []);
+  // R4-SUITE — a profile save that answers after she already went
+  // back must not pop her a second time: it leaves only the leaf it came from.
+  const retourDe = useCallback(
+    (ecran: Screen) => setStack((s) => (s.length > 1 && s[s.length - 1] === ecran ? s.slice(0, -1) : s)),
+    [],
+  );
+  // R4-SUITE — Android's Back goes back one step, as « ← Retour »
+  // does, and lets the phone leave only from Accueil (pack §2: Back closes the
+  // current layer before leaving its owner). Registered ONCE, so a screen's own
+  // named Back registered after it (Personnaliser's) is asked first.
+  const pileRetour = useRef(stack);
+  pileRetour.current = stack;
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (pileRetour.current.length <= 1) return false;
+      back();
+      return true;
+    });
+    return () => sub.remove();
+  }, [back]);
   // Waypoint reset, never an edge: each hub state is already reachable
   // from START along declared edges; the tab jumps to that exact state.
   const toHub = useCallback((hub: Screen) => {
@@ -1288,6 +1332,10 @@ function AppSession({ fin, pile, onFin }: {
    * on a failed read — a fault leaves it `undefined` rather than inventing a shop.
    */
   const [liveStorefront, setLiveStorefront] = useState<Storefront | null | undefined>(undefined);
+  // R4-SUITE — the last read of her shop failed (offline, refused,
+  // down): said on Boutique with « Réessayer », never shown as an empty shop.
+  const [boutiqueNonLue, setBoutiqueNonLue] = useState(false);
+  const [relectureBoutique, setRelectureBoutique] = useState(0);
   /**
    * EN-LIGNE-1 (verifier m2) — is her shop online, from the FRESHEST read this
    * app holds: her shop as last read (re-read on entering Ma Vitrine and
@@ -1346,7 +1394,9 @@ function AppSession({ fin, pile, onFin }: {
     if (liveStorefront !== undefined && !surPersonnaliser && !surVitrine) return;
     let live = true;
     void service.getById(identity.storefrontId).then((res) => {
-      if (!live || !res.ok) return; // a fault leaves it UNASKED, never a fabricated shop
+      if (!live) return;
+      setBoutiqueNonLue(!res.ok);
+      if (!res.ok) return; // a fault leaves it UNASKED, never a fabricated shop
       // `null` (no shop yet) still lands directly — there is no clock to compare.
       if (res.value === undefined) {
         setLiveStorefront(null);
@@ -1384,7 +1434,7 @@ function AppSession({ fin, pile, onFin }: {
     // the Ma Vitrine grid now RENDERS this value, so opening the screen must be
     // able to correct a read that failed at launch. Without it a launch-time
     // fault would show her an empty shop with no way back for the session.
-  }, [service, identity, surPersonnaliser, surVitrine]);
+  }, [service, identity, surPersonnaliser, surVitrine, relectureBoutique]);
 
   /**
    * PERSONNALISER-REAL-1 — THE SAVE. Optimistic on her screen, then persisted;
@@ -1932,7 +1982,7 @@ function AppSession({ fin, pile, onFin }: {
     if (signe !== undefined) {
       return { ...marginBreakdown(basePrice, signe.commission ?? commission, signe.marge), client: signe.prix };
     }
-    return marginBreakdown(basePrice, commission, markups[id] ?? defaultMarkup(cap));
+    return marginBreakdown(basePrice, commission, margesEnAttente[id] ?? markups[id] ?? defaultMarkup(cap));
   }
   const viewOfOffer = (o: Offer) => marginOf(o.productVersionId, o.basePrice, o.resellerCommission);
   /**
@@ -2432,6 +2482,11 @@ function AppSession({ fin, pile, onFin }: {
   const tuilesMesurees = useRef(new Map<string, { y: number; h: number }>());
   const grilleY = useRef(0);
   const fenetreOpp = useRef({ y: 0, h: 0 });
+  // R4-SUITE — the grid unmounts when a product opens over it; it
+  // comes back where she left it. Read once per visit (a fresh object on every
+  // render would pull the list back to its last scroll event).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const departOpp = useMemo(() => ({ x: 0, y: fenetreOpp.current.y }), [surOpportunites]);
   const offresAfficheesRef = useRef(offresAffichees);
   offresAfficheesRef.current = offresAffichees;
   const recalculerClipActif = useCallback(() => {
@@ -2592,7 +2647,7 @@ function AppSession({ fin, pile, onFin }: {
     await accessCodeStore.write('');
     await compteStore.clear();
     // The app starts again: the entrance opens on the connexion form, saying why.
-    onFin(raisonKey, raisonKey === 'session.finie' ? pileActuelle.current : null);
+    onFin(raisonKey, raisonKey === 'session.finie' ? pileSansObjet(pileActuelle.current) : null);
   };
   /** A 401 on her money feed is a REASON TO ASK, never the verdict: the
    *  session read is the door that says whether her session has ended. */
@@ -3394,7 +3449,10 @@ function AppSession({ fin, pile, onFin }: {
       <AppHeader
         title={headerTitle}
         backLabel={`← ${t('nav.retour')}`}
-        onBack={stack.length > 1 ? back : undefined}
+        // R4-SUITE — Personnaliser carries its own named Back, which
+        // waits while a save is answered; a second back here closed the whole
+        // editor mid-save and lost what she had typed.
+        onBack={stack.length > 1 && screen !== 'personnaliser' ? back : undefined}
       />
 
       {/**
@@ -3579,6 +3637,11 @@ function AppSession({ fin, pile, onFin }: {
                       <Text style={styles.ledgerCardSub}>{t(accueil.gains.texteKey)}</Text>
                     </>
                   )}
+                  {accueil.gains.kind === 'chiffres' && accueil.gainsNotes !== undefined
+                    ? accueil.gainsNotes.map((n) => (
+                        <Text key={n.key} style={styles.ledgerCardSub}>{n.params === undefined ? t(n.key) : tf(n.key, n.params)}</Text>
+                      ))
+                    : null}
                   {luAccueil !== null && ventesReelles.actualisation !== 'echec' ? (
                     <Text style={styles.profilAide}>
                       {luAccueil.jour === null
@@ -3655,6 +3718,7 @@ function AppSession({ fin, pile, onFin }: {
             onLayout={(e) => { fenetreOpp.current = { ...fenetreOpp.current, h: e.nativeEvent.layout.height }; recalculerClipActif(); }}
             onScroll={(e) => { fenetreOpp.current = { ...fenetreOpp.current, y: e.nativeEvent.contentOffset.y }; recalculerClipActif(); }}
             scrollEventThrottle={100}
+            contentOffset={departOpp}
           >
             {/* Frame L113–114 — the big screen title (Bricolage 800/28) lands
                 in-content; the net-first selling subtitle sits under it. */}
@@ -4239,6 +4303,12 @@ function AppSession({ fin, pile, onFin }: {
                   </>
                 )}
                 <Text style={styles.vitrineSection}>{t('vitrine.mes_produits')}</Text>
+                {liveStorefront === undefined && boutiqueNonLue ? (
+                  <Card style={styles.accueilCarte}>
+                    <Text style={styles.message}>{t('vitrine.boutique_non_lue')}</Text>
+                    <GhostButton label={t('opportunites.relire')} onPress={() => setRelectureBoutique((n) => n + 1)} />
+                  </Card>
+                ) : null}
                 {/* R22 — a product the supply could not be asked about is
                     counted, said, and asked again on her press. Only once a
                     read has answered: while the first one is on its way
@@ -4264,7 +4334,11 @@ function AppSession({ fin, pile, onFin }: {
               </View>
             }
             ListEmptyComponent={
-              produitsVitrine.length === 0 ? (
+              produitsVitrine.length === 0 && liveStorefront === undefined && service !== null && identity !== null && identity !== undefined ? (
+                // R4-SUITE — not read is not empty: no « Aucun
+                // produit ajouté » before her shop has answered.
+                boutiqueNonLue ? undefined : <Text style={styles.noteLine}>{t('indispo.lecture_encours')}</Text>
+              ) : produitsVitrine.length === 0 ? (
                 <EmptyState
                   glyph={<IconVitrine size={dimension.iconSizePx.emptyState} color={sharedColour.sub} />}
                   title={t('vitrine.aucun_produit')}
@@ -4532,7 +4606,9 @@ function AppSession({ fin, pile, onFin }: {
                 <FeuilleProduits
                   ouverte={choixProduit}
                   produits={produitsAPartager}
-                  enLecture={nonLusVitrine > 0}
+                  enLecture={offresEnLecture || feed === undefined}
+                  nonLus={nonLusVitrine}
+                  onRelire={relireOffres}
                   onChoisir={(pid) => { setChoixProduit(false); partagerDepuisCarte(pid); }}
                   onAjouter={() => { setChoixProduit(false); toHub('opportunites'); }}
                   onRetour={() => setChoixProduit(false)}
@@ -5031,7 +5107,7 @@ function AppSession({ fin, pile, onFin }: {
           />
         )}
         {screen === 'profil-infos' && (
-          <EcranProfilInfos compte={compte} profil={profil} onRecharger={rechargerProfil} onSauver={sauverProfil} onRetour={back} />
+          <EcranProfilInfos compte={compte} profil={profil} onRecharger={rechargerProfil} onSauver={sauverProfil} onRetour={() => retourDe('profil-infos')} />
         )}
         {screen === 'profil-rayons' && (
           <EcranProfilRayons
@@ -5040,11 +5116,11 @@ function AppSession({ fin, pile, onFin }: {
             rayons={categoriesPresentes(offers)}
             onRecharger={rechargerProfil}
             onSauver={sauverProfil}
-            onRetour={back}
+            onRetour={() => retourDe('profil-rayons')}
           />
         )}
         {screen === 'profil-mdp' && (
-          <EcranProfilMdp compte={compte} profil={profil} onRecharger={rechargerProfil} onSauver={sauverProfil} onRetour={back} />
+          <EcranProfilMdp compte={compte} profil={profil} onRecharger={rechargerProfil} onSauver={sauverProfil} onRetour={() => retourDe('profil-mdp')} />
         )}
         {/* REDESIGN-R4 R59 — her outbox: hers only (the file shows its titulaire's entries). */}
         {screen === 'profil-envois' && (
@@ -5232,21 +5308,6 @@ const styles = StyleSheet.create({
   scrollList: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl, gap: spacing.sm },
   // In-scroll header/footer wrappers (list screens) — spacing lives with the content.
   scrollHead: { gap: spacing.md, paddingBottom: spacing.sm },
-  listFooter: { gap: spacing.md, paddingTop: spacing.sm },
-  statGrid: { flexDirection: 'row', gap: spacing.md },
-  statCard: { flex: 1 },
-  statValue: {
-    color: sharedColour.ink,
-    fontFamily: DISPLAY_FAMILY,
-    fontSize: t2.scale.screen.size,
-    fontWeight: w(t2.scale.screen.wght),
-    fontVariant: ['tabular-nums'],
-  },
-  // selection frame — the corner-tick overlay sits over the row (no layout shift)
-  selectFrame: { position: 'relative' },
-  // « Ma vitrine » two-up duotone grid
-  gridRow: { gap: spacing.md },
-  gridTile: { flex: 1 },
   // RESELLER-PHOTOS-1 — the photograph fills its art container; every container
   // already clips (overflow hidden) and carries the token radius.
   artPhoto: { width: '100%', height: '100%' },
@@ -5295,14 +5356,6 @@ const styles = StyleSheet.create({
   ficheEncart: { backgroundColor: sharedColour.warnBg, borderRadius: rmax(radius.buttonSecondary), padding: spacing.md },
   ficheEncartTexte: { color: sharedColour.warnFg, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.body.size), fontWeight: w(t2.scale.row.wght) },
   ficheIssueTete: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  tileName: { color: sharedColour.ink, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.row.size), fontWeight: w(t2.scale.row.wght) },
-  tilePrice: {
-    color: shopColour.deep,
-    fontFamily: DISPLAY_FAMILY,
-    fontSize: t2.scale.cardMoney.size,
-    fontWeight: w(t2.scale.cardMoney.wght),
-    fontVariant: ['tabular-nums'],
-  },
   // ── ACCUEIL frame (planche L54–110) — sizes snap to the v2 type scale (token fidelity). ──
   pressed: { opacity: interaction.pressedOpacity, transform: [{ scale: interaction.pressScale }] },
   monogram: {
@@ -5372,7 +5425,6 @@ const styles = StyleSheet.create({
   departNoteTexte: { color: shopColour.deep, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.body.size) },
   departAnneau: { width: dimension.iconSizePx.listRow, height: dimension.iconSizePx.listRow, borderRadius: radius.pill, borderWidth: interaction.hairline.strong, borderColor: sharedColour.hairlineInput },
   departRangTitre: { color: sharedColour.ink, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.row.size) },
-  rayonsAide: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size) },
   chipRangee: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   lienRangee: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, minHeight: touch.minTargetPx },
   lienTexte: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size) },
@@ -5414,10 +5466,8 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   artTileStripe: { position: 'absolute', bottom: 0, left: 0, right: 0, height: interaction.hairline.strong, backgroundColor: shopColour.gold },
-  artTileGlyph: { color: shopColour.deep, fontFamily: DISPLAY_FAMILY, fontSize: rmax(t2.scale.view.size), fontWeight: w(t2.scale.view.wght) },
   homeSaleBody: { flex: 1, minWidth: 0, gap: spacing.xs },
   homeSaleTitle: { color: sharedColour.ink, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.row.size), fontWeight: w(t2.scale.row.wght) },
-  homeSaleSub: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size) },
   // ── OPPORTUNITÉS frame (planche L110–138) ──
   // Shared in-content screen heading (Bricolage 800/28) — the display type lands.
   screenTitle: { color: sharedColour.ink, fontFamily: DISPLAY_FAMILY, fontSize: t2.scale.screen.size, fontWeight: w(t2.scale.screen.wght) },
@@ -5557,11 +5607,6 @@ const styles = StyleSheet.create({
   oppSourcePill: { alignSelf: 'flex-start', borderRadius: radius.pill, backgroundColor: shopColour.soft, paddingVertical: spacing.xs, paddingHorizontal: spacing.sm, marginTop: spacing.xs },
   oppSourcePillText: { color: shopColour.deep, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.pill.size), fontWeight: w(t2.scale.pill.wght) },
   oppNet: { color: shopColour.deep, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.row.size), fontWeight: w(t2.scale.row.wght), fontVariant: ['tabular-nums'] },
-  oppPrice: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size), fontVariant: ['tabular-nums'] },
-  // « Ma sélection » chosen-row accent (mirrors the kit rowSelected border).
-  rowChosen: { borderColor: shopColour.primary, borderWidth: interaction.hairline.strong },
-  // « Les problèmes d'abord » (frame L281) — the danger border on a problem row.
-  rowProbleme: { borderColor: sharedColour.dangerBorder, borderWidth: interaction.hairline.strong },
   // ── PARTAGER frame (planche L193–236) — the hero share-card ──
   // PARTAGER art heights per format (planche §4 L74): card 150 · story 250 · affiche 190.
   shareHero: {
@@ -5586,14 +5631,11 @@ const styles = StyleSheet.create({
     paddingTop: spacing.xs,
     fontVariant: ['tabular-nums'],
   },
-  // S7 — ventes list + detail.
-  venteRowGroup: { gap: spacing.xs },
   /* SP6.1 — the ladder. A dormant rung is QUIETER, never hidden: same card,
      same geometry, lower contrast, so the road ahead is visible without
      competing with the money she actually has. */
   gainsPalierSommeil: { opacity: 0.55 },
   gainsMontant: { color: shopColour.deep, fontFamily: DISPLAY_FAMILY, fontSize: t2.scale.cardMoney.size, fontWeight: w(t2.scale.cardMoney.wght), fontVariant: ['tabular-nums' as const] },
-  gainsSommeilMontant: { color: sharedColour.sub, fontFamily: DISPLAY_FAMILY, fontSize: rmax(t2.scale.view.size), fontWeight: w(t2.scale.view.wght) },
   gainsCompte: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size) },
   problemeEncart: { gap: spacing.sm },
   message: {
@@ -5611,26 +5653,6 @@ const styles = StyleSheet.create({
     fontFamily: DISPLAY_FAMILY,
     fontSize: rmax(t2.scale.view.size),
     fontWeight: w(t2.scale.view.wght),
-  },
-  moneyBlock: { gap: spacing.xs },
-  moneyLine: {
-    color: sharedColour.sub,
-    fontFamily: TEXT_FAMILY,
-    fontSize: rmax(t2.scale.body.size),
-    fontVariant: ['tabular-nums'],
-  },
-  moneyRule: {
-    borderBottomWidth: spacing.xs / 4,
-    borderBottomColor: sharedColour.hairlineStrong,
-    borderStyle: 'dashed',
-    marginTop: spacing.xs,
-  },
-  moneyNetLine: {
-    color: shopColour.deep,
-    fontFamily: DISPLAY_FAMILY,
-    fontSize: t2.scale.cardMoney.size,
-    fontWeight: w(t2.scale.cardMoney.wght),
-    fontVariant: ['tabular-nums'],
   },
   linkBox: {
     backgroundColor: sharedColour.dim,
@@ -5707,23 +5729,11 @@ const styles = StyleSheet.create({
   ficheHeroGlyph: { color: shopColour.deep, fontFamily: DISPLAY_FAMILY, fontSize: rmax(t2.scale.heroMoney.size), fontWeight: w(t2.scale.heroMoney.wght) },
   ficheTitle: { color: sharedColour.ink, fontFamily: DISPLAY_FAMILY, fontSize: t2.scale.cardMoney.size, fontWeight: w(t2.scale.screen.wght) },
   ficheIdentity: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size) },
-  margeCard: { gap: spacing.xs },
   // R4 sizes — wraps: in a half-width tile on a 320 px phone, « PRIX DE BASE »
   // and a seven-figure price do not fit on one line, and the price was cut by
   // the card's edge. The price drops under its label instead.
   margeHeadRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs },
   margeAmount: { color: shopColour.deep, fontFamily: DISPLAY_FAMILY, fontSize: rmax(t2.scale.view.size), fontWeight: w(t2.scale.cardMoney.wght), fontVariant: ['tabular-nums'] },
-  margeDivider: { height: interaction.hairline.medium, backgroundColor: sharedColour.hairlineStrong, marginVertical: spacing.xs },
-  margeLine: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  margeLineLabel: { color: sharedColour.ink, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size) },
-  margeLineVal: { color: sharedColour.ink, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.body.size), fontWeight: w(t2.scale.row.wght), fontVariant: ['tabular-nums'] },
-  margeLineMuted: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size) },
-  margeLineMutedVal: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size), fontVariant: ['tabular-nums'] },
-  margeNetRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingTop: spacing.xs },
-  margeNetLabel: { color: sharedColour.ink, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.row.size), fontWeight: w(t2.scale.row.wght) },
-  margeNetVal: { color: shopColour.deep, fontFamily: DISPLAY_FAMILY, fontSize: t2.scale.cardMoney.size, fontWeight: w(t2.scale.cardMoney.wght), fontVariant: ['tabular-nums'] },
-  margeClientLabel: { color: sharedColour.ink, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size) },
-  margeClientVal: { color: sharedColour.ink, fontFamily: DISPLAY_FAMILY, fontSize: rmax(t2.scale.view.size), fontWeight: w(t2.scale.cardMoney.wght), fontVariant: ['tabular-nums'] },
   ficheChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   // ── MA VITRINE frame (planche L239–267) — header row + toggle + tile net ──
   /**
@@ -5770,21 +5780,7 @@ const styles = StyleSheet.create({
     fontSize: rmax(t2.scale.pill.size),
     fontWeight: '600',
   },
-  vitrineIconBtn: {
-    width: touch.minTargetPx,
-    height: touch.minTargetPx,
-    borderRadius: radius.pill,
-    borderWidth: interaction.hairline.thin,
-    borderColor: sharedColour.hairlineStrong,
-    backgroundColor: sharedColour.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  tilePriceRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.xs },
-  tileNet: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: t2.scale.pill.size, fontVariant: ['tabular-nums'], flexShrink: 0 },
   // ── PARTAGER frame (planche L193–236) — select-to-feature + share channels ──
-  partagerHead: { gap: spacing.xs },
   netCarte: {
     color: shopColour.deep,
     fontFamily: TEXT_FAMILY_BOLD,
@@ -5793,23 +5789,6 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     textAlign: 'center',
   },
-  // ── VITRINE PUBLIQUE frame (planche L714–740) — the cliente's read-only view ──
-  pubHead: { gap: spacing.md, paddingBottom: spacing.sm },
-  pubPillRow: { flexDirection: 'row', justifyContent: 'flex-end' },
-  pubIdentity: { alignItems: 'center', gap: spacing.xs },
-  pubMonogram: {
-    width: touch.minTargetPx + spacing.sm,
-    height: touch.minTargetPx + spacing.sm,
-    borderRadius: radius.pill,
-    backgroundColor: shopColour.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pubMonogramText: { color: shopColour.onPrimary, fontFamily: DISPLAY_FAMILY, fontSize: t2.scale.cardMoney.size, fontWeight: w(t2.scale.cardMoney.wght) },
-  pubShopName: { color: sharedColour.ink, fontFamily: DISPLAY_FAMILY, fontSize: t2.scale.cardMoney.size, fontWeight: w(t2.scale.screen.wght) },
-  pubZone: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size), textAlign: 'center' },
-  inkBanner: { backgroundColor: sharedColour.ink, borderRadius: radius.tile, padding: spacing.lg, marginTop: spacing.md },
-  inkBannerText: { color: sharedColour.paper, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size) },
   // ── the toast + the build stamp ──
   toast: {
     position: 'absolute',
@@ -5837,7 +5816,6 @@ const styles = StyleSheet.create({
   // ── REDESIGN-R4 R21/R22 — « Mes produits » under her shop's acts ──
   vitrineSection: { color: sharedColour.ink, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.row.size), fontWeight: w(t2.scale.row.wght), marginTop: spacing.md },
   vitrineFiltreVide: { gap: spacing.xs, paddingVertical: spacing.md },
-  gainsPayeLine: { marginTop: spacing.sm, color: shopColour.onPrimary, fontFamily: TEXT_FAMILY, fontSize: rmax(t2.scale.body.size), fontVariant: ['tabular-nums'] },
   campagneLigne: { marginTop: spacing.sm, color: shopColour.deep, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.body.size) },
   vitrineVoiceBtn: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md,

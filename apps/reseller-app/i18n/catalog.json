@@ -5010,6 +5010,12 @@
   "screenClass": "status"
  },
  {
+  "key": "vitrine.boutique_non_lue",
+  "fr": "Votre boutique n’a pas pu être lue. Vérifiez le réseau, puis réessayez.",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
   "key": "vitrine.produit_sans_nom",
   "fr": "Un de vos produits",
   "register": "neutral",

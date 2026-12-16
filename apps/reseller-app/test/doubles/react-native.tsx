@@ -378,6 +378,36 @@ export const AppState = {
 };
 
 /**
+ * BackHandler is ANDROID'S BACK BUTTON — a native boundary that RECORDS its
+ * listeners so a walk can press the phone's Back by hand
+ * (`BackHandler.simuler()`). It calls them newest first and stops at the first
+ * that answers `true`, as React Native does; when none does, the OS would
+ * leave the app, which this double records as `quitte`. BOUND: an open
+ * `<Modal>` takes Back before any listener on a real phone (its
+ * `onRequestClose`); this double does not simulate that, and no walk claims it.
+ */
+export const BackHandler = {
+  listeners: [] as (() => boolean | null | undefined)[],
+  quitte: false,
+  addEventListener: (_type: string, fn: () => boolean | null | undefined): { remove: () => void } => {
+    BackHandler.listeners.push(fn);
+    return {
+      remove: () => {
+        BackHandler.listeners = BackHandler.listeners.filter((l) => l !== fn);
+      },
+    };
+  },
+  exitApp: (): void => {
+    BackHandler.quitte = true;
+  },
+  simuler: (): boolean => {
+    for (const l of BackHandler.listeners.slice().reverse()) if (l() === true) return true;
+    BackHandler.quitte = true;
+    return false;
+  },
+};
+
+/**
  * Share is a NATIVE BOUNDARY and it RECORDS, like Linking: « Partager » is a
  * primary act on this app's cards, and a walk that pressed it must be able to
  * ask WHAT would have been shared rather than trust that something was.

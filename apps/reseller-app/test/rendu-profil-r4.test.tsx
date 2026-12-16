@@ -35,6 +35,8 @@ function livre() {
     tenir: null as null | Promise<void>,
     /** While set, the session read waits here until released. */
     tenirSession: null as null | Promise<void>,
+    /** While set, a profile SAVE (a non-empty patch) waits here until released. */
+    tenirProfil: null as null | Promise<void>,
   };
   const shop = {
     id: 'sf-7777', resellerId: 'rs-7777', slug: 'chezawa-7777', discoverable: true, curatedItems: ['pv-bazin'], name: 'Chez Awa', zone: 'Ouagadougou',
@@ -59,6 +61,7 @@ function livre() {
     if (path === '/reseller/session' && etat.tenirSession !== null) await etat.tenirSession;
     if (path === '/reseller/session') return qui === null ? json(401, { ok: false }) : json(200, { ok: true, ...qui });
     if (path === '/reseller/profile') {
+      if (etat.tenirProfil !== null && body !== null && Object.keys(body).length > 0) await etat.tenirProfil;
       if (etat.profilMort) return json(503, { ok: false, reason: 'accounts_unavailable' });
       return qui === null ? json(401, { ok: false }) : json(200, { ok: true, ...qui, email: 'awa@example.bf', phone: '70 11 22 33' });
     }
@@ -482,6 +485,34 @@ describe('R56-R58 — « Annuler » on each form, and the new password typed twi
     const ecrites = m.appels.filter((c) => c.path === '/reseller/profile' && c.body !== null && Object.keys(c.body).length > 0);
     expect(m.appels.some((c) => c.path === '/reseller/profile'), 'control: the hub did read the book').toBe(true);
     expect(ecrites, 'nothing was saved').toHaveLength(0);
+    s.unmount();
+  });
+});
+
+describe('R4-SUITE — a save that answers after she left the leaf does not move her again', () => {
+  it('« Retour » during a held save lands on the hub; the late « enregistré » leaves her on the hub, not on Accueil', async () => {
+    const m = livre();
+    await awa([]);
+    const s = await mountApp();
+    await passer(s);
+    await s.press('Profil');
+    await passer(s);
+    await s.press('Mes informations');
+    await passer(s);
+    let lacher: () => void = () => {};
+    m.etat.tenirProfil = new Promise<void>((r) => { lacher = r; });
+    await s.type('Awa la nouvelle', 'Votre nom');
+    await s.press('Enregistrer');
+    await passer(s, 4);
+    expect(m.appels.some((c) => c.path === '/reseller/profile' && c.body?.['name'] === 'Awa la nouvelle'), 'control: the save left').toBe(true);
+    await s.press('Retour');
+    await passer(s);
+    expect(s.shows('Mon profil'), 'her Back took her to the hub').toBe(true);
+    m.etat.tenirProfil = null;
+    lacher();
+    await passer(s);
+    expect(s.shows('Mon profil'), JSON.stringify(s.texts())).toBe(true);
+    expect(s.canPress('Mes informations'), 'still on the hub, its doors open').toBe(true);
     s.unmount();
   });
 });

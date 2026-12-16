@@ -459,7 +459,8 @@ describe('PERSONNALISER-REAL-1 — the demo seed can never be saved over her sho
     // also be able to correct a launch-time fault — otherwise a bad first read
     // shows her an empty shop for the session, which is the same defect one
     // screen over. Both triggers are pinned; dropping either goes red.
-    expect(app).toMatch(/\[service, identity, surPersonnaliser, surVitrine\]/);
+    // PIN EVOLVED (R4-SUITE): her « Réessayer » on Boutique is a third trigger.
+    expect(app).toMatch(/\[service, identity, surPersonnaliser, surVitrine, relectureBoutique\]/);
     // …and the two names really ARE those screens — a pin on the names alone
     // would go green if one were quietly rebound to another screen.
     expect(app).toMatch(/const surPersonnaliser = screen === 'personnaliser';/);

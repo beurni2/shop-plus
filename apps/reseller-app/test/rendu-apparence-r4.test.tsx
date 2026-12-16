@@ -301,8 +301,8 @@ describe('R32/R33 — the header designs and their preview', () => {
     expect(m.stocke.sf.headerStyle, 'nothing reached the service').toBe('classique');
     expect(porte.envois).toEqual([{ headerStyle: 'royale' }]);
     // Back on the hub, the « Apparence » row waits too.
-    const n = screen.tree.root.findAll((x) => x.props?.['accessibilityLabel'] === 'Retour' && typeof x.props['onPress'] === 'function').length;
-    await screen.press('Retour', n - 1);
+    // PIN EVOLVED (R4-SUITE): the App's « ← Retour » chip is gone from Personnaliser; the editor's own « Retour » is the one control left.
+    await screen.press('Retour');
     await laisser(screen);
     const lu = screen.texts();
     expect(lu.filter((x) => x === 'En attente d’envoi'), `rows: ${JSON.stringify(lu)}`).toHaveLength(1);

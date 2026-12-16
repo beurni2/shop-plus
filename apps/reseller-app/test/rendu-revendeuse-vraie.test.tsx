@@ -98,8 +98,8 @@ async function laisser(screen: Awaited<ReturnType<typeof mountApp>>, n = 8): Pro
 /** Back out of Personnaliser's screens: the last « Retour » drawn is the top one. */
 async function fermerK(screen: Awaited<ReturnType<typeof mountApp>>, fois: number): Promise<void> {
   for (let k = 0; k < fois; k += 1) {
-    const n = screen.tree.root.findAll((x) => x.props?.['accessibilityLabel'] === 'Retour' && typeof x.props['onPress'] === 'function').length;
-    await screen.press('Retour', n - 1);
+    // PIN EVOLVED (R4-SUITE): the App's « ← Retour » chip is gone from Personnaliser; the editor's own « Retour » is the one control left.
+    await screen.press('Retour');
     await laisser(screen);
   }
 }
@@ -219,8 +219,8 @@ describe('A-03 — « Enregistré » only once the service has it', () => {
     expect(screen.shows('Votre boutique doit garder un nom.'), 'the service\'s refusal is said').toBe(true);
     const champ = screen.tree.root.findAllByType('TextInput' as never).find((i) => String(i.props['accessibilityLabel'] ?? '').includes('PHRASE D’ACCUEIL'));
     expect(champ?.props['value'], 'what she typed is not lost').toBe('Nouvelle phrase');
-    // Two « Retour »: Ma Vitrine's under the sheet, and K2's own — the last drawn.
-    await screen.press('Retour', 1);
+    // PIN EVOLVED (R4-SUITE): the App's « ← Retour » chip is gone from Personnaliser; the editor's own « Retour » is the one control left.
+    await screen.press('Retour');
     await screen.settle();
     expect(screen.tree.root.findAllByType('TextInput' as never).some((i) => String(i.props['accessibilityLabel'] ?? '').includes('PHRASE D’ACCUEIL')), 'back on Personnaliser').toBe(false);
     expect(screen.shows('Identité'), 'Personnaliser lists Identité').toBe(true);

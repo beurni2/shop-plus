@@ -132,7 +132,11 @@ describe('WO-FP-SHOP states-law — every existing rendered state survives the r
     expect(app).toMatch(/setMarkups\(\(prev\) =>/);
     // the empty vitrine surface is honest too — an EmptyState when her shop
     // holds nothing, never a blank screen.
-    expect(app).toMatch(/ListEmptyComponent=\{\s+produitsVitrine\.length === 0 \? \(/);
+    // PIN EVOLVED (R4-SUITE): a shop not read yet is not an empty
+    // shop — the EmptyState waits for her shop's answer (read failed: the
+    // « Réessayer » card says so; walked in rendu-r4-suite-revendeuse).
+    expect(app).toMatch(/ListEmptyComponent=\{\s+produitsVitrine\.length === 0 && liveStorefront === undefined[^?]*\? \(/);
+    expect(app).toMatch(/\) : produitsVitrine\.length === 0 \? \(\s+<EmptyState/);
   });
 
   // The S7 detail timeline pin (done · now · later) stood here. VENTE-DETAIL-RETIRÉ
