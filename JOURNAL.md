@@ -1,6 +1,16 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-17 · R4-SUITE-3 — main's run after R4-SUITE-2: the code walk tapped while her arrival landed · Shop+ redesign thread · PR (opened after this entry), NOT merged, NOT deployed
+
+**Why.** Main's `ci` on `2ec2f9f` (R4-SUITE-2 merged) and the night's scheduled run on `7952fa3` both went red on the same walk: « CODE-VISIBLE · depuis le suivi, le code reste à portée » — the tap on « Voir mon code » landed, and her code screen never came (2 minutes). Not reproduced here under load (12 of 12, 30 of 30); proven by its mechanism instead. Nothing was re-run.
+
+**Cause (the walk).** The walk taps « Voir mon code » before the rider's arrival on purpose, and let the arrival come by a count of reads (from the fifth). On the runner that read landed during the tap. The test driver checks only that her finger goes down on the button. The arrival then puts « Vérifier mon produit » on top and moves « Voir mon code » 41 px down before the finger comes up, so the tap lands on neither button and does nothing. Shown here step by step: finger down on « Voir mon code », the arrival read lands, finger up, and she stays on the tracking with no code screen. **Now** the walk holds the arrival itself: none until she has opened her code, then it lands, and her code appears under her eyes as before. 12 of 12 under four parallel runs; the whole checkout walk file green (see evidence).
+
+**Open (product, small).** On a real phone the same can happen: if the arrival lands in the instant of her tap on « Voir mon code », the button moves and that one tap does nothing; she taps again. Nothing wrong opens. Keeping the buttons still when the arrival lands is a design change, not made here.
+
+**Evidence.** The walk 12 of 12 under four parallel runs; the whole checkout walk file 73 of 73 (runner fonts, four parallel runs); the mechanism shown step by step on the real build. Test only: no app file, string, amount, rule or shape changed.
+
 ## 2026-12-16 · R4-SUITE-2 — main's own run of the second pass: a tracking walk that counted reads late, and her keyboard place when « Mon compte » finishes reading · Shop+ redesign thread · PR (opened after this entry), NOT merged, NOT deployed
 
 **Why.** The second pass (entry below) merged as PR 58 at 21:41 UTC (main `7952fa3`). Main's `ci` went red on one walk, under the runner's load: « the tracking « Mes commandes » opened stops reading the order once Back brings her boutique again » — « and keeps reading while she looks at it », 1 read seen where 2 were needed. Reproduced here 11 of 24 under four parallel runs. Nothing was re-run (his 2026-12-02 card: fix a flaky test at its cause).

@@ -2585,19 +2585,18 @@ test('REPRISE · un rechargement pendant le paiement re-demande la vérité au s
 test('CODE-VISIBLE · depuis le suivi, le code reste à portée', async ({ page }) => {
   test.setTimeout(120_000);
   // THE ARRIVAL FACT LAGS — the rider is at her door, « Je suis arrivé » has
-  // not landed yet. Reads 1–4 carry no arrivedAt; from read 5 it exists. The
-  // remise route stays arrival-gated throughout (the service's own bound).
-  const wire = await scriptService(page, {
-    orderStates: ['confirmed'],
-    marques: [
-      {},
-      { acceptedAt: MARQUES_ARRIVEE.acceptedAt },
-      { acceptedAt: MARQUES_ARRIVEE.acceptedAt, readyAt: MARQUES_ARRIVEE.readyAt, departedAt: MARQUES_ARRIVEE.departedAt },
-      { acceptedAt: MARQUES_ARRIVEE.acceptedAt, readyAt: MARQUES_ARRIVEE.readyAt, departedAt: MARQUES_ARRIVEE.departedAt },
-      MARQUES_ARRIVEE,
-    ],
-    codeRemise: '654321',
-  });
+  // not landed yet. The reads carry no arrivedAt until she has opened her
+  // code; only then does it exist. The remise route stays arrival-gated
+  // throughout (the service's own bound). Held by the walk, not by a count of
+  // reads: under load the arrival landed between her finger going down and
+  // coming up on « Voir mon code », the button moved under it, and the tap
+  // did nothing.
+  const marques: Array<Record<string, unknown>> = [
+    {},
+    { acceptedAt: MARQUES_ARRIVEE.acceptedAt },
+    { acceptedAt: MARQUES_ARRIVEE.acceptedAt, readyAt: MARQUES_ARRIVEE.readyAt, departedAt: MARQUES_ARRIVEE.departedAt },
+  ];
+  const wire = await scriptService(page, { orderStates: ['confirmed'], marques, codeRemise: '654321' });
   await askForPrice(page);
   await toPayer(page, 'A');
   await page.locator('[data-action="payer"]').click();
@@ -2621,6 +2620,7 @@ test('CODE-VISIBLE · depuis le suivi, le code reste à portée', async ({ page 
   await expect(page.locator('[data-role="code-cache"]')).toBeVisible();
   // The watch is STILL RUNNING on the code screen: the arrival fact lands,
   // the code is fetched from the remise route, and it appears under her eyes.
+  marques.push(MARQUES_ARRIVEE);
   await page.locator('[data-role="code-revele"]').waitFor({ timeout: 45_000 });
   expect((await stage(page)).replace(/\s+/g, ' ')).toContain('654 321');
 
