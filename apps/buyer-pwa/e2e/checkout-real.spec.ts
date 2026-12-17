@@ -2609,6 +2609,13 @@ test('CODE-VISIBLE · depuis le suivi, le code reste à portée', async ({ page 
   // exact moment the rider is standing in front of her.
   const voir = page.locator('[data-action="voir-code"]');
   await voir.waitFor({ timeout: 4_000 });
+  // She taps a screen that has settled: the first tracking reads write the
+  // « Dernière actualisation » line and the steps' times above her buttons,
+  // and on a slower machine that moved « Voir mon code » 58 px while the
+  // driver's finger was down — it lifted on « Actualiser le suivi », and C9
+  // never came. The three marks before the arrival are all on screen first.
+  await expect(page.locator('[data-role="heure-etape"]')).toHaveCount(3, { timeout: 15_000 });
+  await page.locator('[data-role="derniere-lecture"]').waitFor();
   // …and the arrival fact has genuinely NOT landed at this moment.
   expect(await page.locator('.cl-tl-t-now').innerText()).not.toBe('À votre porte');
 
