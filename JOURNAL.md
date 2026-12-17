@@ -1,6 +1,16 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-17 · R4-SUITE-4 — main's run after R4-SUITE-3: the code walk still tapped a screen that was moving · Shop+ redesign thread · PR (opened after this entry), NOT merged, NOT deployed
+
+**Why.** Main's `ci` on `bfe6d5d` (R4-SUITE-3 merged) went red on the same walk: « CODE-VISIBLE · depuis le suivi, le code reste à portée », the tap on « Voir mon code » landed and her code screen never came. R4-SUITE-3 removed one real cause (the arrival landing mid-tap) but not the main one. Nothing was re-run.
+
+**Cause (the walk).** The walk taps as soon as « Voir mon code » shows on the tracking, which is before the tracking's first read has answered. That first answer writes the « Dernière actualisation » line and the first step's time above her buttons: « Voir mon code » moves 58 px down. On the slower runner the answer landed while the driver's finger was down; it came up on « Actualiser le suivi », so the tap asked for a read instead of opening her code. Shown here step by step (finger down on « Voir mon code », first read answers, finger up: the click goes to « Actualiser le suivi »), and as a red: with the tracking reads slowed by 40 to 120 ms, the old walk failed 12 of 12 exactly as on the runner. **Now** she taps once the screen has settled: the three marks before the arrival are on screen and the last-read line is there. With the same slowed reads (40 to 120 ms, then 75 to 225 ms), 24 of 24 green.
+
+**Open (product, small; corrects R4-SUITE-3's note).** On a phone a tap goes where the finger lifts. So a tap made in the instant the tracking's first answer lands can open « Actualiser le suivi » instead (one extra read), and a tap in the instant of the arrival can open « Vérifier mon produit » (the right next step then anyway). Nothing is lost; she taps again. Keeping the last-read line's place from the first paint would remove most of that move; a design change, not made here.
+
+**Evidence.** The mechanism shown step by step on the real build; with slowed reads the old walk red 12 of 12 and the new walk green 24 of 24; the new walk 12 of 12 at normal speed, and the whole checkout walk file 73 of 73 (runner fonts, four parallel runs each). Test only: no app file, string, amount, rule or shape changed.
+
 ## 2026-12-17 · R4-SUITE-3 — main's run after R4-SUITE-2: the code walk tapped while her arrival landed · Shop+ redesign thread · PR (opened after this entry), NOT merged, NOT deployed
 
 **Why.** Main's `ci` on `2ec2f9f` (R4-SUITE-2 merged) and the night's scheduled run on `7952fa3` both went red on the same walk: « CODE-VISIBLE · depuis le suivi, le code reste à portée » — the tap on « Voir mon code » landed, and her code screen never came (2 minutes). Not reproduced here under load (12 of 12, 30 of 30); proven by its mechanism instead. Nothing was re-run.
