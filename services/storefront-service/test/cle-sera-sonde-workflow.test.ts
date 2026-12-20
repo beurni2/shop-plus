@@ -233,4 +233,17 @@ describe('sandbox-payment — the order id is read from the event file, checked 
     const tout = lire('sandbox-payment.yml').map((l) => l.replace(/(^|\s)#.*$/, '')).join('\n');
     expect(tout).not.toMatch(/\$\{\{[^}]*order_id/i);
   });
+
+  // GARDE-MAIN-1 — its key can confirm any order: like rollback and
+  // restauration, the one job runs from main only, whatever branch is picked.
+  it('the job runs on main only (if: github.ref == refs/heads/main), behind the production environment', () => {
+    const ls = lire('sandbox-payment.yml');
+    const jobs = ls.findIndex((l) => /^jobs:\s*$/.test(l));
+    const taches = ls.slice(jobs + 1).filter((l) => /^ {2}[\w-]+:\s*$/.test(l));
+    expect(taches, 'one job').toEqual(['  confirm:']);
+    const debut = ls.indexOf('  confirm:');
+    const tete = ls.slice(debut + 1, ls.findIndex((l, i) => i > debut && /^ {4}steps:\s*$/.test(l)));
+    expect(tete.filter((l) => /^ {4}if:/.test(l))).toEqual(["    if: github.ref == 'refs/heads/main'"]);
+    expect(tete).toContain('    environment: production');
+  });
 });

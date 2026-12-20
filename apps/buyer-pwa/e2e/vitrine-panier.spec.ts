@@ -69,3 +69,24 @@ test('the panier survives leaving and coming back — no account, her phone reme
   await expect(page.locator('.vt-root[data-etat="ready"]')).toBeVisible();
   await expect(compte).toHaveCount(0);
 });
+
+/**
+ * ANNONCES-1 — a short note is said out loud. « Dans votre panier, sur ce
+ * téléphone » showed for three seconds and went, and a blind buyer's screen
+ * reader never read it: nothing marked it as news. Now one status line,
+ * empty and out of sight, is on the page BEFORE any note (a line that
+ * arrives with its words is not read by every screen reader), each note is
+ * written into it, and it is emptied when the note goes. The note she sees
+ * is hidden from the screen reader, so she never hears it twice.
+ */
+test('ANNONCES-1 · her basket note is written in the status line that was on the page before it', async ({ page }) => {
+  await page.goto('/?demo-vitrine=aicha-4821');
+  await expect(page.locator('.vt-root[data-etat="ready"]')).toBeVisible();
+  const ligne = page.locator('#sp-annonce[role="status"]');
+  await expect(ligne, 'the status line is there before any note').toHaveCount(1);
+  await expect(ligne).toHaveText('');
+  await page.locator('.vt-tile .vt-tile-pan').first().click();
+  await expect(ligne).toHaveText('Dans votre panier, sur ce téléphone');
+  await expect(page.locator('.vt-toast'), 'the note she sees is not read a second time').toHaveAttribute('aria-hidden', 'true');
+  await expect(ligne, 'emptied when the note goes').toHaveText('', { timeout: 6_000 });
+});

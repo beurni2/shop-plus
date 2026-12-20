@@ -63,7 +63,7 @@
  */
 
 import type { ClienteQuote, LegSplits, ModePaiement } from './screens';
-import { mintCommandId, type ContactLivraison, type OrderOutcome, type PaymentModeWire, type QuoteIntent, type QuoteOutcome, type QuotePort, type RemiseOutcome, type ServerQuote } from './quote-port';
+import { mintCommandId, type ContactLivraison, type EnvoiGarde, type OrderOutcome, type PaymentModeWire, type QuoteIntent, type QuoteOutcome, type QuotePort, type RemiseOutcome, type ServerQuote } from './quote-port';
 
 export type ClienteQuoteFromServer =
   | { readonly ok: true; readonly quote: ClienteQuote; readonly bIndisponible: boolean }
@@ -231,6 +231,24 @@ export type OrderFetch = OrderOutcome;
  * this app could translate without inventing a reason the server never gave.
  */
 export type RemiseFetch = RemiseOutcome;
+
+/**
+ * ═══ ENVOIS-BORNES-1 — HER PAYMENT, WITH NO PRICE ON THE PAGE ═══
+ *
+ * A reloaded page whose payment had left keeps no live checkout, and its
+ * price may have run out or be out of reach. What the page kept when the
+ * payment left is enough to act on that payment: `renvoyer` sends the very
+ * command it sent last (« Vérifier ma commande »), `commander` a NEW attempt
+ * on the same order (« Réessayer » after a failed payment), and the order is
+ * read with her own token. No price is asked, and none can be offered.
+ */
+export interface Relance {
+  readonly renvoyer: (contact?: ContactLivraison) => Promise<OrderFetch>;
+  readonly commander: (mode: ModePaiement, essai: number, contact?: ContactLivraison) => Promise<OrderFetch>;
+  readonly etatCommande: (orderId: string, buyerRef: string) => Promise<OrderFetch>;
+  /** A door order's holder, kept with the order as the live checkout keeps it. */
+  readonly titulairePorte?: string;
+}
 
 /**
  * The ONE answer `ClienteInit.quoteSource` gives the flow.
@@ -443,6 +461,12 @@ export async function fetchClienteQuote(
    * byte-identical to what it always was, listeRef or not.
    */
   adresseListe = false,
+  /**
+   * ENVOIS-BORNES-1 — told what each payment is sent on, in the same moment
+   * it leaves, so a reloaded page can send it again with no price
+   * (`relanceArticle`). Absent (tests, the harness): nothing is kept.
+   */
+  noterEnvoi?: (e: EnvoiGarde) => void,
 ): Promise<QuoteFetch> {
   const surAdresse = adresseListe && listeRef !== undefined;
   // On the address road the intent's zoneTo is PINNED EMPTY (verifier MINOR
@@ -612,6 +636,7 @@ export async function fetchClienteQuote(
       // payment retry sends the corrected one (the object replaces until the
       // payment confirms, then freezes).
       // LISTE-ENVIES-1 — the liste token rides beside it, closed over above.
+      noterEnvoi?.({ mode, quoteId: cible.quoteId, holder, commandId: cmd });
       return port.order(cible.quoteId, cmd, holder, contact, listeRef);
     },
 
@@ -630,5 +655,37 @@ export async function fetchClienteQuote(
 
     remise: (orderId: string, buyerRef: string): Promise<RemiseFetch> => port.remise(orderId, buyerRef),
     ...(doorHold !== undefined ? { titulairePorte: doorKey } : {}),
+  };
+}
+
+/**
+ * ENVOIS-BORNES-1 — ONE ARTICLE'S PAYMENT, ACTED ON AFTER A RELOAD, FROM WHAT
+ * THE PAGE KEPT WHEN IT LEFT (`garderEnvoi`): the same quote and holder, the
+ * last command sent (each send, this one's included, keeps its own command as
+ * the last), and her order read with her own token.
+ */
+export function relanceArticle(
+  port: QuotePort,
+  envoi: EnvoiGarde,
+  orderCommandIdFor: (quoteId: string, essai: number) => string | undefined,
+  listeRef?: string,
+  noterEnvoi?: (e: EnvoiGarde) => void,
+): Relance {
+  let dernier = envoi.commandId;
+  const envoyer = (commandId: string, contact?: ContactLivraison): Promise<OrderFetch> => {
+    dernier = commandId;
+    noterEnvoi?.({ ...envoi, commandId });
+    return port.order(envoi.quoteId, commandId, envoi.holder, contact, listeRef);
+  };
+  return {
+    renvoyer: (contact) => envoyer(dernier, contact),
+    commander: (mode, essai, contact) => {
+      if (mode !== envoi.mode) return Promise.resolve({ status: 'refused', reason: 'mode_indisponible' });
+      const cmd = orderCommandIdFor(envoi.quoteId, essai);
+      if (cmd === undefined) return Promise.resolve({ status: 'refused', reason: 'no_secure_random' });
+      return envoyer(cmd, contact);
+    },
+    etatCommande: (orderId, buyerRef) => port.orderState(orderId, buyerRef),
+    ...(envoi.mode === 'B' ? { titulairePorte: envoi.holder } : {}),
   };
 }

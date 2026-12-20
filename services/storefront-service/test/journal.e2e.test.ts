@@ -441,7 +441,8 @@ describe('a delivery that fails writes ONE line per attempt — and nothing abou
     // ADRESSE-30-JOURS added none: the erase's arm is answered at its wake door and logged around its call on the refund road.
     // A gift paid twice added one: the second friend's refund opening wakes the alarm.
     // A door number kept on an order never born added one: its erase is armed where the number is first kept.
-    for (const [file, sites] of [['worker/order-do.ts', 23], ['worker/payment-group-do.ts', 1]] as const) {
+    // VENTE-INSCRITE-1 added one (PIN EVOLVED, 23 → 24): a sale whose row could not reach her list at once wakes the alarm to send it again.
+    for (const [file, sites] of [['worker/order-do.ts', 24], ['worker/payment-group-do.ts', 1]] as const) {
       const src = readFileSync(file, 'utf8');
       expect(src.match(new RegExp(`${appelArme}\\.catch\\(\\(\\) => undefined\\)`, 'g')) ?? [], file).toEqual([]);
       expect((src.match(new RegExp(`${appelArme}\\.catch\\(\\(e\\) => this\\.rearmeEchoue\\(e\\)\\)`, 'g')) ?? []).length, file).toBe(sites);

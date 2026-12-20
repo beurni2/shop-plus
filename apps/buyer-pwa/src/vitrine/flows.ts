@@ -60,6 +60,7 @@ import { VITRINE_STYLES } from './styles';
 import { ENTETES_STYLES, type EnteteKey } from './entetes';
 import { loadEntete, loadedEnteteCss } from './entetes/registry';
 import { iconCheck } from './icons';
+import { annoncer, preparerAnnonces } from '../annonce';
 import { wireVoicePlay } from './voice-player';
 import { mountVideoScroll } from './video-scroll';
 
@@ -301,6 +302,7 @@ export function mountVitrine(
   listeToken?: string,
 ): void {
   poserFeuilleVitrine();
+  preparerAnnonces();
 
   // ENTETES-A/B — the five headers' sheet, its own element so the vitrine sheet
   // stays byte-unchanged. Every rule is scoped under a per-style root class
@@ -1647,7 +1649,10 @@ function toast(root: HTMLElement, message: string): void {
   root.querySelector('.vt-toast')?.remove();
   const el = document.createElement('div');
   el.className = 'vt-toast';
+  // ANNONCES-1 — the screen reader hears the note once, from the status line.
+  el.setAttribute('aria-hidden', 'true');
   el.innerHTML = `${iconCheck(14, '#8FD4B4', 2.6)}${message}`;
+  annoncer(el.textContent ?? '', 2800);
   root.appendChild(el);
   window.setTimeout(() => el.remove(), 2800);
 }

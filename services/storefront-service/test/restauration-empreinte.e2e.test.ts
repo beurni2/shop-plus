@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,11 +13,17 @@ import { afterAll, describe, expect, it } from 'vitest';
  * The real combined Worker under Miniflare, every Durable Object bound as
  * SQLite exactly as wrangler.toml declares it.
  *
- * THE FINGERPRINT: `empreinte` = lowercase hex sha-256 of the UTF-8 string
- * « classe:nom », the class as the door names it and the name exactly as
- * received. It is in every 2xx answer of the door and in the door's one log
- * line for every act that passed the body check; a refusal before that
- * carries none, and the name itself is never written.
+ * THE FINGERPRINT: `empreinte` = lowercase hex HMAC-SHA-256, keyed with the
+ * service's own fingerprint key (`RESTAURATION_EMPREINTE`, set once and kept
+ * on the Worker), of the UTF-8 string « classe:nom », the class as the door
+ * names it and the name exactly as received. It is in every 2xx answer of the
+ * door and in the door's one log line for every act that passed the body
+ * check; a refusal before that carries none, and the name itself is never
+ * written. EMPREINTE-CLE-1 (PIN EVOLVED: it was the plain sha-256): a plain
+ * sha-256 could be undone by anyone trying every shop number (« sf- » and
+ * four digits) against a public run page; the key makes that impossible
+ * without the Worker. No key on the Worker ⇒ no
+ * fingerprint at all (the act goes on; the run says it has none).
  *
  * THE RESTART, MEASURED ON THIS MINIFLARE (4.20260708.1) from a Worker's own
  * stub call (the door's position): when the object resets itself for the
@@ -45,7 +51,8 @@ const MARQUE = '0000007b-0000b26e-00001538-0c3e87bb37b3db5cc52eedb93cd3b96b';
 const NOM_SENTINELLE = 'qxnom-sentinelle-empreinte-t002';
 const NEUF = ['STOREFRONT', 'LISTING', 'CHECKOUT', 'ORDER', 'DISPATCH', 'RESELLER', 'ATTRIBUTION_LOCK', 'DLQ', 'PAYMENT_GROUP'];
 
-const empreinte = (classe: string, nom: string): string => createHash('sha256').update(`${classe}:${nom}`, 'utf8').digest('hex');
+const CLE_EMPREINTE = 'test-empreinte-cle-t002-gardee-par-le-service';
+const empreinte = (classe: string, nom: string, cle = CLE_EMPREINTE): string => createHmac('sha256', cle).update(`${classe}:${nom}`, 'utf8').digest('hex');
 
 const cfg = unstable_readConfig({ config: 'wrangler.toml' });
 const SQLITE = new Set((cfg.migrations ?? []).flatMap((m) => m.new_sqlite_classes ?? []));
@@ -86,7 +93,7 @@ const ouverts: { mf: Miniflare; persist: string }[] = [];
 const recus: string[] = [];
 
 /** One world: the real Worker, its DLQ either real or the stated stand-in, the probe beside it. */
-function ouvrir(dlq: 'reel' | 'jette' | 'autre' = 'reel', bindings: Record<string, string> = { RESTAURATION_CLE: CLE }): Miniflare {
+function ouvrir(dlq: 'reel' | 'jette' | 'autre' = 'reel', bindings: Record<string, string> = { RESTAURATION_CLE: CLE, RESTAURATION_EMPREINTE: CLE_EMPREINTE }): Miniflare {
   const persist = mkdtempSync(join(tmpdir(), 'restauration-empreinte-'));
   const durableObjects = { ...DURABLES, ...(dlq === 'reel' ? {} : { DLQ: { className: 'Panne', useSQLite: true as const, scriptName: 'panne' } }) };
   const mf = new Miniflare({
@@ -183,6 +190,36 @@ describe('R1 — every 2xx answer of the door carries the fingerprint of « clas
     expect(createHash('sha256').update('ORDER:ord-essai-1').digest('hex')).not.toBe(createHash('sha256').update('ord-essai-1').digest('hex'));
   });
 
+  it('EMPREINTE-CLE-1 — the fingerprint cannot be worked out from a name: it is not the plain sha-256 of « classe:nom », and another key gives another one', async () => {
+    const nom = 'sf-0042';
+    const lu = await porte(ouvrir(), { classe: 'STOREFRONT', nom, action: 'regarder' });
+    expect(lu.status).toBe(200);
+    expect(lu.json['empreinte']).toBe(empreinte('STOREFRONT', nom));
+    // Trying every shop number with the plain hash finds nothing.
+    const essais = new Set(Array.from({ length: 10_000 }, (_, i) => createHash('sha256').update(`STOREFRONT:sf-${String(i).padStart(4, '0')}`).digest('hex')));
+    expect(essais.has(String(lu.json['empreinte'])), 'the plain hash of a shop number').toBe(false);
+    const autre = await porte(ouvrir('reel', { RESTAURATION_CLE: CLE, RESTAURATION_EMPREINTE: 'une-autre-cle-de-service' }), { classe: 'STOREFRONT', nom, action: 'regarder' });
+    expect(autre.status).toBe(200);
+    expect(autre.json['empreinte']).toBe(empreinte('STOREFRONT', nom, 'une-autre-cle-de-service'));
+    expect(autre.json['empreinte']).not.toBe(lu.json['empreinte']);
+  }, 60_000);
+
+  it('EMPREINTE-CLE-1 — no fingerprint key on the Worker (or an empty one): the act goes on, its answer and its log line carry no fingerprint', async () => {
+    for (const [cid, bindings] of [
+      ['corr-t002-sans-cle', { RESTAURATION_CLE: CLE }],
+      ['corr-t002-cle-vide', { RESTAURATION_CLE: CLE, RESTAURATION_EMPREINTE: '' }],
+    ] as const) {
+      const mf = ouvrir('reel', bindings);
+      const lu = await porte(mf, { classe: 'ORDER', nom: 'ord-essai-sans-cle', action: 'regarder' }, CLE, cid);
+      expect(lu.status, cid).toBe(200);
+      expect(lu.json, cid).toEqual({ ok: true, maintenant: expect.stringMatching(/^[0-9a-f]{8}-/) });
+      const l = await ligneDe(cid);
+      expect(l, cid).toMatchObject({ status: 200, classe: 'ORDER', action: 'regarder' });
+      expect(l, cid).not.toHaveProperty('empreinte');
+      expect(vu(await porte(mf, { classe: 'ORDER', nom: 'ord-essai-sans-cle', action: 'redemarrer' })), cid).toBe(`202 ${JSON.stringify({ ok: true, redemarre: true })}`);
+    }
+  }, 60_000);
+
   it('a refusal carries none: the key, the body, each field, a refused restore and an absent book', async () => {
     const mf = ouvrir();
     const base = { classe: 'ORDER', nom: 'ord-essai-2', action: 'regarder' };
@@ -233,7 +270,7 @@ describe('R1 — the door\'s one log line carries the fingerprint for every act 
     const persist = mkdtempSync(join(tmpdir(), 'restauration-empreinte-'));
     const { DLQ: _sans, ...sansDlq } = DURABLES;
     const mf = new Miniflare({
-      modules: true, scriptPath: SCRIPT, durableObjects: sansDlq, durableObjectsPersist: persist, bindings: { RESTAURATION_CLE: CLE },
+      modules: true, scriptPath: SCRIPT, durableObjects: sansDlq, durableObjectsPersist: persist, bindings: { RESTAURATION_CLE: CLE, RESTAURATION_EMPREINTE: CLE_EMPREINTE },
       structuredWorkerdLogs: true,
       handleStructuredLogs: ({ message }: { message: string }) => {
         recus.push(message);

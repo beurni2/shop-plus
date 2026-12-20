@@ -150,7 +150,7 @@ jobs:
       # change that names it.
       # A LOCAL PWA build pointed at the live Worker still fails CORS by design —
       # a known, accepted limitation, not a bug.
-      - name: Payload budget gate on THE deploy build (< 300 KB compressed, PERF-BUDGETS)
+      - name: Payload budget gate on THE deploy build (< 340 KB compressed, PERF-BUDGETS)
         env:
           VITE_STOREFRONT_BASE: https://storefront-service.ilboudobernard2.workers.dev
           # CODES-EFFACES-1 (founder order 2026-09-30) — the site buyers' links

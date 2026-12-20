@@ -27,7 +27,7 @@
  */
 
 import type { ClienteQuote, ModePaiement } from './screens';
-import { clienteQuoteFromServer, DOOR_GRACE_MS, type OrderFetch, type QuoteFetch, type ReserveFetch } from './quote-model';
+import { clienteQuoteFromServer, DOOR_GRACE_MS, type OrderFetch, type QuoteFetch, type Relance, type ReserveFetch } from './quote-model';
 import {
   commandIdFor,
   forgetRequestKey,
@@ -76,6 +76,9 @@ export interface SourcePanier {
   colis(): readonly ColisPaye[];
   /** The payment's id, once it exists — a package's door is paid through it. */
   groupId(): string | null;
+  /** ENVOIS-BORNES-1 — her payment in `mode`, as this tab last sent it, acted
+   *  on with no price (a reload); nothing when this tab kept no such send. */
+  relance(mode: ModePaiement): Relance | undefined;
 }
 
 const FULL: PaymentModeWire = 'FULL_PREPAY';
@@ -144,6 +147,46 @@ function ecrirePrixDe(cle: string, p: PrixDe | undefined, storage: Storage | und
     else storage?.setItem(PRIX_PREFIX + cle, JSON.stringify(p));
   } catch {
     /* best-effort — without it the article is simply priced afresh */
+  }
+}
+
+/**
+ * ENVOIS-BORNES-1 — THE PAYMENT THIS TAB SENT LAST for one panier: its mode,
+ * each quote with its article, the holder and the command. Written the moment
+ * the payment leaves, so a reloaded page sends THAT payment again with no
+ * price (and names her articles on C6), never a fresh one.
+ */
+const ENVOI_PANIER_PREFIX = 'sp-panier-envoi:';
+
+interface EnvoiPanier {
+  readonly mode: ModePaiement;
+  /** [quoteId, pid] for each article paid. */
+  readonly ids: readonly (readonly [string, string])[];
+  readonly holder: string;
+  readonly commandId: string;
+}
+
+function garderEnvoiPanier(cle: string, e: EnvoiPanier, storage: Storage | undefined): void {
+  try {
+    storage?.setItem(ENVOI_PANIER_PREFIX + cle, JSON.stringify({ mode: e.mode, ids: e.ids, holder: e.holder, commandId: e.commandId }));
+  } catch {
+    /* best-effort — a reload then asks her price again, as before */
+  }
+}
+
+function lireEnvoiPanier(cle: string, storage: Storage | undefined): EnvoiPanier | undefined {
+  try {
+    const v: unknown = JSON.parse(storage?.getItem(ENVOI_PANIER_PREFIX + cle) ?? 'null');
+    if (v === null || typeof v !== 'object') return undefined;
+    const o = v as Record<string, unknown>;
+    const plein = (x: unknown): x is string => typeof x === 'string' && x !== '';
+    const ids = o['ids'];
+    if (o['mode'] !== 'A' && o['mode'] !== 'B') return undefined;
+    if (!plein(o['holder']) || !plein(o['commandId'])) return undefined;
+    if (!Array.isArray(ids) || ids.length === 0 || !ids.every((x) => Array.isArray(x) && x.length === 2 && plein(x[0]) && typeof x[1] === 'string')) return undefined;
+    return { mode: o['mode'], ids: ids as [string, string][], holder: o['holder'], commandId: o['commandId'] };
+  } catch {
+    return undefined;
   }
 }
 
@@ -301,6 +344,57 @@ export function creerSourcePanier(args: {
         amountDueAtDelivery: g.amountDueAtDelivery,
         ...(g.noteVocale !== undefined ? { noteVocale: g.noteVocale } : {}),
       },
+    };
+  };
+
+  /** ENVOIS-BORNES-1 — this panier's last send, for a reload. */
+  const cleEnvoi = `${args.slug}#${portee}`;
+  /**
+   * ONE PAYMENT LEAVES. Recorded BEFORE it does: from here an order may exist
+   * on these quotes (`lie`), and a reload must be able to send this very
+   * command again with no price (the send itself).
+   */
+  const payerLes = async (
+    mode: ModePaiement,
+    ids: readonly (readonly [string, string])[],
+    cmd: string,
+    titulaire: string,
+    contact?: ContactLivraison,
+  ): Promise<OrderFetch> => {
+    const quoteIds = ids.map(([q]) => q);
+    ecrireLie(args.slug, quoteIds, args.session);
+    garderEnvoiPanier(cleEnvoi, { mode, ids, holder: titulaire, commandId: cmd }, args.session);
+    modeCourant = mode;
+    return commeCommande(await port.payer(quoteIds, cmd, titulaire, contact), titulaire);
+  };
+
+  const relance = (mode: ModePaiement): Relance | undefined => {
+    const envoi = lireEnvoiPanier(cleEnvoi, args.session);
+    if (envoi === undefined || envoi.mode !== mode) return undefined;
+    // Her articles' names and products come back with the quotes they were
+    // paid on, so the payment's answer names each article as before.
+    noms.clear();
+    produits.clear();
+    for (const [quoteId, pid] of envoi.ids) {
+      noms.set(quoteId, articles.find((a) => a.pid === pid)?.nom ?? '');
+      produits.set(quoteId, pid);
+    }
+    titulaireCourant = envoi.holder;
+    modeCourant = mode;
+    let dernier = envoi.commandId;
+    const envoyer = (cmd: string, contact?: ContactLivraison): Promise<OrderFetch> => {
+      dernier = cmd;
+      return payerLes(mode, envoi.ids, cmd, envoi.holder, contact);
+    };
+    return {
+      renvoyer: (contact) => envoyer(dernier, contact),
+      commander: async (m, essai, contact) => {
+        if (m !== mode) return { status: 'refused', reason: 'mode_indisponible' };
+        const cmd = orderCommandIdFor(`panier#${portee}#${mode}`, essai, args.session);
+        if (cmd === undefined) return { status: 'refused', reason: 'no_secure_random' };
+        return envoyer(cmd, contact);
+      },
+      etatCommande: async (groupId: string): Promise<OrderFetch> => commeCommande(await port.etat(groupId, payes[0]?.buyerRef ?? ''), envoi.holder),
     };
   };
 
@@ -462,10 +556,7 @@ export function creerSourcePanier(args: {
         // One command per (panier, mode, attempt): a double tap replays, a retry is new.
         const cmd = orderCommandIdFor(`panier#${portee}#${mode}`, essai, args.session);
         if (cmd === undefined) return { status: 'refused', reason: 'no_secure_random' };
-        // Recorded BEFORE the payment leaves: from here an order may exist on these quotes.
-        ecrireLie(args.slug, cibles.map((q) => q.quoteId), args.session);
-        modeCourant = mode;
-        return commeCommande(await port.payer(cibles.map((q) => q.quoteId), cmd, titulaire, contact), titulaire);
+        return payerLes(mode, cibles.map((q) => [q.quoteId, produits.get(q.quoteId) ?? ''] as const), cmd, titulaire, contact);
       },
       // The payment answers her alone: any one of its articles' own tokens opens it.
       etatCommande: async (groupId: string): Promise<OrderFetch> => commeCommande(await port.etat(groupId, payes[0]?.buyerRef ?? ''), titulaire),
@@ -483,5 +574,6 @@ export function creerSourcePanier(args: {
     livraisons: () => livraisons,
     colis: () => colis,
     groupId: () => groupIdCourant,
+    relance,
   };
 }

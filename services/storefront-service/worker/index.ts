@@ -163,6 +163,10 @@ interface Env extends WriteAuthEnv {
    * `printf '1' | wrangler secret put CHECKOUT_KILL` · `wrangler secret delete
    * CHECKOUT_KILL`. Declared here for documentation; the router never reads it. */
   CHECKOUT_KILL?: string;
+  /** EMPREINTE-CLE-1 — the key of the rewind door's fingerprints (`empreinteDe`).
+   *  Set once by the founder and kept: changing it changes every fingerprint.
+   *  Never the rewind key, which lives for one run. Unset ⇒ no fingerprint. */
+  RESTAURATION_EMPREINTE?: string;
   /** LIMITE-ANONYME-1 — the two Rate Limiting bindings (`[[ratelimits]]` in
    * wrangler.toml): a ceiling per caller address on the map tiles, and one on
    * the two anonymous create doors together. OPTIONAL by law: absent (a deploy
@@ -283,17 +287,27 @@ const RESTAURATION_AVANCE_MS = 60_000;
 const RESTAURATION_RECUL_MS = 30 * 86_400_000;
 
 /** What the door's log line may add: the book, the act and the object's fingerprint, once a book was asked. Never its name. */
-const VUE_RESTAURATION = new WeakMap<Response, { classe: ClasseRestauration; action: string; empreinte: string }>();
+const VUE_RESTAURATION = new WeakMap<Response, { classe: ClasseRestauration; action: string; empreinte?: string }>();
 
 /**
- * RESTAURATION-TRACE-2 — THE OBJECT'S FINGERPRINT: lowercase hex SHA-256 of
+ * RESTAURATION-TRACE-2 — THE OBJECT'S FINGERPRINT: lowercase hex of
  * « classe:nom », the name exactly as received. The run and the log can then
  * say which object was touched, and a later run can be matched to it, without
  * ever writing the name.
+ *
+ * EMPREINTE-CLE-1 — an HMAC-SHA-256 keyed with the service's own fingerprint
+ * key (`RESTAURATION_EMPREINTE`, set once, never in a run). The run's page is
+ * public, and a plain sha-256 could be undone by trying every shop number
+ * (« sf- » and four digits). The rewind key cannot serve: each run makes a new
+ * one, and fingerprints must match across runs. No key ⇒ no fingerprint: the
+ * act goes on, and the run says it has none.
  */
-async function empreinteDe(classe: string, nom: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${classe}:${nom}`));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+async function empreinteDe(classe: string, nom: string, cle: string | undefined): Promise<string | undefined> {
+  if (cle === undefined || cle === '') return undefined;
+  const encodeur = new TextEncoder();
+  const k = await crypto.subtle.importKey('raw', encodeur.encode(cle), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = await crypto.subtle.sign('HMAC', k, encodeur.encode(`${classe}:${nom}`));
+  return Array.from(new Uint8Array(mac), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /**
@@ -358,8 +372,8 @@ async function porteRestauration(request: Request, env: Env): Promise<Response> 
   if (action === 'restaurer' ? typeof marque !== 'string' || !MARQUE_RESTAURATION.test(marque) : marque !== undefined) {
     return refusChampRestauration('champ_invalide', 'marque');
   }
-  const empreinte = await empreinteDe(classe, nom);
-  const vue = { classe, action, empreinte };
+  const empreinte = await empreinteDe(classe, nom, env.RESTAURATION_EMPREINTE);
+  const vue = { classe, action, ...(empreinte !== undefined ? { empreinte } : {}) };
   const ns = env[classe];
   if (ns === undefined) {
     const absent = Response.json({ ok: false, raison: 'classe_indisponible' }, { status: 503 });
@@ -393,7 +407,7 @@ async function porteRestauration(request: Request, env: Env): Promise<Response> 
   }
   if (res.status >= 200 && res.status < 300) {
     const corpsRendu = (await res.json()) as Record<string, unknown>;
-    res = Response.json({ ...corpsRendu, empreinte }, { status: res.status });
+    res = Response.json({ ...corpsRendu, ...(empreinte !== undefined ? { empreinte } : {}) }, { status: res.status });
   }
   VUE_RESTAURATION.set(res, vue);
   return res;

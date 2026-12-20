@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -48,8 +48,12 @@ const ZERO = '00000000-00000000-00000000-00000000000000000000000000000000';
 const MARQUE = '0000007b-0000b26e-00001538-0c3e87bb37b3db5cc52eedb93cd3b96b';
 /** A name that must never reach a log line. */
 const NOM_SENTINELLE = 'qxnom-sentinelle-restauration-r001';
-/** RESTAURATION-TRACE-2 — what a 2xx answer and the log line name the object by: sha-256 of « classe:nom ». */
-const empreinte = (classe: string, nom: string): string => createHash('sha256').update(`${classe}:${nom}`, 'utf8').digest('hex');
+/** The service's own fingerprint key (RESTAURATION_EMPREINTE), set once and kept. Dashed, like the run key. */
+const CLE_EMPREINTE = 'test-restauration-empreinte-r001-gardee';
+/** RESTAURATION-TRACE-2 — what a 2xx answer and the log line name the object by: since EMPREINTE-CLE-1, an
+ *  HMAC-SHA-256 of « classe:nom » under the service's fingerprint key (PIN EVOLVED: it was a plain sha-256,
+ *  which anyone could undo by trying every shop number). restauration-empreinte.e2e.test.ts holds the no-key case. */
+const empreinte = (classe: string, nom: string): string => createHmac('sha256', CLE_EMPREINTE).update(`${classe}:${nom}`, 'utf8').digest('hex');
 
 /* ─────────────────── what wrangler.toml declares, read from the file ─────────────────── */
 
@@ -176,7 +180,7 @@ async function laBoutique(): Promise<string> {
 
 beforeAll(async () => {
   mf = ouvrir(
-    { RESTAURATION_CLE: CLE, RESTAURATION_CLE_NEXT: CLE_JUMELLE, CHECKOUT_OPS_SECRET: OPS_SECRET, PAYMENT_WEBHOOK_SECRET: WEBHOOK_SECRET },
+    { RESTAURATION_CLE: CLE, RESTAURATION_CLE_NEXT: CLE_JUMELLE, RESTAURATION_EMPREINTE: CLE_EMPREINTE, CHECKOUT_OPS_SECRET: OPS_SECRET, PAYMENT_WEBHOOK_SECRET: WEBHOOK_SECRET },
     [],
     true,
   );
@@ -357,7 +361,7 @@ describe('every book answers its own bookmark, through the door for the nine and
   });
 
   it('a book whose binding is absent on this Worker is named unavailable, never thrown', async () => {
-    const sansDlq = ouvrir({ RESTAURATION_CLE: CLE }, ['DLQ']);
+    const sansDlq = ouvrir({ RESTAURATION_CLE: CLE, RESTAURATION_EMPREINTE: CLE_EMPREINTE }, ['DLQ']);
     expect(vu(await porte(sansDlq, { classe: 'DLQ', nom: 'dlq', action: 'regarder' }))).toBe('503 {"ok":false,"raison":"classe_indisponible"}');
     expect(vu(await porte(sansDlq, { classe: 'ORDER', nom: 'ord-x', action: 'regarder' }))).toBe(
       `200 ${JSON.stringify({ ok: true, maintenant: ZERO, empreinte: empreinte('ORDER', 'ord-x') })}`,
@@ -507,9 +511,10 @@ describe('the door writes one line: its route, its classe, its action, its finge
         Object.keys(l!).filter((k) => ['ts', 'level', 'correlation_id', 'service', 'msg', 'route', 'method', 'status', 'durationMs', 'classe', 'action', 'empreinte'].includes(k)).sort(),
       );
     }
-    // Nothing the runtime wrote, on any line, carries the name or the key.
+    // Nothing the runtime wrote, on any line, carries the name, the run key or the fingerprint key.
     expect(recus.length).toBeGreaterThan(0);
     expect(recus.filter((m) => m.includes(NOM_SENTINELLE))).toEqual([]);
     expect(recus.filter((m) => m.includes(CLE))).toEqual([]);
+    expect(recus.filter((m) => m.includes(CLE_EMPREINTE))).toEqual([]);
   }, 60_000);
 });

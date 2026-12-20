@@ -18,6 +18,8 @@
  */
 
 import {
+  appelBorne,
+  borneEnvoi,
   httpQuotePort,
   LECTURE_COMMANDE_TIMEOUT_MS,
   looksLikeServerOrder,
@@ -208,21 +210,11 @@ function refus(body: unknown): { reason: string; quoteId?: string } | undefined 
 export function httpPanierPort(baseUrl: string): PanierPort {
   const base = baseUrl.replace(/\/+$/, '');
   const unique = httpQuotePort(base);
-  async function poster(path: string, corps: string, borne = false): Promise<{ res: Response; body: unknown } | 'unreachable'> {
-    let res: Response;
-    // `borne` — her package door, at her door, and her basket's price: bounded
-    // like the single door's request, and a late answer is `unreachable`.
-    const ctrl = borne && typeof AbortController === 'function' ? new AbortController() : null;
-    const stall = ctrl === null ? null : setTimeout(() => ctrl.abort(), LECTURE_COMMANDE_TIMEOUT_MS);
-    try {
-      const init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: corps };
-      res = await fetch(`${base}${path}`, ctrl === null ? init : { ...init, signal: ctrl.signal });
-      return { res, body: await res.json().catch(() => undefined) };
-    } catch {
-      return 'unreachable';
-    } finally {
-      if (stall !== null) clearTimeout(stall);
-    }
+  // ENVOIS-BORNES-1 — every basket call is bounded like the single road's,
+  // from the request to the last byte of the answer; a late answer is
+  // `unreachable`. Her basket's payment gets time for her voice note.
+  function poster(path: string, corps: string, borneMs: number = LECTURE_COMMANDE_TIMEOUT_MS): Promise<{ readonly res: Response; readonly body: unknown } | 'unreachable'> {
+    return appelBorne(`${base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: corps }, borneMs);
   }
   return {
     request: (intent, key) => unique.request(intent, key),
@@ -232,7 +224,7 @@ export function httpPanierPort(baseUrl: string): PanierPort {
       // The allowlist, as one literal: quote ids and nothing else — no amount.
       // Bounded like her door: a price that never comes leaves her nothing to
       // press, and a late answer is « no connection », with nothing paid.
-      const lu = await poster('/checkout/group/price', JSON.stringify({ quoteIds: [...quoteIds] }), true);
+      const lu = await poster('/checkout/group/price', JSON.stringify({ quoteIds: [...quoteIds] }));
       if (lu === 'unreachable') return { status: 'unreachable' };
       if (!lu.res.ok) {
         const r = refus(lu.body);
@@ -272,7 +264,7 @@ export function httpPanierPort(baseUrl: string): PanierPort {
       } catch {
         return { status: 'unreadable' };
       }
-      const lu = await poster('/checkout/group', corps);
+      const lu = await poster('/checkout/group', corps, borneEnvoi(corps));
       if (lu === 'unreachable') return { status: 'unreachable' };
       if (!lu.res.ok) {
         const r = refus(lu.body);
@@ -292,7 +284,7 @@ export function httpPanierPort(baseUrl: string): PanierPort {
       } catch {
         return { status: 'unreadable' };
       }
-      const lu = await poster(chemin, corps, true);
+      const lu = await poster(chemin, corps);
       if (lu === 'unreachable') return { status: 'unreachable' };
       if (!lu.res.ok) {
         const r = refus(lu.body);
@@ -321,13 +313,11 @@ export function httpPanierPort(baseUrl: string): PanierPort {
       } catch {
         return { status: 'unreadable' };
       }
-      let res: Response;
-      try {
-        res = await fetch(url, { method: 'GET', headers: { Authorization: `Bearer ${buyerRef}` } });
-      } catch {
-        return { status: 'unreachable' };
-      }
-      const body: unknown = await res.json().catch(() => undefined);
+      // Bounded like the single order's read: the payment watch schedules its
+      // next read from this answer, and one that never came froze it.
+      const lu = await appelBorne(url, { method: 'GET', headers: { Authorization: `Bearer ${buyerRef}` } });
+      if (lu === 'unreachable') return { status: 'unreachable' };
+      const { res, body } = lu;
       if (!res.ok) {
         const r = refus(body);
         return r === undefined ? { status: 'unreadable' } : { status: 'refused', ...r };

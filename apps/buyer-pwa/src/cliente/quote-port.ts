@@ -494,19 +494,10 @@ export function httpQuotePort(baseUrl: string): QuotePort {
       // settles would leave her on « Calcul du prix » with nothing to press.
       // An answer that does not come in time is « no connection », and nothing
       // was paid — the refusal card says both and offers « Réessayer ».
-      let res: Response;
-      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-      const stall = ctrl === null ? null : setTimeout(() => ctrl.abort(), LECTURE_COMMANDE_TIMEOUT_MS);
-      try {
-        const init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload };
-        res = await fetch(`${base}/checkout/quote`, ctrl === null ? init : { ...init, signal: ctrl.signal });
-      } catch {
-        // NOTHING ANSWERED — the one place « Pas de connexion » is true.
-        return { status: 'unreachable' };
-      } finally {
-        if (stall !== null) clearTimeout(stall);
-      }
-      const body: unknown = await res.json().catch(() => undefined);
+      const lu = await appelBorne(`${base}/checkout/quote`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload });
+      // NOTHING (USABLE) ANSWERED — the one place « Pas de connexion » is true.
+      if (lu === 'unreachable') return { status: 'unreachable' };
+      const { res, body } = lu;
       if (!res.ok) {
         const name = refusalName(body);
         // A refusal WITHOUT a name is not a refusal we can speak. The reply
@@ -555,17 +546,12 @@ export function httpQuotePort(baseUrl: string): QuotePort {
       } catch {
         return { status: 'unreadable' };
       }
-      let res: Response;
-      try {
-        res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: payload,
-        });
-      } catch {
-        return { status: 'unreachable' }; // nothing answered
-      }
-      const body: unknown = await res.json().catch(() => undefined);
+      // ENVOIS-BORNES-1 — bounded like her price: a hold that never answers
+      // ends on the refusal card and its « Réessayer » (nothing is charged
+      // before the order).
+      const lu = await appelBorne(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload });
+      if (lu === 'unreachable') return { status: 'unreachable' }; // nothing answered
+      const { res, body } = lu;
       if (!res.ok) {
         const name = refusalName(body);
         return name === undefined ? { status: 'unreadable' } : { status: 'refused', reason: name };
@@ -625,17 +611,16 @@ export function httpQuotePort(baseUrl: string): QuotePort {
       } catch {
         return { status: 'unreadable' };
       }
-      let res: Response;
-      try {
-        res = await fetch(`${base}/checkout/order`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: payload,
-        });
-      } catch {
-        return { status: 'unreachable' }; // nothing answered
-      }
-      return readOrder(res);
+      // ENVOIS-BORNES-1 — bounded, with time for her voice note to upload: an
+      // answer that never comes ends on « Vérifier ma commande », which sends
+      // the SAME command again (never a second order).
+      const lu = await appelBorne(
+        `${base}/checkout/order`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload },
+        borneEnvoi(payload),
+      );
+      if (lu === 'unreachable') return { status: 'unreachable' }; // nothing answered
+      return readOrder(lu.res, lu.body);
     },
 
     async doorCharge(orderId: string, commandId: string, holderRef: string): Promise<OrderOutcome> {
@@ -651,18 +636,9 @@ export function httpQuotePort(baseUrl: string): QuotePort {
       // never settles would leave her waiting with nothing to press. An answer
       // that does not come in time is `unreachable` — never « not paid »: the
       // screen then watches her order (`orderState`'s pattern and bound).
-      let res: Response;
-      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-      const stall = ctrl === null ? null : setTimeout(() => ctrl.abort(), LECTURE_COMMANDE_TIMEOUT_MS);
-      try {
-        const init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload };
-        res = await fetch(url, ctrl === null ? init : { ...init, signal: ctrl.signal });
-      } catch {
-        return { status: 'unreachable' };
-      } finally {
-        if (stall !== null) clearTimeout(stall);
-      }
-      return readOrder(res);
+      const lu = await appelBorne(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload });
+      if (lu === 'unreachable') return { status: 'unreachable' };
+      return readOrder(lu.res, lu.body);
     },
 
     async orderState(orderId: string, buyerRef: string): Promise<OrderOutcome> {
@@ -676,36 +652,21 @@ export function httpQuotePort(baseUrl: string): QuotePort {
         return { status: 'unreadable' };
       }
       /**
-       * ═══ THIS ONE READ IS BOUNDED IN TIME, AND ONLY THIS ONE ═══
+       * ═══ BOUNDED IN TIME, FROM THE REQUEST TO THE LAST BYTE ═══
        *
        * The delivery watch schedules its next read from the `.then` of this
        * promise. A `fetch` that never settles — a stalled 3G socket, the classic
        * on the phones this app is built for — therefore leaves NO pending timer
        * and NO failure: the tracking screen simply stops, for ever, with nothing
-       * to press. Every other call here is driven by a tap, where a stall shows
-       * as a control that stays busy and she can act on it; this one is driven
-       * by itself, which is why it alone needs the bound.
-       *
-       * `AbortController` rather than `AbortSignal.timeout`, which the Android
-       * WebViews this app targets do not all carry — and the whole thing is
-       * guarded, because a missing `AbortController` must degrade to today's
-       * behaviour rather than throw on the first read.
+       * to press. The bound and its reasons live in `appelBorne`; every call
+       * she waits on here carries it (ENVOIS-BORNES-1).
        */
-      let res: Response;
-      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-      const stall = ctrl === null ? null : setTimeout(() => ctrl.abort(), LECTURE_COMMANDE_TIMEOUT_MS);
-      try {
-        const headers = { Authorization: `Bearer ${buyerRef}` };
-        res = await fetch(url, ctrl === null ? { method: 'GET', headers } : { method: 'GET', headers, signal: ctrl.signal });
-      } catch {
-        // An abort arrives here too, and « unreachable » is the honest name for
-        // it: the read did not land. A failed read is still not a failed
-        // delivery — the timeline keeps every proven step.
-        return { status: 'unreachable' };
-      } finally {
-        if (stall !== null) clearTimeout(stall);
-      }
-      return readOrder(res);
+      const lu = await appelBorne(url, { method: 'GET', headers: { Authorization: `Bearer ${buyerRef}` } });
+      // An abort arrives here too, and « unreachable » is the honest name for
+      // it: the read did not land. A failed read is still not a failed
+      // delivery — the timeline keeps every proven step.
+      if (lu === 'unreachable') return { status: 'unreachable' };
+      return readOrder(lu.res, lu.body);
     },
 
     async remise(orderId: string, buyerRef: string): Promise<RemiseOutcome> {
@@ -717,16 +678,12 @@ export function httpQuotePort(baseUrl: string): QuotePort {
       } catch {
         return { status: 'unreadable' };
       }
-      let res: Response;
-      try {
-        res = await fetch(url, {
-          method: 'GET',
-          headers: { Authorization: `Bearer ${buyerRef}` },
-        });
-      } catch {
-        return { status: 'unreachable' }; // nothing answered
-      }
-      const body: unknown = await res.json().catch(() => undefined);
+      // ENVOIS-BORNES-1 — bounded like the order read: she is at her door
+      // waiting for « Je demande votre code », and a read that never answers
+      // must end on the card that lets her ask again.
+      const lu = await appelBorne(url, { method: 'GET', headers: { Authorization: `Bearer ${buyerRef}` } });
+      if (lu === 'unreachable') return { status: 'unreachable' }; // nothing answered
+      const { res, body } = lu;
       const o = body !== null && typeof body === 'object' ? (body as Record<string, unknown>) : undefined;
       if (!res.ok) {
         // The service's ONE refusal shape: `{ok:false}`, nameless on purpose
@@ -780,8 +737,7 @@ export function httpQuotePort(baseUrl: string): QuotePort {
  * Nothing here throws: a money surface that can throw is a money surface that
  * can 500 at the buyer, and there is no honest French for that.
  */
-async function readOrder(res: Response): Promise<OrderOutcome> {
-  const body: unknown = await res.json().catch(() => undefined);
+function readOrder(res: Response, body: unknown): OrderOutcome {
   if (!res.ok) {
     const name = refusalName(body);
     // A refusal WITHOUT a name is not a refusal we can speak. The reply still
@@ -925,6 +881,47 @@ function lireRemboursement(v: unknown): ServerOrder['remboursement'] {
  * to press. It is a floor under the tracking screen, not a latency budget.
  */
 export const LECTURE_COMMANDE_TIMEOUT_MS = 12_000;
+
+/**
+ * ENVOIS-BORNES-1 — ONE ROUND TRIP UNDER ONE CLOCK: the request AND its whole
+ * answer. An answer that starts and then stalls is the same stall as one that
+ * never comes, so the clock stops only once the body is read. Past the limit
+ * it is `unreachable` — nothing usable came, and every caller already has a
+ * card with a button for that. An answer read whole is kept even if the
+ * clock ran out meanwhile (it is the truth); one that arrived but is not JSON
+ * leaves `body` undefined for the caller's own `unreadable`.
+ *
+ * `AbortController` rather than `AbortSignal.timeout`, which the Android
+ * WebViews this app targets do not all carry; without one the call runs
+ * unbounded, as it always did there.
+ */
+export async function appelBorne(
+  url: string,
+  init: RequestInit,
+  borneMs: number = LECTURE_COMMANDE_TIMEOUT_MS,
+): Promise<{ readonly res: Response; readonly body: unknown } | 'unreachable'> {
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const stall = ctrl === null ? null : setTimeout(() => ctrl.abort(), borneMs);
+  try {
+    const res = await fetch(url, ctrl === null ? init : { ...init, signal: ctrl.signal });
+    const body: unknown = await res.json().catch(() => undefined);
+    return body === undefined && ctrl?.signal.aborted === true ? 'unreachable' : { res, body };
+  } catch {
+    return 'unreachable';
+  } finally {
+    if (stall !== null) clearTimeout(stall);
+  }
+}
+
+/**
+ * The limit of a send that may carry her voice note: the order reads' twelve
+ * seconds, plus one millisecond per byte sent (about 8 kbit/s, slower than a
+ * 2G uplink). A long note on a slow line is never cut while it uploads; a
+ * send that truly stalls still ends, on « Vérifier ma commande ».
+ */
+export function borneEnvoi(corps: string): number {
+  return LECTURE_COMMANDE_TIMEOUT_MS + corps.length;
+}
 
 export const DEMO_ATTENTES = 2;
 
@@ -1114,17 +1111,9 @@ export function httpSuiviCadeau(baseUrl: string): LireSuiviCadeau {
     }
     // It fires by itself on load, so it carries `orderState`'s bound: a socket
     // that never answers ends on « hors ligne » and its « Actualiser ».
-    let res: Response;
-    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-    const stall = ctrl === null ? null : setTimeout(() => ctrl.abort(), LECTURE_COMMANDE_TIMEOUT_MS);
-    try {
-      res = await fetch(url, ctrl === null ? { method: 'GET' } : { method: 'GET', signal: ctrl.signal });
-    } catch {
-      return { status: 'unreachable' };
-    } finally {
-      if (stall !== null) clearTimeout(stall);
-    }
-    const brut: unknown = await res.json().catch(() => undefined);
+    const lu = await appelBorne(url, { method: 'GET' });
+    if (lu === 'unreachable') return { status: 'unreachable' };
+    const { res, body: brut } = lu;
     // Only the service's own « no such order » may say the order cannot be
     // found. A fault, a busy answer, an operator's page or a body that is not
     // the delivery is a read that did not happen: « Actualiser » asks again.
@@ -1398,6 +1387,52 @@ export function orderCommandIdFor(quoteId: string, essai: number, storage?: Stor
   const id = essai === 0 && storage !== undefined ? commandIdFor(cle, storage) : mintCommandId();
   if (id !== undefined) COMMANDES_DE_LA_PAGE.set(cle, id);
   return id;
+}
+
+/**
+ * ═══ ENVOIS-BORNES-1 — THE PAYMENT THIS PAGE SENT LAST, KEPT FOR A RELOAD ═══
+ *
+ * « Vérifier ma commande » sends THAT payment again: the same quote, the same
+ * holder, the same command. A reloaded page used to learn the quote by asking
+ * its price again — so a price that had run out (fifteen minutes) or that
+ * could not be read left the button with nothing to send, or led to a fresh
+ * price, where the other mode is a second payment. And only attempt 0's
+ * command survives a reload, so her RETRY came back as a new command, which
+ * the service refuses once her hold ran out. So the page keeps what it sent,
+ * written the moment the payment leaves, in the tab (a closed tab ends it),
+ * keyed to the page's own journey. Nothing here pays: the service replays a
+ * command it already has, and decides any other one by all its rules.
+ */
+const ENVOI_PREFIX = 'sp-envoi:';
+
+export interface EnvoiGarde {
+  readonly mode: 'A' | 'B';
+  readonly quoteId: string;
+  readonly holder: string;
+  readonly commandId: string;
+}
+
+export function garderEnvoi(lien: string, e: EnvoiGarde, storage?: Storage): void {
+  if (storage === undefined) return;
+  try {
+    storage.setItem(ENVOI_PREFIX + lien, JSON.stringify({ mode: e.mode, quoteId: e.quoteId, holder: e.holder, commandId: e.commandId }));
+  } catch {
+    /* best-effort — a reload then asks her price again, as before */
+  }
+}
+
+export function lireEnvoi(lien: string, storage?: Storage): EnvoiGarde | undefined {
+  if (storage === undefined) return undefined;
+  try {
+    const v: unknown = JSON.parse(storage.getItem(ENVOI_PREFIX + lien) ?? 'null');
+    if (v === null || typeof v !== 'object') return undefined;
+    const o = v as Record<string, unknown>;
+    const mode = o['mode'];
+    if ((mode !== 'A' && mode !== 'B') || !nonEmpty(o['quoteId']) || !nonEmpty(o['holder']) || !nonEmpty(o['commandId'])) return undefined;
+    return { mode, quoteId: o['quoteId'], holder: o['holder'], commandId: o['commandId'] };
+  } catch {
+    return undefined;
+  }
 }
 
 /**

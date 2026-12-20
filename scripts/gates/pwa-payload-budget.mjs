@@ -174,8 +174,14 @@ if (buyer.worstLazy > LAZY_CHUNK_CEILING) {
   );
   failed = true;
 }
-if (buyer.js > JS_BUDGET_BYTES) {
-  console.error(`BUYER-PAGE JS BUDGET BROKEN: ${buyer.js} B > ${JS_BUDGET_BYTES} B`);
+// TAILLE-JS-PIRE-1 — the JS row is held on the same WORST CASE as the total:
+// her first load's JS plus the ONE style chunk her seller chose, which is
+// script too. Counted on the first load alone, a shop with the largest style
+// sent more script than the row allows while the gate stayed green.
+const jsPire = buyer.js + buyer.worstLazy;
+console.log(`[buyer-pwa] JS WORST CASE: ${jsPire} B (first load ${buyer.js} B + largest lazy chunk ${buyer.worstLazyName} @ ${buyer.worstLazy} B), budget ≤ ${JS_BUDGET_BYTES} B`);
+if (jsPire > JS_BUDGET_BYTES) {
+  console.error(`BUYER-PAGE JS BUDGET BROKEN: worst case ${jsPire} B > ${JS_BUDGET_BYTES} B (first load ${buyer.js} B + ${buyer.worstLazyName} @ ${buyer.worstLazy} B)`);
   failed = true;
 }
 // BUNDLE-SANS-ZOD-1 (AUDIT-SHOP-2 F-21) — the buyer surface consumes the WIRE,

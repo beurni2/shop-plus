@@ -188,6 +188,8 @@ interface Script {
   creates: Array<Record<string, unknown> | undefined>;
   /** How the price ask answers: at once, refused (« Pas de connexion »), or never (still on the wire). */
   quote?: 'ready' | 'unreachable' | 'deferred';
+  /** How many times her price was asked. */
+  prix?: number;
 }
 
 function serviceScripte(script: Script): (quartier: string) => Promise<QuoteFetch> {
@@ -201,6 +203,7 @@ function serviceScripte(script: Script): (quartier: string) => Promise<QuoteFetc
     acceptedAt: ISO,
   });
   return async (): Promise<QuoteFetch> => {
+    script.prix = (script.prix ?? 0) + 1;
     if (script.quote === 'unreachable') return { status: 'unreachable' };
     if (script.quote === 'deferred') return new Promise<QuoteFetch>(() => {});
     return {
@@ -463,28 +466,38 @@ describe('PRIVEE-APRES-CONFIRMATION — a refresh on « Nous attendons l’opér
     return { c, arreter };
   }
 
-  it('while the resumed C6 still waits for the price (the skeleton), the snapshot carries her contact', () => {
+  // PIN EVOLVED (ENVOIS-BORNES-1, the four walks below) — a resumed C6 no
+  // longer waits for a price (her order needs none, and one asked again may
+  // have run out): it stands on « Nous attendons l'opérateur » at once, and
+  // its order is read with her token.
+  it('the resumed C6 stands on its waiting screen at once (no price asked), and the snapshot carries her contact', () => {
     const storage = new FauxStorage();
     storage.setItem(REPRISE_CLE, snapshotC6());
-    remonter({ state: 'payment_pending', creates: [], quote: 'deferred' }, storage);
+    const script: Script = { state: 'payment_pending', creates: [], quote: 'deferred' };
+    const { c } = remonter(script, storage);
+    expect(script.prix ?? 0, 'her order needs no price: none is asked').toBe(0);
+    expect(c.innerHTML).toContain('data-etat="attente-operateur"');
     const k = carnet(storage);
     expect(k['ecran']).toBe('C6');
     expect(k['phone']).toBe(PHONE);
     expect(k['repere']).toBe(REPERE);
   });
 
-  it('a resumed C6 whose price ask is REFUSED keeps her contact in the standing snapshot', async () => {
+  it('a resumed C6 whose price is out of reach still stands on « Nous attendons l’opérateur », and keeps her contact in the standing snapshot', async () => {
     const storage = new FauxStorage();
     storage.setItem(REPRISE_CLE, snapshotC6());
-    const { c } = remonter({ state: 'payment_pending', creates: [], quote: 'unreachable' }, storage);
+    const script: Script = { state: 'payment_pending', creates: [], quote: 'unreachable' };
+    const { c } = remonter(script, storage);
     await souffler();
-    expect(c.innerHTML).toContain('data-screen="REFUS"');
+    expect(script.prix ?? 0, 'her order needs no price: none is asked').toBe(0);
+    expect(c.innerHTML).toContain('data-etat="attente-operateur"');
+    expect(c.innerHTML).not.toContain('data-screen="REFUS"');
     const k = carnet(storage);
-    expect(k['phone'], 'refused ask: the standing snapshot must still carry her number').toBe(PHONE);
+    expect(k['phone'], 'the standing snapshot must still carry her number').toBe(PHONE);
     expect(k['repere']).toBe(REPERE);
   });
 
-  it('two refreshes on C6-attente (the first ask refused), then payment_failed: the retry still sends what she typed', async () => {
+  it('two refreshes on C6-attente (the price out of reach), then payment_failed: her new payment still sends what she typed', async () => {
     const storage = new FauxStorage();
     storage.setItem(REPRISE_CLE, snapshotC6());
     const un = remonter({ state: 'payment_pending', creates: [], quote: 'unreachable' }, storage);
@@ -498,13 +511,20 @@ describe('PRIVEE-APRES-CONFIRMATION — a refresh on « Nous attendons l’opér
     expect(c.innerHTML).toContain('data-action="reessayer-paiement"');
     presser(c, 'reessayer-paiement');
     await souffler();
+    // Her failed order after a reload, with no payment kept by the page: a
+    // fresh price, on her payment choice, in her mode — which a failed order
+    // allows — and her payment from there.
+    expect(s2.prix, 'one fresh price, asked on « Réessayer »').toBe(1);
+    expect(c.innerHTML).toContain('data-screen="C5"');
+    presser(c, 'payer');
+    await souffler();
     expect(s2.creates).toHaveLength(1);
-    expect(s2.creates[0], 'the retry after two refreshes must still carry her contact').toBeDefined();
+    expect(s2.creates[0], 'the payment after two refreshes must still carry her contact').toBeDefined();
     expect(s2.creates[0]?.['phone']).toBe(PHONE);
     expect(s2.creates[0]?.['repere']).toBe(REPERE);
   });
 
-  it('CONTROL — a resumed C6 whose price answers at once, then the operator confirms: the contact leaves the snapshot only then', async () => {
+  it('CONTROL — a resumed C6, then the operator confirms: the contact leaves the snapshot only then', async () => {
     const storage = new FauxStorage();
     storage.setItem(REPRISE_CLE, snapshotC6());
     const script: Script = { state: 'payment_pending', creates: [], quote: 'ready' };

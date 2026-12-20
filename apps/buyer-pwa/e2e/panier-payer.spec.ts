@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { rouvrirApresArret } from './onglet-arrete';
 import { defauts, lettresDoublees } from './grand-texte';
 
 /**
@@ -142,7 +143,12 @@ const FIG: Record<string, { produit: number; frais: number }> = {
  */
 async function service(
   page: Page,
-  o: { refuseReserveOf?: string; groupStates?: string[]; door?: boolean; groupCreateState?: string; tardif?: { arrive: boolean } } = {},
+  o: {
+    refuseReserveOf?: string; groupStates?: string[]; door?: boolean; groupCreateState?: string; tardif?: { arrive: boolean };
+    /** ENVOIS-BORNES-1 — per payment / per payment read (the LAST repeating),
+     *  how long its answer is held. One the browser gave up on is never delivered. */
+    tenirPaiementMs?: number[]; tenirLectureMs?: number[];
+  } = {},
 ): Promise<Wire> {
   const w: Wire = { quotes: [], reserves: [], prix: [], groupes: [], groupReads: [], groupAuths: [], orderReads: [], doorCharges: [] };
   const reponses = new Map<string, unknown>();
@@ -203,7 +209,9 @@ async function service(
       const v = vue(o.groupCreateState ?? 'payment_pending', body['quoteIds'] as string[]);
       const reponse = { ...v, commandes: v.articles.map((a, i) => ({ orderId: a.orderId, buyerRef: `ref-secret-${i}` })) };
       reponses.set(cmd, reponse);
-      return json(200, reponse);
+      const tenu = o.tenirPaiementMs?.[Math.min(w.groupes.length - 1, o.tenirPaiementMs.length - 1)];
+      if (tenu) await new Promise((r) => setTimeout(r, tenu));
+      return json(200, reponse).catch(() => undefined);
     }
     if (/\/checkout\/group\/[^/]+$/.test(url) && req.method() === 'GET') {
       // The service's rule (PANIER-PRIVE-1): the payment answers one of its own
@@ -216,7 +224,9 @@ async function service(
       const script = o.groupStates ?? ['payment_pending', 'confirmed'];
       const state = script[Math.min(w.groupReads.length - 1, script.length - 1)]!;
       const ids = (w.groupes.at(-1)?.['quoteIds'] as string[] | undefined) ?? [];
-      return json(200, vue(state, ids));
+      const tenu = o.tenirLectureMs?.[Math.min(w.groupReads.length - 1, o.tenirLectureMs.length - 1)];
+      if (tenu) await new Promise((r) => setTimeout(r, tenu));
+      return json(200, vue(state, ids)).catch(() => undefined);
     }
     if (/\/door-charge$/.test(url)) {
       w.doorCharges.push({ url, body });
@@ -304,6 +314,126 @@ test('REAL · one payment: every article held under ONE holder, ONE group asked,
   await page.locator('[data-action="suivre-article"][data-order="ord-q-p2-A"]').click();
   await expect(page.locator('[data-screen="C7"]')).toBeVisible();
   await expect.poll(() => w.orderReads.includes('ord-q-p2-A')).toBe(true);
+});
+
+/**
+ * ENVOIS-BORNES-1 — the basket's payment and its reads END. A payment whose
+ * answer never comes lands on « Vérifier ma commande », which sends the SAME
+ * payment again; a payment read that never answers says the last read did
+ * not arrive and the watch goes on. (Before: « Envoi sécurisé » or the
+ * operator's wait stood for ever, with nothing to press.)
+ */
+test('ENVOIS-BORNES-1 · a basket payment whose answer never comes ends on « Vérifier ma commande », which sends the same payment again', async ({ page }) => {
+  test.setTimeout(120_000);
+  const w = await service(page, { tenirPaiementMs: [60_000, 0] });
+  await jusquauPaiement(page);
+  const t0 = Date.now();
+  await page.locator('[data-action="payer"]').click();
+  await expect.poll(() => w.groupes.length, { timeout: 10_000 }).toBe(1);
+  await page.locator('[data-action="verifier-commande"]').waitFor({ timeout: 25_000 });
+  expect(Date.now() - t0, 'the payment was cut before its limit').toBeGreaterThanOrEqual(12_000);
+  await page.locator('[data-action="verifier-commande"]').click();
+  await page.locator('[data-screen="C6"]').waitFor({ timeout: 10_000 });
+  await expect(page.locator('[data-role="panier-suivi"]')).toBeVisible({ timeout: 20_000 });
+  expect(w.groupes).toHaveLength(2);
+  expect(w.groupes[1]!['commandId'], 'the resend is the SAME payment').toBe(w.groupes[0]!['commandId']);
+});
+
+test('ENVOIS-BORNES-1 · a basket payment read that never answers is said, and the watch goes on to her answer', async ({ page }) => {
+  test.setTimeout(120_000);
+  const w = await service(page, { tenirLectureMs: [60_000, 0], groupStates: ['payment_pending', 'confirmed'] });
+  await jusquauPaiement(page);
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-screen="C6"]').waitFor({ timeout: 10_000 });
+  await expect.poll(() => w.groupReads.length, { timeout: 10_000 }).toBe(1);
+  await expect(page.locator('[data-role="hors-portee"]')).toBeVisible({ timeout: 25_000 });
+  await expect(page.locator('[data-role="panier-suivi"]')).toBeVisible({ timeout: 20_000 });
+  expect(w.groupReads.length).toBeGreaterThanOrEqual(2);
+});
+
+/**
+ * ENVOIS-BORNES-1 — a reload after her basket's payment left keeps « don't
+ * pay twice ». The page comes back on « Vérifier ma commande », whose one
+ * button sends THAT payment again (the same command, so the service answers
+ * the payment it already has) — never a fresh « Payer » where the other mode
+ * would be a second payment. (Before: the reload opened the basket afresh.)
+ */
+test('ENVOIS-BORNES-1 · a reload while her basket payment is on its way lands on « Vérifier ma commande », which sends that same payment', async ({ page }) => {
+  test.setTimeout(120_000);
+  const w = await service(page, { tenirPaiementMs: [8_000, 0] });
+  await jusquauPaiement(page);
+  await page.locator('[data-action="payer"]').click();
+  await expect.poll(() => w.groupes.length, { timeout: 10_000 }).toBe(1);
+  await rouvrirApresArret(page);
+  await page.locator('[data-screen="ENVOI-COUPE"]').waitFor({ timeout: 20_000 });
+  await expect(page.locator('[data-action="payer"]'), 'a fresh Payer after a payment left').toHaveCount(0);
+  await expect(page.locator('[data-action="choix-paiement"]')).toHaveCount(0);
+  await page.locator('[data-action="verifier-commande"]').click();
+  await page.locator('[data-screen="C6"]').waitFor({ timeout: 15_000 });
+  await expect(page.locator('[data-role="panier-suivi"]')).toBeVisible({ timeout: 20_000 });
+  expect(w.groupes).toHaveLength(2);
+  expect(w.groupes[1]!['commandId'], 'the resend is the SAME payment').toBe(w.groupes[0]!['commandId']);
+  expect(w.groupes[1]!['quoteIds']).toEqual(w.groupes[0]!['quoteIds']);
+});
+
+test('ENVOIS-BORNES-1 · a reload on the operator\u2019s wait for her basket lands on « Vérifier ma commande », never on a fresh Payer', async ({ page }) => {
+  test.setTimeout(120_000);
+  const w = await service(page, { groupStates: ['payment_pending'] });
+  await jusquauPaiement(page);
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-etat="attente-operateur"]').waitFor({ timeout: 15_000 });
+  await rouvrirApresArret(page);
+  await page.locator('[data-screen="ENVOI-COUPE"]').waitFor({ timeout: 20_000 });
+  await expect(page.locator('[data-action="payer"]')).toHaveCount(0);
+  await page.locator('[data-action="verifier-commande"]').click();
+  await page.locator('[data-etat="attente-operateur"]').waitFor({ timeout: 15_000 });
+  expect(w.groupes).toHaveLength(2);
+  expect(w.groupes[1]!['commandId']).toBe(w.groupes[0]!['commandId']);
+});
+
+test('ENVOIS-BORNES-1 · a reload while her basket\u2019s RETRY is on its way lands on « Vérifier ma commande », which sends that same retry', async ({ page }) => {
+  test.setTimeout(120_000);
+  const w = await service(page, { groupCreateState: 'payment_failed', groupStates: ['payment_failed'], tenirPaiementMs: [0, 8_000, 0] });
+  await jusquauPaiement(page);
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-etat="echec"]').waitFor({ timeout: 15_000 });
+  await page.locator('[data-action="reessayer-paiement"]').click();
+  await expect.poll(() => w.groupes.length, { timeout: 10_000 }).toBe(2);
+  expect(w.groupes[1]!['commandId'], 'CONTROL — a retry is a new attempt').not.toBe(w.groupes[0]!['commandId']);
+  await rouvrirApresArret(page);
+  await page.locator('[data-screen="ENVOI-COUPE"]').waitFor({ timeout: 20_000 });
+  await expect(page.locator('[data-action="payer"]'), 'a fresh Payer after a payment left').toHaveCount(0);
+  await expect(page.locator('[data-action="choix-paiement"]')).toHaveCount(0);
+  await page.locator('[data-action="verifier-commande"]').click();
+  await expect.poll(() => w.groupes.length, { timeout: 10_000 }).toBe(3);
+  // The SAME payment (the articles of the mode she chose), at her latest
+  // attempt: a retry's command is minted afresh after a reload by design
+  // (quote-port.ts), and the service answers any command on a payment on its
+  // way with that payment as it stands (proven on the real service in
+  // panier-recharge-reelle.spec.ts) — what matters is that it is never her
+  // FIRST, failed attempt replayed, and never the other mode.
+  expect(w.groupes[2]!['quoteIds'], 'the resend pays the same articles in the same mode').toEqual(w.groupes[1]!['quoteIds']);
+  expect(w.groupes[2]!['commandId'], 'her first, failed attempt replayed').not.toBe(w.groupes[0]!['commandId']);
+});
+
+test('ENVOIS-BORNES-1 · her basket’s RETRY whose answer never comes ends on « Vérifier ma commande », and a reload keeps it', async ({ page }) => {
+  test.setTimeout(120_000);
+  const w = await service(page, { groupCreateState: 'payment_failed', groupStates: ['payment_failed'], tenirPaiementMs: [0, 60_000, 0] });
+  await jusquauPaiement(page);
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-etat="echec"]').waitFor({ timeout: 15_000 });
+  await page.locator('[data-action="reessayer-paiement"]').click();
+  await expect.poll(() => w.groupes.length, { timeout: 10_000 }).toBe(2);
+  // Her retry is cut by its limit: the card says so, and nothing is in motion on the page.
+  await page.locator('[data-screen="ENVOI-COUPE"]').waitFor({ timeout: 25_000 });
+  await rouvrirApresArret(page);
+  await page.locator('[data-screen="ENVOI-COUPE"]').waitFor({ timeout: 20_000 });
+  await expect(page.locator('[data-action="payer"]'), 'a fresh Payer after her retry was cut').toHaveCount(0);
+  await expect(page.locator('[data-action="choix-paiement"]')).toHaveCount(0);
+  await page.locator('[data-action="verifier-commande"]').click();
+  await expect.poll(() => w.groupes.length, { timeout: 10_000 }).toBe(3);
+  expect(w.groupes[2]!['quoteIds']).toEqual(w.groupes[1]!['quoteIds']);
+  expect(w.groupes[2]!['commandId'], 'her first, failed attempt replayed').not.toBe(w.groupes[0]!['commandId']);
 });
 
 test('REAL · one article gone at the hold: she is told WHICH one, nothing is paid, and the way out is her panier', async ({ page }) => {
@@ -496,4 +626,23 @@ test('R4 sizes · the panier road at 200 % text: every screen of it fits', async
     await voir('each article’s tracking');
   }
   expect(vus).toEqual([]);
+});
+
+/**
+ * RETOUR-ETAPES-1 — her basket's order has the same steps as one article's,
+ * and the phone's Back takes them back one at a time, down to her basket.
+ * (Before: Back left the page from any of them.)
+ */
+test('RETOUR-ETAPES-1 · in her basket too, the phone\u2019s Back takes her order back one step at a time, down to her basket', async ({ page }) => {
+  const w = await service(page);
+  await jusquauPaiement(page);
+  const prix = w.prix.length + w.quotes.length;
+  await page.goBack();
+  await expect(page.locator('.cl-stage [data-screen="C4"]')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.cl-stage [data-screen="C3"]')).toBeVisible();
+  await expect(page.locator('[data-role="repere"]')).toHaveValue('Face à la pharmacie du marché');
+  await page.goBack();
+  await expect(page.locator('.cl-stage [data-screen="C1"][data-panier]'), 'her basket').toBeVisible();
+  expect(w.prix.length + w.quotes.length, 'going back asks no new price').toBe(prix);
 });

@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { rouvrirApresArret } from './onglet-arrete';
 import { GEO_ZOOM, geoVersMonde, mondeVersGeo } from '../src/geo-carte';
 
 /**
@@ -113,6 +114,19 @@ interface Scripted {
    *  `arrivedAt` AND the Bearer matches the create's buyerRef — the service's
    *  own gate, scripted. Absent ⇒ the route always answers the uniform 404. */
   codeRemise?: string;
+  /** ENVOIS-BORNES-1 — hold every remise answer this long. */
+  remiseDelayMs?: number;
+  /** ENVOIS-BORNES-1 — per hold / per order (the LAST repeating), how long
+   *  its answer is held; overrides `reserveDelayMs` / `orderDelayMs`. A held
+   *  answer the browser gave up on is simply never delivered. */
+  reserveDelaysMs?: number[];
+  orderDelaysMs?: number[];
+  /** ENVOIS-BORNES-1 — the real service's own rule: a price asked again under
+   *  the SAME request key is answered with the SAME quote (a reload re-asks
+   *  her price under her reload-stable key), and refused `expired` once that
+   *  quote has run out. Off by default: the older walks were written against
+   *  a service that prices every ask afresh. */
+  rejouerDevis?: boolean;
 }
 
 interface Wire {
@@ -153,6 +167,8 @@ async function scriptService(page: Page, opts: Scripted = {}): Promise<Wire> {
   let marquesServies: Record<string, unknown> = {};
   /** SP4.2b — reads after a door-charge walk `doorLegsApresCharge` instead. */
   let chargeReads = -1;
+  /** ENVOIS-BORNES-1 — each full quote by its request key (`rejouerDevis`). */
+  const devisParCle = new Map<string, unknown>();
   await page.route('**/checkout/**', async (route: Route) => {
     const req = route.request();
     const json = (status: number, body: unknown): Promise<void> =>
@@ -166,18 +182,20 @@ async function scriptService(page: Page, opts: Scripted = {}): Promise<Wire> {
     if (/\/reserve$/.test(req.url())) {
       wire.reserves.push({ url: req.url(), body });
       wire.sequence.push('reserve');
-      if (opts.reserveDelayMs) await new Promise((r) => setTimeout(r, opts.reserveDelayMs));
-      return json(200, { status: 'reserved', reservationId: 'res-1' });
+      const tenu = opts.reserveDelaysMs?.[Math.min(wire.reserves.length - 1, opts.reserveDelaysMs.length - 1)] ?? opts.reserveDelayMs;
+      if (tenu) await new Promise((r) => setTimeout(r, tenu));
+      return json(200, { status: 'reserved', reservationId: 'res-1' }).catch(() => undefined);
     }
     /* ── SP3.3c — the ORDER routes, before the quote fall-through ───────── */
     if (/\/checkout\/order$/.test(req.url()) && req.method() === 'POST') {
       wire.orders.push({ url: req.url(), body });
       wire.sequence.push('order');
-      if (opts.orderDelayMs) await new Promise((r) => setTimeout(r, opts.orderDelayMs));
+      const tenu = opts.orderDelaysMs?.[Math.min(wire.orders.length - 1, opts.orderDelaysMs.length - 1)] ?? opts.orderDelayMs;
+      if (tenu) await new Promise((r) => setTimeout(r, tenu));
       if (opts.orderRefusal !== undefined) return json(422, { error: opts.orderRefusal });
       const orderId = `ord-${String(body['quoteId'])}`;
       reads.set(orderId, 0);
-      return json(200, {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
         orderId,
         // THE SERVICE'S OWN TRUTH: a created order is not a paid one.
         state: opts.orderCreateState ?? 'payment_pending',
@@ -187,7 +205,7 @@ async function scriptService(page: Page, opts: Scripted = {}): Promise<Wire> {
         // VRAI-SUIVI — the bearer ref rides the CREATE, and only the create.
         buyerRef: BUYER_REF,
         ...(opts.noteVocale !== undefined ? { noteVocale: opts.noteVocale } : {}),
-      });
+      }) }).catch(() => undefined);
     }
     /* ── SP4.2b — she asks for the product leg to be collected ──────────── */
     if (/\/door-charge$/.test(req.url()) && req.method() === 'POST') {
@@ -211,6 +229,7 @@ async function scriptService(page: Page, opts: Scripted = {}): Promise<Wire> {
       wire.remises.push({ url: req.url(), auth });
       wire.sequence.push('remise');
       const arrived = marquesServies['arrivedAt'] !== undefined;
+      if (opts.remiseDelayMs) await new Promise((r) => setTimeout(r, opts.remiseDelayMs));
       if (opts.codeRemise !== undefined && arrived && auth === `Bearer ${BUYER_REF}`) {
         return json(200, { ok: true, code: opts.codeRemise });
       }
@@ -271,11 +290,18 @@ async function scriptService(page: Page, opts: Scripted = {}): Promise<Wire> {
       const ttlPorte = parDevis(opts.ttlParDevis, doorAsked) ?? ttl;
       return json(200, { ...DOOR_QUOTE, expiry: new Date(Date.now() + ttlPorte).toISOString() });
     }
+    const cle = String(body['requestKey'] ?? '');
+    if (opts.rejouerDevis === true && devisParCle.has(cle)) {
+      const rejoue = devisParCle.get(cle) as { expiry: string };
+      // …and, like it, refuses that key by name once its quote has run out.
+      if (Date.parse(rejoue.expiry) <= Date.now()) return json(422, { error: 'expired' });
+      return json(200, rejoue);
+    }
     issued += 1;
     const produit = opts.produitDevis ?? FULL_QUOTE.productSubtotal;
     const frais = parDevis(opts.fraisParDevis, issued) ?? FULL_QUOTE.deliveryFee;
     if (opts.fraisParDevis !== undefined) payeParDevis.set(`quote-full-${issued}`, produit + frais);
-    return json(200, {
+    const devis = {
       ...FULL_QUOTE,
       productSubtotal: produit,
       deliveryFee: frais,
@@ -283,7 +309,9 @@ async function scriptService(page: Page, opts: Scripted = {}): Promise<Wire> {
       amountPaidAtCheckout: produit + frais,
       quoteId: `quote-full-${issued}`,
       expiry: new Date(Date.now() + (parDevis(opts.ttlParDevis, issued) ?? ttl)).toISOString(),
-    });
+    };
+    devisParCle.set(cle, devis);
+    return json(200, devis);
   });
   return wire;
 }
@@ -1477,6 +1505,221 @@ test('R4-24 · the code shown and shown again, the rider not done: no thank-you,
   }
   // Her order is still kept on the phone — nothing local closed it.
   expect(await page.evaluate(() => localStorage.getItem('sp-commandes:v1'))).toContain('ord-quote-full-1');
+});
+
+/**
+ * ENVOIS-BORNES-1 — a payment send whose answer never comes ENDS, on the card
+ * with a button. Her order: « Vérifier ma commande », which sends the SAME
+ * order again (never a second one). Her hold: « Pas de connexion » and
+ * « Réessayer », with nothing ordered. (Before: « Envoi sécurisé » stood for
+ * ever, with no way back and nothing to press.)
+ */
+test('ENVOIS-BORNES-1 · an order whose answer never comes ends on « Vérifier ma commande », which sends the same order again', async ({ page }) => {
+  test.setTimeout(120_000);
+  const wire = await scriptService(page, { orderDelaysMs: [60_000, 0] });
+  await askForPrice(page);
+  await toPayer(page, 'A');
+  const t0 = Date.now();
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-etat="envoi"]').waitFor();
+  await expect.poll(() => wire.orders.length, { timeout: 10_000 }).toBe(1);
+  await page.locator('[data-action="verifier-commande"]').waitFor({ timeout: 25_000 });
+  expect(Date.now() - t0, 'the send was cut before its limit').toBeGreaterThanOrEqual(12_000);
+  await page.locator('[data-action="verifier-commande"]').click();
+  await page.locator('[data-screen="C6"]').waitFor({ timeout: 10_000 });
+  await expect(page.locator('[data-etat="attente-operateur"]')).toBeVisible();
+  expect(wire.orders).toHaveLength(2);
+  expect(wire.orders[1]!.body['commandId'], 'the resend is the SAME order').toBe(wire.orders[0]!.body['commandId']);
+  expect(wire.orders[1]!.body['quoteId']).toBe(wire.orders[0]!.body['quoteId']);
+});
+
+test('ENVOIS-BORNES-1 · a hold that never answers ends on « Pas de connexion » with « Réessayer », and nothing is ordered', async ({ page }) => {
+  test.setTimeout(120_000);
+  const wire = await scriptService(page, { reserveDelaysMs: [60_000, 0] });
+  await askForPrice(page);
+  await toPayer(page, 'A');
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-etat="envoi"]').waitFor();
+  await page.locator('[data-screen="REFUS"][data-motif="unreachable"]').waitFor({ timeout: 25_000 });
+  expect(wire.orders, 'an order left after a hold that never answered').toHaveLength(0);
+  await page.locator('[data-action="reessayer-prix"]').click();
+  await page.locator('[data-screen="C4"], [data-screen="C5"]').first().waitFor({ timeout: 15_000 });
+});
+
+/**
+ * ENVOIS-BORNES-1 — « don't pay twice » survives every reload while an order
+ * may be on its way. The page keeps the order it sent last (its price, its
+ * holder, its command), so a reload lands on « Vérifier ma commande » AT ONCE,
+ * with no price asked again: its button sends THAT order — the same command,
+ * so the service answers the order it already has — even once its price has
+ * run out, and for her RETRY too (her retry's own command, never a new one).
+ * Never a fresh « Payer », where the other mode would be a second order.
+ */
+const sansNoteEnvoi = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    for (const k of Object.keys(sessionStorage)) if (k.startsWith('sp-envoi:')) sessionStorage.removeItem(k);
+  });
+
+test('ENVOIS-BORNES-1 · a reload after her order left asks no price: « Vérifier ma commande » at once, reload after reload, and it sends the same order', async ({ page }) => {
+  test.setTimeout(120_000);
+  const wire = await scriptService(page, { orderDelaysMs: [60_000, 0], rejouerDevis: true });
+  await askForPrice(page);
+  await toPayer(page, 'A');
+  await page.locator('[data-action="payer"]').click();
+  await expect.poll(() => wire.orders.length, { timeout: 10_000 }).toBe(1);
+  const prix = wire.quotes.length;
+  await rouvrirApresArret(page);
+  await page.locator('[data-screen="ENVOI-COUPE"]').waitFor({ timeout: 20_000 });
+  await rouvrirApresArret(page);
+  await page.locator('[data-screen="ENVOI-COUPE"]').waitFor({ timeout: 20_000 });
+  await expect(page.locator('[data-action="payer"]'), 'a fresh Payer after her order left').toHaveCount(0);
+  expect(wire.quotes.length, 'a price asked again after her order left').toBe(prix);
+  await page.locator('[data-action="verifier-commande"]').click();
+  await page.locator('[data-screen="C6"]').waitFor({ timeout: 15_000 });
+  await expect(page.locator('[data-etat="attente-operateur"]')).toBeVisible();
+  expect(wire.orders).toHaveLength(2);
+  expect(wire.orders[1]!.body['commandId'], 'the resend is the SAME order').toBe(wire.orders[0]!.body['commandId']);
+  expect(wire.orders[1]!.body['quoteId']).toBe(wire.orders[0]!.body['quoteId']);
+  expect(wire.quotes.length, 'a price asked to send it').toBe(prix);
+});
+
+test('ENVOIS-BORNES-1 · a reload once her price has run out still sends the same order, and the screen names no amount it cannot vouch for', async ({ page }) => {
+  test.setTimeout(120_000);
+  // Her price lives 15 s, and the service refuses it under her key once it has run out.
+  const wire = await scriptService(page, { ttlMs: 15_000, orderDelaysMs: [60_000, 3_000], rejouerDevis: true });
+  await askForPrice(page);
+  await toPayer(page, 'A');
+  const prixRecu = Date.now();
+  await page.locator('[data-action="payer"]').click();
+  await expect.poll(() => wire.orders.length, { timeout: 10_000 }).toBe(1);
+  await page.waitForTimeout(Math.max(0, prixRecu + 16_000 - Date.now()));
+  const prix = wire.quotes.length;
+  await rouvrirApresArret(page);
+  await page.locator('[data-screen="ENVOI-COUPE"]').waitFor({ timeout: 20_000 });
+  expect(wire.quotes.length, 'a price asked again after her order left').toBe(prix);
+  await page.locator('[data-action="verifier-commande"]').click();
+  // On its way again (held 3 s): her payment's face, with no figure on it.
+  const envoi = page.locator('[data-screen="C5"][data-etat="envoi"]');
+  await expect(envoi).toBeVisible();
+  await expect(envoi, 'an amount the page no longer holds').not.toContainText('FCFA');
+  await page.locator('[data-screen="C6"]').waitFor({ timeout: 15_000 });
+  await expect(page.locator('[data-etat="attente-operateur"]')).toBeVisible();
+  expect(wire.orders).toHaveLength(2);
+  expect(wire.orders[1]!.body['commandId'], 'the resend is the SAME order').toBe(wire.orders[0]!.body['commandId']);
+  expect(wire.orders[1]!.body['quoteId']).toBe(wire.orders[0]!.body['quoteId']);
+  // CONTROL — her price really is dead: asked again under her key, the service refuses it.
+  const sienne = wire.quotes.find((q) => q['paymentMode'] === 'FULL_PREPAY');
+  expect(sienne, 'her price was asked').toBeDefined();
+  const refus = await page.evaluate(async (corps) => {
+    const r = await fetch('/api/checkout/quote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: corps });
+    return { status: r.status, corps: await r.text() };
+  }, JSON.stringify(sienne));
+  expect(refus.status).toBe(422);
+  expect(refus.corps).toContain('expired');
+});
+
+test('ENVOIS-BORNES-1 · with no note of the order sent (a page opened before), a second reload while her price is asked again still lands on « Vérifier ma commande »', async ({ page }) => {
+  test.setTimeout(120_000);
+  const wire = await scriptService(page, { orderDelaysMs: [60_000, 0], quoteDelayMs: 3_000, rejouerDevis: true });
+  await askForPrice(page);
+  await toPayer(page, 'A');
+  await page.locator('[data-action="payer"]').click();
+  await expect.poll(() => wire.orders.length, { timeout: 10_000 }).toBe(1);
+  const prixAvant = wire.quotes.length;
+  await sansNoteEnvoi(page);
+  await rouvrirApresArret(page);
+  // The resumed page is asking its price again (held 3 s): reload once more.
+  await expect.poll(() => wire.quotes.length, { timeout: 10_000 }).toBeGreaterThan(prixAvant);
+  await rouvrirApresArret(page);
+  await page.locator('[data-screen="ENVOI-COUPE"]').waitFor({ timeout: 20_000 });
+  await expect(page.locator('[data-action="payer"]'), 'a fresh Payer after her order left').toHaveCount(0);
+  await page.locator('[data-action="verifier-commande"]').click();
+  await page.locator('[data-screen="C6"]').waitFor({ timeout: 15_000 });
+  expect(wire.orders).toHaveLength(2);
+  expect(wire.orders[1]!.body['commandId']).toBe(wire.orders[0]!.body['commandId']);
+});
+
+test('ENVOIS-BORNES-1 · a reload while her retry is on its way lands on « Vérifier ma commande », which sends that retry', async ({ page }) => {
+  test.setTimeout(120_000);
+  const wire = await scriptService(page, { orderStates: ['payment_failed'], orderDelaysMs: [0, 8_000, 0], rejouerDevis: true });
+  await askForPrice(page);
+  await toPayer(page, 'A');
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-action="reessayer-paiement"]').waitFor({ timeout: 20_000 });
+  await page.locator('[data-action="reessayer-paiement"]').click();
+  await expect.poll(() => wire.orders.length, { timeout: 10_000 }).toBe(2);
+  expect(wire.orders[1]!.body['commandId'], 'the retry is a new attempt').not.toBe(wire.orders[0]!.body['commandId']);
+  const prix = wire.quotes.length;
+  await rouvrirApresArret(page);
+  await page.locator('[data-screen="ENVOI-COUPE"]').waitFor({ timeout: 20_000 });
+  await expect(page.locator('[data-action="payer"]')).toHaveCount(0);
+  await page.locator('[data-action="verifier-commande"]').click();
+  await page.locator('[data-screen="C6"]').waitFor({ timeout: 15_000 });
+  expect(wire.orders).toHaveLength(3);
+  // Her retry, exactly: the same order and the same attempt — never her
+  // first, failed attempt replayed, never a new one, never the other mode.
+  expect(wire.orders[2]!.body['quoteId'], 'the resend is the SAME order').toBe(wire.orders[1]!.body['quoteId']);
+  expect(wire.orders[2]!.body['commandId'], 'the resend is her retry').toBe(wire.orders[1]!.body['commandId']);
+  expect(wire.quotes.length, 'a price asked again after her retry left').toBe(prix);
+});
+
+test('ENVOIS-BORNES-1 · her retry whose answer never comes ends on « Vérifier ma commande », and a reload keeps it', async ({ page }) => {
+  test.setTimeout(120_000);
+  const wire = await scriptService(page, { orderStates: ['payment_failed'], orderDelaysMs: [0, 60_000, 0], rejouerDevis: true });
+  await askForPrice(page);
+  await toPayer(page, 'A');
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-action="reessayer-paiement"]').waitFor({ timeout: 20_000 });
+  await page.locator('[data-action="reessayer-paiement"]').click();
+  await expect.poll(() => wire.orders.length, { timeout: 10_000 }).toBe(2);
+  // Her retry is cut by its limit: the card says so, and nothing is in motion on the page.
+  await page.locator('[data-screen="ENVOI-COUPE"]').waitFor({ timeout: 25_000 });
+  await rouvrirApresArret(page);
+  await page.locator('[data-screen="ENVOI-COUPE"]').waitFor({ timeout: 20_000 });
+  await expect(page.locator('[data-action="payer"]'), 'a fresh Payer after her retry was cut').toHaveCount(0);
+  await page.locator('[data-action="verifier-commande"]').click();
+  await expect.poll(() => wire.orders.length, { timeout: 10_000 }).toBe(3);
+  expect(wire.orders[2]!.body['quoteId'], 'the resend is the SAME order').toBe(wire.orders[1]!.body['quoteId']);
+  expect(wire.orders[2]!.body['commandId'], 'the resend is her retry').toBe(wire.orders[1]!.body['commandId']);
+});
+
+/**
+ * ENVOIS-BORNES-1 — her code is her ORDER's, not a screen's. The arrival read
+ * on her tracking asks for the code at once; she taps « Voir mon code » while
+ * that answer is still on its way. The one answer lands on the code screen
+ * she opened: no second ask, no tap to retry. (Before: the move to the code
+ * screen threw the answer away and the code screen's own ask was refused as
+ * a second request, so she waited for the next tracking read to ask again.)
+ */
+test('ENVOIS-BORNES-1 · the code asked on her tracking reaches the code screen she opened meanwhile, asked once', async ({ page }) => {
+  test.setTimeout(120_000);
+  const wire = await scriptService(page, { orderStates: ['confirmed'], marques: [{}, MARQUES_ARRIVEE], codeRemise: '482615', remiseDelayMs: 4_000 });
+  // Her order's reads can be held, so that only the code's own answer can draw it.
+  let tenir = false;
+  const tenues: Array<() => void> = [];
+  await page.route(/\/checkout\/order\/[^/]+$/, async (route) => {
+    if (tenir && route.request().method() === 'GET') await new Promise<void>((lacher) => tenues.push(lacher));
+    await route.fallback();
+  });
+  await askForPrice(page);
+  await toPayer(page, 'A');
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-etat="confirmee"]').waitFor({ timeout: 15_000 });
+  await page.locator('[data-action="suivre"]').click();
+  // The arrival read landed and asked for her code (its answer is held 4 s).
+  await expect.poll(() => wire.remises.length, { timeout: 15_000 }).toBe(1);
+  await expect(page.locator('[data-action="porte"]')).toBeVisible({ timeout: 15_000 });
+  await page.locator('[data-action="voir-code"]').click();
+  await page.locator('[data-screen="C9"]').waitFor();
+  // No read of her order answers from here: her code appears by its own answer.
+  tenir = true;
+  await expect(page.locator('.cl-code-figure')).toHaveText('482 615', { timeout: 7_000 });
+  tenir = false;
+  for (const lacher of tenues.splice(0)) lacher();
+  // The watch keeps reading behind the code; it never asks for the code again.
+  const lus = wire.orderReads.length;
+  await expect.poll(() => wire.orderReads.length, { timeout: 20_000 }).toBeGreaterThanOrEqual(lus + 2);
+  expect(wire.remises.length, 'her code was asked a second time').toBe(1);
 });
 
 /**
@@ -3128,4 +3371,336 @@ test('§6.1 · option B warns that the fee stays only when she refuses at the do
   );
   await expect(c5, 'no line promises to keep the fee of an absent buyer').not.toContainText('absent(e)');
   await expect(c5.locator('[data-action="payer"]'), 'her primary action').toBeEnabled();
+});
+
+/* ══════════════════════════════════════════════════════════════════════════ *
+ *  RETOUR-ETAPES-1 — THE PHONE'S BACK IS EACH STEP'S OWN « RETOUR »
+ *
+ *  Her order's steps change in place on one address. Before, the phone's
+ *  Back left the page from any of them: out to the shop, or closed outright
+ *  when she came from a WhatsApp link. Now Back does what the screen's own
+ *  « Retour » does, one step at a time; where the screen shows none (her
+ *  payment on its way) it does nothing, and a Back pressed while her price is
+ *  asked waits for her screen and is walked then.
+ *
+ *  Chrome skips, on Back, the history steps a page added without her touching
+ *  it since her last Back — then Back leaves the page at once. These walks
+ *  log every step the page adds and whether she had touched the page since
+ *  her last Back; there must be none of the other kind. (Playwright's goBack
+ *  goes to the previous entry itself, so only this log can see that rule.)
+ * ══════════════════════════════════════════════════════════════════════════ */
+
+async function surveillerEtapes(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __etapes: Array<{ etape: unknown; geste: boolean }> };
+    w.__etapes = [];
+    let geste = false;
+    // Chrome's own list of the inputs that count as her touch.
+    const toucher = (ev: Event): void => {
+      if (!ev.isTrusted) return;
+      if (ev.type === 'keydown' && (ev as KeyboardEvent).key === 'Escape') return;
+      if (ev.type === 'pointerdown' && (ev as PointerEvent).pointerType !== 'mouse') return;
+      if (ev.type === 'pointerup' && (ev as PointerEvent).pointerType === 'mouse') return;
+      geste = true;
+    };
+    for (const type of ['keydown', 'mousedown', 'pointerdown', 'pointerup', 'touchend']) window.addEventListener(type, toucher, true);
+    window.addEventListener('popstate', () => { geste = false; }, true);
+    const pousser = history.pushState.bind(history);
+    history.pushState = (etat: unknown, titre: string, url?: string | URL | null): void => {
+      w.__etapes.push({ etape: (etat as { etapeCliente?: unknown } | null)?.etapeCliente, geste });
+      pousser(etat, titre, url);
+    };
+  });
+}
+const etapesAjoutees = (page: Page): Promise<Array<{ etape: unknown; geste: boolean }>> =>
+  page.evaluate(() => (window as unknown as { __etapes: Array<{ etape: unknown; geste: boolean }> }).__etapes.filter((e) => e.etape !== undefined));
+const ecran = (page: Page, nom: string) => page.locator(`.cl-stage [data-screen="${nom}"]`);
+
+test('RETOUR-ETAPES-1 · the phone\u2019s Back takes her order back one step at a time, as each « Retour » does, and keeps her answers', async ({ page }) => {
+  await surveillerEtapes(page);
+  const wire = await scriptService(page);
+  await askForPrice(page);
+  await toPayer(page, 'A');
+  const prix = wire.quotes.length;
+  await page.goBack();
+  await expect(ecran(page, 'C4'), 'Back on the payment choice: her delivery').toBeVisible();
+  await page.goBack();
+  await expect(ecran(page, 'C3'), 'Back on her delivery: her address').toBeVisible();
+  await expect(page.locator('[data-role="repere"]')).toHaveValue('Face à la pharmacie du marché');
+  await expect(page.locator('[data-role="phone"]')).toHaveValue('70 12 34 56');
+  await expect(page.locator('[data-action="zone-changer"]'), 'her quartier is still chosen').toBeVisible();
+  await page.goBack();
+  await expect(ecran(page, 'C1'), 'Back on her address: the product').toBeVisible();
+  expect(wire.quotes.length, 'going back asks no new price').toBe(prix);
+  // Forward again by her own taps, and the steps are there again.
+  await page.locator('[data-action="commander"]').click();
+  await ecran(page, 'C3').waitFor();
+  await page.goBack();
+  await expect(ecran(page, 'C1')).toBeVisible();
+  const ajoutees = await etapesAjoutees(page);
+  expect(ajoutees.length, 'the page added its steps').toBeGreaterThanOrEqual(4);
+  expect(ajoutees.filter((e) => !e.geste), 'a step added without her touch since her last Back').toEqual([]);
+});
+
+test('RETOUR-ETAPES-1 · while her payment is on its way, the phone\u2019s Back does nothing: her one order lands, never a second', async ({ page }) => {
+  await surveillerEtapes(page);
+  const wire = await scriptService(page, { orderDelayMs: 3_000, orderStates: ['payment_pending'] });
+  await askForPrice(page);
+  await toPayer(page, 'A');
+  await page.locator('[data-action="payer"]').click();
+  await expect.poll(() => wire.orders.length, { timeout: 10_000 }).toBe(1);
+  await page.goBack();
+  await expect(page.locator('[data-screen="C5"][data-etat="envoi"]'), 'still her payment on its way').toBeVisible();
+  await expect(page.locator('[data-action="choix-paiement"]')).toHaveCount(0);
+  await page.locator('[data-etat="attente-operateur"]').waitFor({ timeout: 10_000 });
+  expect(wire.orders, 'one order, never a second').toHaveLength(1);
+  expect((await etapesAjoutees(page)).filter((e) => !e.geste)).toEqual([]);
+});
+
+test('RETOUR-ETAPES-1 · on a refusal, the phone\u2019s Back is its « Retour »: back to her address, her answers kept', async ({ page }) => {
+  await surveillerEtapes(page);
+  await scriptService(page, { orderRefusal: 'reservation_expired' });
+  await askForPrice(page);
+  await toPayer(page, 'A');
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-screen="REFUS"]').waitFor({ timeout: 10_000 });
+  await page.goBack();
+  await expect(ecran(page, 'C3')).toBeVisible();
+  await expect(page.locator('[data-role="repere"]')).toHaveValue('Face à la pharmacie du marché');
+  await page.goBack();
+  await expect(ecran(page, 'C1')).toBeVisible();
+  expect((await etapesAjoutees(page)).filter((e) => !e.geste)).toEqual([]);
+});
+
+test('RETOUR-ETAPES-1 · the map\u2019s question: the phone\u2019s Back means « Ce n\u2019est pas là », and she stays on her address', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 12.371532, longitude: -1.519931, accuracy: 12 });
+  await page.route('**://www.openstreetmap.org/**', (r) => r.abort());
+  await page.route('**://tile.openstreetmap.org/**', (r) => r.abort());
+  await surveillerEtapes(page);
+  await scriptService(page);
+  await page.goto(ENTRY);
+  await ecran(page, 'C1').waitFor();
+  await page.locator('[data-action="commander"]').click();
+  await ecran(page, 'C3').waitFor();
+  await page.locator('[data-role="phone"]').fill('70 12 34 56');
+  await page.locator('[data-action="geo-demander"]').click();
+  await page.locator('[data-role="geo-carte"]').waitFor();
+  await page.goBack();
+  await expect(page.locator('[data-role="geo-carte"]'), 'the map closed').toHaveCount(0);
+  await expect(ecran(page, 'C3'), 'she stays on her address').toBeVisible();
+  await expect(page.locator('[data-role="geo-done"]'), 'nothing was kept').toHaveCount(0);
+  await expect(page.locator('[data-role="phone"]')).toHaveValue('70 12 34 56');
+  await page.goBack();
+  await expect(ecran(page, 'C1')).toBeVisible();
+  expect((await etapesAjoutees(page)).filter((e) => !e.geste)).toEqual([]);
+});
+
+test('RETOUR-ETAPES-1 · on her code and door screens, the phone\u2019s Back is their « Retour »: back to her tracking', async ({ page }) => {
+  test.setTimeout(120_000);
+  await surveillerEtapes(page);
+  await scriptService(page, { orderStates: ['confirmed'], marques: [MARQUES_ARRIVEE], codeRemise: '482615' });
+  await askForPrice(page);
+  await toPayer(page, 'A');
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-etat="confirmee"]').waitFor({ timeout: 15_000 });
+  await page.locator('[data-action="suivre"]').click();
+  await ecran(page, 'C7').waitFor();
+  // Tap only once the tracking's first read has drawn (it moves the buttons).
+  await page.locator('[data-role="derniere-lecture"]').waitFor({ timeout: 15_000 });
+  await page.locator('[data-action="voir-code"]').click();
+  await ecran(page, 'C9').waitFor();
+  await page.goBack();
+  await expect(ecran(page, 'C7'), 'Back on her code: her tracking').toBeVisible();
+  await page.locator('[data-role="derniere-lecture"]').waitFor({ timeout: 15_000 });
+  await page.locator('[data-action="porte"]').click();
+  await ecran(page, 'C8').waitFor();
+  await page.goBack();
+  await expect(ecran(page, 'C7'), 'Back at her door: her tracking').toBeVisible();
+  expect((await etapesAjoutees(page)).filter((e) => !e.geste)).toEqual([]);
+});
+
+test('RETOUR-ETAPES-1 · a Back while her price is asked waits for her screen, then is walked: it left her address, so she stands on the product', async ({ page }) => {
+  await surveillerEtapes(page);
+  const wire = await scriptService(page, { quoteDelayMs: 3_000 });
+  await askForPrice(page);
+  await page.locator('[data-screen="squelette"]').waitFor();
+  await page.goBack();
+  await expect(page.locator('[data-screen="squelette"]'), 'her price is still being asked').toBeVisible();
+  // Her price lands, and the Back she pressed is walked then: it left her
+  // address's step, so she stands where her phone stands — on the product.
+  await expect(ecran(page, 'C1'), 'her Back, walked once her screen was drawn').toBeVisible({ timeout: 15_000 });
+  const prix = wire.quotes.length;
+  // Forward again by her own taps, and one Back is one screen.
+  await page.locator('[data-action="commander"]').click();
+  await ecran(page, 'C3').waitFor();
+  await page.goBack();
+  await expect(ecran(page, 'C1')).toBeVisible();
+  expect(wire.quotes.length, 'going back asks no new price').toBe(prix);
+  expect((await etapesAjoutees(page)).filter((e) => !e.geste)).toEqual([]);
+});
+
+test('RETOUR-ETAPES-1 · a Back while her price is refreshed on her payment choice lands on her delivery once drawn, and her next Back on her address: one Back, one screen', async ({ page }) => {
+  await surveillerEtapes(page);
+  // Her first price dies before she pays; every price is held 3 s.
+  const wire = await scriptService(page, { ttlParDevis: [700, 15 * 60_000], quoteDelayMs: 3_000 });
+  await askForPrice(page);
+  await toPayer(page, 'A');
+  await page.waitForTimeout(1_200);
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-screen="squelette"]').waitFor();
+  await page.goBack();
+  await expect(page.locator('[data-screen="squelette"]'), 'her price is still being asked').toBeVisible();
+  await expect(ecran(page, 'C4'), 'Back on her payment choice: her delivery, once drawn').toBeVisible({ timeout: 15_000 });
+  await page.goBack();
+  await expect(ecran(page, 'C3'), 'her next Back: her address, one screen').toBeVisible();
+  await page.goBack();
+  await expect(ecran(page, 'C1')).toBeVisible();
+  expect(wire.reserves, 'nothing was held').toEqual([]);
+  expect(wire.orders, 'nothing was ordered').toEqual([]);
+  expect((await etapesAjoutees(page)).filter((e) => !e.geste)).toEqual([]);
+});
+
+test('RETOUR-ETAPES-1 · after a reload on her delivery, the phone\u2019s Back still goes back one step', async ({ page }) => {
+  await surveillerEtapes(page);
+  await scriptService(page);
+  await askForPrice(page);
+  await ecran(page, 'C4').waitFor({ timeout: 15_000 });
+  await page.reload();
+  await ecran(page, 'C4').waitFor({ timeout: 15_000 });
+  await page.goBack();
+  await expect(ecran(page, 'C3'), 'Back after the reload: her address').toBeVisible();
+  await page.goBack();
+  await expect(ecran(page, 'C1')).toBeVisible();
+  expect((await etapesAjoutees(page)).filter((e) => !e.geste)).toEqual([]);
+});
+
+test('RETOUR-ETAPES-1 · a Back that jumps two steps at once (the browser\u2019s long-press list) lands two screens back', async ({ page }) => {
+  await surveillerEtapes(page);
+  const wire = await scriptService(page);
+  await askForPrice(page);
+  await toPayer(page, 'A');
+  const prix = wire.quotes.length;
+  await page.evaluate(() => window.history.go(-2));
+  await expect(ecran(page, 'C3'), 'two steps back from the payment choice: her address').toBeVisible();
+  await expect(page.locator('[data-role="repere"]')).toHaveValue('Face à la pharmacie du marché');
+  await page.goBack();
+  await expect(ecran(page, 'C1'), 'and one more: the product').toBeVisible();
+  expect(wire.quotes.length, 'going back asks no new price').toBe(prix);
+  expect((await etapesAjoutees(page)).filter((e) => !e.geste)).toEqual([]);
+});
+
+test.describe('RETOUR-ETAPES-1 · with a finger', () => {
+  test.use({ hasTouch: true });
+  test('her taps add the steps (a finger counts on its lift), and Back walks them back', async ({ page }) => {
+    await surveillerEtapes(page);
+    await scriptService(page);
+    await page.goto(ENTRY);
+    await ecran(page, 'C1').waitFor();
+    await page.locator('[data-action="commander"]').tap();
+    await ecran(page, 'C3').waitFor();
+    await page.locator('[data-action="quartier-ouvrir"]').tap();
+    await page.locator('[data-action="zone"][data-zone="Gounghin"]').tap();
+    await page.locator('[data-action="quartier-confirmer"]').tap();
+    await page.locator('[data-role="repere"]').fill('Face à la pharmacie du marché');
+    await page.locator('[data-role="phone"]').fill('70 12 34 56');
+    await page.locator('[data-action="continuer-c3"]').tap();
+    await ecran(page, 'C4').waitFor({ timeout: 15_000 });
+    await page.locator('[data-action="continuer-c4"]').tap();
+    await ecran(page, 'C5').waitFor();
+    await page.goBack();
+    await expect(ecran(page, 'C4')).toBeVisible();
+    await page.goBack();
+    await expect(ecran(page, 'C3')).toBeVisible();
+    await page.goBack();
+    await expect(ecran(page, 'C1')).toBeVisible();
+    const ajoutees = await etapesAjoutees(page);
+    expect(ajoutees.length).toBeGreaterThanOrEqual(3);
+    expect(ajoutees.filter((e) => !e.geste)).toEqual([]);
+  });
+});
+
+/* ANNONCES-1 — the checkout's short notes are said out loud too: the status
+ * line is on the page before the note, the note is written in it, and the
+ * note she sees is hidden from the screen reader (never heard twice). */
+test('ANNONCES-1 · « Votre note vocale n’a pas pu être gardée » is written in the status line that was on the page before it', async ({ page }) => {
+  await scriptService(page, { orderStates: ['payment_pending'], noteVocale: 'perdue' });
+  await page.goto(ENTRY);
+  await page.locator('[data-screen="C1"]').waitFor();
+  const ligne = page.locator('#sp-annonce[role="status"]');
+  await expect(ligne, 'the status line is there before any note').toHaveCount(1);
+  await expect(ligne).toHaveText('');
+  await page.locator('[data-action="commander"]').click();
+  await page.locator('[data-screen="C3"]').waitFor();
+  await page.locator('[data-action="quartier-ouvrir"]').click();
+  await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
+  await page.locator('[data-role="phone"]').fill('70 12 34 56');
+  await page.locator('[data-role="repere"]').fill('Face à la pharmacie');
+  await page.locator('[data-action="voix-ouvrir"]').click();
+  await page.locator('[data-action="voix-demarrer"]').click();
+  await page.locator('[data-action="voix-arreter"]').waitFor();
+  await page.waitForTimeout(600);
+  await page.locator('[data-action="voix-arreter"]').click();
+  await page.locator('[data-role="voice-recorded"]').waitFor();
+  await page.locator('[data-action="voix-garder"]').click();
+  await page.locator('[data-action="continuer-c3"]').click();
+  await toPayer(page, 'A');
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-etat="attente-operateur"]').waitFor({ timeout: 10_000 });
+  await expect(ligne).toHaveText('Votre note vocale n’a pas pu être gardée. Votre repère écrit est bien transmis.');
+  await expect(page.locator('.cl-toasts'), 'the note she sees is not read a second time').toHaveAttribute('aria-hidden', 'true');
+});
+
+/* REPERE-200-1 — her repère stops at 200 letters. Before, the field took any
+ * length and her delivery screen read all of it back, but only the first 200
+ * letters reached the rider. Now the field itself stops at 200, so what she
+ * reads on her delivery is exactly what the rider gets. */
+test('REPERE-200-1 · her repère stops at 200 letters: what she reads on her delivery is what reaches the rider', async ({ page }) => {
+  const wire = await scriptService(page, { orderStates: ['payment_pending'] });
+  await page.goto(ENTRY);
+  await page.locator('[data-screen="C1"]').waitFor();
+  await page.locator('[data-action="commander"]').click();
+  await page.locator('[data-screen="C3"]').waitFor();
+  await page.locator('[data-action="quartier-ouvrir"]').click();
+  await page.locator('[data-action="zone"][data-zone="Gounghin"]').click();
+  await page.locator('[data-action="quartier-confirmer"]').click();
+  await page.locator('[data-role="phone"]').fill('70 12 34 56');
+  const long = 'Après le grand marché, tournez à droite au kiosque orange, puis tout droit. '.repeat(4);
+  expect(long.length).toBeGreaterThan(200);
+  const champ = page.locator('[data-role="repere"]');
+  await champ.focus();
+  await page.keyboard.insertText(long);
+  const garde = long.slice(0, 200);
+  await expect(champ, 'the field stops at 200 letters').toHaveValue(garde);
+  await page.locator('[data-action="continuer-c3"]').click();
+  await page.locator('[data-screen="C4"]').waitFor({ timeout: 15_000 });
+  await expect(page.locator('[data-role="recap-repere"] .cl-revue-v'), 'her delivery reads back what she typed').toHaveText(garde.trim());
+  await page.locator('[data-action="continuer-c4"]').click();
+  await page.locator('[data-action="choix-paiement"][data-mode="A"]').click();
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-etat="attente-operateur"]').waitFor({ timeout: 10_000 });
+  const contact = wire.orders[0]!.body['contact'] as Record<string, unknown>;
+  expect(contact['repere'], 'the rider gets exactly what she read').toBe(garde.trim());
+});
+
+test('REPERE-200-1 · on the map\u2019s sheet too, her repère stops at 200 letters', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 12.371532, longitude: -1.519931, accuracy: 12 });
+  await page.route('**://www.openstreetmap.org/**', (r) => r.abort());
+  await page.route('**://tile.openstreetmap.org/**', (r) => r.abort());
+  await scriptService(page);
+  await page.goto(ENTRY);
+  await page.locator('[data-screen="C1"]').waitFor();
+  await page.locator('[data-action="commander"]').click();
+  await page.locator('[data-screen="C3"]').waitFor();
+  await page.locator('[data-action="geo-demander"]').click();
+  const carte = page.locator('[data-role="geo-carte"]');
+  await carte.waitFor();
+  const champ = carte.locator('[data-role="repere"]');
+  await expect(champ, 'her repère stands in the map\u2019s sheet').toHaveCount(1);
+  const long = 'Après le grand marché, tournez à droite au kiosque orange, puis tout droit. '.repeat(4);
+  await champ.focus();
+  await page.keyboard.insertText(long);
+  await expect(champ, 'the field stops at 200 letters').toHaveValue(long.slice(0, 200));
 });
