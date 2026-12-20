@@ -65,7 +65,9 @@ export interface Offer {
 export type OfferFeed =
   | { readonly status: 'ok'; readonly offers: readonly Offer[] }
   | { readonly status: 'unconfigured' }
-  | { readonly status: 'unavailable' };
+  // SESSION-LECTURES-1 — `refuse`: the service answered « not signed in »
+  // (401), a reason for the app to ask whether her session ended.
+  | { readonly status: 'unavailable'; readonly refuse?: true };
 
 export interface OfferSourcePort {
   list(): Promise<OfferFeed>;
@@ -100,6 +102,7 @@ export class HttpOfferSource implements OfferSourcePort {
     } catch {
       return { status: 'unavailable' }; // offline or unreachable — never invented products
     }
+    if (res.status === 401) return { status: 'unavailable', refuse: true };
     if (!res.ok) return { status: 'unavailable' };
     const body = (await res.json().catch(() => null)) as { offers?: unknown } | null;
     if (body === null || !Array.isArray(body.offers)) return { status: 'unavailable' };

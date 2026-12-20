@@ -10,16 +10,18 @@
  *
  * « ALL OF THEM » IS NOT EVERY IMAGE, AND THAT IS THE WHOLE JUDGEMENT HERE.
  * A 320 px file is right for a 52 px thumbnail and WRONG for a card hero: the
- * Opportunités tile and Ma Vitrine's card both render their photograph at
- * `width: '100%'` — full card width, ~350 px on a phone and over a thousand
- * device pixels at 3×. Serving 320 px there would visibly soften the product
- * photography §5 asks us to treat with respect, which is the same cheap-software
- * failure this exists to prevent, arriving from the other direction.
+ * product page's hero renders its photograph at full width, ~350 px on a phone
+ * and over a thousand device pixels at 3×. Serving 320 px there would visibly
+ * soften the product photography §5 asks us to treat with respect, which is the
+ * same cheap-software failure this exists to prevent, arriving from the other
+ * direction.
  *
  * So it is applied at the SMALL renders only — the thumbnail strips, at
- * `touch.minTargetPx + spacing.sm` — and never through the projection, because
- * the projection cannot know how big anything is drawn. The render site knows;
- * the wire does not.
+ * `touch.minTargetPx + spacing.sm`, the list rows, and the Opportunités tiles
+ * since they became two to a row, about half the screen wide
+ * (VIGNETTE-OPPORTUNITES-1) — and never through the projection, because the
+ * projection cannot know how big anything is drawn. The render site knows; the
+ * wire does not.
  */
 
 /**

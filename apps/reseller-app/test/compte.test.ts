@@ -80,6 +80,10 @@ describe('RESELLER-ACCOUNTS-1d — the four calls, honestly mapped', () => {
     const port = resolveCompteService()!;
     stubFetch(async () => new Response(JSON.stringify({ ok: false, reason: 'code_refused' }), { status: 401 }));
     expect(await port.admission('SPS-1', 'SPA-X')).toEqual({ ok: false, reason: 'code_refuse' });
+    // SESSION-ADMISSION-1 — the book's other 401 at this door, by its own name:
+    // her session is over, which no new code would fix
+    stubFetch(async () => new Response(JSON.stringify({ ok: false, reason: 'no_session' }), { status: 401 }));
+    expect(await port.admission('SPS-1', 'SPA-X')).toEqual({ ok: false, reason: 'session_finie' });
     // a paused account trying its old code must hear « paused », not « bad
     // code » — she would retype forever against a door the founder closed
     stubFetch(async () => new Response(JSON.stringify({ ok: false, reason: 'access_paused' }), { status: 403 }));

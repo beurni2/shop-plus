@@ -414,6 +414,45 @@ describe('A-06 — a kept boutique change is never silently lost or brought back
     screen.unmount();
   });
 
+  it('SAUVEGARDE-GARDEE-1 — a save whose read-back answers an OLDER copy of her shop than the one held never puts the older copy back', async () => {
+    // On a slow link two answers cross: the read that follows her save can
+    // answer an older copy of her shop than the one already on screen. Every
+    // other road adopts her shop only when it is not older than the one held;
+    // the phrase save, the photo save and the voice removal wrote it as it came.
+    const porte: Porte = { mode: 'ok', envois: [] };
+    const m = monde(porte);
+    m.stocke.sf = { ...m.stocke.sf, updatedAt: '2026-08-15T09:00:00.000Z', tagline: 'Phrase du jour' };
+    const lecture = { perimee: false };
+    const vieille: Route = (path) => {
+      if (!lecture.perimee || !/^\/storefronts\/[^/]+$/.test(path)) return null;
+      lecture.perimee = false;
+      return { status: 200, json: storefront({ updatedAt: '2026-08-15T07:00:00.000Z', tagline: 'Vieille phrase' }) as never };
+    };
+    const identite: Route = (path, body) => {
+      if (!/^\/storefronts\/[^/]+\/identity$/.test(path)) return null;
+      const patch = (body?.['patch'] ?? {}) as Record<string, unknown>;
+      porte.envois.push(patch);
+      m.stocke.sf = { ...m.stocke.sf, ...patch, updatedAt: '2026-08-15T09:00:05.000Z' } as typeof m.stocke.sf;
+      lecture.perimee = true;
+      return { status: 200, json: { status: 'saved' } };
+    };
+    wire([vieille, identite, ...m.routes]);
+    const screen = await mountApp();
+    await screen.press('Boutique');
+    await laisser(screen);
+    await surPersonnaliser(screen);
+    await phrase(screen, 'Phrase P');
+    expect(porte.envois.at(-1)?.['tagline'], 'CONTROL — her phrase left the phone').toBe('Phrase P');
+    expect(lecture.perimee, 'CONTROL — the read that followed her save got the older copy').toBe(false);
+    await screen.press('Identité');
+    await screen.settle();
+    const champ = screen.tree.root.findAllByType('TextInput' as never).find((i) => String(i.props['accessibilityLabel'] ?? '').includes('PHRASE') || String(i.props['placeholder'] ?? '').includes('PHRASE'));
+    expect(champ, 'the phrase field is on screen').toBeDefined();
+    expect(champ?.props['value'], 'the older copy must not come back on her screen').not.toBe('Vieille phrase');
+    expect(screen.texts().join(' | ')).not.toContain('Vieille phrase');
+    screen.unmount();
+  });
+
   it('MAJOR 3 — a change the service refused never rides her next kept edit; the refusal is said in the boutique’s own words', async () => {
     const porte: Porte = { mode: 'ok', envois: [] };
     const m = monde(porte);

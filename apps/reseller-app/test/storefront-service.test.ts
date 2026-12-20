@@ -444,7 +444,9 @@ describe('PERSONNALISER-REAL-1 — the demo seed can never be saved over her sho
     // the OLD gate — a different read — must not survive anywhere in the handler
     expect(handler).not.toMatch(/liveShop === null \|\| liveShop === undefined/);
     // …and the callback re-runs when that read changes, or the gate reads stale
-    expect(handler).toMatch(/\[service, identity, liveStorefront, rafraichirAttentes\]/);
+    // PIN EVOLVED (SAUVEGARDE-GARDEE-1): the read-back is adopted through the
+    // older-answer guard, which joins the list.
+    expect(handler).toMatch(/\[service, identity, liveStorefront, rafraichirAttentes, adopterStorefront\]/);
   });
 
   it('« ce sera gardé » TRACKS THE SAME READ, so the note cannot promise what the gate refuses', () => {

@@ -66,7 +66,9 @@ export type AdmissionResult =
   /** `deja`: the book says this account was ALREADY active (its own
    *  `deja: true`) — an admission from before, not a first one. */
   | { readonly ok: true; readonly deja?: true }
-  | { readonly ok: false; readonly reason: 'code_refuse' | 'acces_coupe' | 'trop_vite' | 'unreachable' };
+  /** SESSION-ADMISSION-1 — `session_finie`: the book's 401 says `no_session`
+   *  by name, her session is over, never a wrong code. */
+  | { readonly ok: false; readonly reason: 'code_refuse' | 'session_finie' | 'acces_coupe' | 'trop_vite' | 'unreachable' };
 
 export type SessionResult =
   | { readonly ok: true; readonly compte: CompteLocal }
@@ -220,7 +222,9 @@ export function resolveCompteService(): CompteServicePort | null {
       if (res.status === 403) {
         return { ok: false, reason: 'acces_coupe' };
       }
-      if (res.status === 401) return { ok: false, reason: 'code_refuse' };
+      // Two 401s, told apart BY NAME too: `no_session` is her session, over;
+      // anything else is the code.
+      if (res.status === 401) return { ok: false, reason: res.body?.['reason'] === 'no_session' ? 'session_finie' : 'code_refuse' };
       if (res.status === 429 && attente(res.body) === 'trop_vite') return { ok: false, reason: 'trop_vite' };
       if (res.status !== 200 || res.body?.['ok'] !== true) return { ok: false, reason: 'unreachable' };
       return res.body?.['deja'] === true ? { ok: true, deja: true } : { ok: true };

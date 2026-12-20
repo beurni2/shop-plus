@@ -29,7 +29,9 @@ export const DEMO_QR_URL = 'https://shop-plus.pages.dev/v/aicha-4821';
  * base-aware by construction (QR_BASE), so it lands wherever the site is served.
  */
 export function productShareUrl(storeSlug: string, pid: string): string {
-  return `${QR_ORIGIN}${QR_BASE}/s/${storeSlug}?pid=${pid}`;
+  // LIEN-PRODUIT-ENCODE-1 — both parts encoded, as the shop and poster links
+  // below are: today's ids pass unchanged, and a space or « & » cannot break it.
+  return `${QR_ORIGIN}${QR_BASE}/s/${encodeURIComponent(storeSlug)}?pid=${encodeURIComponent(pid)}`;
 }
 
 /**
