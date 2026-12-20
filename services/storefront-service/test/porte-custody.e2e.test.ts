@@ -866,7 +866,9 @@ describe('PORTE-CUSTODY — crash-window recovery, held to the standing call-sit
     // the pin follows each widening so the fifth wire's count is still
     // provably inside it.
     // The lost-parcel relay to Boutik+ joins the same re-arm.
-    anchored('Math.max(comparePending, lienPending, boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, perduPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending)');
+    // VENTE-INSCRITE-1 adds the sale's row on its way to her « Mes ventes »
+    // list (PIN EVOLVED: one more name inside the same max).
+    anchored('Math.max(comparePending, lienPending, boutikPending, inscriptionPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, perduPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending)');
   });
 });
 

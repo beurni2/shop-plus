@@ -445,6 +445,22 @@ describe('VIGNETTE — small render, small file; big render, big file', () => {
     screen.unmount();
   });
 
+  it('OPPORTUNITÉS — two tiles to a row: each tile asks for the small copy, and the product page keeps the full photograph', async () => {
+    // VIGNETTE-OPPORTUNITES-1 — the grid became two tiles to a row (REDESIGN-R4),
+    // each about half the screen wide, and every tile still pulled the full
+    // photograph, all at once. Half 2 above was written for a full-width card.
+    troisPhotos([]);
+    const screen = await mountApp();
+    await screen.press('Opportunités');
+    expect(screen.shows('Bazin riche'), 'the tile is on screen').toBe(true);
+    const grille = screen.images();
+    expect(grille, 'the tile asks for the vignette').toContain(`${A}?v=thumb`);
+    expect(grille, 'and never the full photograph').not.toContain(A);
+    await screen.press('Bazin riche');
+    expect(screen.images(), 'the product page hero is still the full photograph').toContain(A);
+    screen.unmount();
+  });
+
   it('PERSONNALISER — the 44 px arrangement rows, the smallest render in the app, ask small', async () => {
     // The site the verifier found missing: « À la une & ordre » draws one 44 px
     // square PER CURATED ARTICLE, so a shop with twelve articles pulled twelve

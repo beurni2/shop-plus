@@ -331,7 +331,10 @@ describe('RESELLER-UX-1 — the seven-item founder walk, pinned', () => {
     // carries no photoUri of its own on purpose: its fallback is the sibling
     // underneath, so the « never a bare video » law holds by construction and
     // the alternation below still names the photo-carrying spellings.
-    const CLIP_WITH_PHOTO = /<Product(?:Clip\s+videoRef=\{(?:item\.videoRef|clip)\}|Photo)\s+photoUri=\{item\.assetRefs\[0\]\}/g;
+    // PIN EVOLVED (VIGNETTE-OPPORTUNITES-1): the opportunités tile asks for the
+    // small copy of the same photograph (`vignette(item.assetRefs[0])`), still
+    // the real photograph with the glyph as fallback.
+    const CLIP_WITH_PHOTO = /<Product(?:Clip\s+videoRef=\{(?:item\.videoRef|clip)\}|Photo)\s+photoUri=\{(?:item\.assetRefs\[0\]|item\.assetRefs\[0\] !== undefined \? vignette\(item\.assetRefs\[0\]\) : undefined)\}/g;
     const photoSites = [
       // PIN EVOLVED (REDESIGN-R4 R45): the share héro reads `partageProduit.offre`.
       ...(app.match(/<Image source=\{\{ uri: (item|opp|partageProduit\.offre)\.assetRefs\[0\] \}\}/g) ?? []),

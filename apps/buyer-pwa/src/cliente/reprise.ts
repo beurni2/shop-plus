@@ -30,6 +30,24 @@
 import type { Livraison, ModePaiement } from './screens';
 
 export const REPRISE_CLE = 'sp-reprise:v1';
+/** ENVOIS-BORNES-1 — the panier's own slot. A product page clears or rewrites
+ *  the product slot at every step, so a panier whose payment is on its way
+ *  kept its « sent » note there only until she opened a product in the same
+ *  tab. Two slots: neither road can wipe the other's note. */
+export const REPRISE_PANIER_CLE = 'sp-reprise-panier:v1';
+export type CleReprise = typeof REPRISE_CLE | typeof REPRISE_PANIER_CLE;
+
+/** Each slot read and written by its own name: the old address's forwarder
+ *  removes exactly the names this site writes (ancienne-adresse/cles.mjs). */
+function emplacement(cle: CleReprise): {
+  lire: (s: Storage) => string | null;
+  ecrire: (s: Storage, v: string) => void;
+  oublier: (s: Storage) => void;
+} {
+  return cle === REPRISE_PANIER_CLE
+    ? { lire: (s) => s.getItem(REPRISE_PANIER_CLE), ecrire: (s, v) => s.setItem(REPRISE_PANIER_CLE, v), oublier: (s) => s.removeItem(REPRISE_PANIER_CLE) }
+    : { lire: (s) => s.getItem(REPRISE_CLE), ecrire: (s, v) => s.setItem(REPRISE_CLE, v), oublier: (s) => s.removeItem(REPRISE_CLE) };
+}
 
 /** The screens a snapshot may name. C1 needs no snapshot (it IS the fresh
  *  start) and C10 is terminal — both CLEAR the slot instead of writing it, so
@@ -61,14 +79,14 @@ export interface Reprise {
   readonly envoi?: boolean;
 }
 
-export function garderReprise(r: Reprise, storage?: Storage): void {
+export function garderReprise(r: Reprise, storage?: Storage, cle: CleReprise = REPRISE_CLE): void {
   if (storage === undefined) return;
   try {
     // Field by field, never a spread — the `garderCommande` allowlist law:
     // what is stored is exactly what is named here, and nothing (a code, a
     // mark, an amount) can ever ride along unnoticed.
-    storage.setItem(
-      REPRISE_CLE,
+    emplacement(cle).ecrire(
+      storage,
       JSON.stringify({
         lien: r.lien,
         ecran: r.ecran,
@@ -95,10 +113,10 @@ const nonVide = (v: unknown): v is string => typeof v === 'string' && v !== '';
  * The stored journey for THIS link, or nothing. Nothing is a real answer: the
  * caller mounts fresh at C1, exactly as if no snapshot existed.
  */
-export function lireReprise(storage: Storage | undefined, lien: string): Reprise | undefined {
+export function lireReprise(storage: Storage | undefined, lien: string, cle: CleReprise = REPRISE_CLE): Reprise | undefined {
   if (storage === undefined) return undefined;
   try {
-    const raw = storage.getItem(REPRISE_CLE);
+    const raw = emplacement(cle).lire(storage);
     if (raw === null || raw === '') return undefined;
     const v: unknown = JSON.parse(raw);
     if (v === null || typeof v !== 'object') return undefined;
@@ -156,10 +174,10 @@ export function lireReprise(storage: Storage | undefined, lien: string): Reprise
 
 /** The journey ended (C1 fresh start, C10 terminal, « C'est terminé ») — the
  *  slot clears and a refresh opens a fresh page. */
-export function oublierReprise(storage?: Storage): void {
+export function oublierReprise(storage?: Storage, cle: CleReprise = REPRISE_CLE): void {
   if (storage === undefined) return;
   try {
-    storage.removeItem(REPRISE_CLE);
+    emplacement(cle).oublier(storage);
   } catch {
     /* best-effort */
   }

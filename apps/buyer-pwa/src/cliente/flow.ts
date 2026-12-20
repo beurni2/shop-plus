@@ -24,7 +24,7 @@ import { applyTheme, type VitrineThemeKey } from '../vitrine/themes';
 import {
   renderC1, renderC1Panier, renderC10, renderC3,
   renderQuartierChips, renderC4, renderC5, renderC6, renderC7, renderC8, renderC9,
-  renderEnvoiCoupe, renderGalerie, renderGeoCarte, renderOffline, renderQuartierFeuille, renderRefus, renderSheet, renderSkeleton, renderToasts,
+  renderEnvoiCoupe, renderEnvoiSansMontant, renderGalerie, renderGeoCarte, renderOffline, renderQuartierFeuille, renderRefus, renderSheet, renderSkeleton, renderToasts,
   renderVoixFeuille,
   galerieSlides,
   heroClip,
@@ -86,11 +86,12 @@ function patcher(vers: Node, depuis: Node): void {
   });
   for (const reste of avant.slice(apres.length)) vers.removeChild(reste);
 }
-import { prixExpire, type OrderFetch, type QuoteFetch, type RemiseFetch, type ReserveFetch } from './quote-model';
+import { prixExpire, type OrderFetch, type QuoteFetch, type Relance, type RemiseFetch, type ReserveFetch } from './quote-model';
 import { garderCommande, garderPorte, localStorageOrUndefined, oublierCommande, oublierPorte, type ServerOrder } from './quote-port';
 import type { PorteOutcome } from './panier-port';
-import { garderReprise, lireReprise, oublierReprise, type Reprise } from './reprise';
+import { REPRISE_CLE, REPRISE_PANIER_CLE, garderReprise, lireReprise, oublierReprise, type Reprise } from './reprise';
 import { DEMO_ADRESSE } from './seed';
+import { annoncer, preparerAnnonces } from '../annonce';
 import { creerEnregistreurNote, type EnregistreurNote, type NoteEnregistree } from './voice-note';
 
 export type ClienteEcran = 'C1' | 'C2' | 'C3' | 'C4' | 'C5' | 'C6' | 'C7' | 'C8' | 'C9' | 'C10';
@@ -244,11 +245,19 @@ export interface ClienteInit {
   readonly reprise?: {
     readonly lien: string;
     readonly storage: Storage | undefined;
-    readonly etatCommande: (orderId: string, buyerRef: string) => Promise<OrderFetch>;
-    readonly remise: (orderId: string, buyerRef: string) => Promise<RemiseFetch>;
+    /** ENVOIS-BORNES-1 — the panier: ONLY « her payment left and is not
+     *  settled » is kept, and a reload lands on « Vérifier ma commande ».
+     *  Its tracking has its own road (« Mes articles »), never this one. */
+    readonly envoiSeulement?: boolean;
+    readonly etatCommande?: (orderId: string, buyerRef: string) => Promise<OrderFetch>;
+    readonly remise?: (orderId: string, buyerRef: string) => Promise<RemiseFetch>;
     /** PORTE-APRES-RECHARGE-1 — her door for a resumed order, when this phone
      *  keeps its holder (AUDIT-4 A-01); absent ⇒ the door stays withheld. */
     readonly porte?: ((orderId: string) => ((orderId: string, essai: number) => Promise<OrderFetch>) | undefined) | undefined;
+    /** ENVOIS-BORNES-1 — her payment as the page kept it when it left (the
+     *  quote, the holder, the last command sent), in this mode; absent when
+     *  the page kept none. A reload acts on THAT payment with no price. */
+    readonly relance?: ((mode: ModePaiement) => Relance | undefined) | undefined;
   } | undefined;
   /**
    * ═══ LISTE-MERCI — « PRÉVENIR {nom} » (founder order, 2026-08-26) ═══
@@ -641,6 +650,7 @@ export function etatDeC6(state: string): ConfirmEtat {
 export function createCliente(container: HTMLElement, init: ClienteInit): () => void {
   applyTheme(container, init.theme ?? 'indigo');
   container.classList.add('cl-root');
+  preparerAnnonces();
 
   const m = init.produit;
   const demo = init.demo ?? true;
@@ -738,7 +748,11 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
    *  checkout's handle, or (REPRISE-PWA) the resumed journey's order-scoped
    *  port. null = nobody can (the harness), so nothing polls. */
   const lireCommande = (): ((orderId: string, buyerRef: string) => Promise<OrderFetch>) | null =>
-    init.suivi?.etatCommande ?? (state.live !== null ? state.live.etatCommande : null) ?? init.reprise?.etatCommande ?? null;
+    init.suivi?.etatCommande ??
+    (state.live !== null ? state.live.etatCommande : null) ??
+    relance?.etatCommande ??
+    init.reprise?.etatCommande ??
+    null;
   const lireRemise = (): ((orderId: string, buyerRef: string) => Promise<RemiseFetch>) | null =>
     init.suivi?.remise ?? (state.live !== null ? state.live.remise : null) ?? init.reprise?.remise ?? null;
   /**
@@ -963,6 +977,19 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
    * changed note never makes a second order (`nouvelleCommandePermise`).
    */
   let chargeEnvoyee = false;
+  /**
+   * ENVOIS-BORNES-1 — AFTER A RELOAD, HER PAYMENT WITHOUT A PRICE. A price
+   * asked again may have run out (a payment that left 15 minutes ago) or be
+   * out of reach, and neither may ever turn her waiting payment into a fresh
+   * « Payer »: a new price is a new order. So the page acts on the payment it
+   * kept (`init.reprise.relance`) until a price is on screen again, and,
+   * where it kept none, the snapshot it resumed from waits for « Vérifier »
+   * to ask the price again (`repriseEnvoi`).
+   */
+  let relance: Relance | null = null;
+  let repriseEnvoi: Reprise | null = null;
+  /** The flow was stopped: an answer landing after it draws nothing. */
+  let arrete = false;
   /**
    * ═══ VOIX-ÉTAT-2 — HER OWN NOTE HAD NO FACE EITHER (founder, 2026-08-09) ═══
    *
@@ -1415,6 +1442,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
   function toast(msg: string): void {
     const id = Date.now() + Math.random();
     state.toasts.push({ id, m: msg });
+    annoncer(msg, 2800);
     render();
     setTimeout(() => {
       state.toasts = state.toasts.filter((t) => t.id !== id);
@@ -1524,7 +1552,10 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
             : {}),
         });
       case 'C5':
-        return q === null ? renderRefus('') : renderC5(m, q, {
+        // ENVOIS-BORNES-1 — « Vérifier ma commande » after a reload sends her
+        // kept payment with no price on the page: its « envoi » face, unpriced.
+        if (q === null) return state.paying === 'submitting' && relance !== null ? renderEnvoiSansMontant() : renderRefus('');
+        return renderC5(m, q, {
           delivery: state.delivery ?? 'today', pay: state.pay,
           paying: state.paying, bInel: state.bInel,
           ...(state.totalChange !== null ? { totalChange: state.totalChange } : {}),
@@ -1546,11 +1577,13 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         // still null is the resumed C6, which mounts in `attente` and prints no
         // amount until its re-ask answers. The quote's split remains only where
         // no server order exists — the demo road.
-        return q === null ? renderRefus('') : renderC6(m, {
+        // ENVOIS-BORNES-1 — her order after a reload needs no price: its own
+        // amounts come with its first read.
+        return q === null && state.orderId === null ? renderRefus('') : renderC6(m, {
           confirmState: state.confirmState,
           paid: state.orderId !== null
             ? (state.montants ?? undefined)
-            : state.pay === null ? undefined : splitFor(q, state.delivery ?? 'today', state.pay),
+            : state.pay === null || q === null ? undefined : splitFor(q, state.delivery ?? 'today', state.pay),
           relance: state.relance,
           horsPortee: state.horsPortee,
           // SANDBOX-PAY-1 — the server's own order id, or nothing: the
@@ -1705,7 +1738,34 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
    * and an unreachable service both land on the honest surface, because a price
    * we invented is worse than no price.
    */
+  /**
+   * ENVOIS-BORNES-1 — a resumed payment that had LEFT, whose price could not
+   * be asked again (run out, out of reach): never a refusal card, whose ways
+   * on lead to a new price, so to a second order beside the first. The page
+   * says what it knows (her order may be on its way) and « Vérifier ma
+   * commande » asks again.
+   */
+  function envoiSansPrix(reprendre: Reprise | undefined): boolean {
+    if (reprendre?.envoi !== true) return false;
+    repriseEnvoi = reprendre;
+    chargeEnvoyee = true;
+    state.envoiCoupe = true;
+    render();
+    return true;
+  }
+
+  /** RETOUR-ETAPES-1 — the price ask, then any Back she pressed while it was
+   *  asked: walked once its answer has placed her screen (a toast drawn on
+   *  the way is not her screen yet). */
   async function demanderLePrix(renouveler = false, auto = false, reprendre?: Reprise): Promise<void> {
+    try {
+      await demanderLePrixSeul(renouveler, auto, reprendre);
+    } finally {
+      retourApresPrix();
+    }
+  }
+
+  async function demanderLePrixSeul(renouveler: boolean, auto: boolean, reprendre: Reprise | undefined): Promise<void> {
     const ask = init.quoteSource;
     if (ask === undefined) return;
     // WHAT SHE HAD CHOSEN, so an automatic refresh does not quietly throw it
@@ -1729,12 +1789,14 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       // button, no request ever sent. A frozen screen on the money path is the
       // worst answer available; the honest generic card is the least bad.
       state.loading = false;
+      if (envoiSansPrix(reprendre)) return;
       state.refus = 'answer_unreadable';
       render();
       return;
     }
     state.loading = false;
     if (fetched.status !== 'ready') {
+      if (envoiSansPrix(reprendre)) return;
       state.refus = nomDuRefus(fetched);
       state.refusArticle = fetched.status === 'refused' ? (fetched.article ?? null) : null;
       render();
@@ -1849,6 +1911,9 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       // same attempt gives the same command), never a new one in either mode.
       if (reprendre.ecran === 'C5' && reprendre.envoi === true && reprendre.pay !== null) {
         chargeEnvoyee = true;
+        // The SAME attempt, or « Vérifier » would replay an older one (the
+        // new price's reset above set it back to 0).
+        state.essai = reprendre.essai;
         jump('C5', { ...extras, delivery: reprendre.delivery ?? 'today', pay: reprendre.pay, envoiCoupe: true });
         return;
       }
@@ -1890,10 +1955,12 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
    * nothing at all.
    */
   function suivreLePaiement(orderId: string, gen: number, etape: number): void {
-    const live = state.live;
-    if (live === null) return;
+    // ENVOIS-BORNES-1 — the live checkout's read, or, after a reload with no
+    // price, the order-scoped read her payment's own token answers.
+    const lire = lireCommande();
+    if (lire === null) return;
     // VIE-PRIVEE-ACHETEUSE — her order read carries her own token; the create kept it.
-    void live.etatCommande(orderId, state.buyerRef ?? '').then((r) => {
+    void lire(orderId, state.buyerRef ?? '').then((r) => {
       if (gen !== generation) return;
       // DID THE READ ARRIVE? That is ALL this records. It never becomes a
       // payment outcome — `confirmState` is untouched on every failure branch,
@@ -2214,8 +2281,15 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
    * `arrivedAt`, and the C9 entry/retry. Single-flight (`codeEnDemande`), and
    * idempotent once a code exists. A refusal is SILENT here on purpose: the
    * waiting card already says the true sentence, and the service's nameless
-   * 404 carries nothing further to say. The generation guard is the standing
-   * BLOCKER-3 device — an answer that lands after she navigated writes nothing.
+   * 404 carries nothing further to say.
+   *
+   * ENVOIS-BORNES-1 — HER CODE IS HER ORDER'S, NOT A SCREEN'S. The ask most
+   * often starts on the tracking (the arrival read) and lands after she
+   * tapped « Voir mon code »: that jump bumps the generation, and C9's own ask
+   * is skipped as a second one. So a code for the SAME order is kept whatever
+   * screen she is on. The redraw still obeys the generation guard (the
+   * standing BLOCKER-3 device), except on C9, which is waiting for exactly
+   * this answer.
    */
   let codeEnDemande = false;
   function demanderLeCode(): void {
@@ -2228,9 +2302,10 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     const gen = generation;
     void lire(id, ref).then((r) => {
       codeEnDemande = false;
-      if (gen !== generation) return;
-      if (r.status === 'code') state.codeRemise = r.code;
-      render();
+      const memeCommande = state.orderId === id && state.buyerRef === ref;
+      if (r.status === 'code' && memeCommande) state.codeRemise = r.code;
+      // A stopped flow draws nothing (its page has moved on).
+      if (!arrete && (gen === generation || (memeCommande && state.screen === 'C9'))) render();
     });
   }
 
@@ -2380,10 +2455,17 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
    * the caller cannot always know whether a mount happened.
    */
   function arreter(): void {
+    arrete = true;
     generation += 1;
     clearT();
     if (ecouteVisibilite && typeof document.removeEventListener === 'function') {
       document.removeEventListener('visibilitychange', reprendreSuivi);
+    }
+    // RETOUR-ETAPES-1 — her steps stay in the browser: the next mount reads them back.
+    if (histoireEtapes) {
+      window.removeEventListener('popstate', surRetourEtape);
+      window.removeEventListener('click', surTouche, true);
+      window.removeEventListener('keydown', surTouche, true);
     }
   }
 
@@ -2428,9 +2510,9 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
    */
   async function nouvelleCommandePermise(): Promise<boolean> {
     if (!chargeEnvoyee) return true;
-    const live = state.live;
-    if (live === null || state.orderId === null || state.buyerRef === null) return false;
-    const lu = await live.etatCommande(state.orderId, state.buyerRef).catch(() => null);
+    const lire = lireCommande();
+    if (lire === null || state.orderId === null || state.buyerRef === null) return false;
+    const lu = await lire(state.orderId, state.buyerRef).catch(() => null);
     return lu?.status === 'order' && lu.order.state === 'payment_failed';
   }
 
@@ -2459,16 +2541,55 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     });
   }
 
-  function passerLaCommande(mode: ModePaiement, gen: number): void {
+  /**
+   * ENVOIS-BORNES-1 — HER ORDER FAILED, AND THE PAGE WAS RELOADED SINCE: her
+   * payment choice needs a price, and the one her order was made on may have
+   * run out. A FRESH price (new keys, so never the failed attempt's stored
+   * answer), landing on her payment choice in her mode where it still exists.
+   * Her order reads failed, so a new order is allowed (`nouvelleCommandePermise`).
+   */
+  function prixApresEchec(): void {
+    chargeEnvoyee = false;
+    void demanderLePrix(true, false, {
+      lien: init.reprise?.lien ?? '',
+      ecran: 'C5',
+      zone: state.zone,
+      repere: state.repere,
+      phone: state.phone,
+      delivery: state.delivery,
+      pay: state.pay,
+      orderId: null,
+      buyerRef: null,
+      essai: 0,
+    });
+  }
+
+  function passerLaCommande(mode: ModePaiement, gen: number, renvoi = false): void {
     const live = state.live;
-    if (live === null) return;
+    // ENVOIS-BORNES-1 — after a reload with no price on the page, her payment
+    // as the page kept it: « Vérifier ma commande » sends the very command it
+    // sent last, a retry a new attempt on the same order.
+    const gardee = relance;
+    const envoyer: (() => Promise<OrderFetch>) | null =
+      live !== null
+        ? () => live.commander(mode, state.essai, contactLivraison())
+        : gardee === null
+          ? null
+          : renvoi
+            ? () => gardee.renvoyer(contactLivraison())
+            : () => gardee.commander(mode, state.essai, contactLivraison());
+    if (envoyer === null) return;
+    const titulairePorte = live !== null ? live.titulairePorte : gardee?.titulairePorte;
     // « Envoi » until the service answers: there is no request at her
     // operator to tell her about before the order exists (C6 says it then).
     state.paying = 'submitting';
-    render();
+    // ENVOIS-BORNES-1 — « sent » is true BEFORE the screen that says so is
+    // drawn: drawing it writes the reload note, and a tab the phone stops
+    // while her order is on its way runs no more code to write it.
     noteDeLaCommande = priseActuelle();
     chargeEnvoyee = true;
-    void live.commander(mode, state.essai, contactLivraison()).then((r) => {
+    render();
+    void envoyer().then((r) => {
       if (gen !== generation) return;
       if (r.status !== 'order') {
         state.paying = 'idle';
@@ -2511,14 +2632,14 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         // PORTE-APRES-RECHARGE-1 — a door order keeps its holder in its own
         // store, so the tracking she reopens after the tab died can still pay
         // at her door, whatever she orders next on this phone.
-        if (mode === 'B' && live.titulairePorte !== undefined) {
-          garderPorte(r.order.orderId, live.titulairePorte, localStorageOrUndefined());
+        if (mode === 'B' && titulairePorte !== undefined) {
+          garderPorte(r.order.orderId, titulairePorte, localStorageOrUndefined());
         }
         // PORTE-AUTRE-TELEPHONE-1 — a door order's key goes to her account with it.
         init.rattacher?.({
           orderId: r.order.orderId,
           buyerRef: r.order.buyerRef,
-          ...(mode === 'B' && live.titulairePorte !== undefined ? { porte: live.titulairePorte } : {}),
+          ...(mode === 'B' && titulairePorte !== undefined ? { porte: titulairePorte } : {}),
         });
       }
       const etat = etatDeC6(r.order.state);
@@ -2585,11 +2706,53 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
    * never be — is the codec's law (reprise.ts): no code, no server truth, no
    * amount.
    */
+  /** ENVOIS-BORNES-1 — the panier and a product page each keep their note in their own slot. */
+  const cleReprise = init.reprise?.envoiSeulement === true ? REPRISE_PANIER_CLE : REPRISE_CLE;
+
   function noterReprise(): void {
     const rep = init.reprise;
     if (rep === undefined) return;
+    if (rep.envoiSeulement === true) {
+      // ENVOIS-BORNES-1 — THE PANIER KEEPS ONE THING: her payment left this
+      // page and is not settled (sent and unanswered, or answered and still
+      // waiting for the operator). A reload then lands on « Vérifier ma
+      // commande », which sends THAT payment again — the same command, so the
+      // service answers the payment it already has — never a fresh « Payer »,
+      // where the other mode would be a second payment. Anything else clears
+      // the slot, and only when the slot is this panier's. On C5 this is the
+      // single article's own rule: her first payment on its way (no order
+      // yet), or her RETRY on its way or cut (an order exists, and the attempt
+      // she just sent is the one to send again).
+      const enCours =
+        chargeEnvoyee &&
+        (state.screen === 'C5'
+          ? state.orderId === null || state.paying !== 'idle' || state.envoiCoupe
+          : state.screen === 'C6' && state.confirmState === 'attente');
+      if (enCours) {
+        garderReprise(
+          {
+            lien: rep.lien,
+            ecran: 'C5',
+            zone: state.zone,
+            repere: state.repere,
+            phone: state.phone,
+            delivery: state.delivery,
+            pay: state.pay,
+            orderId: null,
+            buyerRef: null,
+            essai: state.essai,
+            envoi: true,
+          },
+          rep.storage,
+          cleReprise,
+        );
+      } else if (lireReprise(rep.storage, rep.lien, cleReprise) !== undefined) {
+        oublierReprise(rep.storage, cleReprise);
+      }
+      return;
+    }
     if (state.screen === 'C1' || state.screen === 'C10') {
-      oublierReprise(rep.storage);
+      oublierReprise(rep.storage, cleReprise);
       return;
     }
     // PRIVEE-APRES-CONFIRMATION (AUDIT-SHOP-2 F-58) — once the operator has
@@ -2613,10 +2776,203 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         orderId: state.orderId,
         buyerRef: state.buyerRef,
         essai: state.essai,
-        envoi: state.screen === 'C5' && chargeEnvoyee && state.orderId === null,
+        // Her first order on its way (no order known yet), or — ENVOIS-BORNES-1 —
+        // her RETRY on its way or cut: an order exists, and the attempt she just
+        // sent is the one « Vérifier ma commande » must send again.
+        envoi: state.screen === 'C5' && chargeEnvoyee && (state.orderId === null || state.paying !== 'idle' || state.envoiCoupe),
       },
       rep.storage,
+      cleReprise,
     );
+  }
+
+  /**
+   * ═══ RETOUR-ETAPES-1 — THE PHONE'S BACK IS EACH STEP'S OWN « RETOUR » ═══
+   *
+   * Her order's steps change in place on one address, so the phone's Back
+   * used to leave the page from any of them: out to the shop, or closed when
+   * she came from a WhatsApp link. Each step now stands on its own history
+   * step (same address), and Back does exactly what the screen's « Retour »
+   * does: the payment choice goes back to her delivery, her delivery to her
+   * address, her address to the product; a refusal to her address; her door
+   * and her code to her tracking; the map's question means « Ce n'est pas
+   * là ». Where the screen shows no « Retour » (her payment on its way,
+   * « Vérifier ma commande »), Back does nothing, so she can never start a
+   * second payment beside the first; a Back pressed while her price is asked
+   * is kept, and walked once her screen is drawn.
+   *
+   * ONE BROWSER RULE SHAPES THIS. Chrome skips, on Back, every history step a
+   * page added without her touching it since her last Back, and Back then
+   * leaves the page at once. So a step is added only after a touch of hers
+   * (a step owed while she had not touched the page waits for her next
+   * touch), and never added back from a Back. Steps are counted from the
+   * page's own entry, marked 0; a reload keeps them and the count is read back.
+   */
+  const histoireEtapes =
+    typeof window !== 'undefined' &&
+    typeof window.history?.pushState === 'function' &&
+    typeof window.history.replaceState === 'function' &&
+    typeof window.history.go === 'function';
+  const etapeDe = (etat: unknown): number | null => {
+    const k = etat !== null && typeof etat === 'object' ? (etat as { etapeCliente?: unknown }).etapeCliente : undefined;
+    return typeof k === 'number' && Number.isInteger(k) && k >= 0 ? k : null;
+  };
+  /** How many of her steps stand above the page's own entry where the browser is now. */
+  let pasHistoire = histoireEtapes ? (etapeDe(window.history.state) ?? 0) : 0;
+  /** She touched the page since the last Back or Forward. */
+  let toucheeDepuisRetour = false;
+  /** The mount's first paint shows the product before a reload's own screen
+   *  comes back: the steps are left alone until the mount has settled. */
+  let montageFini = false;
+  const carteOuverte = (): boolean =>
+    state.screen === 'C3' && state.refus === null && !state.loading && state.geo === 'carte' && pinCandidat !== null && !carteRetenue();
+  /** How many Back steps her screen stands above the product or her tracking; null while her price is asked. */
+  function profondeurVoulue(): number | null {
+    if (state.loading) return null;
+    // LISTE-ADRESSE — with a stored address the step behind the price is the product.
+    const adresse = init.livraisonListe !== undefined ? 0 : 1;
+    if (state.refus !== null) return adresse + 1;
+    switch (state.screen) {
+      case 'C3': return carteOuverte() ? 2 : 1;
+      case 'C4': return adresse + 1;
+      case 'C5': return adresse + 2;
+      case 'C8':
+      case 'C9': return 1;
+      // The product, and her order once sent (C6, C7): Back leaves, as before.
+      default: return 0;
+    }
+  }
+  type Retour = 'retour-c1' | 'retour-c3' | 'retour-c4' | 'retour-c7' | 'geo-carte-annuler';
+  /** The « Retour » her screen shows now, or null where it shows none. */
+  function retourAffiche(): Retour | null {
+    if (state.loading) return null;
+    if (state.refus !== null) return 'retour-c3';
+    if (state.envoiCoupe) return null;
+    switch (state.screen) {
+      case 'C3': return carteOuverte() ? 'geo-carte-annuler' : 'retour-c1';
+      case 'C4': return 'retour-c3';
+      case 'C5': return state.paying === 'idle' ? 'retour-c4' : null;
+      case 'C8':
+      case 'C9': return 'retour-c7';
+      default: return null;
+    }
+  }
+  /** A Back pressed while her price was asked: walked once her screen is drawn. */
+  let retourDiffere = false;
+  /** Her price's answer has placed her screen: the Back she pressed meanwhile is walked now. */
+  function retourApresPrix(): void {
+    if (!retourDiffere || arrete || !container.isConnected || profondeurVoulue() === null) return;
+    retourDiffere = false;
+    marcherVers(pasHistoire);
+    alignerHistoire();
+  }
+  /** Step her screens back until they stand where the browser stands (step k). */
+  function marcherVers(k: number): void {
+    // One Back is one « Retour »; a Back that jumped several steps (the
+    // browser's long-press list) is as many, each on its own screen.
+    for (let garde = 0; garde < 4; garde += 1) {
+      const voulue = profondeurVoulue();
+      const retour = retourAffiche();
+      if (voulue === null || voulue <= k || retour === null) break;
+      revenir(retour);
+    }
+  }
+  /** Bring the browser's steps to her screen: take back the ones she left, add the ones she reached. */
+  function alignerHistoire(): void {
+    if (!histoireEtapes || !montageFini) return;
+    const voulue = profondeurVoulue();
+    if (voulue === null || voulue === pasHistoire) return;
+    const etat: unknown = window.history.state;
+    const ici = etapeDe(etat);
+    // A sheet, the photos or her account stand on top with their own step:
+    // theirs to take back first (their Back lands here again).
+    const pageNue = etat === null || etat === undefined || (typeof etat === 'object' && Object.keys(etat).length === 0);
+    if (ici === null && !(pasHistoire === 0 && pageNue)) return;
+    if (voulue < pasHistoire) {
+      const n = pasHistoire - voulue;
+      pasHistoire = voulue;
+      window.history.go(-n);
+      return;
+    }
+    if (!toucheeDepuisRetour) return;
+    if (ici === null) window.history.replaceState({ etapeCliente: 0 }, '');
+    while (pasHistoire < voulue) {
+      pasHistoire += 1;
+      window.history.pushState({ etapeCliente: pasHistoire }, '');
+    }
+  }
+  const surRetourEtape = (ev: PopStateEvent): void => {
+    toucheeDepuisRetour = false;
+    const k = etapeDe(ev.state);
+    if (k === null || !container.isConnected) return;
+    if (k < pasHistoire) {
+      pasHistoire = k;
+      // While her price is asked there is no screen to step back from yet:
+      // the Back is kept and walked once her screen is drawn, never lost
+      // (a lost Back left the browser a step below her screen, so the next
+      // Back walked two screens at once).
+      if (profondeurVoulue() === null) retourDiffere = true;
+      else marcherVers(k);
+    } else {
+      pasHistoire = k;
+    }
+    alignerHistoire();
+  };
+  // A click comes after the press that counts as her touch (on a finger, its
+  // lift); a key counts as it goes down, Échap excepted.
+  const surTouche = (ev: Event): void => {
+    if (!ev.isTrusted || (ev.type === 'keydown' && (ev as KeyboardEvent).key === 'Escape')) return;
+    toucheeDepuisRetour = true;
+    alignerHistoire();
+  };
+  if (histoireEtapes) {
+    window.addEventListener('popstate', surRetourEtape);
+    window.addEventListener('click', surTouche, true);
+    window.addEventListener('keydown', surTouche, true);
+  }
+  /** The screen's « Retour », pressed or meant by the phone's Back: one road. */
+  function revenir(action: Retour): void {
+    switch (action) {
+      // ── LEAVING A SCREEN CANCELS WHAT THAT SCREEN STARTED ──────────────────
+      // `clearT()` was missing here (verifier BLOCKER 3, pre-existing): backing
+      // out of « ENVOI SÉCURISÉ » left the provider simulation's timers running,
+      // and 2 400 ms later the flow teleported her onto « Paiement de 12 500
+      // FCFA confirmé par l'opérateur. » — directly against that same screen's
+      // « Rien n'est confirmé tant que l'opérateur n'a pas répondu. Nous ne
+      // dirons jamais le contraire. » It also now sits in front of a REAL
+      // server-side hold. `clearT()` bumps the generation, so a reservation
+      // already in flight cannot schedule anything either.
+      case 'retour-c1':
+        clearT(); state.paying = 'idle'; state.refus = null; state.apresRenvoi = false; state.screen = 'C1'; render(); return;
+      case 'retour-c3':
+        // Also the « Changer de zone » action on the refusal surface: she goes
+        // back to the one thing she can change, and the next Continuer re-asks.
+        // LISTE-ADRESSE — with a stored address there IS no C3 to go back to:
+        // the step behind the price is the product itself.
+        clearT(); state.paying = 'idle'; state.refus = null; state.apresRenvoi = false;
+        state.screen = init.livraisonListe !== undefined ? 'C1' : 'C3';
+        render(); return;
+      case 'retour-c4':
+        // R4-SUITE — while her hold or her order is on its way
+        // there is no way back: a stale tap must not drop the answer (the
+        // generation would move) nor open the other mode beside it.
+        if (state.paying !== 'idle') return;
+        clearT(); state.paying = 'idle'; state.refus = null; state.apresRenvoi = false; state.screen = 'C4'; render(); return;
+      case 'retour-c7':
+        jump('C7', { step: Math.max(state.step, 1) });
+        // VRAI-SUIVI — landing back on the tracking restarts its watch, in
+        // the generation the jump just opened.
+        demarrerSuivi();
+        return;
+      case 'geo-carte-annuler':
+        // « Ce n'est pas là » is a full answer: the candidate dies here and
+        // the quiet offer returns — nothing was kept, nothing rides.
+        pinCandidat = null;
+        fixOrigine = null;
+        state.geo = 'repos';
+        render();
+        return;
+    }
   }
 
   /** CONFIANCE-LISIBLE-1 (AUDIT-SHOP-2 F-57) — the screen the last paint drew.
@@ -2752,6 +3108,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     // the hero has painted). A no-op on every other screen and under the gallery.
     armerDiapo();
     noterReprise();
+    alignerHistoire();
   }
 
   /**
@@ -3069,31 +3426,13 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
           });
         }
         return;
-      // ── LEAVING A SCREEN CANCELS WHAT THAT SCREEN STARTED ──────────────────
-      // `clearT()` was missing here (verifier BLOCKER 3, pre-existing): backing
-      // out of « ENVOI SÉCURISÉ » left the provider simulation's timers running,
-      // and 2 400 ms later the flow teleported her onto « Paiement de 12 500
-      // FCFA confirmé par l'opérateur. » — directly against that same screen's
-      // « Rien n'est confirmé tant que l'opérateur n'a pas répondu. Nous ne
-      // dirons jamais le contraire. » It also now sits in front of a REAL
-      // server-side hold. `clearT()` bumps the generation, so a reservation
-      // already in flight cannot schedule anything either.
+      // The screens' « Retour » (and « Changer de zone » on a refusal): the
+      // same road as the phone's Back (RETOUR-ETAPES-1).
       case 'retour-c1':
-        clearT(); state.paying = 'idle'; state.refus = null; state.apresRenvoi = false; state.screen = 'C1'; render(); return;
       case 'retour-c3':
-        // Also the « Changer de zone » action on the refusal surface: she goes
-        // back to the one thing she can change, and the next Continuer re-asks.
-        // LISTE-ADRESSE — with a stored address there IS no C3 to go back to:
-        // the step behind the price is the product itself.
-        clearT(); state.paying = 'idle'; state.refus = null; state.apresRenvoi = false;
-        state.screen = init.livraisonListe !== undefined ? 'C1' : 'C3';
-        render(); return;
       case 'retour-c4':
-        // R4-SUITE — while her hold or her order is on its way
-        // there is no way back: a stale tap must not drop the answer (the
-        // generation would move) nor open the other mode beside it.
-        if (state.paying !== 'idle') return;
-        clearT(); state.paying = 'idle'; state.refus = null; state.apresRenvoi = false; state.screen = 'C4'; render(); return;
+      case 'retour-c7':
+        revenir(action); return;
       // REFUS-NOMMÉS-1 (F-53) — the two door refusals (a gift, a buyer the
       // door ladder turns away) send her back to the payment choice with
       // « Tout payer maintenant » already chosen: the one mode the service
@@ -3107,13 +3446,14 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       // allows (`nouvelleCommandePermise`).
       case 'retour-echec':
         if (state.screen !== 'C6' || state.confirmState !== 'echec') return;
-        clearT(); state.essai += 1; state.relance = false; state.paying = 'idle'; state.refus = null; state.apresRenvoi = false; state.screen = 'C5'; render(); return;
-      case 'retour-c7':
-        jump('C7', { step: Math.max(state.step, 1) });
-        // VRAI-SUIVI — landing back on the tracking restarts its watch, in
-        // the generation the jump just opened.
-        demarrerSuivi();
-        return;
+        clearT(); state.essai += 1; state.relance = false; state.paying = 'idle'; state.refus = null; state.apresRenvoi = false;
+        // ENVOIS-BORNES-1 — after a reload her payment choice has no price to
+        // stand on: a fresh one, which her failed order allows.
+        if (state.live === null && init.quoteSource !== undefined) {
+          prixApresEchec();
+          return;
+        }
+        state.screen = 'C5'; render(); return;
       // ── LISTE-MERCI — the purchaser tells the creator, from their OWN phone ──
       case 'merci-whatsapp': {
         const source = init.merci;
@@ -3379,13 +3719,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         render();
         return;
       case 'geo-carte-annuler':
-        // « Ce n'est pas là » is a full answer: the candidate dies here and
-        // the quiet offer returns — nothing was kept, nothing rides.
-        pinCandidat = null;
-        fixOrigine = null;
-        state.geo = 'repos';
-        render();
-        return;
+        revenir(action); return;
       case 'geo-recentrer':
         // GEO-CARTE-PRO — the viseur undoes her drags: the candidate returns
         // to the CAPTURED fix, accuracy and all (the ±m byte describes that
@@ -3537,11 +3871,17 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       // proof that nothing was paid: `apresRenvoi` changes its sentence.
       case 'verifier-commande': {
         const mode = state.pay;
-        if (mode === null || state.live === null) return;
+        if (mode === null) return;
+        if (state.live === null && relance === null) {
+          // ENVOIS-BORNES-1 — no payment kept and no price yet: ask the price
+          // again, on the journey she resumed (it lands back on this card).
+          if (repriseEnvoi !== null) void demanderLePrix(false, false, repriseEnvoi);
+          return;
+        }
         state.envoiCoupe = false;
         state.apresRenvoi = true;
         state.screen = 'C5';
-        passerLaCommande(mode, generation);
+        passerLaCommande(mode, generation, true);
         return;
       }
       // — C6 (SP3.3c) —
@@ -3566,7 +3906,13 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       // across every retry, which is what stops a retry from collecting twice.
       case 'reessayer-paiement': {
         const mode = state.pay;
-        if (mode === null || state.live === null) return;
+        if (mode === null) return;
+        if (state.live === null && relance === null) {
+          // ENVOIS-BORNES-1 — her failed order after a reload, with no payment
+          // kept: a fresh price, which a failed order allows.
+          if (init.quoteSource !== undefined && state.screen === 'C6' && state.confirmState === 'echec') prixApresEchec();
+          return;
+        }
         clearT();
         state.essai += 1;
         state.relance = false;
@@ -3927,6 +4273,34 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       state.screen = r.ecran;
       state.orderId = r.orderId;
       state.buyerRef = r.buyerRef;
+      // ENVOIS-BORNES-1 — HER PAYMENT LEFT BEFORE THE RELOAD: no price is asked
+      // again. A price asked now may have run out or be out of reach, and a
+      // new one is a new order beside the one she may be paying. Her sent
+      // payment lands on « Vérifier ma commande », which sends the command
+      // the page kept; her order lands on its waiting screen, read with her
+      // own token. The price is asked only where the page kept nothing to act
+      // on (an older page, a storage that would not keep it).
+      const envoye = r.ecran === 'C5' && r.envoi === true && r.pay !== null;
+      const commande = r.ecran === 'C6' && r.orderId !== null && r.buyerRef !== null;
+      if ((envoye || commande) && r.pay !== null) relance = init.reprise?.relance?.(r.pay) ?? null;
+      if (envoye && relance !== null) {
+        chargeEnvoyee = true;
+        jump('C5', { zone: r.zone, repere: r.repere, phone: r.phone, delivery: r.delivery ?? 'today', pay: r.pay, envoiCoupe: true });
+        return;
+      }
+      if (commande && r.orderId !== null && (relance !== null || init.reprise?.etatCommande !== undefined)) {
+        chargeEnvoyee = true;
+        jump('C6', { zone: r.zone, repere: r.repere, phone: r.phone, confirmState: 'attente', delivery: r.delivery ?? 'today', pay: r.pay, step: 1 });
+        suivreLePaiement(r.orderId, generation, 0);
+        return;
+      }
+      // An order sent before the reload stays « sent » while its price is
+      // asked again, and its card stays owed: a second reload mid-ask keeps
+      // it too, a retry included (an order exists, so only the card says so).
+      if (r.envoi === true) {
+        chargeEnvoyee = true;
+        state.envoiCoupe = true;
+      }
       prixPageVu = false;
       void demanderLePrix(false, false, r);
       return;
@@ -3951,7 +4325,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
 
   // REPRISE-PWA — read BEFORE the first render: rendering C1 clears the slot
   // (C1 is the fresh start), so reading after would erase what we came for.
-  const repriseAvant = init.reprise !== undefined ? lireReprise(init.reprise.storage, init.reprise.lien) : undefined;
+  const repriseAvant = init.reprise !== undefined ? lireReprise(init.reprise.storage, init.reprise.lien, cleReprise) : undefined;
 
   render();
   // VRAI-SUIVI — the re-entry mount opens ON the tracking, so its watch starts
@@ -3962,6 +4336,9 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
   // the plain signed entry (mounted at C1, no re-entry source) carries
   // `reprise`, so an explicit-screen mount can never be overridden by it.
   else if (repriseAvant !== undefined && startScreen === 'C1') reprendreParcours(repriseAvant);
+  // RETOUR-ETAPES-1 — now her screen is the one she will see: the steps follow it.
+  montageFini = true;
+  alignerHistoire();
 
   return arreter;
 }

@@ -23,6 +23,14 @@ describe('the product-share URL is the canon /s/{slug}?pid= buyer route, base-aw
     expect(url).toMatch(/\/s\/aicha-4821\?pid=p2$/);
     expect(url).not.toContain('/v/');
   });
+
+  it('LIEN-PRODUIT-ENCODE-1 — both parts are encoded, as the shop and poster links beside it are: an id with a space or « & » cannot break the link', () => {
+    expect(productShareUrl('aicha 4821', 'p&2=x#y')).toBe('https://shop-plus.pages.dev/s/aicha%204821?pid=p%262%3Dx%23y');
+    // the buyer's own reading gets back exactly the product she sent
+    expect(new URL(productShareUrl('aicha-4821', 'p&2=x#y')).searchParams.get('pid')).toBe('p&2=x#y');
+    // today's ids, unchanged
+    expect(productShareUrl('aicha-4821', 'pv-bazin')).toBe('https://shop-plus.pages.dev/s/aicha-4821?pid=pv-bazin');
+  });
 });
 
 describe('the Partager screen sends the product link (App wiring)', () => {

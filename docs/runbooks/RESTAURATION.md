@@ -100,7 +100,9 @@ A run that stopped before its tools were installed (the release guard refused it
 
 ## 6. Was this order rewound?
 
-Every run prints, for the object it touched, one line « empreinte (this object's fingerprint): » followed by 64 letters and digits. It writes the same line, with the act and its bookmarks, on the run's summary page. The fingerprint stands for the book and the name together; the name itself is never written. Anyone who knows a shop's link name can work out its fingerprint, so for a shop or a listing the run's page can show that its book was rewound; those names are public anyway. Anyone who holds an order's id (the buyer, the reseller) can work out the fingerprint of that order's `ORDER` or `ATTRIBUTION_LOCK` object too, and so can see on the run's page that it was rewound.
+Every run prints, for the object it touched, one line « empreinte (this object's fingerprint): » followed by 64 letters and digits. It writes the same line, with the act and its bookmarks, on the run's summary page. The fingerprint stands for the book and the name together; the name itself is never written. The service makes it with its own fingerprint key, `RESTAURATION_EMPREINTE`, which no run and no page ever shows. So nobody can work out a fingerprint from a name, not even by trying every shop number: only a run on the service gives it.
+
+**Put the fingerprint key on the service once.** Cloudflare dashboard → **Workers & Pages** → `storefront-service` → **Settings** → **Variables and Secrets** → **Add** → type **Secret**, name `RESTAURATION_EMPREINTE`, and as its value a long random text of at least 32 letters and digits that you keep nowhere else. Save. You never need to type it again. Keep it for good: if it is changed or deleted, every fingerprint changes or stops, and a run made before the change can no longer be matched to one made after it. Until the key is there, runs still act, but print « No fingerprint ».
 
 To find out whether one object was ever rewound:
 
@@ -110,7 +112,9 @@ To find out whether one object was ever rewound:
 
 A run's summary page is kept only as long as GitHub keeps the run (the repository's retention setting). So a fingerprint found in no summary means only that no run kept in that window rewound the object.
 
-A run that says « No fingerprint » talked to a release from before fingerprints: it went on with its act, but it cannot be found this way later.
+A run that says « No fingerprint » talked to a service with no fingerprint key yet, or to a release from before fingerprints: it went on with its act, but it cannot be found this way later.
+
+Runs made before the fingerprint key existed printed another kind of fingerprint: the plain SHA-256 of the class and the name joined by a colon (« classe:nom »). It never matches a fingerprint printed now. To look for an object in those older summaries, make that value on your own computer, for example `printf '%s' 'classe:nom' | sha256sum` with the object's own class and name, and compare it instead.
 
 ## 7. After Séra's book of an order was rewound
 

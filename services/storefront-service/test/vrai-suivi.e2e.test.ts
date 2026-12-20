@@ -600,8 +600,10 @@ describe('VRAI-SUIVI — the stranded arm is recovered, never abandoned (call-si
     // follows each widening so the fourth wire's count is still provably
     // inside it.
     // The lost-parcel relay to Boutik+ joins the same re-arm.
+    // VENTE-INSCRITE-1 adds the sale's row on its way to her « Mes ventes »
+    // list (PIN EVOLVED: one more name inside the same max).
     expect(src).toContain(
-      'Math.max(comparePending, lienPending, boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, perduPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending)',
+      'Math.max(comparePending, lienPending, boutikPending, inscriptionPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, perduPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending)',
     );
   });
 

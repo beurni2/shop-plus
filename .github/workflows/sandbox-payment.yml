@@ -61,6 +61,9 @@ concurrency:
 
 jobs:
   confirm:
+    # GARDE-MAIN-1 — its key can confirm any order: from main only, like the
+    # rollback and the data rewind, whatever branch the run is started on.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     steps:

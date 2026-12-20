@@ -273,6 +273,11 @@ PRODUCT_MEDIA_BASE = "https://media-service.ilboudobernard2.workers.dev"
 # The one exception is RESTAURATION_CLE: it has no twin, because it lives for one
 # run only (put at its start, deleted at its end; see worker/auth.ts).
 #
+# EMPREINTE-CLE-1 — RESTAURATION_EMPREINTE is the key of the rewind door's
+# fingerprints, not a credential: it opens nothing. The founder sets it once and
+# keeps it (docs/runbooks/RESTAURATION.md section 6); changing it changes every
+# fingerprint, so it has no twin either. Absent ⇒ the door gives no fingerprint.
+#
 # PAYMENT_SANDBOX_BEHAVIOR is also absent, and absent is its DEPLOYED value: it
 # configures the certified sandbox mock's misbehaviour for tests. It carries no
 # payment truth (webhooks are the only payment truth) and names no provider.

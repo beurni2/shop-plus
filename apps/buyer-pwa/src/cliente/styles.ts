@@ -1073,6 +1073,9 @@ export const CLIENTE_STYLES = `
   .cl-sheet-cta:active { transform: scale(.98); }
 
   /* ══ TOASTS ══ */
+  /* ANNONCES-1 — the one line a screen reader reads a short note from
+     (src/annonce.ts), on every page: out of sight, still read. */
+  .sp-annonce { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
   .cl-toasts { position: fixed; top: 66px; left: 0; right: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
   .cl-toast { background: #1C1710; color: #F6F0E4; font-size: 13px; font-weight: 600; padding: 12px 17px; border-radius: 99px; max-width: 86%; box-shadow: 0 12px 30px rgba(0,0,0,.35); }
   @media (prefers-reduced-motion: no-preference) { .cl-toast { animation: clToast .25s cubic-bezier(.2,.8,.2,1); } }

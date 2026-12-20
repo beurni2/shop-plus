@@ -210,6 +210,15 @@ export function monterPanier(
     theme: 'indigo',
     ecran: 'C1',
     ...(args.telephoneCompte !== undefined ? { telephoneCompte: args.telephoneCompte } : {}),
+    // ENVOIS-BORNES-1 — a reload after her payment left lands on « Vérifier
+    // ma commande » (the same payment), never on a fresh « Payer », and
+    // sends it again with no price.
+    reprise: {
+      lien: `${args.boutique.slug}#panier#${args.articles.map((a) => a.pid).sort().join(',')}`,
+      storage: args.session,
+      envoiSeulement: true,
+      relance: source.relance,
+    },
     panier: {
       articles: args.articles.map((a) => ({ nom: a.nom, prixFcfa: a.prixFcfa, ...(a.photo !== undefined ? { photo: a.photo } : {}) })),
       lignes: source.lignes,

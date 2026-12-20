@@ -1093,7 +1093,8 @@ function renderAdresseBlocs(s: C3State): string {
     `<div class="cl-overline">${t('cl.c3.quartier')}</div>`,
     quartier,
     `<div class="cl-overline">${t('cl.c3.repere')}</div>`,
-    `<input class="cl-field" data-role="repere" aria-label="${t('cl.c3.repere')}" value="${esc(s.repere)}" placeholder="${t('cl.c3.repere_exemple')}">`,
+    // REPERE-200-1 — the field stops where the rider's copy stops (200).
+    `<input class="cl-field" data-role="repere" aria-label="${t('cl.c3.repere')}" value="${esc(s.repere)}" placeholder="${t('cl.c3.repere_exemple')}" maxlength="200">`,
   ].join('');
 }
 
@@ -1127,7 +1128,8 @@ function renderAdresseChamps(s: C3State): string {
     choisi ? '' : `<div class="cl-champ-aide" id="cl-c3-quartier-aide">${t('cl.c3.quartier_aide')}</div>`,
     ligneManque(s, 'quartier'),
     `<label class="cl-champ-label" for="cl-c3-repere">${t('cl.c3.repere')}</label>`,
-    `<input class="cl-field" id="cl-c3-repere" data-role="repere" aria-describedby="${decritPar(s, 'repere', 'cl-c3-repere-aide')}"${s.manque === 'repere' ? ' aria-invalid="true"' : ''} value="${esc(s.repere)}" placeholder="${t('cl.c3.repere_exemple')}">`,
+    // REPERE-200-1 — the field stops where the rider's copy stops (200).
+    `<input class="cl-field" id="cl-c3-repere" data-role="repere" aria-describedby="${decritPar(s, 'repere', 'cl-c3-repere-aide')}"${s.manque === 'repere' ? ' aria-invalid="true"' : ''} value="${esc(s.repere)}" placeholder="${t('cl.c3.repere_exemple')}" maxlength="200">`,
     `<div class="cl-champ-aide" id="cl-c3-repere-aide">${t('cl.c3.repere_aide')}</div>`,
     ligneManque(s, 'repere'),
   ].join('');
@@ -2001,6 +2003,23 @@ export function renderEnvoiCoupe(): string {
     '</div>',
     `<button class="cl-cta cl-cta-step" data-action="verifier-commande">${t('cl.envoi.verifier')}</button>`,
     '</div>',
+  ].join('');
+}
+
+/**
+ * ENVOIS-BORNES-1 — « Vérifier ma commande » after a reload, on its way. The
+ * page holds no price then (her payment is the one it kept), so this is C5's
+ * « envoi » face without the amount: never a figure the page cannot vouch for.
+ */
+export function renderEnvoiSansMontant(): string {
+  return [
+    '<div class="cl-screen" data-screen="C5" data-etat="envoi">',
+    stepHeadSansRetour(t('cl.c5.titre')),
+    '<div class="cl-sub">',
+    `<div class="cl-sub-overline">${t('cl.c5.envoi_overline')}</div>`,
+    `<div class="cl-sub-title">${t('cl.c5.envoi_titre')}</div>`,
+    '<div class="cl-bar-track"><div class="cl-bar-fill"></div></div>',
+    '</div></div>',
   ].join('');
 }
 
@@ -3587,5 +3606,6 @@ export function renderGalerie(m: ClienteProduit, idx: number): string {
 
 export function renderToasts(toasts: ReadonlyArray<{ id: number; m: string }>): string {
   if (toasts.length === 0) return '';
-  return `<div class="cl-toasts">${toasts.map((t) => `<div class="cl-toast">${esc(t.m)}</div>`).join('')}</div>`;
+  // ANNONCES-1 — the screen reader hears the note once, from the status line.
+  return `<div class="cl-toasts" aria-hidden="true">${toasts.map((t) => `<div class="cl-toast">${esc(t.m)}</div>`).join('')}</div>`;
 }

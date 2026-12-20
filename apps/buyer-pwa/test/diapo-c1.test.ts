@@ -42,7 +42,8 @@ import type { ClienteProduit } from '../src/cliente/screens';
  *    when the walk releases it. That is the native boundary and the only thing
  *    faked besides the DOM.
  *  · `matchMedia` / `navigator.connection` / `document.visibilityState` — the
- *    device's own facts, set per walk.
+ *    device's own facts, set per walk. That stand-in document has no page
+ *    body (`body: null`), so the line a screen reader reads is not put on.
  */
 
 /* ─────────────────────────── the DOM stand-ins ──────────────────────────── */
@@ -811,7 +812,7 @@ describe('DIAPO-C1 — the lazy slideshow on the product frame, walked', () => {
   });
 
   it('WITH A CLIP: a hidden tab holds the place when the clip ends; the show goes on when she looks again', async () => {
-    const doc = { visibilityState: 'hidden', addEventListener: () => {}, removeEventListener: () => {} };
+    const doc = { visibilityState: 'hidden', body: null, addEventListener: () => {}, removeEventListener: () => {} };
     (globalThis as Record<string, unknown>)['document'] = doc;
     try {
       const c = monter(PRODUIT_CLIP);
@@ -842,7 +843,7 @@ describe('DIAPO-C1 — the lazy slideshow on the product frame, walked', () => {
 
   it('a playing voice note keeps its face through a swap: the control under her thumb is the same node, and tapping it PAUSES instead of restarting', async () => {
     const NOTE = 'https://media.test/pagne-note.m4a';
-    const doc = { visibilityState: 'visible', addEventListener: () => {}, removeEventListener: () => {}, querySelector: () => null };
+    const doc = { visibilityState: 'visible', body: null, addEventListener: () => {}, removeEventListener: () => {}, querySelector: () => null };
     const vraiAudio = (globalThis as { Audio?: unknown }).Audio;
     (globalThis as Record<string, unknown>)['document'] = doc;
     (globalThis as Record<string, unknown>)['Audio'] = FauxAudio;
@@ -875,7 +876,7 @@ describe('DIAPO-C1 — the lazy slideshow on the product frame, walked', () => {
   });
 
   it('a hidden tab holds its place; the show resumes when she looks again', async () => {
-    const doc = { visibilityState: 'hidden', addEventListener: () => {}, removeEventListener: () => {} };
+    const doc = { visibilityState: 'hidden', body: null, addEventListener: () => {}, removeEventListener: () => {} };
     (globalThis as Record<string, unknown>)['document'] = doc;
     try {
       const c = monter();

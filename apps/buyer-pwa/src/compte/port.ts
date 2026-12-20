@@ -146,25 +146,31 @@ export function lireProfilWire(body: unknown): ProfilCliente | undefined {
 export const LECTURE_PROFIL_TIMEOUT_MS = 15_000;
 
 export function httpComptePort(base: string): ComptePort {
-  const appeler = async (chemin: string, corps: unknown, session?: string, delaiMs?: number): Promise<Response | null> => {
+  // ENVOIS-BORNES-1 — a bounded call stops its clock only once the WHOLE
+  // answer is read: an answer that starts and then stalls is the same stall.
+  // Cut there, nothing usable came: `hors_ligne`, with its « Réessayer ».
+  type Lu = { readonly res: Response; readonly body: Record<string, unknown> | null };
+  const appeler = async (chemin: string, corps: unknown, session?: string, delaiMs?: number): Promise<Lu | null> => {
     const ctrl = delaiMs !== undefined && typeof AbortController === 'function' ? new AbortController() : null;
     const stall = ctrl === null ? null : setTimeout(() => ctrl.abort(), delaiMs);
     try {
-      return await fetch(`${base}/buyer/${chemin}`, {
+      const res = await fetch(`${base}/buyer/${chemin}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(session !== undefined ? { Authorization: `Bearer ${session}` } : {}) },
         body: JSON.stringify(corps),
         ...(ctrl !== null ? { signal: ctrl.signal } : {}),
       });
+      const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      return body === null && ctrl?.signal.aborted === true ? null : { res, body };
     } catch {
       return null;
     } finally {
       if (stall !== null) clearTimeout(stall);
     }
   };
-  const lire = async <T>(res: Response | null, extraire: (body: Record<string, unknown>) => T | undefined): Promise<Resultat<T>> => {
-    if (res === null) return { kind: 'hors_ligne' };
-    const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+  const lire = <T>(lu: Lu | null, extraire: (body: Record<string, unknown>) => T | undefined): Resultat<T> => {
+    if (lu === null) return { kind: 'hors_ligne' };
+    const { res, body } = lu;
     if (res.status === 401 && body?.['reason'] === 'no_session') return { kind: 'session_perdue' };
     if (!res.ok || body?.['ok'] !== true) {
       const reason = typeof body?.['reason'] === 'string' ? body['reason'] : 'indisponible';

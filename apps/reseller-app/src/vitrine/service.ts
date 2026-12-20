@@ -511,12 +511,9 @@ export class HttpStorefrontService implements StorefrontServicePort {
     return this.postJson('/storefronts', cmd);
   }
 
-  /** PERSONNALISER-REAL-1 — the read. It SENDS the key (this app holds one and a
-   *  keyed read costs nothing), but note honestly: only `GET /storefronts` (the
-   *  list) is key-gated on the Worker today — `GET /storefronts/{id}` is not, so
-   *  a guessed id can read a shop's curation uncredentialled. NO money is on that
-   *  shape (no price, markup or commission), so nothing of loi 1/2 leaks; the gap
-   *  is NAMED for the founder rather than closed inside a UI slice.
+  /** PERSONNALISER-REAL-1 — the read, on her session: every storefront read is
+   *  gated on the Worker (`GET /storefronts` and `GET /storefronts/{id}` alike,
+   *  STOREFRONT-READ-GATE-1); the buyer's page is `GET /s/{slug}`, never this.
    *  A 404 is `{ok:true, value:undefined}` — an honest absence, not a retry. */
   async getById(id: string): Promise<ServiceResult<Storefront | undefined>> {
     let res: Response;

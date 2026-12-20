@@ -191,12 +191,57 @@ function politiqueContenuPlugin(): Plugin {
   };
 }
 
+/**
+ * FEUILLES-SANS-NOTES-1 — the three style sheets reach her phone without the
+ * notes written in them.
+ *
+ * The order, shop and account sheets (src/cliente/styles.ts,
+ * src/vitrine/styles.ts, src/compte/styles.ts) are each ONE template literal
+ * (test/stylesheet-literal.test.ts), and the notes in them are CSS comments:
+ * text the browser drops as it reads. The script's minifier leaves them in,
+ * because to it they are the inside of a string, so every buyer downloaded
+ * about 22 KB of them on her first visit. The build takes them out; the source
+ * keeps them for whoever edits a sheet. Only a note with a blank on each side
+ * is taken out, which removes nothing the browser reads; any other shape stops
+ * the build rather than be guessed at.
+ */
+const FEUILLES = /\/src\/(?:cliente|vitrine|compte)\/styles\.ts$/;
+
+export function feuilleSansNotes(source: string, nom: string): string {
+  const debut = source.indexOf('`');
+  const fin = debut === -1 ? -1 : source.indexOf('`', debut + 1);
+  if (fin === -1 || source.indexOf('`', fin + 1) !== -1) {
+    throw new Error(`feuilles-sans-notes: ${nom} is not ONE template literal`);
+  }
+  const feuille = source.slice(debut + 1, fin).replace(/\/\*[\s\S]*?\*\//g, (note: string, i: number, tout: string) => {
+    const avant = i === 0 ? ' ' : (tout[i - 1] as string);
+    const apres = tout[i + note.length] ?? ' ';
+    if (!/\s/.test(avant) || !/\s/.test(apres) || note.includes('${')) {
+      throw new Error(`feuilles-sans-notes: a note in ${nom} has no blank on each side: ${note.slice(0, 60)}`);
+    }
+    return '';
+  });
+  return source.slice(0, debut + 1) + feuille + source.slice(fin);
+}
+
+export function feuillesSansNotes(): Plugin {
+  return {
+    name: 'feuilles-sans-notes',
+    apply: 'build',
+    // 'pre': the sheet as written, before any other step reads it.
+    enforce: 'pre',
+    transform(code, id) {
+      return FEUILLES.test(id) ? feuilleSansNotes(code, id) : null;
+    },
+  };
+}
+
 export default defineConfig({
   // WO-4.2E: relative base — the SAME build serves the local harness, the
   // payload gate, and the site at the root of its own address.
   base: './',
   build: { outDir: 'dist' },
-  plugins: [politiqueContenuPlugin(), coquilleHorsLigne()],
+  plugins: [feuillesSansNotes(), politiqueContenuPlugin(), coquilleHorsLigne()],
   // vitest reads this config: unit tests only — e2e/ belongs to Playwright
   test: {
     include: ['test/**/*.test.ts'],

@@ -192,7 +192,7 @@ jobs:
               echo "empreinte (this object's fingerprint): $E"
               resume "empreinte (this object's fingerprint): $E"
             else
-              echo "::warning title=No fingerprint::the door gave no fingerprint for this object, so this run cannot be found by it later. The live service is a release from before fingerprints; the act goes on."
+              echo "::warning title=No fingerprint::the door gave no fingerprint for this object, so this run cannot be found by it later. The service has no fingerprint key yet (docs/runbooks/RESTAURATION.md section 6) or is a release from before fingerprints; the act goes on."
             fi
           }
 

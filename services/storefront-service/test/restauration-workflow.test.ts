@@ -717,8 +717,9 @@ describe('RESTAURATION-TRACE-2 — the fingerprint on every act, and a restart t
     expect(j.resume).toContain('redemarrer');
   });
 
+  // PIN EVOLVED (EMPREINTE-CLE-1): the warning names the missing fingerprint key first.
   const SANS =
-    '::warning title=No fingerprint::the door gave no fingerprint for this object, so this run cannot be found by it later. The live service is a release from before fingerprints; the act goes on.';
+    '::warning title=No fingerprint::the door gave no fingerprint for this object, so this run cannot be found by it later. The service has no fingerprint key yet (docs/runbooks/RESTAURATION.md section 6) or is a release from before fingerprints; the act goes on.';
 
   it('run under bash: a fingerprint missing or not in its 64-lowercase-hex shape is never printed as one nor written to the summary, says so in one warning, and the act goes on', () => {
     const cas: [string, Record<string, string>][] = [

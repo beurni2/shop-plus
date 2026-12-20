@@ -19,6 +19,7 @@ export const CLES = [
   'sp-paniers-payes:v1',
   'sp-panier-paye:v1',
   'sp-reprise:v1',
+  'sp-reprise-panier:v1',
   'shopplus.listes.v1',
   'shopplus.panier.v1',
   'shopplus.panier.prix.v1',
@@ -27,4 +28,4 @@ export const CLES = [
   'shop-plus.arrivals.v1',
 ];
 
-export const PREFIXES = ['sp-quote-key:', 'sp-quote-cmd:', 'sp-panier-titulaire:', 'sp-panier-lie:', 'sp-panier-prix:'];
+export const PREFIXES = ['sp-quote-key:', 'sp-quote-cmd:', 'sp-envoi:', 'sp-panier-titulaire:', 'sp-panier-lie:', 'sp-panier-prix:', 'sp-panier-envoi:'];

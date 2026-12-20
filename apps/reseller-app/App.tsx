@@ -354,7 +354,10 @@ export const OppTile = memo(function OppTile({ item, net, deja, attente, actif, 
           // moment it leaves. Two components, each with a constant hook
           // set — never a hook behind a prop.
           <>
-            <ProductPhoto photoUri={item.assetRefs[0]} style={styles.artPhoto} onAspect={mesurerCadre} />
+            {/* VIGNETTE-OPPORTUNITES-1 — two tiles to a row, each about half the
+                screen wide: the 320 px copy, never the full photograph per
+                tile. The product page keeps the full one. */}
+            <ProductPhoto photoUri={item.assetRefs[0] !== undefined ? vignette(item.assetRefs[0]) : undefined} style={styles.artPhoto} onAspect={mesurerCadre} />
             {clip !== undefined && actif ? <ProductClip videoRef={clip} style={styles.oppTileClip} /> : null}
           </>
         ) : (
@@ -1154,9 +1157,13 @@ function AppSession({ fin, pile, onFin }: {
   // named Back registered after it (Personnaliser's) is asked first.
   const pileRetour = useRef(stack);
   pileRetour.current = stack;
+  // SAISIE-RETOUR-1 — while the entrance stands (her session ended, the stack
+  // is kept for her return), Back is the entrance's own: it never eats the
+  // kept screens behind it.
+  const porteFermee = useRef(false);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (pileRetour.current.length <= 1) return false;
+      if (porteFermee.current || pileRetour.current.length <= 1) return false;
       back();
       return true;
     });
@@ -1229,6 +1236,9 @@ function AppSession({ fin, pile, onFin }: {
       // last list she had; the first read (no list yet) still lands as it is.
       setFeed((prev) => (f.status !== 'ok' && prev?.status === 'ok' ? prev : f));
       setOffresPerimees(f.status !== 'ok' && feedRef.current?.status === 'ok');
+      // SESSION-LECTURES-1 — « not signed in » is a reason to ask, never the
+      // verdict: the session read says whether her session ended.
+      if (f.status === 'unavailable' && f.refuse === true) void verifierSessionRef.current();
     });
     return () => {
       live = false;
@@ -1396,7 +1406,11 @@ function AppSession({ fin, pile, onFin }: {
     void service.getById(identity.storefrontId).then((res) => {
       if (!live) return;
       setBoutiqueNonLue(!res.ok);
-      if (!res.ok) return; // a fault leaves it UNASKED, never a fabricated shop
+      if (!res.ok) {
+        // SESSION-LECTURES-1 — the same question as the products read above.
+        if (estSessionRefusee(res.reason)) void verifierSessionRef.current();
+        return; // a fault leaves it UNASKED, never a fabricated shop
+      }
       // `null` (no shop yet) still lands directly — there is no clock to compare.
       if (res.value === undefined) {
         setLiveStorefront(null);
@@ -1558,12 +1572,14 @@ function AppSession({ fin, pile, onFin }: {
       }
       const r = await service.removeVoiceNote(identity.storefrontId, pid);
       if (!r.ok) return { ok: false, reason: r.reason };
-      if (r.value.storefront !== undefined) setLiveStorefront(r.value.storefront);
+      // SAUVEGARDE-GARDEE-1 — through the same guard as every other road: an
+      // answer older than the shop held never puts the older copy back.
+      if (r.value.storefront !== undefined) adopterStorefront(r.value.storefront);
       // `no_note` is a success with nothing to show — the note is not on her
       // shop, which is what she asked for. Only a refusal is a refusal.
       return { ok: true };
     },
-    [service, identity],
+    [service, identity, adopterStorefront],
   );
   const voice = useVoiceNotes(setToast, uploadVoiceNote, liveStorefront?.productNotes, removeVoiceNote);
 
@@ -1576,12 +1592,12 @@ function AppSession({ fin, pile, onFin }: {
       const res = await service.uploadAvatar(identity.storefrontId, bytes, contentType);
       if (!res.ok) return { ok: false, reason: res.reason };
       const fresh = await service.getById(identity.storefrontId);
-      if (fresh.ok && fresh.value !== undefined) setLiveStorefront(fresh.value);
+      if (fresh.ok && fresh.value !== undefined) adopterStorefront(fresh.value);
       const confirmed = fresh.ok && fresh.value !== undefined && fresh.value.avatar.url === res.value.url;
       if (confirmed && petite !== undefined) void service.uploadPetite('avatar', identity.storefrontId, res.value.url, petite);
       return confirmed ? { ok: true } : { ok: false, reason: 'not_confirmed' };
     },
-    [service, identity, liveStorefront],
+    [service, identity, liveStorefront, adopterStorefront],
   );
 
   /**
@@ -1613,7 +1629,7 @@ function AppSession({ fin, pile, onFin }: {
         // READ BACK, never assumed: the service owns `updatedAt` and the canon
         // shape, so the next screen reads what was actually stored.
         const fresh = await service.getById(identity.storefrontId);
-        if (fresh.ok && fresh.value !== undefined) setLiveStorefront(fresh.value);
+        if (fresh.ok && fresh.value !== undefined) adopterStorefront(fresh.value);
         // What this save stored must never be brought back by an older kept
         // change (verifier BLOCKER): its fields leave the kept patch, and an
         // emptied patch leaves the file.
@@ -1670,7 +1686,7 @@ function AppSession({ fin, pile, onFin }: {
       setToast(t(saveRefusalToastKey(res.reason)));
       return false;
     },
-    [service, identity, liveStorefront, rafraichirAttentes],
+    [service, identity, liveStorefront, rafraichirAttentes, adopterStorefront],
   );
   useEffect(() => {
     let live = true;
@@ -3195,6 +3211,7 @@ function AppSession({ fin, pile, onFin }: {
    * `rendu-entree-armee` before it reached a phone.
    */
   const acces = decideAcces(gateArme(), compte);
+  porteFermee.current = acces.kind !== 'ouvert';
   if (acces.kind !== 'ouvert' || (rayonsDepart && compte !== null && compte !== undefined)) {
     return (
       <SafeAreaView style={styles.screen}>
@@ -3344,6 +3361,10 @@ function AppSession({ fin, pile, onFin }: {
                     if (compte.categories === undefined || compte.categories.length === 0) setRayonsDepart(true);
                   }
                   await adopterCompte({ ...compte, state: 'active' });
+                } else if (res.reason === 'session_finie') {
+                  // SESSION-ADMISSION-1 — her session is over: the entrance says
+                  // so, and she never asks for a code she does not need.
+                  await finirSession('session.finie');
                 } else {
                   setCompteErreurKey(
                     res.reason === 'code_refuse' ? 'admission.refuse'
@@ -5986,6 +6007,25 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', onEnvoi
     const ref = champFautif === 'name' ? refNom : champFautif === 'phone' ? refTel : champFautif === 'email' ? refEmail : refMdp;
     ref.current?.focus?.();
   }, [champFautif, envoi]);
+  // SAISIE-RETOUR-1 — Android's Back on the sign-up or sign-in form returns to
+  // the welcome, as « ← Retour » goes back one step inside the app; what she
+  // typed stays in the fields. Only the welcome lets the phone leave. While
+  // her details are on their way, Back waits, as the locked fields do.
+  const modeRetour = useRef(mode);
+  modeRetour.current = mode;
+  const envoiRetour = useRef(envoi);
+  envoiRetour.current = envoi;
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (service === null || modeRetour.current === 'bienvenue') return false;
+      if (envoiRetour.current) return true;
+      onErreur(null);
+      setChampFautif(null);
+      setMode('bienvenue');
+      return true;
+    });
+    return () => sub.remove();
+  }, [service, onErreur]);
 
   if (service === null) {
     return (

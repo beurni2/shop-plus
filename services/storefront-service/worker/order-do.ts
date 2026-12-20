@@ -192,6 +192,28 @@ const COLIS_PERDU_KEY = 'colis-perdu';
  * from him.
  */
 const BOUTIK_LOST_KEY = 'boutik-lost-outbox';
+/**
+ * VENTE-INSCRITE-1 — HER SALE IN HER LIST, at-least-once like every other
+ * message this order sends. RF-1a told her sales book once, at the confirm,
+ * and swallowed a failure; only a REDELIVERED payment webhook tried again, so
+ * a provider that delivers once left a paid sale missing from her « Mes
+ * ventes » and « Mes gains » for ever while the founder's board showed it.
+ * The row is written in the confirmation's own batch, tried at once (her list
+ * still learns the instant the payment is confirmed), and tried again by the
+ * alarm until her book has taken it. Her book's `/register` is first-wins on
+ * (reseller, order), so a try more is harmless.
+ */
+const RESELLER_FEED_KEY = 'reseller-feed-outbox';
+interface RangInscription {
+  status: 'pending' | 'delivered';
+  fact?: { resellerId: string; orderId: string };
+  attempts: number;
+  deliveredAt?: string;
+}
+/** The row for an attributed order; an unattributed one (no reseller on the quote) registers nothing. */
+function rangInscription(resellerId: unknown, orderId: string): RangInscription | undefined {
+  return typeof resellerId === 'string' && resellerId !== '' ? { status: 'pending', fact: { resellerId, orderId }, attempts: 0 } : undefined;
+}
 interface LigneRemboursementStockee extends RemboursementAttendu {
   etat: 'a_demander' | 'demande' | 'refuse';
   essais: number;
@@ -1560,9 +1582,20 @@ export class OrderDO {
       }>(BOUTIK_LOST_KEY);
       // COLIS-2 — each collection reference's fate on its way to custody.
       const references = await this.state.storage.get<Record<string, DoorReferenceRow>>(DOOR_REFERENCE_KEY);
+      // VENTE-INSCRITE-1 — her sale's way to her list, STATUS ONLY.
+      const inscription = await this.state.storage.get<RangInscription>(RESELLER_FEED_KEY);
       return Response.json({
         ok: true,
         outbox,
+        ...(inscription !== undefined
+          ? {
+              inscriptionRevendeuse: {
+                status: inscription.status,
+                attempts: inscription.attempts,
+                ...(inscription.deliveredAt !== undefined ? { deliveredAt: inscription.deliveredAt } : {}),
+              },
+            }
+          : {}),
         ...(sera !== undefined ? { seraOutbox: sera } : {}),
         // COLIS-FOURNISSEUR-1 — the cancel fact's fate, beside the funded one.
         ...(annulation !== undefined ? { seraAnnulation: annulation } : {}),
@@ -3998,6 +4031,8 @@ export class OrderDO {
     const comparePending = await this.flushLienAComparer();
     const lienPending = await this.flushLienADecider();
     const boutikPending = await this.flushBoutikOutbox();
+    // VENTE-INSCRITE-1 — her sale to her own list, likewise.
+    const inscriptionPending = await this.flushInscriptionRevendeuse();
     const seraPending = await this.flushSeraOutbox();
     // COLIS-FOURNISSEUR-1 — the cancel fact rides the same wire, its own row.
     const annulationPending = await this.flushSeraOutbox(SERA_ANNULATION_KEY);
@@ -4042,7 +4077,7 @@ export class OrderDO {
       journalService(orderId).error('adresse_erase_failed', { ...idJournal(orderId), error: nomErreur(e) });
       adresseDueAt = Date.now() + outboxBackoffMs(1);
     }
-    const stillPending = Math.max(comparePending, lienPending, boutikPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, perduPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending);
+    const stillPending = Math.max(comparePending, lienPending, boutikPending, inscriptionPending, seraPending, annulationPending, livraisonPending, armPending, referencePending, doorSignalPending, refusPending, perduPending, offertPending, releasePending, holdReleasePending, remboursementPending, notePending);
     // ONE alarm, six wants: the outbox backoff, the four watches' due
     // times (stuck payment, supplier notification, stuck refund, open charge)
     // and her details' erase. The nearest
@@ -5835,10 +5870,11 @@ export class OrderDO {
        * transient binding failure was lost FOREVER — her feed silently
        * missing a real, paid sale that the founder's board still showed.
        * Registration is first-wins, so re-firing it here costs nothing and
-       * makes the self-heal real rather than asserted.
+       * makes the self-heal real rather than asserted. VENTE-INSCRITE-1 — an
+       * order confirmed before her sale had its own row gets one here.
        */
       if (spine.journey.state === 'confirmed') {
-        await this.registerForReseller(quote.attributionResellerId, origin.orderId);
+        await this.inscrireRevendeuse(quote.attributionResellerId, origin.orderId);
       }
       // SP6 — and a late payment's refund, if the write after its log entry was lost.
       if (spine.paidAfterFailure) {
@@ -5948,6 +5984,8 @@ export class OrderDO {
               attempts: 0,
             }
           : undefined;
+      // VENTE-INSCRITE-1 — her sale's row, true together with the confirmation.
+      const inscription = rangInscription(quote.attributionResellerId, origin.orderId);
       await this.state.storage.put({
         [LOG_KEY]: next,
         [OUTBOX_KEY]: outbox,
@@ -5955,6 +5993,7 @@ export class OrderDO {
         [CODE_REMISE_KEY]: codeRemise,
         [CUSTODY_ARM_KEY]: custodyArm,
         ...(listeOffert !== undefined ? { [LISTE_OFFERT_KEY]: listeOffert } : {}),
+        ...(inscription !== undefined ? { [RESELLER_FEED_KEY]: inscription } : {}),
         [LIEN_A_COMPARER_KEY]: { status: 'pending', attempts: 0 } satisfies LienAComparer,
       });
       // A scheduling throw must never 500 a confirmation that is already
@@ -5973,16 +6012,16 @@ export class OrderDO {
      * unpaid order is not a sale) and never from a screen's guess.
      *
      * OUTSIDE the outbox branch on purpose (verifier B2): that branch runs
-     * only for the FIRST confirmation of an order, so registering inside it
-     * made a lost row unrecoverable. Here it fires on every applied
-     * confirmation, and the duplicate path above fires on every redelivery —
-     * which is what makes the self-heal real. BEST-EFFORT AND SWALLOWED: a
-     * confirmation already durably stored must never be 500'd by an index
-     * write, and the buyer's money path must never depend on a reseller's
-     * convenience.
+     * only for the FIRST confirmation of an order. Here it fires on every
+     * applied confirmation, and the duplicate path above on every
+     * redelivery. VENTE-INSCRITE-1 — what a try that fails leaves behind is
+     * the row (written in the batch above, or here when the order has none),
+     * and the alarm sends it again: a provider that delivers once no longer
+     * loses her sale. A confirmation already durably stored is still never
+     * 500'd by her list.
      */
     if (confirmed.applied) {
-      await this.registerForReseller(quote.attributionResellerId, origin.orderId);
+      await this.inscrireRevendeuse(quote.attributionResellerId, origin.orderId);
     }
     return Response.json({ ok: true, status: 'applied', state: spine.journey.state });
   }
@@ -6173,23 +6212,63 @@ export class OrderDO {
     }
   }
 
-  /** RF-1a — put the confirmed sale in its reseller's index. Every failure is
-   *  swallowed: see the call site for why a confirmation may never depend on
-   *  it. An unattributed order (no reseller on the quote) registers nothing. */
-  private async registerForReseller(resellerId: string, orderId: string): Promise<void> {
+  /**
+   * RF-1a / VENTE-INSCRITE-1 — put the confirmed sale in its reseller's index,
+   * NOW: the row is written when this order has none yet (one confirmed before
+   * the row existed), then the same try the alarm makes. Still waiting ⇒ the
+   * alarm is brought back for it. Nothing here may fail a confirmation already
+   * durably stored: what is left undone is the row's, and the alarm's.
+   */
+  private async inscrireRevendeuse(resellerId: unknown, orderId: string): Promise<void> {
     try {
-      const ns = this.env.RESELLER;
-      if (ns === undefined || typeof resellerId !== 'string' || resellerId === '') return;
-      await ns.get(ns.idFromName(RESELLER_FEED_NAME)).fetch(
-        new Request('https://do/register', {
-          method: 'POST',
-          body: JSON.stringify({ resellerId, orderId }),
-        }),
-      );
+      const rang = rangInscription(resellerId, orderId);
+      if (rang === undefined) return;
+      if ((await this.state.storage.get(RESELLER_FEED_KEY)) === undefined) await this.state.storage.put(RESELLER_FEED_KEY, rang);
+      const restant = await this.flushInscriptionRevendeuse();
+      if (restant > 0 && (await this.alarmeARamener())) {
+        await this.state.storage.setAlarm(Date.now() + outboxBackoffMs(restant)).catch((e) => this.rearmeEchoue(e));
+      }
     } catch {
-      // the sale is already durably confirmed; her feed self-heals on the
-      // next confirmation for this order (the row write is first-wins)
+      // the confirmation stands; a row written is sent by the alarm, and a redelivery writes one that was not
     }
+  }
+
+  /**
+   * VENTE-INSCRITE-1 — her sale to her book, on the offert wire's terms: the
+   * RESELLER binding (same Worker — `/register` is mapped to no public path),
+   * delivered on a 2xx and nothing else (`registered` and `already_registered`
+   * are both 200). Binding absent: nothing is attempted, the row waits and its
+   * count walks the shared backoff. Returns the attempt count if still pending.
+   */
+  private async flushInscriptionRevendeuse(): Promise<number> {
+    const outbox = await this.state.storage.get<RangInscription>(RESELLER_FEED_KEY);
+    if (outbox === undefined || outbox.status !== 'pending' || outbox.fact === undefined) return 0;
+
+    let delivered = false;
+    let panne: Panne = { reason: 'not_configured' };
+    const ns = this.env.RESELLER;
+    if (ns !== undefined) {
+      const res = await ns
+        .get(ns.idFromName(RESELLER_FEED_NAME))
+        .fetch(new Request('https://do/register', { method: 'POST', body: JSON.stringify(outbox.fact) }))
+        .catch(() => undefined);
+      delivered = res !== undefined && res.ok;
+      panne = panneDe(res);
+    }
+
+    if (delivered) {
+      await this.state.storage.put(RESELLER_FEED_KEY, {
+        ...outbox,
+        status: 'delivered',
+        attempts: outbox.attempts + 1,
+        deliveredAt: new Date().toISOString(),
+      });
+      return 0;
+    }
+    const attempts = outbox.attempts + 1;
+    await this.state.storage.put(RESELLER_FEED_KEY, { ...outbox, attempts });
+    await this.nonLivre(RESELLER_FEED_KEY, attempts, panne);
+    return attempts;
   }
 
   /**

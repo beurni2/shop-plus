@@ -41,12 +41,12 @@ function monterCliente(...args: Parameters<typeof createCliente>): void {
   arreterCliente = createCliente(...args);
 }
 import { clienteProduit, clienteProduitReel, composeQuote, harnessFrancs } from './cliente/seed';
-import { commandIdFor, commandeGardee, commandesGardees, forgetRequestKey, garderCommande, localStorageOrUndefined, oublierCommande, oublierPorte, orderCommandIdFor, porteGardee, requestKeyFor, resolveQuotePort, resolveSuiviCadeau, verdictBande, villeDe, type CommandeGardee } from './cliente/quote-port';
+import { commandIdFor, commandeGardee, commandesGardees, forgetRequestKey, garderCommande, garderEnvoi, lireEnvoi, localStorageOrUndefined, oublierCommande, oublierPorte, orderCommandIdFor, porteGardee, requestKeyFor, resolveQuotePort, resolveSuiviCadeau, verdictBande, villeDe, type CommandeGardee, type EnvoiGarde } from './cliente/quote-port';
 import { SUIVI } from './cliente/screens';
 import { monterMesArticles, monterMesCommandes, monterPanier } from './cliente/panier-montage';
 import { garderPanierPaye, oublierPanierPaye, panierPaye, paniersPayes, resolveSuiviArticle, type PanierPaye } from './cliente/panier-port';
 import { t } from './i18n';
-import { fetchClienteQuote, MODES_WIRE, type QuoteBase, type QuoteFetch } from './cliente/quote-model';
+import { fetchClienteQuote, MODES_WIRE, relanceArticle, type QuoteBase, type QuoteFetch } from './cliente/quote-model';
 import { LISTE_TOKEN, resolveListePort } from './vitrine/liste';
 import { productFromSeed, seedProduct } from './vitrine/catalog';
 import { CLIENTE_STYLES } from './cliente/styles';
@@ -1067,6 +1067,11 @@ if (app) {
           // Absent ⇒ the service refuses `attribution_missing` by name.
           attributionResellerId: resolved.storefront.resellerId,
         });
+        // REPRISE-PWA — this journey's own key in the tab (see `reprise` below).
+        const lienReprise = livraisonListe !== undefined ? `${signedSlug}#${pid}#liste:${listeRef}` : `${signedSlug}#${pid}`;
+        // ENVOIS-BORNES-1 — each payment's quote, holder and command, kept the
+        // moment it leaves: a reload sends THAT payment again with no price.
+        const noterEnvoi = (e: EnvoiGarde): void => garderEnvoi(lienReprise, e, sessionStorageOrUndefined());
         const quoteSource = async (quartier: string, renouveler?: boolean): Promise<QuoteFetch> => {
           const base = quoteBase(quartier);
           const storage = sessionStorageOrUndefined();
@@ -1095,6 +1100,7 @@ if (app) {
             // LISTE-ADRESSE — the liste stored an address: the quote names it
             // and the service prices her private zone (zoneTo stays home).
             livraisonListe !== undefined,
+            noterEnvoi,
           );
         };
         // FOUNDER RULING (2026-07-22, supersedes the earlier theme seam): the
@@ -1129,8 +1135,17 @@ if (app) {
             // could even remount the C3 this road exists to never show. A
             // road-scoped key makes both unrepresentable — and keeps a gift
             // journey's snapshot invisible to later non-liste visits too.
-            lien: livraisonListe !== undefined ? `${signedSlug}#${pid}#liste:${listeRef}` : `${signedSlug}#${pid}`,
+            lien: lienReprise,
             storage: sessionStorageOrUndefined(),
+            // ENVOIS-BORNES-1 — her payment as this tab last sent it, acted on
+            // with no price: a price that ran out or cannot be read never
+            // stands between her and « Vérifier ma commande ».
+            relance: (mode) => {
+              const envoi = lireEnvoi(lienReprise, sessionStorageOrUndefined());
+              return envoi !== undefined && envoi.mode === mode
+                ? relanceArticle(quotePort, envoi, (quoteId, essai) => orderCommandIdFor(quoteId, essai, sessionStorageOrUndefined()), listeRef, noterEnvoi)
+                : undefined;
+            },
             etatCommande: (id, ref) => quotePort.orderState(id, ref),
             remise: (id, ref) => quotePort.remise(id, ref),
             // PORTE-APRES-RECHARGE-1 — a reload keeps her door when this
