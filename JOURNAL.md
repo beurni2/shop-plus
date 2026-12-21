@@ -1,6 +1,16 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-21 · PORTE-PUBLIQUE-FERMEE (Shop+ side) — one crossing test puts its photograph in through the photo service's private door · Boutik+ follow-up thread · PR (opened after this entry), NOT merged, test only
+
+**Why.** Boutik+'s photo service is closing its public upload address (Boutik+ PR on the same branch name): every app now hands its photographs to a private door over a service binding. One Shop+ crossing test, `note-vocale-effacee.e2e`, still put a photograph in at that public address with the photo service's upload key, to plant a photograph's ref in an order's row. Against the closed address its second world cannot start (« setup: photo 404 ») and Shop+ CI would go red.
+
+**What changed (test only).** The photograph now goes in through a caller bound to the photo service's `PreuveCoursier` door, the way Séra's delivery service binds it: no URL, no key, the same upload handler, never marked « not claimed yet », so the bucket holds exactly what it held before. The upload key and its binding are gone from the test. No app or service code, no message shape, no money, no migration.
+
+**Evidence.** The file against the photo service as it is on Boutik+ main today (`34ab3a0`, address still open): **17/17**. Against the closed address (the Boutik+ branch): **17/17**. The old file against the closed address: red, « setup: photo 404 », 7 tests not run. Nothing else in Shop+ reaches the photo service's public address with a key (every other crossing uses stand-ins or the voice door).
+
+**Order.** This merges before the Boutik+ PR, or with it: it works against both.
+
 ## 2026-12-20 · REVUE-ENTIERE-1 — the whole-app read: twenty corrections in the order service, the buyer site, the seller app and the release setup · Shop+ whole-app read thread · PR (opened after this entry), NOT merged, NOT deployed
 
 **Founder.** He asked for a full read of the whole Shop+ app, every part of it (2026-12-20 05:34 UTC). The read (three fresh read-only readers, every point re-checked in the code) found 20 things to correct; his card of 17:48:41 UTC, « Fix all 20 as recommended », is the go to BUILD all of them, with his choice on the buyer's phone Back: each order step gets its own Back step, and Back stays blocked while a payment is on its way. Size: room first, his signature only if it did not fit — it fitted, no new limit. Expo's own build tools are left for the next Expo upgrade (his choice): no change to them here. Built from main `6ded9a7` by the coordinator alone (no task agents: the items touch the same few files). One PR, two commits: the seller app, then the order service, buyer site, release setup and this entry. Merge waits for his « go »; the order service change needs a storefront redeploy (his tap) and one secret he adds once (below).
