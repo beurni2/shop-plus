@@ -280,7 +280,8 @@ function monter(persist: string, seauDir: string, o: { lien?: boolean; seau?: bo
         ...(o.seau === false ? {} : { r2Buckets: { BUCKET: 'boutik-media-nve' } }),
       },
       {
-        // Media takes a photograph only through a private door, never at its public address.
+        // The photograph goes in through a private door, as every app's does now, so this
+        // test holds against the photo service before and after its public address closes.
         name: 'photographe',
         modules: [{ type: 'ESModule', path: 'photographe.mjs', contents: PHOTOGRAPHE }],
         ...MEDIAS.runtime(),
