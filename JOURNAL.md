@@ -1,7 +1,7 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
-## 2026-12-21 · PORTE-PUBLIQUE-FERMEE (Shop+ side) — one crossing test puts its photograph in through the photo service's private door · Boutik+ follow-up thread · PR (opened after this entry), NOT merged, test only
+## 2026-12-21 · PORTE-PUBLIQUE-FERMEE (Shop+ side) — the crossing tests meet Boutik+'s photo service as it is now: one puts its photograph in through a private door, two run that service beside the order service · Boutik+ follow-up thread · PR #63, NOT merged when this was written, test only
 
 **Why.** Boutik+'s photo service is closing its public upload address (Boutik+ PR on the same branch name): every app now hands its photographs to a private door over a service binding. One Shop+ crossing test, `note-vocale-effacee.e2e`, still put a photograph in at that public address with the photo service's upload key, to plant a photograph's ref in an order's row. Against the closed address its second world cannot start (« setup: photo 404 ») and Shop+ CI would go red.
 
@@ -9,7 +9,12 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 **Evidence.** The file against the photo service as it is on Boutik+ main today (`34ab3a0`, address still open): **17/17**. Against the closed address (the Boutik+ branch): **17/17**. The old file against the closed address: red, « setup: photo 404 », 7 tests not run. Nothing else in Shop+ reaches the photo service's public address with a key (every other crossing uses stand-ins or the voice door).
 
+**Two crossing tests that were red, corrected here too.** Since Boutik+'s fixes of 21 December (its main `34ab3a0`), its order service asks its photo service to keep every photograph a write names, and refuses the write when it cannot be asked (502 `media_indisponible`). `arrivee-traversee.e2e` and `traversees.e2e` ran that order service with no photo service beside it, so their setup stopped at the first seeded offer. Shop+ main's scheduled `ci` (run 50803337965) and this PR's first run were red on these two files and on nothing else. Both now run Boutik+'s real photo service from its own bundle, linked to the order service as that service's `wrangler.toml` links it (`MEDIA_PHOTO`, `PhotoDepot`); `bundle-voisin.ts` names it beside the three neighbours already there. The deployed order service has that link, so only the tests were concerned.
+Evidence: both files before: « setup: seed 502 media_indisponible », 23 tests not run. After: **23/23** against the Boutik+ branch and **23/23** against Boutik+ main; with the link aimed at another door of the same service, red again at the same line. The voice-note file again 17/17 against Boutik+ main; the rule that a crossing test never skips under CI 5/5; the changed files add no type error (read with the test folder included, before and after).
+
 **Order.** This merges before the Boutik+ PR, or with it: it works against both.
+
+**Founder.** His card of 2026-12-21 20:45:56 UTC, « Go, and raise the photo floor », is the go to merge both PRs. The two corrected files were added after that card and he was told so in the thread.
 
 ## 2026-12-20 · REVUE-ENTIERE-1 — the whole-app read: twenty corrections in the order service, the buyer site, the seller app and the release setup · Shop+ whole-app read thread · PR (opened after this entry), NOT merged, NOT deployed
 

@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url';
  * ═══ WHERE THE CROSSING TESTS FIND THE OTHER APPS' WORKERS ═══
  *
  * A neighbour's Worker bundle (Séra's logistics and custody, Boutik+'s offer
- * service) lives in another repository. It is looked for where its env var
- * points (SERA_REPO, BOUTIK_PLUS_REPO) or in a clone BESIDE this one, which
- * is how CI places it. The policy is Boutik+'s own
+ * and photo services) lives in another repository. It is looked for where
+ * its env var points (SERA_REPO, BOUTIK_PLUS_REPO) or in a clone BESIDE this
+ * one, which is how CI places it. The policy is Boutik+'s own
  * (apps/supplier-app/test/bundle-voisin.ts), copied as a policy, not imported:
  *
  *  · absent on a laptop: the tests SKIP, and the reason is written into their
@@ -141,4 +141,13 @@ export const OFFRE = voisin({
   service: 'services/offer-service',
   dist: 'dist/worker/worker.mjs',
   rebuild: 'pnpm --filter @boutik/offer-service bundle:worker',
+});
+
+/** Boutik+'s photo service: its offer service asks it to keep every photo an offer names. */
+export const MEDIAS = voisin({
+  depot: 'boutik-plus',
+  env: 'BOUTIK_PLUS_REPO',
+  service: 'services/media-service',
+  dist: 'dist/worker/worker.mjs',
+  rebuild: 'pnpm --filter @boutik/media-service bundle:worker',
 });

@@ -7,7 +7,7 @@ import { deserialize, serialize } from 'node:v8';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WEBHOOK_KEY_HEADER, composeSandboxConfirmation } from '../../../scripts/sandbox-payment-confirm.mjs';
-import { GARDE, LOGISTIQUE, OFFRE, runtimeDe } from './bundle-voisin';
+import { GARDE, LOGISTIQUE, MEDIAS, OFFRE, runtimeDe } from './bundle-voisin';
 import { photoOffre } from './photo-offre';
 import { OPS_SECRET, boutiqueDe, seance, type Boutique, type Seance } from './seance';
 
@@ -17,8 +17,8 @@ import { OPS_SECRET, boutiqueDe, seance, type Boutique, type Seance } from './se
  * Her code door opens on the rider's arrival fact (founder ruling,
  * VRAI-ROUTE), and Shop+ hears that fact only as custody's `arrivee`
  * message. Two ways it could fail to land the first time, each crossed on the
- * REAL Workers — Shop+, Boutik+ offer-service, Séra logistics and custody,
- * each from its own built bundle (the TRAVERSÉES world):
+ * REAL Workers — Shop+, Boutik+ offer-service and its photo service, Séra
+ * logistics and custody, each from its own built bundle (the TRAVERSÉES world):
  *
  *   A. « Je suis arrivé » while custody's departure message is still out at
  *      Shop+. The arrival is sent too, and her door opens.
@@ -92,8 +92,8 @@ let B!: Boutique;
 let codeFournisseur = '';
 let offerVersion = '';
 
-const saut = OFFRE.raisonSaut ?? LOGISTIQUE.raisonSaut ?? GARDE.raisonSaut;
-const titre = (t: string): string => OFFRE.titre(LOGISTIQUE.titre(GARDE.titre(t)));
+const saut = OFFRE.raisonSaut ?? MEDIAS.raisonSaut ?? LOGISTIQUE.raisonSaut ?? GARDE.raisonSaut;
+const titre = (t: string): string => OFFRE.titre(MEDIAS.titre(LOGISTIQUE.titre(GARDE.titre(t))));
 
 function lireJson(texte: string): Json {
   try {
@@ -229,8 +229,17 @@ function monde(): Miniflare {
           SERA_INTAKE_BASE: SERA_BASE,
           SERA_INTAKE_SECRET: INTAKE_BOUTIK,
         },
-        serviceBindings: { STOREFRONT: 'storefront-service' },
+        // Its own wrangler.toml binds MEDIA_PHOTO to the photo service's private door:
+        // every write that names a photo asks that service to keep it, and is refused when it cannot.
+        serviceBindings: { STOREFRONT: 'storefront-service', MEDIA_PHOTO: { name: 'media-service', entrypoint: 'PhotoDepot' } },
         outboundService: reseau('offer-service', true),
+      },
+      {
+        name: 'media-service',
+        modules: module('media-service', MEDIAS.bundle),
+        ...MEDIAS.runtime(),
+        r2Buckets: { BUCKET: 'boutik-media-at' },
+        outboundService: reseau('media-service', false),
       },
       {
         name: 'logistics-service',
@@ -390,6 +399,7 @@ function arriveePerdue(orderId: string): { rangs: number; reste: string[] } {
 describe.skipIf(saut !== null)(titre('the rider\'s arrival reaches Shop+, on the real Workers, and her code door opens'), () => {
   beforeAll(async () => {
     OFFRE.exigerAJour();
+    MEDIAS.exigerAJour();
     LOGISTIQUE.exigerAJour();
     GARDE.exigerAJour();
     persist = mkdtempSync(join(tmpdir(), 'arrivee-traversee-'));
