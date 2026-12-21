@@ -6,7 +6,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MockPaymentProvider } from '@shop-plus/commerce-core';
 import { WEBHOOK_KEY_HEADER, composeSandboxConfirmation } from '../../../scripts/sandbox-payment-confirm.mjs';
-import { GARDE, LOGISTIQUE, OFFRE, runtimeDe } from './bundle-voisin';
+import { GARDE, LOGISTIQUE, MEDIAS, OFFRE, runtimeDe } from './bundle-voisin';
 import { photoOffre } from './photo-offre';
 import { OPS_SECRET, boutiqueDe, cleC, seance, type Boutique, type Seance } from './seance';
 
@@ -18,7 +18,7 @@ import { OPS_SECRET, boutiqueDe, cleC, seance, type Boutique, type Seance } from
  * rather than believing the response. » Each seam below was proven until now
  * by two halves: Shop+ against a stand-in of its neighbour, the neighbour
  * against a stand-in of Shop+. A change on one side, with its own green test,
- * left both halves green. Here the four Workers run together, and each
+ * left both halves green. Here the five Workers run together, and each
  * crossing asks the RECEIVER'S OWN BOOK, through the receiver's own read door:
  *
  *   1. PAID → Boutik+. Shop+ sends order.confirmed.v1 to /fulfillment/order-
@@ -51,12 +51,13 @@ import { OPS_SECRET, boutiqueDe, cleC, seance, type Boutique, type Seance } from
  * byte-for-byte hers by any read; it proves that hers opens the door and a
  * wrong one does not.
  *
- * WHAT RUNS: ONE Miniflare, four Workers, each from its own built bundle on
+ * WHAT RUNS: ONE Miniflare, five Workers, each from its own built bundle on
  * the runtime its own wrangler.toml names: Shop+ (this repository), Boutik+
- * offer-service, Séra logistics-service and custody-service. They reach each
- * other on native named service bindings, exactly the bindings their
- * wrangler.toml files declare (OFFER, CUSTODY, STOREFRONT, LOGISTICS,
- * SHOP_PROGRESS). No Worker, no Durable Object and no app module is stubbed.
+ * offer-service and media-service, Séra logistics-service and custody-service.
+ * They reach each other on native named service bindings, exactly the
+ * bindings their wrangler.toml files declare (OFFER, CUSTODY, STOREFRONT,
+ * MEDIA_PHOTO, LOGISTICS, SHOP_PROGRESS). No Worker, no Durable Object and no
+ * app module is stubbed.
  *
  * THE NETWORK: Shop+ and Boutik+ reach Séra's intake by URL
  * (SERA_INTAKE_BASE). Their outbound fetch to `sera.test` is handed to the
@@ -76,9 +77,11 @@ import { OPS_SECRET, boutiqueDe, cleC, seance, type Boutique, type Seance } from
  * bucket and rate limiters are unbound (the limiters fail open), and its two
  * media base addresses (MEDIA_PUBLIC_BASE, PRODUCT_MEDIA_BASE, used only for
  * media links) are unset; Boutik+'s
- * and Séra logistics' MEDIA_AUDIO are unbound; the readiness photo is a
- * well-formed media ref with no upload (the offer door checks its shape only);
- * no protection-fund binding exists in any of these four Workers.
+ * and Séra logistics' MEDIA_AUDIO are unbound; the offer's photos and the
+ * readiness photo are well-formed media refs with no upload (the offer door
+ * checks their shape, then asks the real photo service to keep them, which
+ * says yes and changes nothing, since it holds none of them); no
+ * protection-fund binding exists in any of these five Workers.
  *
  * The neighbours' bundles live in their own repositories (bundle-voisin.ts):
  * skipped with the reason in the title on a laptop without them; under CI
@@ -130,8 +133,8 @@ let B!: Boutique;
 let codeFournisseur = '';
 let offerVersion = '';
 
-const saut = OFFRE.raisonSaut ?? LOGISTIQUE.raisonSaut ?? GARDE.raisonSaut;
-const titre = (t: string): string => OFFRE.titre(LOGISTIQUE.titre(GARDE.titre(t)));
+const saut = OFFRE.raisonSaut ?? MEDIAS.raisonSaut ?? LOGISTIQUE.raisonSaut ?? GARDE.raisonSaut;
+const titre = (t: string): string => OFFRE.titre(MEDIAS.titre(LOGISTIQUE.titre(GARDE.titre(t))));
 
 function lireJson(texte: string): Json {
   try {
@@ -231,8 +234,17 @@ function monde(): Miniflare {
           SERA_INTAKE_BASE: SERA_BASE,
           SERA_INTAKE_SECRET: INTAKE_BOUTIK,
         },
-        serviceBindings: { STOREFRONT: 'storefront-service' },
+        // Its own wrangler.toml binds MEDIA_PHOTO to the photo service's private door:
+        // every write that names a photo asks that service to keep it, and is refused when it cannot.
+        serviceBindings: { STOREFRONT: 'storefront-service', MEDIA_PHOTO: { name: 'media-service', entrypoint: 'PhotoDepot' } },
         outboundService: reseau('offer-service', true),
+      },
+      {
+        name: 'media-service',
+        modules: module('media-service', MEDIAS.bundle),
+        ...MEDIAS.runtime(),
+        r2Buckets: { BUCKET: 'boutik-media-p18' },
+        outboundService: reseau('media-service', false),
       },
       {
         name: 'logistics-service',
@@ -514,6 +526,7 @@ async function rangChezShop(orderId: string, cle: string): Promise<Json | undefi
 describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody crossings, Shop+ with the real Boutik+ and the real Séra'), () => {
   beforeAll(async () => {
     OFFRE.exigerAJour();
+    MEDIAS.exigerAJour();
     LOGISTIQUE.exigerAJour();
     GARDE.exigerAJour();
     persist = mkdtempSync(join(tmpdir(), 'traversees-'));

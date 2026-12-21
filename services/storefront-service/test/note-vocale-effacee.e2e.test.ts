@@ -67,8 +67,13 @@ const SERA_SECRET = 'test-progress-sera-secret-nve001';
 const FULFILL_SECRET = 'test-fulfillment-write-secret-nve001';
 const ARM_SECRET = 'test-shop-arm-secret-nve001';
 const INTAKE_SECRET = 'test-sera-intake-secret-nve001';
-/** Media's own MEDIA_WRITE_SECRET, for the photograph put through its public door below. */
-const MEDIA_KEY = 'test-media-write-key-nve001';
+/** A caller bound to media's private photo door (`PreuveCoursier`), as Séra's delivery service binds it: no URL, no key. */
+const PHOTOGRAPHE = `
+export default {
+  async fetch(request, env) {
+    return env.MEDIA_PREUVE.fetch(new Request('https://media/media', { method: 'POST', body: await request.arrayBuffer() }));
+  },
+};`;
 const signe = { 'Content-Type': 'application/json', 'X-Payment-Webhook-Key': WEBHOOK_SECRET };
 const cleC = { Authorization: `Bearer ${OPS_SECRET}` };
 
@@ -273,7 +278,14 @@ function monter(persist: string, seauDir: string, o: { lien?: boolean; seau?: bo
         modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(MEDIAS.bundle, 'utf8') }],
         ...MEDIAS.runtime(),
         ...(o.seau === false ? {} : { r2Buckets: { BUCKET: 'boutik-media-nve' } }),
-        bindings: { MEDIA_WRITE_SECRET: MEDIA_KEY },
+      },
+      {
+        // The photograph goes in through a private door, as every app's does now, so this
+        // test holds against the photo service before and after its public address closes.
+        name: 'photographe',
+        modules: [{ type: 'ESModule', path: 'photographe.mjs', contents: PHOTOGRAPHE }],
+        ...MEDIAS.runtime(),
+        serviceBindings: { MEDIA_PREUVE: { name: 'media-service', entrypoint: 'PreuveCoursier' } },
       },
     ],
   });
@@ -738,9 +750,9 @@ describe.skipIf(saut !== null)(MEDIAS.titre('when media cannot be asked the row 
     await livrer(O['m']!);
     boutikEnPanne.add(O['w']!.orderId);
     await livrer(O['w']!);
-    // A product photograph, through media's own upload door.
-    const up = await (await mf.getWorker('media-service')).fetch('http://media/media', {
-      method: 'POST', headers: { 'X-Write-Key': MEDIA_KEY }, body: photoOctets,
+    // A photograph, through media's private photo door.
+    const up = await (await mf.getWorker('photographe')).fetch('http://photographe/media', {
+      method: 'POST', body: photoOctets,
     } as never);
     const upJson = safeJson(await up.text());
     if (up.status !== 201 || typeof upJson['ref'] !== 'string') throw new Error(`setup: photo ${up.status} ${JSON.stringify(upJson)}`);
