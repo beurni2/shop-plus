@@ -49,8 +49,15 @@ const SUPPLY = [
   },
 ];
 
+/** The service's own log, as the runtime wrote it (LECTURE-ENSEMBLE-1 counts its trips there). */
+const journal: string[] = [];
+
 const mf = new Miniflare({
   modules: true,
+  structuredWorkerdLogs: true,
+  handleStructuredLogs: ({ message }) => {
+    journal.push(message);
+  },
   scriptPath: SCRIPT,
   durableObjects: {
     STOREFRONT: 'StorefrontDO',
@@ -191,6 +198,19 @@ describe('DISPATCH-PAGES-1 — the dispatch read pages, and the pages ARE the li
     for (const c of CREES) expect(vus, c.orderId).toContain(c.orderId);
   }, 60_000);
 
+  it('LECTURE-ENSEMBLE-1 — the orders of a page are asked together: the index, then one trip for all five, on both lists', async () => {
+    for (const route of ['dispatch', 'gains'] as const) {
+      const cid = `corr-pages-ensemble-${route}`;
+      const res = await mf.dispatchFetch(`http://c/checkout/${route}`, { headers: { ...cleC, 'x-correlation-id': cid } });
+      expect(res.status, await res.clone().text()).toBe(200);
+      await res.text();
+      const ligne = () => journal.map(safeJson).find((l) => (l as Record<string, unknown>)['correlation_id'] === cid) as Record<string, unknown> | undefined;
+      const fin = Date.now() + 6_000;
+      while (ligne() === undefined && Date.now() < fin) await new Promise((r) => setTimeout(r, 25));
+      expect(ligne(), route).toMatchObject({ route: `/checkout/${route}`, objectCalls: 6, objectTrips: 2 });
+    }
+  }, 60_000);
+
   it('gains pages ride the same cursor law (empty here — nothing is confirmed — but the page contract still answers)', async () => {
     const page = await lire('gains', '?limit=2');
     expect(page.status, page.text).toBe(200);
@@ -244,6 +264,16 @@ describe('DISPATCH-PAGES-1 — the dispatch read pages, and the pages ARE the li
     expect(fin.status, fin.text).toBe(200);
     expect(fin.json.orders).toEqual([]);
     expect('next' in fin.json).toBe(false);
+  });
+
+  it('an index row whose order has no record is left out of both lists, and the rows around it stay', async () => {
+    const avant = (await lire('dispatch')).json.orders!.map((o) => o.orderId);
+    const ns = await mf.getDurableObjectNamespace('DISPATCH');
+    const inscrit = await ns.get(ns.idFromName('dispatch-orders')).fetch('https://do/register', { method: 'POST', body: JSON.stringify({ orderId: 'ord-sans-dossier' }) });
+    expect(inscrit.status).toBe(200);
+    const apres = await lire('dispatch', '?limit=40');
+    expect(apres.json.orders!.map((o) => o.orderId)).toEqual(avant);
+    expect((await lire('gains')).json.gains!.map((g) => g.orderId)).toEqual([CREES[2]!.orderId]);
   });
 
   it('the door is unchanged: no key C answers 401 on the paged read too', async () => {

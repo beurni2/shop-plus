@@ -285,8 +285,23 @@ describe('the service writes ONE structured line per request', () => {
       status: 200,
       durationMs: expect.any(Number),
       orderId,
+      // TRAJETS-1 — what it waited for its records.
+      colo: expect.stringMatching(/^[A-Z]{3}$/),
+      objectCalls: expect.any(Number),
+      objectTrips: expect.any(Number),
+      objectMinMs: expect.any(Number),
+      objectMaxMs: expect.any(Number),
+      objectWaitMs: expect.any(Number),
     });
     expect(Number.isInteger(mine[0]!['durationMs']) && (mine[0]!['durationMs'] as number) >= 0).toBe(true);
+    const l = mine[0] as Record<'durationMs' | 'objectCalls' | 'objectTrips' | 'objectMinMs' | 'objectMaxMs' | 'objectWaitMs', number>;
+    expect(l.objectCalls, 'this read asks the order’s own object').toBeGreaterThanOrEqual(1);
+    expect(l.objectTrips).toBeGreaterThanOrEqual(1);
+    expect(l.objectTrips).toBeLessThanOrEqual(l.objectCalls);
+    expect(l.objectMinMs).toBeGreaterThanOrEqual(0);
+    expect(l.objectMinMs).toBeLessThanOrEqual(l.objectMaxMs);
+    expect(l.objectMaxMs).toBeLessThanOrEqual(l.objectWaitMs);
+    expect(l.objectWaitMs, 'the wait is inside the request').toBeLessThanOrEqual(l.durationMs);
   }, 60_000);
 
   it('/health writes exactly one line, and its correlation id is the one its answer carries', async () => {
@@ -299,6 +314,7 @@ describe('the service writes ONE structured line per request', () => {
     expect(mine[0]).toEqual({
       ts: expect.any(String), level: 'info', correlation_id: cid, service: SERVICE, msg: 'request',
       route: '/health', method: 'GET', status: 200, durationMs: expect.any(Number),
+      colo: expect.any(String), // no trip to a record: no trip is written
     });
   }, 60_000);
 
@@ -516,6 +532,7 @@ describe('a request that throws writes ONE error line — and the caller still g
         method: 'GET',
         status: 500,
         durationMs: expect.any(Number),
+        colo: expect.any(String),
         error: 'TypeError',
       },
     ]);

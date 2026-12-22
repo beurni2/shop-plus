@@ -322,7 +322,7 @@ async function handleStorefrontRead(slug: string, env?: StorefrontServiceEnv, qu
   // need no second copy, and the budget below counts this hop once).
   // VERIFIEE-MERITEE-1 (canon 3.27.0 §4.1) — a product link (`?pid=`) reads it
   // too: its page earns « Vendeuse vérifiée » from this count. At most
-  // MAX_PIDS_DEMANDES products there, so 6 + 3·10 = 36 hops, inside the 50.
+  // MAX_PIDS_DEMANDES products there, so 5 + 3·10 = 35 hops, inside the 50.
   const premiereLecture = fenetre.depuis === 0;
   const ventesLivrees =
     premiereLecture && env?.LIVREES !== undefined
@@ -392,27 +392,25 @@ export function fenetreDeLecture(
  * VITRINE-LECTURE-1 (AUDIT-SHOP-2 F-05) — THE BUDGET, STATED. The platform
  * allows 50 subrequests per request on the plan this deploys to (the code's
  * own statement in worker/index.ts). One boutique read spends: the slug
- * pointer and the entry (2), the owner's contact (1), ONE supply collection
- * read (1), then TWO listing hops per curated pid (its pid pointer, its
- * entry), plus a single supply read for a pid the collection did not carry
- * (rare) and a hide for a lapsed one (rarer). Past the budget `fetch` throws —
- * and before this slice every catch on the path turned that throw into a
- * silent omission: a shop with more than ~15 products rendered FEWER products
- * with no word about it, and each pid cost its own supply round-trip, in
- * sequence. So one read describes at most this many pids (the arithmetic
- * below), reads their listings in parallel, SAYS when it could not tell the
- * whole truth (`incomplet`), and a larger shop is read in pages.
+ * pointer and the entry (2), the owner's contact (1), then TWO listing hops per
+ * curated pid (its pid pointer, its entry) and ONE supply read, plus a hide for
+ * a lapsed one (rare). Past the budget `fetch` throws — and before this slice
+ * every catch on the path turned that throw into a silent omission: a shop with
+ * more than ~15 products rendered FEWER products with no word about it, and
+ * each pid cost its own supply round-trip, in sequence. So one read describes at
+ * most this many pids (the arithmetic below), reads their listings and their
+ * supply in parallel, SAYS when it could not tell the whole truth (`incomplet`),
+ * and a larger shop is read in pages.
  */
 /**
  * THE ARITHMETIC (verifier finding, the platform's 50-subrequest budget): a
- * boutique read costs 6 hops (pointer, entry, the owner's access state —
- * PAUSE-VENTE-1 — contact, the collection, and her delivered-sales count —
- * VITRINE-VRAIE-1) + 2 per product on the listing side (the pid pointer, then
- * the listing) + up to 1 per product on the supply side when the collection
- * did not carry it (an omitted pid, or a collection that failed and left every
- * pid to the single road). 6 + 3·14 = 48 fits EVERY path. The rarer extras (a
- * hide for a lapsed listing) past 50 land in `incomplet`, declared, never
- * silent. A shop with more products is read in PAGES (`fenetreDeLecture`).
+ * boutique read costs 5 hops (pointer, entry, the owner's access state —
+ * PAUSE-VENTE-1 — contact, and her delivered-sales count — VITRINE-VRAIE-1) + 2
+ * per product on the listing side (the pid pointer, then the listing) + 1 per
+ * product on the supply side (LECTURE-ENSEMBLE-1). 5 + 3·14 = 47 fits EVERY
+ * path. The rarer extras (a hide for a lapsed listing) past 50 land in
+ * `incomplet`, declared, never silent. A shop with more products is read in
+ * PAGES (`fenetreDeLecture`).
  */
 export const MAX_PRODUITS_DECRITS = 14;
 /** Listing hops in flight at once — the object hops are tiny; this keeps a large shop from opening forty at a time. */
@@ -478,9 +476,8 @@ async function describeProducts(
       sides.set(lot[i]!, side);
     }
   }
-  // THE SUPPLY SIDE, ONCE FOR THE WHOLE SHOP (the port's `presences`): the
-  // collection read answers for every pid it carries; the rest ask the single
-  // road, whose 404 is the producer's own denial.
+  // THE SUPPLY SIDE, ALL TOGETHER (the port's `presences`): each of her products
+  // asked on the single road, whose 404 is the producer's own denial.
   const presences = await supply.presences([...sides.values()].map((side) => side.productVersionId));
   const out: VitrineProductRecord[] = [];
   for (const [pid, side] of sides) {
@@ -828,8 +825,9 @@ export function checkoutPreflight(): Response {
  * the listings gate protects. Adding browser origins here would widen exactly what
  * the key gate (applied in `worker/index.ts`) just closed.
  *
- * `offers` is what the app renders. `diagnostic` is operator-facing and the app
- * ignores it: a reseller sees an honest empty state, never a diagnosis.
+ * `offers` is what the app renders. `diagnostic` is operator-facing; the app
+ * reads one word of it, `status` (LECTURE-VRAIE-1): anything but `ok` means the
+ * list could not be read, so she is told that and never « no products ».
  */
 async function handleSupplyCollection(env?: StorefrontServiceEnv): Promise<Response> {
   const result = await readSupplyCollection(env, new Date().toISOString());

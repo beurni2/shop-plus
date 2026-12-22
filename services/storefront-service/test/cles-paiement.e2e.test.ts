@@ -229,7 +229,9 @@ async function ligneDe(o: Ouvert, cid: string): Promise<Record<string, unknown>>
   await pause(100);
   const toutes = trouve();
   expect(toutes, `exactly one line for ${cid}`).toHaveLength(1);
-  const { ts: _ts, correlation_id: _cid, durationMs: _d, ...reste } = toutes[0]!;
+  // PIN EVOLVED (TRAJETS-1): the line also times its trips to its records. Times
+  // are never the same twice; how many trips it made must be, whichever key.
+  const { ts: _ts, correlation_id: _cid, durationMs: _d, objectMinMs: _min, objectMaxMs: _max, objectWaitMs: _w, ...reste } = toutes[0]!;
   return reste;
 }
 

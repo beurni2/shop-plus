@@ -57,7 +57,6 @@
 
 import { consumeSupplyProjection } from '@shop-plus/supply-consumer/consumer';
 import type { SellerTrustTier } from '@platform/contracts';
-import { readSupplyCollection } from './supply-collection.js';
 import { SUPPLY_READ_TIMEOUT_MS } from './delais.js';
 
 /**
@@ -183,15 +182,12 @@ export interface SupplySourcePort {
   /** AUTO-HIDE-WATCH-1 — presence with evidence semantics (see `SupplyPresence`). */
   presence(productVersionId: string): Promise<SupplyPresence>;
   /**
-   * VITRINE-LECTURE-1 (AUDIT-SHOP-2 F-05) — presence for MANY pids at once, the
-   * boutique read's instrument. ONE producer read (the collection route) answers
-   * for every pid it carries; a pid it does NOT carry is asked through the single
-   * route — absence from a list is never the producer's denial, only the single
-   * route's `404 unknown_product_version` is (AUTO-HIDE-WATCH-1's one-way-hide
-   * insurance survives intact). A collection that cannot be read falls back to
-   * the single route for every pid — today's behaviour, not a new failure.
-   * Descriptions from the collection carry no `sellerTier` (the browse wire never
-   * carried it); the buyer join reads none.
+   * LECTURE-ENSEMBLE-1 — presence for MANY pids at once, the boutique read's
+   * instrument: each pid asked on the single road, all of them together, so a
+   * shop page waits for its slowest answer and never for the size of Boutik+'s
+   * whole catalogue (the collection route, asked here before, reads every offer
+   * Boutik+ holds before it answers). The verdicts are `presence`'s own,
+   * evidence semantics intact.
    */
   presences(productVersionIds: readonly string[]): Promise<ReadonlyMap<string, SupplyPresence>>;
   /**
@@ -396,39 +392,9 @@ export class BoundSupplySource implements SupplySourcePort {
     return { productName: p.productName, assetRefs: [...p.assetRefs], available: p.available, category: p.category, ...(p.videoRef !== undefined ? { videoRef: p.videoRef } : {}), ...(p.sellerTier !== undefined ? { sellerTier: p.sellerTier } : {}) };
   }
 
-  /**
-   * VITRINE-LECTURE-1 — one collection read for the shop, then the single road
-   * for whatever it did not carry (see the port's docblock for why a list's
-   * silence is never treated as the producer's denial).
-   */
+  /** LECTURE-ENSEMBLE-1 — her products only, asked together (the port's docblock). */
   async presences(productVersionIds: readonly string[]): Promise<ReadonlyMap<string, SupplyPresence>> {
-    const out = new Map<string, SupplyPresence>();
-    if (productVersionIds.length === 0) return out;
-    const collection = await readSupplyCollection(
-      { OFFER: this.fetcher, ...(this.readSecret !== undefined ? { SUPPLY_READ_SECRET: this.readSecret } : {}) },
-      new Date().toISOString(),
-    );
-    if (collection.status === 'ok') {
-      const parId = new Map(collection.offers.map((offer) => [offer.productVersionId, offer]));
-      for (const id of productVersionIds) {
-        const offer = parId.get(id);
-        if (offer === undefined) continue;
-        out.set(id, {
-          kind: 'present',
-          description: {
-            productName: offer.productName,
-            assetRefs: [...offer.assetRefs],
-            available: offer.available,
-            category: offer.category,
-            ...(offer.videoRef !== undefined ? { videoRef: offer.videoRef } : {}),
-          },
-        });
-      }
-    }
-    const restants = productVersionIds.filter((id) => !out.has(id));
-    const lus = await Promise.all(restants.map((id) => this.presence(id)));
-    restants.forEach((id, i) => out.set(id, lus[i]!));
-    return out;
+    return new Map(await Promise.all(productVersionIds.map(async (id) => [id, await this.presence(id)] as const)));
   }
 
   /** AUTO-HIDE-WATCH-1 — the same one fetch, surfaced with evidence semantics. */

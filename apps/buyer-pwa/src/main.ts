@@ -14,6 +14,7 @@ import {
 import { shopR4Colour, shopR4Layout, shopR4Radius, shopR4TouchTarget, shopR4Typography } from '@platform/ui-tokens/shop-r4';
 import { vitrineSlugFromPath, signedProductSlugFromPath, recordVitrineArrival, vitrineHref, deployBaseFromPath } from './vitrine-link';
 import { mountCadeau } from './cadeau';
+import { garderDoubleTape } from './double-tape';
 import { demoStorefrontPort, focusPosition, petite, resolveStorefrontPort, VitrineOffline, VitrinePause } from './vitrine/profile';
 import { harnessProfil, monterArticleAbsent, monterAttenteVitrine, mountVitrine, type VitrineEtat } from './vitrine/flows';
 import { enteteOverride } from './vitrine/entetes';
@@ -88,6 +89,9 @@ import type { StorefrontProfilePort } from './vitrine/profile';
  * the font-load e2e proves it responds 200 and the Archivo face actually loads
  * (document.fonts resolves) — a wrong path fails LOUD there, never silently.
  */
+
+// DOUBLE-TAPE-1 — before any screen adds its own listener.
+garderDoubleTape(window);
 
 const root = document.documentElement;
 const px = (n: number): string => `${n}px`;

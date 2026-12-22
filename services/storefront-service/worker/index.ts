@@ -41,6 +41,7 @@ import { orderIdForQuote } from '../src/order-core.js';
 import type { R2BucketLike } from '../src/media/media-store.js';
 import { IMAGE_MAX_BYTES } from '../src/media/service.js';
 import { servirTuile } from '../src/tuiles.js';
+import { centreDe, mesurerTrajets } from './trajets.js';
 import { GROUPES_COMPTE_REVENDEUSE, admis, cleAppelant, refusLimite, refusLimiteCompte, type Limiteur } from '../src/limite.js';
 import {
   isWrite,
@@ -542,10 +543,12 @@ export default {
     const debut = Date.now();
     const { route, ids } = routeDe(new URL(request.url).pathname);
     const method = METHODES.has(request.method) ? request.method : 'OTHER';
+    // TRAJETS-1 — the same bindings, each call to a record timed for this line.
+    const trajets = mesurerTrajets(env);
     let res: Response;
     let restauration: { classe: string; action: string } | undefined;
     try {
-      const brut = await repondre(request, env);
+      const brut = await repondre(request, trajets.env);
       restauration = VUE_RESTAURATION.get(brut);
       res = sansCacheParDefaut(origineAccordee(request, brut));
     } catch (e) {
@@ -556,6 +559,8 @@ export default {
         status: 500,
         durationMs: Date.now() - debut,
         ...ids,
+        ...centreDe(request),
+        ...trajets.bilan(),
         error: nomErreur(e),
       });
       throw e;
@@ -569,6 +574,8 @@ export default {
       status: res.status,
       durationMs: Date.now() - debut,
       ...ids,
+      ...centreDe(request),
+      ...trajets.bilan(),
       ...restauration,
     });
     return res;
@@ -2147,36 +2154,38 @@ async function repondre(request: Request, env: Env): Promise<Response> {
         return withDispatchCors(Response.json({ ok: false, reason: 'index_unavailable' }, { status: 503 }));
       }
       const suite = typeof list.next === 'string' ? { next: list.next } : {};
+      // LECTURE-ENSEMBLE-1 — each row lives with its own order, possibly far
+      // away: a page asks all its orders at once and keeps the index's order.
       if (pathname === '/checkout/gains') {
-        const gains: unknown[] = [];
-        for (const entry of list.orders) {
-          const res = await env.ORDER.get(env.ORDER.idFromName(entry.orderId)).fetch(
-            new Request('https://do/entry/gains'),
-          );
-          const row = (await res.json().catch(() => null)) as
-            | { ok?: boolean; exists?: boolean; state?: string; dansGains?: boolean }
-            | null;
-          // The order decides (`dansGains`: every due leg paid, nothing ended
-          // it); the field is the order's own and leaves with the row unserved.
-          if (row?.ok === true && row.exists === true && row.state === 'confirmed' && row.dansGains === true) {
+        const lus = await Promise.all(
+          list.orders.map(async (entry): Promise<unknown[]> => {
+            const res = await env.ORDER.get(env.ORDER.idFromName(entry.orderId)).fetch(
+              new Request('https://do/entry/gains'),
+            );
+            const row = (await res.json().catch(() => null)) as
+              | { ok?: boolean; exists?: boolean; state?: string; dansGains?: boolean }
+              | null;
+            // The order decides (`dansGains`: every due leg paid, nothing ended
+            // it); the field is the order's own and leaves with the row unserved.
+            if (row?.ok !== true || row.exists !== true || row.state !== 'confirmed' || row.dansGains !== true) return [];
             const { dansGains: _interne, ...servi } = row;
-            gains.push(servi);
-          }
-        }
-        return withDispatchCors(Response.json({ ok: true, gains, ...suite }));
-      }
-      const rows: unknown[] = [];
-      for (const entry of list.orders) {
-        const res = await env.ORDER.get(env.ORDER.idFromName(entry.orderId)).fetch(
-          new Request('https://do/entry/dispatch'),
+            return [servi];
+          }),
         );
-        const row = (await res.json().catch(() => null)) as { ok?: boolean; exists?: boolean; refusParAcheteuse?: unknown } | null;
-        if (row?.ok === true && row.exists === true) {
-          // The fault standing on this order's bag, read on her own ladder.
-          rows.push({ ...row, signalement: row.refusParAcheteuse === true ? await signalementDuColis(env, entry.orderId) : null });
-        }
+        return withDispatchCors(Response.json({ ok: true, gains: lus.flat(), ...suite }));
       }
-      return withDispatchCors(Response.json({ ok: true, orders: rows, ...suite }));
+      const lus = await Promise.all(
+        list.orders.map(async (entry): Promise<unknown[]> => {
+          const res = await env.ORDER.get(env.ORDER.idFromName(entry.orderId)).fetch(
+            new Request('https://do/entry/dispatch'),
+          );
+          const row = (await res.json().catch(() => null)) as { ok?: boolean; exists?: boolean; refusParAcheteuse?: unknown } | null;
+          if (row?.ok !== true || row.exists !== true) return [];
+          // The fault standing on this order's bag, read on her own ladder.
+          return [{ ...row, signalement: row.refusParAcheteuse === true ? await signalementDuColis(env, entry.orderId) : null }];
+        }),
+      );
+      return withDispatchCors(Response.json({ ok: true, orders: lus.flat(), ...suite }));
     }
 
     /**

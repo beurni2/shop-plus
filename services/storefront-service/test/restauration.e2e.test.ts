@@ -508,7 +508,9 @@ describe('the door writes one line: its route, its classe, its action, its finge
     for (const l of [vue, indispo, redemarre, refus, champ]) {
       expect(l).not.toHaveProperty('nom');
       expect(Object.keys(l!).sort()).toEqual(
-        Object.keys(l!).filter((k) => ['ts', 'level', 'correlation_id', 'service', 'msg', 'route', 'method', 'status', 'durationMs', 'classe', 'action', 'empreinte'].includes(k)).sort(),
+        Object.keys(l!).filter((k) => ['ts', 'level', 'correlation_id', 'service', 'msg', 'route', 'method', 'status', 'durationMs', 'classe', 'action', 'empreinte',
+          // PIN EVOLVED (TRAJETS-1): the data centre and what the trips to the records took.
+          'colo', 'objectCalls', 'objectTrips', 'objectMinMs', 'objectMaxMs', 'objectWaitMs'].includes(k)).sort(),
       );
     }
     // Nothing the runtime wrote, on any line, carries the name, the run key or the fingerprint key.

@@ -50,3 +50,39 @@ describe('HttpOfferSource — the session on the supply read', () => {
     expect(src).not.toMatch(/EXPO_PUBLIC_STOREFRONT_WRITE_KEY|X-Write-Key|WRITE_KEY_HEADER|writeKey/);
   });
 });
+
+/**
+ * LECTURE-VRAIE-1 — « no products » is said only when Boutik+ ANSWERED with
+ * none. The service always answers 200 with the list it could read, and says
+ * in `diagnostic.status` whether Boutik+ was read at all (`ok`, or
+ * `unconfigured` · `unreachable` · `answered` · `malformed`,
+ * src/supply-collection.ts). The app used to drop that word, so a Boutik+ that
+ * was slow for a moment read as an empty catalogue.
+ */
+describe('LECTURE-VRAIE-1 — a list the service could not read is not an empty list', () => {
+  const repond = (json: unknown) => vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => json }) as unknown as Response));
+  const lire = () => new HttpOfferSource('https://sf.example.dev', async () => 'SPS-AAAA-BBBB-CCCC-DDDD').list();
+
+  it.each(['unconfigured', 'unreachable', 'answered', 'malformed'])('« %s »: the products could not be read', async (status) => {
+    repond({ offers: [], diagnostic: { status, refusals: [] } });
+    expect(await lire()).toEqual({ status: 'unavailable' });
+  });
+
+  it('« ok »: the list is the list, empty or not', async () => {
+    repond({ offers: [], diagnostic: { status: 'ok', refusals: [] } });
+    expect(await lire()).toEqual({ status: 'ok', offers: [] });
+    repond({ offers: [{ productVersionId: 'pv-1' }], diagnostic: { status: 'ok', refusals: [] } });
+    expect(await lire()).toEqual({ status: 'ok', offers: [{ productVersionId: 'pv-1' }] });
+  });
+
+  it('an answer with no diagnostic is read as the list it carries', async () => {
+    repond({ offers: [] });
+    expect(await lire()).toEqual({ status: 'ok', offers: [] });
+  });
+
+  it('the four words are the service’s own', () => {
+    const src = readFileSync(join(__dirname, '../../../services/storefront-service/src/supply-collection.ts'), 'utf8');
+    const type = /readonly status: ('ok'[^;]*);/.exec(src)?.[1] ?? '';
+    expect([...type.matchAll(/'([a-z]+)'/g)].map((m) => m[1]).sort()).toEqual(['answered', 'malformed', 'ok', 'unconfigured', 'unreachable']);
+  });
+});
