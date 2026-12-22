@@ -56,3 +56,9 @@ overrides:
   "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#be68d531541395770ad9d3aae867f32b97239ad2&path:packages/kernel-types"
   "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#be68d531541395770ad9d3aae867f32b97239ad2&path:packages/contracts"
   "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#be68d531541395770ad9d3aae867f32b97239ad2&path:packages/ui-tokens"
+  # BIBLIOTHEQUE-SVG-1: react-native-svg 15.16.0 asks for css-select 5, which asks
+  # for domutils 3, and the public warnings on domutils are fixed only from
+  # 4.1.0. Only its CSS entry (`react-native-svg/css`) loads it and the seller app
+  # never imports that entry. Remove this line when react-native-svg brings a
+  # css-select that asks for domutils 4.1 or newer by itself.
+  "css-select>domutils": "^4.1.2"

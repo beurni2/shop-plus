@@ -1,6 +1,22 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-22 · BIBLIOTHEQUE-SVG-1 — two library warnings that reached the advisory database today turn the dependency check red: domutils goes to its corrected version · Shop+ stress test thread · PR (opened after this entry), NOT merged, NOT deployed
+
+**What and why.** GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr (high, both corrected in domutils 4.1.0) entered the advisory database the check reads today. `dependency-audit` refuses them on `apps__reseller-app>react-native-svg>css-select>domutils`, so ci turns red with no change of ours, and an ordinary release cannot start from a commit whose newest finished ci is red. The Boutik+ thread met it first and passed it on through the coordinator.
+
+**Change.** One line in the workspace overrides, `"css-select>domutils": "^4.1.2"`, and the lock file: domutils 3.2.2 → 4.1.2, with its own dom-serializer 3.2.0, domhandler 6.0.1, domelementtype 3.0.0 and entities 9.0.0. No newer react-native-svg brings it (15.16.2, the newest, still asks for css-select 5). No app code, no allow-list entry.
+
+**Is anyone at risk today? No.** Only react-native-svg's CSS entry (`react-native-svg/css`) loads css-select, and the seller app never imports that entry. Its exported Android script holds none of that code, and is byte for byte the same before and after this change (4 266 186 bytes, same sha256).
+
+**A limit to know.** css-select 5 asked with no adapter of its own fails on domutils 4 (`adapter.isTag is not a function`: version 4 no longer passes that helper on). react-native-svg, its only user here, always hands it a full adapter: its style reader, run on the same drawing with 3.2.2 and with 4.1.2, puts the same styles on the same shapes. The line goes away when react-native-svg brings a css-select that asks for domutils 4.1 or newer.
+
+**Evidence.** `dependency-audit` red before (2 paths), green after; its two saved reports still answer 1 and 2 · lock file form green, install with a frozen lock file green · seller app types green, 134 files / 1 366 tests green. No screen changed, so no screen walk was added. The whole board runs on the PR. One independent pass, once: nothing blocking, nothing major, two sentences of this entry corrected.
+
+**After the merge.** The live watch compares the lock file too: the order service will read « a deploy is owed » until one release of it, with no change of behaviour. The buyer site and the seller app publish themselves.
+
+**EPREUVE-1, released.** PR #64 merged 2026-12-22 on his « Go » of 17:44 UTC (main `97d4e10`); buyer site and seller app published 18:29 UTC; storefront-deploy 168 live 18:37 UTC after his tap, provenance `97d4e10` / canon 3.41.0; service-canon-drift green.
+
 ## 2026-12-22 · EPREUVE-1 — after the stress test of the whole app: the seller is told when her products could not be read, a second tap never lands on the next screen, a shop page asks only for its own products, the founder's two order lists read their orders together, and the service notes how long its trips to its records take · Shop+ stress test thread · PR (opened after this entry), NOT merged, NOT deployed
 
 **Founder.** He asked for an intensive stress test of the whole Shop+ (2026-12-22 04:50 UTC). It ran on a private local copy only (the real bundles of Shop+, Boutik+ and Séra side by side), never on the live service or a neighbour's. Money and stock held in every check. His card of 05:47:47 UTC, « The four fixes and the timer », is the go to BUILD the five items below; the seller's catalogue in pages was offered beside them and not chosen, so his standing order that her list arrives whole stands. Built from main `679f1f1` by the coordinator alone (one repository). Merge waits for his « go »; the service change needs a storefront redeploy after it.
