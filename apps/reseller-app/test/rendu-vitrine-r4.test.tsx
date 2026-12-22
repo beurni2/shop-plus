@@ -35,7 +35,7 @@ type Monde = {
   curated: string[];
   enLigne: boolean;
   shop: boolean;
-  supply: 'ok' | 'panne' | 'retenue';
+  supply: 'ok' | 'panne' | 'retenue' | 'muet';
   relacherSupply?: () => void;
   lectures: number;
   retraits: string[];
@@ -73,6 +73,8 @@ function monde(init: Partial<Monde> & { offres: Record<string, number>; curated:
       if (path !== '/supply-projections') return null;
       m.lectures += 1;
       if (m.supply === 'panne') return { status: 500, json: { error: 'internal' } };
+      // LECTURE-VRAIE-1 — the service answers 200 and says Boutik+ did not answer it.
+      if (m.supply === 'muet') return { status: 200, json: { offers: [], diagnostic: { status: 'unreachable', refusals: [] } } };
       if (m.supply === 'retenue') {
         return new Promise((resolve) => {
           m.relacherSupply = () => resolve({ status: 200, json: corps() as never });
@@ -271,8 +273,8 @@ describe('R22 — her products as rows, with counts she can filter by', () => {
     screen.unmount();
   });
 
-  it('a supply that cannot be read: her products stay listed as « Pas encore lu », counted and said, never called unavailable; « Réessayer » asks again', async () => {
-    const { routes, m } = monde({ offres: { [PV_A]: 5, [PV_B]: 0 }, curated: [PV_A, PV_B], supply: 'panne' });
+  it.each(['panne', 'muet'] as const)('a supply that cannot be read (%s): her products stay listed as « Pas encore lu », counted and said, never called unavailable; « Réessayer » asks again', async (supply) => {
+    const { routes, m } = monde({ offres: { [PV_A]: 5, [PV_B]: 0 }, curated: [PV_A, PV_B], supply });
     const { screen } = await surVitrine(routes);
 
     expect(screen.shows('2 produits n’ont pas pu être lus. Réessayez.')).toBe(true);

@@ -1234,7 +1234,9 @@ function AppSession({ fin, pile, onFin }: {
       // Ma Vitrine or Opportunités emptied her products — her live ones, and
       // now the card that WAITS. A refresh that could not be read keeps the
       // last list she had; the first read (no list yet) still lands as it is.
-      setFeed((prev) => (f.status !== 'ok' && prev?.status === 'ok' ? prev : f));
+      // LECTURE-VRAIE-1 — an EMPTY list read earlier is nothing to keep: kept,
+      // it would say « no products » on a read that did not say so.
+      setFeed((prev) => (f.status !== 'ok' && prev?.status === 'ok' && prev.offers.length > 0 ? prev : f));
       setOffresPerimees(f.status !== 'ok' && feedRef.current?.status === 'ok');
       // SESSION-LECTURES-1 — « not signed in » is a reason to ask, never the
       // verdict: the session read says whether her session ended.

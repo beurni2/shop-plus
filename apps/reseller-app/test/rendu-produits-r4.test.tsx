@@ -66,6 +66,8 @@ interface Etat {
   curated: string[];
   /** The supply read answers 503: the read the app tells as « could not be read ». */
   lectureMorte: boolean;
+  /** LECTURE-VRAIE-1 — the service answers 200 and says Boutik+ did not answer it. */
+  boutikMuet: boolean;
   /** Every request throws, as a phone with no network sees it. */
   reseauMort: boolean;
   /** The supply read never answers. */
@@ -78,6 +80,7 @@ function service(opts: { curated?: readonly string[]; offres?: OffreEtat[] } = {
     offres: opts.offres ?? offresDeBase(),
     curated: [...(opts.curated ?? [])],
     lectureMorte: false,
+    boutikMuet: false,
     reseauMort: false,
     lecturePendue: false,
     marges: {},
@@ -91,6 +94,7 @@ function service(opts: { curated?: readonly string[]; offres?: OffreEtat[] } = {
       if (path !== '/supply-projections') return null;
       if (etat.lecturePendue) return new Promise<never>(() => {});
       if (etat.lectureMorte) return { status: 503, json: {} };
+      if (etat.boutikMuet) return { status: 200, json: { offers: [], diagnostic: { status: 'unreachable', refusals: [], target: { base: 'service-binding:OFFER' } } } };
       return { status: 200, json: { offers: etat.offres.map((o) => ({ ...o })), diagnostic: { status: 'ok', refusals: [] } } };
     },
     (path, body) => {
@@ -362,6 +366,59 @@ describe('R13 — each empty says which empty it is, with its one act', () => {
     await screen.press('Réessayer');
     await attendre(screen, () => !screen.shows('Ces produits ont été lus plus tôt.'));
     expect(screen.shows('Ces produits ont été lus plus tôt.')).toBe(false);
+    expect(screen.shows('Bazin riche')).toBe(true);
+    screen.unmount();
+  });
+
+  it('LECTURE-VRAIE-1 — Boutik+ did not answer the service: never « no products »; « Réessayer » brings them', async () => {
+    const svc = service();
+    svc.etat.boutikMuet = true;
+    wire(svc.routes);
+    const screen = await mountApp();
+    await screen.press('Opportunités');
+    await attendre(screen, () => screen.shows('Les produits n’ont pas pu être lus.') || screen.shows('Aucun produit à afficher'));
+    expect(screen.shows('Les produits n’ont pas pu être lus.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Aucun produit à afficher')).toBe(false);
+    svc.etat.boutikMuet = false;
+    await screen.press('Réessayer');
+    await attendre(screen, () => screen.shows('Bazin riche'));
+    expect(screen.shows('Bazin riche')).toBe(true);
+    screen.unmount();
+  });
+
+  it('LECTURE-VRAIE-1 — Boutik+ goes quiet over a list she has: the list stays, told as older, and « Réessayer » clears it', async () => {
+    const svc = service();
+    const { screen } = await surOpportunites(svc.routes);
+    await screen.press('Accueil');
+    svc.etat.boutikMuet = true;
+    await screen.press('Opportunités');
+    await attendre(screen, () => screen.shows('Ces produits ont été lus plus tôt.') || !screen.shows('Bazin riche'));
+    expect(screen.shows('Bazin riche'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Ces produits ont été lus plus tôt. La mise à jour n’a pas marché.')).toBe(true);
+    svc.etat.boutikMuet = false;
+    await screen.press('Réessayer');
+    await attendre(screen, () => !screen.shows('Ces produits ont été lus plus tôt.'));
+    expect(screen.shows('Ces produits ont été lus plus tôt.')).toBe(false);
+    screen.unmount();
+  });
+
+  it('LECTURE-VRAIE-1 — a list read empty earlier is not kept over a read that failed: she is told it could not be read, with « Réessayer »', async () => {
+    const svc = service({ offres: [] });
+    wire(svc.routes);
+    const screen = await mountApp();
+    await screen.press('Opportunités');
+    await attendre(screen, () => screen.shows('Aucun produit à afficher'));
+    expect(screen.shows('Aucun produit à afficher'), 'Boutik+ answered with none').toBe(true);
+    await screen.press('Accueil');
+    svc.etat.boutikMuet = true;
+    await screen.press('Opportunités');
+    await attendre(screen, () => screen.shows('Les produits n’ont pas pu être lus.'));
+    expect(screen.shows('Les produits n’ont pas pu être lus.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Aucun produit à afficher')).toBe(false);
+    svc.etat.boutikMuet = false;
+    svc.etat.offres = offresDeBase();
+    await screen.press('Réessayer');
+    await attendre(screen, () => screen.shows('Bazin riche'));
     expect(screen.shows('Bazin riche')).toBe(true);
     screen.unmount();
   });

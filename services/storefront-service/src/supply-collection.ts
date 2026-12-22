@@ -169,8 +169,8 @@ export interface SupplyTarget {
  *   ok           → 2xx, shaped, consumed
  * Read in that order the set partitions cleanly and no status overlaps another.
  *
- * INTERNAL, not a contract change: nothing outside this module consumes the string
- * — the reseller app deliberately never reads the diagnostic.
+ * NOT a contract change: the reseller app reads one thing in it, `ok` or not
+ * (LECTURE-VRAIE-1). Which failure it was stays the operator's.
  */
 export interface SupplyCollectionResult {
   readonly status: 'ok' | 'unconfigured' | 'unreachable' | 'answered' | 'malformed';

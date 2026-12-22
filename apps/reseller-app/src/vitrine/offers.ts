@@ -58,9 +58,9 @@ export interface Offer {
 
 /**
  * What the screen renders. `offers` empty with `ok` is the honest « nothing
- * published yet »; every failure is ALSO an empty list, because the reseller sees an
- * honest empty state and never a diagnosis — the WHY is operator-facing and lives on
- * the service's `diagnostic`, which this deliberately does not surface to her.
+ * published yet »; every failure is `unavailable`, never an empty list. The WHY
+ * of a failure stays operator-facing, on the service's `diagnostic`: she reads
+ * that the products could not be read, never a diagnosis.
  */
 export type OfferFeed =
   | { readonly status: 'ok'; readonly offers: readonly Offer[] }
@@ -104,8 +104,13 @@ export class HttpOfferSource implements OfferSourcePort {
     }
     if (res.status === 401) return { status: 'unavailable', refuse: true };
     if (!res.ok) return { status: 'unavailable' };
-    const body = (await res.json().catch(() => null)) as { offers?: unknown } | null;
+    const body = (await res.json().catch(() => null)) as { offers?: unknown; diagnostic?: { status?: unknown } | null } | null;
     if (body === null || !Array.isArray(body.offers)) return { status: 'unavailable' };
+    // LECTURE-VRAIE-1 — the service answers 200 with an empty list also when
+    // Boutik+ did not answer IT; its `diagnostic.status` is the only word that
+    // tells « none » from « not read ». An answer with no diagnostic is its list.
+    const lu = body.diagnostic?.status;
+    if (lu !== undefined && lu !== 'ok') return { status: 'unavailable' };
     return { status: 'ok', offers: body.offers as readonly Offer[] };
   }
 }

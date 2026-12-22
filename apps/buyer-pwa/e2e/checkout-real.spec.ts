@@ -3604,6 +3604,9 @@ test.describe('RETOUR-ETAPES-1 · with a finger', () => {
     await page.locator('[data-action="quartier-confirmer"]').tap();
     await page.locator('[data-role="repere"]').fill('Face à la pharmacie du marché');
     await page.locator('[data-role="phone"]').fill('70 12 34 56');
+    // PIN EVOLVED (DOUBLE-TAPE-1) — two fields typed take a person longer than
+    // one gesture: this tap stands where « Confirmer » stood a moment before.
+    await page.waitForTimeout(600);
     await page.locator('[data-action="continuer-c3"]').tap();
     await ecran(page, 'C4').waitFor({ timeout: 15_000 });
     await page.locator('[data-action="continuer-c4"]').tap();

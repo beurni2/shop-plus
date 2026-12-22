@@ -37,6 +37,9 @@ import { OPS_SECRET, boutiqueDe, cleC, seance, type Boutique, type Seance } from
  *   6. PAID AT HER DOOR before Séra opened her custody file. Shop+ forwards
  *      the provider's door confirmation to custody /produce-shop/door-signal.
  *      The book: custody's ledger and its drop door.
+ *   9. HER SHOP PAGE. Shop+ asks Boutik+ for her products, each on Boutik+'s
+ *      own single read. The books: the page itself, and Shop+'s listing once
+ *      Boutik+ says a product is gone.
  *
  * WHAT CROSSING 3 PROVES, AND WHAT IT DOES NOT. No read anywhere surfaces an
  * armed code: custody keeps digests only, by design. So the arm is proven at
@@ -1507,5 +1510,57 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       expect((ligne?.['fulfillment'] as Json | undefined)?.['deliveredAt'] ?? null, 'a lost parcel is never delivered').toBeNull();
       expect(horsReseau).toEqual([]);
     }, 240_000);
+  });
+
+  describe('9 · her shop page ← Boutik+', () => {
+    it("the page shows each of her products as Boutik+ describes it now, and none of Boutik+'s others; one Boutik+ deletes leaves the page and is hidden in Shop+'s own book", async () => {
+      const semer = async (n: string, name: string, available: number): Promise<void> => {
+        const pv = `pv-p18-${n}`;
+        const maintenant = Date.now();
+        const seme = await boutik('/offers', BOUTIK_OPS, {
+          commandId: `seed-p18-${n}`,
+          offerId: `offer-p18-${n}`,
+          product: {
+            id: pv, supplierId: SUPPLIER, version: 1, name, productCode: `FASO-${n}`, facts: {}, category: 'fashion_bags_fabrics',
+            zone: 'Gounghin', moderationState: 'approved', status: 'active', supplyMode: 'SELLER_HELD',
+          },
+          draft: {
+            productVersionId: pv, basePrice: BASE_PRICE, resellerCommission: 800, eligibleVariants: [], zones: [],
+            effective: new Date(maintenant - 86_400_000).toISOString(), expiry: new Date(maintenant + 180 * 86_400_000).toISOString(),
+          },
+          available,
+          asOf: new Date(maintenant).toISOString(),
+          assets: photoOffre(`seed-p18-${n}`),
+        });
+        exiger(seme.status === 200, `seed ${n} ${seme.status} ${JSON.stringify(seme.json)}`);
+      };
+      const vitrine = async (): Promise<{ lus: unknown[][]; incomplet: unknown }> => {
+        const page = await shop(`/s/${B.slug}`, null);
+        return { lus: (page.json['products'] as Json[]).map((x) => [x['pid'], x['name'], x['priceFcfa'], x['inStock']]), incomplet: page.json['incomplet'] };
+      };
+      // The crossings above may have added to her shop: it is read first.
+      const avant = await vitrine();
+      expect(avant.lus).toContainEqual([PV, 'Bazin brode', BASE_PRICE + 1_500, true]);
+      await semer('9a', 'Panier de Bolga', 4);
+      await semer('9b', 'Une robe qui n’est pas dans sa boutique', 4);
+      const projection = await boutik('/supply-projection/pv-p18-9a', SUPPLY_READ);
+      const publie = await shop('/listings', null, {
+        commandId: 'cmd-listing-p18-9a', listingId: `lst-${B.id}-pv-p18-9a`, storefrontId: B.id, resellerId: S.accountId,
+        productVersionId: 'pv-p18-9a', offerVersion: String((projection.json['value'] as Json)['offerVersion']), markup: 1_500, correlationId: 'corr-p18-9a', at: new Date().toISOString(),
+      }, { Authorization: S.bearer.Authorization });
+      exiger(publie.json['status'] === 'published', `listing 9a ${publie.status} ${JSON.stringify(publie.json)}`);
+
+      expect(await vitrine()).toEqual({
+        lus: [...avant.lus, ['pv-p18-9a', 'Panier de Bolga', BASE_PRICE + 1_500, true]],
+        incomplet: undefined,
+      });
+
+      const parti = await boutik('/offers/delete', BOUTIK_OPS, { commandId: 'del-p18-9a', offerId: 'offer-p18-9a', productVersionId: 'pv-p18-9a' });
+      exiger(parti.status === 200, `delete ${parti.status} ${JSON.stringify(parti.json)}`);
+      expect(await vitrine(), 'Boutik+ answered: nothing is missing from the page').toEqual({ lus: avant.lus, incomplet: undefined });
+      const fiche = await shop(`/listings/by-pid/${B.id}/pv-p18-9a`, null, undefined, { Authorization: S.bearer.Authorization });
+      expect(fiche.json['status']).toBe('auto_hidden');
+      expect(horsReseau).toEqual([]);
+    }, 60_000);
   });
 });

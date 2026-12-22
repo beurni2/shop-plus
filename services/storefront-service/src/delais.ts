@@ -9,8 +9,8 @@
  * server side — a buyer on 2G waiting on Boutik+'s slow day saw nothing at all.
  *
  * Two values, deliberately apart:
- *  · the BUYER-PATH read (a supply describe on a quote, the collection read on
- *    a boutique) — a timeout here is the existing honest branch, « undescribable »
+ *  · the BUYER-PATH read (a supply describe on a quote, or per product on a
+ *    boutique) — a timeout here is the existing honest branch, « undescribable »
  *    / `unknown`: the product is omitted and the page SAYS it is incomplete;
  *  · the FLUSHERS (the outbox wires to Boutik+ and custody) — a timeout is one
  *    failed attempt; the alarm re-arms with its capped backoff exactly as it does

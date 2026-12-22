@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
+import { SUPPLY_READ_TIMEOUT_MS } from '../src/delais.js';
 import { MAX_PRODUITS_DECRITS } from '../src/index.js';
 import { boutiqueDe } from './seance';
 
@@ -63,13 +64,10 @@ const SUPPLY = [
 /** VITRINE-LECTURE-1 — what the producer stub observed, and how it misbehaves on demand. */
 let lecturesCollection = 0;
 let lecturesUnitaires = 0;
-/** pids the COLLECTION route omits (the single route still serves them) */
-const collectionOmet = new Set<string>();
 /** pids whose SINGLE read never answers */
 const unitaireSuspendu = new Set<string>();
-/** The collection road answers 500 — the producer's bad day, every pid left
- *  to the single road (the worst path for the subrequest budget). */
-let collectionEnPanne = false;
+/** pids the producer no longer has (its own 404, `unknown_product_version`) */
+const unitaireParti = new Set<string>();
 
 const mf = new Miniflare({
   modules: true,
@@ -98,17 +96,17 @@ const mf = new Miniflare({
         const pid = decodeURIComponent(single[1]!);
         lecturesUnitaires += 1;
         if (unitaireSuspendu.has(pid)) return new Promise<Response>(() => undefined); // never answers
+        if (unitaireParti.has(pid)) return Response.json({ service: 'offer-service', status: 'not_found', reason: 'unknown_product_version' }, { status: 404 });
         const value = SUPPLY.find((v) => v.productVersionId === pid);
         if (value === undefined) return Response.json({ status: 'not_found' }, { status: 404 });
         return Response.json({ version: 1, asOf: new Date().toISOString(), value });
       }
       if (path === '/supply-projections') {
         lecturesCollection += 1;
-        if (collectionEnPanne) return Response.json({ status: 'unavailable' }, { status: 500 });
         // the PRODUCER's collection shape — the canon envelope per item, as the
         // real offer-service serves it (combined-worker.e2e's fixture)
         const asOf = new Date().toISOString();
-        const items = SUPPLY.filter((v) => !collectionOmet.has(v.productVersionId)).map((value) => ({ version: 1, asOf, value }));
+        const items = SUPPLY.map((value) => ({ version: 1, asOf, value }));
         return Response.json({ asOf, items });
       }
       return Response.json({ status: 'not_found' }, { status: 404 });
@@ -644,7 +642,7 @@ describe('RESELLER-AUTH-1 — a session creates, and creates only as herself', (
     expect((await appel(`/s/${slugB}`, {})).json['id']).toBe(SF_B);
   });
 
-  it('VITRINE-LECTURE-1 (AUDIT-SHOP-2 F-05, F-29) — one boutique read asks the producer ONCE for the whole shop; a pid the collection omits is asked alone (the denial road kept, nothing hidden); a producer that never answers costs the read its timeout, not the page — and the page SAYS it is incomplete', async () => {
+  it('LECTURE-ENSEMBLE-1 (after VITRINE-LECTURE-1, F-29) — one boutique read asks the producer about HER products only, together, never for the whole catalogue; one that never answers costs the read its timeout, not the page — and the page SAYS it is incomplete; one the producer no longer has is hidden, and is not « incomplete »', async () => {
     // A's shop gains two more products (three curated in all)
     for (const n of [2, 3]) {
       const pub = await publierPid(SF_A, `lst-${SF_A}-pv-own-${n}`, A.bearer, A.accountId, `pv-own-${n}`, `ov-own-${n}`);
@@ -656,47 +654,50 @@ describe('RESELLER-AUTH-1 — a session creates, and creates only as herself', (
     expect(page.status, page.text).toBe(200);
     const pids = (p: typeof page) => ((p.json['products'] as { pid: string }[]) ?? []).map((x) => x.pid).sort();
     expect(pids(page)).toEqual(['pv-own-1', 'pv-own-2', 'pv-own-3']);
-    expect(lecturesCollection, 'ONE collection read for the whole shop').toBe(1);
-    expect(lecturesUnitaires, 'no single read when the collection carries every pid').toBe(0);
+    expect(lecturesCollection, 'the whole catalogue is never read for one shop').toBe(0);
+    expect(lecturesUnitaires, 'one question per product of hers').toBe(3);
     expect(page.json['incomplet']).toBeUndefined();
-    // the collection omits one pid: it is asked ALONE — a list's silence is never
-    // the producer's denial — and still renders; its listing stays published
-    collectionOmet.add('pv-own-3');
-    lecturesCollection = 0;
-    lecturesUnitaires = 0;
-    const encore = await appel(`/s/${slugA}`, {});
-    expect(pids(encore)).toEqual(['pv-own-1', 'pv-own-2', 'pv-own-3']);
-    expect(lecturesCollection).toBe(1);
-    expect(lecturesUnitaires).toBe(1);
-    expect(encore.json['incomplet']).toBeUndefined();
-    expect((await appel(`/listings/by-pid/${SF_A}/pv-own-3`, { headers: A.bearer })).json['status']).toBe('published');
-    // the single read never answers: the page comes back within the supply
-    // timeout, that product omitted, the page MARKED — never a silent loss
+    // the page's record carries nothing the producer's single answer adds
+    expect(page.text).not.toContain('sellerTier');
+    // two reads never answer: the page comes back within ONE supply timeout
+    // (they are asked together), those products omitted, the page MARKED
+    unitaireSuspendu.add('pv-own-2');
     unitaireSuspendu.add('pv-own-3');
     const debut = Date.now();
     const coupe = await appel(`/s/${slugA}`, {});
     const duree = Date.now() - debut;
     expect(coupe.status, coupe.text).toBe(200);
-    expect(duree, 'bounded by the supply timeout, not by the producer').toBeLessThan(6_000);
-    expect(pids(coupe)).toEqual(['pv-own-1', 'pv-own-2']);
+    expect(duree, 'the two are waited for together, not one after the other').toBeLessThan(2 * SUPPLY_READ_TIMEOUT_MS);
+    expect(pids(coupe)).toEqual(['pv-own-1']);
     expect(coupe.json['incomplet']).toBe(true);
     expect((await appel(`/listings/by-pid/${SF_A}/pv-own-3`, { headers: A.bearer })).json['status'], 'a hiccup never hides').toBe('published');
-    collectionOmet.clear();
     unitaireSuspendu.clear();
+    // the producer's own denial still hides, and is no hiccup
+    unitaireParti.add('pv-own-3');
+    const parti = await appel(`/s/${slugA}`, {});
+    expect(pids(parti)).toEqual(['pv-own-1', 'pv-own-2']);
+    expect(parti.json['incomplet']).toBeUndefined();
+    expect((await appel(`/listings/by-pid/${SF_A}/pv-own-3`, { headers: A.bearer })).json['status']).toBe('auto_hidden');
+    unitaireParti.clear();
   }, 30_000);
 
   it('VITRINE-LECTURE-1 → VITRINE-VRAIE-1 — past the ceiling ONE read describes MAX_PRODUITS_DECRITS products, in her order, and says where the next page starts — never throwing past the platform budget, never dropping the rest in silence', async () => {
     // The stub's faults are reset HERE too, not only at the previous case's
     // tail: a case that fails mid-way leaves them set, and this case would
     // then fail for its neighbour's reason (seen under mutation).
-    collectionOmet.clear();
     unitaireSuspendu.clear();
-    for (let n = 4; n <= 22; n += 1) {
-      const pub = await publierPid(SF_A, `lst-${SF_A}-pv-own-${n}`, A.bearer, A.accountId, `pv-own-${n}`, `ov-own-${n}`);
+    unitaireParti.clear();
+    const F = await seance();
+    const bF = boutiqueDe(F, 'OWN');
+    expect((await creerAvec(F.accountId, bF.id, F.bearer, bF.shortCode, 'cmd-plafond')).status).toBe(200);
+    expect((await appel(`/storefronts/${bF.id}/publish`, { method: 'POST', headers: F.bearer, body: JSON.stringify({ correlationId: 'corr-en-ligne' }) })).status).toBe(200);
+    for (let n = 1; n <= 22; n += 1) {
+      const pub = await publierPid(bF.id, `lst-${bF.id}-pv-own-${n}`, F.bearer, F.accountId, `pv-own-${n}`, `ov-own-${n}`);
       expect(pub.status, pub.text).toBe(200);
     }
     lecturesCollection = 0;
-    const page = await appel(`/s/${slugA}`, {});
+    lecturesUnitaires = 0;
+    const page = await appel(`/s/${bF.slug}`, {});
     expect(page.status, page.text).toBe(200);
     const produits = page.json['products'] as { pid: string }[];
     expect(MAX_PRODUITS_DECRITS, 'the ceiling this case drives past').toBeLessThan(22);
@@ -705,20 +706,8 @@ describe('RESELLER-AUTH-1 — a session creates, and creates only as herself', (
     // VITRINE-VRAIE-1 — a page boundary is a NEXT PAGE, not a failure.
     expect(page.json['suite']).toBe(MAX_PRODUITS_DECRITS);
     expect(page.json['incomplet']).toBeUndefined();
-    expect(lecturesCollection, 'still ONE collection read at the ceiling').toBe(1);
-    // THE BUDGET, on the worst path: the collection FAILS, every described
-    // pid falls to the single road, and the page still answers — 4 + 3·15
-    // hops under the platform's 50, never the throw that killed the page.
-    collectionEnPanne = true;
-    lecturesCollection = 0;
-    lecturesUnitaires = 0;
-    const pire = await appel(`/s/${slugA}`, {});
-    expect(pire.status, pire.text).toBe(200);
-    expect(lecturesCollection).toBe(1);
-    expect(lecturesUnitaires, 'every described pid asked alone').toBe(MAX_PRODUITS_DECRITS);
-    expect((pire.json['products'] as { pid: string }[]).length).toBe(MAX_PRODUITS_DECRITS);
-    expect(pire.json['suite']).toBe(MAX_PRODUITS_DECRITS);
-    collectionEnPanne = false;
+    expect(lecturesCollection).toBe(0);
+    expect(lecturesUnitaires, 'only this page’s products are asked').toBe(MAX_PRODUITS_DECRITS);
   }, 60_000);
 
   it('HER SHOP CARRIES HER NUMBER — a create must name sf-{her digits} and a short code ending in the same digits, or it is refused 403 not_owner BEFORE the book is read', async () => {
