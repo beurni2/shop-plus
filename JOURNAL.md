@@ -1,6 +1,22 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-23 · RELIVRAISON-SEULE-1 — the test of a lost sale brought back by the payment provider's second message no longer races the order's own retry · Shop+ stress test thread · PR (opened after this entry), NOT merged, test only
+
+**What happened.** Main's run after PR #65 (ci 911, `db28082`) went red on one test of 1,842 in the order service: `dispatch.e2e`, « RF-1a B2 — a row lost at confirmation time is repaired by the next webhook », at its precondition « the row really was lost ». Nothing in PR #65 touches it, and the app did the right thing: her sale was in her list.
+
+**Cause.** The test pays an order on a Worker without her sales book, stops it, starts it again with the book, and first reads that the sale is missing. Since VENTE-INSCRITE-1 (PR #62) the order keeps that message and its own alarm sends it again. The alarm is set for the instant of the payment, so it is often still due when the first Worker stops; it then runs in the second one, and the old test passed only while its first read came sooner. In ci 911 the alarm came first. Reproduced at will by making the stopped world five minutes older and waiting 1.5 s before that read: same line, same message.
+
+**Change (test only).** Between the two Workers the stopped order is put back as one confirmed before that message existed: her sale's message taken away, the alarm cleared (`sansCleNiAlarme`, the helper two other suites use), after checking that the message is there to take. Only the second payment message can bring the sale back there. The alarm's own road stays walked in `vente-inscrite.e2e`.
+
+**It also proves its claim again.** With the repair removed from the redelivery path, the old test stayed green (the alarm did the work for it); the corrected one goes red, « the redelivery must restore her lost sale ».
+
+**Evidence.** Corrected test green as it is, and green with the older world and the wait that make the old one fail · `dispatch.e2e` + `vente-inscrite.e2e` green (41 tests) · service types green · the broken repair caught, anchor matched once, restored. The whole board runs on the PR. His standing ruling is to correct a flaky test, not to run it again, so ci 911 was not re-run.
+
+**Verifier (once, never re-run): 0 blocker, 1 major, 4 minor.** Major, wording of this entry: it said the alarm usually ran before the first Worker stopped, and left the wait out of the reproduction; both corrected above. Minor, fixed: « no message waiting » was too wide (only her sale's message goes), and nothing checked that the message was there, so a renamed key would have gone unseen; one assertion now does. Minor, noted: no test redelivers the payment while her message still waits (the old one did, and could not tell a broken repair); and `messages-partages.e2e` has a narrower window of its own when a Worker stops inside an alarm's run, read in the code, never seen red.
+
+**BIBLIOTHEQUE-SVG-1, merged.** PR #65 merged 2026-12-23 on his « Go » of 07:05 UTC (main `db28082`). Its publishes and the order service's no-change release wait for a green main, that is for this PR.
+
 ## 2026-12-22 · BIBLIOTHEQUE-SVG-1 — two library warnings that reached the advisory database today turn the dependency check red: domutils goes to its corrected version · Shop+ stress test thread · PR (opened after this entry), NOT merged, NOT deployed
 
 **What and why.** GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr (high, both corrected in domutils 4.1.0) entered the advisory database the check reads today. `dependency-audit` refuses them on `apps__reseller-app>react-native-svg>css-select>domutils`, so ci turns red with no change of ours, and an ordinary release cannot start from a commit whose newest finished ci is red. The Boutik+ thread met it first and passed it on through the coordinator.

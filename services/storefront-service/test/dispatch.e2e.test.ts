@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { MockPaymentProvider } from '@shop-plus/commerce-core';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { fichierDe, valeur } from './registre-stockage';
 import { OPS_SECRET, seance, type Seance, boutiqueDe } from './seance';
+import { sansCleNiAlarme } from './vieillir';
 
 /**
  * BC-1a — THE BUYER'S DISPATCH CONTACT, END TO END on real workerd (founder-
@@ -628,6 +630,13 @@ describe('RF-1a — a reseller reads HER OWN confirmed sales, and only hers', ()
  * If registration lives only inside the first-confirmation branch, the row is
  * gone forever and this suite fails. That is the whole point: the original
  * code claimed a self-heal in a comment and did not have one.
+ *
+ * PIN EVOLVED (VENTE-INSCRITE-1) — the order now also keeps that row and its own
+ * alarm sends it again, so on a slow machine the healed Worker's alarm could put
+ * the sale in her list before the first read below. The stopped order is put back
+ * as one confirmed before that message existed: her sale's message taken away, the
+ * alarm cleared. Only the redelivery can repair it here; the alarm's own road is
+ * walked in `vente-inscrite.e2e.test.ts`.
  */
 describe('RF-1a B2 — a row lost at confirmation time is repaired by the next webhook', () => {
   const persistB2 = mkdtempSync(join(tmpdir(), 'rf1a-b2-'));
@@ -672,6 +681,7 @@ describe('RF-1a B2 — a row lost at confirmation time is repaired by the next w
     const N = 'b201';
     const blind = build(false);
     let orderId = '';
+    let orderHex = '';
     let amount = 0;
     let webhookBody = '';
     let sessionB2 = '';
@@ -729,6 +739,7 @@ describe('RF-1a B2 — a row lost at confirmation time is repaired by the next w
       orderId = `ord-${quoteId}`;
 
       const ns = await blind.getDurableObjectNamespace('ORDER');
+      orderHex = ns.idFromName(orderId).toString();
       const audit = (await (await ns.get(ns.idFromName(orderId)).fetch('https://do/entry/audit')).json()) as {
         legKeys?: Record<string, string>;
       };
@@ -741,6 +752,9 @@ describe('RF-1a B2 — a row lost at confirmation time is repaired by the next w
     } finally {
       await blind.dispose();
     }
+    const commande = fichierDe(persistB2, 'OrderDO', orderHex);
+    expect(valeur<{ status?: string }>(commande, 'reseller-feed-outbox')?.status, 'her sale is the message taken away').toBe('pending');
+    sansCleNiAlarme(commande, 'reseller-feed-outbox');
 
     // Same store, a Worker that CAN write her index.
     const healed = build(true);
