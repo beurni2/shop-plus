@@ -442,31 +442,58 @@ describe('HISTOIRE-COMMANDE-1 — the founder reads one order from its first ins
     expect(etats(h)['boutik_perdue']).toBe('delivered');
   }, 120_000);
 
-  it('the seller’s own number on the order: her part is held back, then paid again once the founder rules for her; the supplier’s never moves', async () => {
-    const b = await W.boutique('0008');
+  it('refused at the supplier’s, before the road: told apart from a refusal at her door, with whose fault, and every franc goes back', async () => {
+    const o = await W.commander('0008');
+    await W.confirmer(o.orderId, o.paye);
+    await W.sera(o.orderId, 'delivery.refused.v1', {
+      order_id: o.orderId, task_id: `task-${o.orderId}`, rejection: 'pickup_refusal', fault_class: 'seller', failed_checks: ['emballage_intact'],
+    });
+    const h = await W.histoire(o, (x) => noms(x).includes('remboursement_ouvert'));
+    expect(noms(h).slice(-2)).toEqual(['enlevement_refuse', 'remboursement_ouvert']);
+    expect(fait(h, 'enlevement_refuse')).toMatchObject({ raison: 'refus_enlevement', faute: 'seller' });
+    expect(fait(h, 'remboursement_ouvert')).toMatchObject({ montant: 12_500, raison: 'refus_enlevement' });
+    expect(fait(h, 'remboursement_ouvert')).not.toHaveProperty('retenu');
+  }, 120_000);
+
+  /** A delivered order made under the seller's own number: her part of it is held back. */
+  async function partTenue(n: string) {
+    const b = await W.boutique(n);
     const elle = { 'Content-Type': 'application/json', Authorization: `Bearer ${b.session}` };
     const sonNumero = String((await W.exige('profile', W.poste('/reseller/profile', {}, elle)))['phone']);
-    const holderRef = 'holder-hc-0008';
+    const holderRef = `holder-hc-${n}`;
     const q = await W.devis(b, 'pv-hc-a', 'FULL_PREPAY', holderRef);
-    const cree = await W.exige('order', W.poste('/checkout/order', { quoteId: q.quoteId, holderRef, commandId: 'cmd-order-hc-0008', contact: { ...CONTACT, phone: sonNumero } }));
+    const cree = await W.exige('order', W.poste('/checkout/order', { quoteId: q.quoteId, holderRef, commandId: `cmd-order-hc-${n}`, contact: { ...CONTACT, phone: sonNumero } }));
     const o = { orderId: `ord-${q.quoteId}`, buyerRef: String(cree['buyerRef']) };
     await W.confirmer(o.orderId, q.paye);
     await W.livrer(o.orderId);
+    const h = await W.histoire(o, (x) => noms(x).includes('lien_proche_decide'));
+    expect(fait(h, 'lien_proche_decide').raison).toBe('auto_void');
+    expect(du(h)).toEqual([['supplier', 9_000, 'Eligible', []], ['reseller', 2_500, 'Held', ['related_party:auto_void']]]);
+    return { o, elle, sonNumero };
+  }
+  const du = (h: Histoire) => h.dus.map((d) => [d.pour.split(':')[0], d.montant, d.etat, d.retenues]);
+  const trancher = (orderId: string, outcome: string) =>
+    W.exige('ruling', W.poste(`/orders/${encodeURIComponent(orderId)}/related-party/resolve`, { outcome }, { 'Content-Type': 'application/json', ...cleC }));
 
-    const du = (h: Histoire) => h.dus.map((d) => [d.pour.split(':')[0], d.montant, d.etat, d.retenues]);
-    const tenue = await W.histoire(o, (h) => noms(h).includes('lien_proche_decide'));
-    expect(du(tenue)).toEqual([['supplier', 9_000, 'Eligible', []], ['reseller', 2_500, 'Held', ['related_party:auto_void']]]);
-    expect(fait(tenue, 'lien_proche_decide').raison).toBe('auto_void');
-
+  it('the seller’s own number on the order: her part is held back, then payable again once the founder rules for her; the supplier’s never moves', async () => {
+    const { o, elle, sonNumero } = await partTenue('0009');
     const sesMots = 'Ma cliente a pris mon téléphone pour commander.';
     await W.exige('contest', W.poste(`/reseller/ventes/${encodeURIComponent(o.orderId)}/contester`, { texte: sesMots }, elle));
-    await W.exige('ruling', W.poste(`/orders/${encodeURIComponent(o.orderId)}/related-party/resolve`, { outcome: 'clear' }, { 'Content-Type': 'application/json', ...cleC }));
+    await trancher(o.orderId, 'clear');
     const h = await W.histoire(o, (x) => noms(x).includes('lien_proche_tranche'));
     expect(noms(h).slice(-4)).toEqual(['livraison_validee', 'lien_proche_decide', 'lien_proche_conteste', 'lien_proche_tranche']);
     dansLOrdre(h);
     expect(fait(h, 'lien_proche_tranche').raison).toBe('clear');
     expect(du(h)).toEqual([['supplier', 9_000, 'Eligible', []], ['reseller', 2_500, 'Eligible', []]]);
     servies.push({ texte: JSON.stringify(h), secrets: [sesMots, sonNumero, sonNumero.replace(/\D/g, '').slice(-8)] });
+  }, 120_000);
+
+  it('ruled against her: her part stays held, by the check and then by the ruling', async () => {
+    const { o } = await partTenue('0010');
+    await trancher(o.orderId, 'violation');
+    const h = await W.histoire(o, (x) => noms(x).includes('lien_proche_tranche'));
+    expect(fait(h, 'lien_proche_tranche').raison).toBe('violation');
+    expect(du(h)).toEqual([['supplier', 9_000, 'Eligible', []], ['reseller', 2_500, 'Held', ['related_party:auto_void', 'related_party:violation']]]);
   }, 120_000);
 
   /** Two articles of one supplier, paid for in one go. */
