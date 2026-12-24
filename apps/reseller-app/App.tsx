@@ -29,7 +29,7 @@ import { PhotoGallery } from './src/ui/photo-gallery';
 import { FeuilleMarge } from './src/ui/feuille-marge';
 import { FeuilleFiltres } from './src/ui/feuille-filtres';
 import { FiltresVitrine, LigneProduit } from './src/ui/ligne-produit';
-import { FiltresVentes, LigneVente, SwitchVentesGains } from './src/ui/ventes-r4';
+import { FiltresVentes, LectureVentes, LigneVente, SwitchVentesGains } from './src/ui/ventes-r4';
 import { comptesVentes, detailVente, filtrerVentes, ventesR4, type FiltreVentes } from './src/sales/ventes-r4';
 import { CarteIndisponible, ConfirmRetrait } from './src/ui/produit-indisponible';
 import { ConfirmAbandon, ConfirmDeconnexion, EcranEnvois, texteAction } from './src/ui/profil-r4';
@@ -875,6 +875,8 @@ type FinDeSession = 'session.finie' | 'session.deconnectee';
  * the new session — or, when it showed one item held in memory, the screen
  * that opened it (`pileSansObjet`). A sign-out she chose starts at the beginning.
  */
+/** VENTES-RELUES-1 — the screens drawn from ONE reading of her sales. */
+const ECRANS_VENTES: ReadonlySet<Screen> = new Set<Screen>(['ventes', 'gains', 'vente', 'gain-retenu']);
 /**
  * R4-SUITE — the screens that show ONE item held in this session's
  * memory (a product, a sale, a held gain, a link). The next session starts with
@@ -2715,6 +2717,23 @@ function AppSession({ fin, pile, onFin }: {
     onCompte: (c) => { void adopterCompte(c); },
     onToast: setToast,
   });
+  /**
+   * VENTES-RELUES-1 — she comes to her sales from elsewhere: they are read
+   * again, quietly (R10's own refresh: what she sees stays until the answer
+   * lands). Between « Mes ventes », « Mes gains » and one sale's page nothing
+   * is asked: they show one reading. Nor while the launch read has not
+   * answered yet: its answer is the fresh one.
+   */
+  const ecranPrecedent = useRef<Screen>(screen);
+  useEffect(() => {
+    const avant = ecranPrecedent.current;
+    ecranPrecedent.current = screen;
+    if (!ECRANS_VENTES.has(screen) || ECRANS_VENTES.has(avant)) return;
+    if (ventesReelles.luA === null && ventesReelles.gains.kind !== 'hors_ligne') return;
+    void ventesReelles.actualiser();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen]);
+
   const refusVu = useRef(false);
   useEffect(() => {
     if (!ventesReelles.refuse) {
@@ -4793,7 +4812,7 @@ function AppSession({ fin, pile, onFin }: {
             )}
 
             {ventesReelles.gains.kind === 'hors_ligne' && (
-              <SecondaryButton label={t('ventes.reel_chargement')} onPress={() => { void ventesReelles.recharger(); }} />
+              <SecondaryButton label={t('ventes.actualiser')} onPress={() => { void ventesReelles.recharger(); }} />
             )}
           </ScrollView>
         )}
@@ -4823,6 +4842,9 @@ function AppSession({ fin, pile, onFin }: {
                 <View>
                   <Text style={styles.screenTitle}>{t('ventes.titre')}</Text>
                   <SwitchVentesGains vue="ventes" onChoisir={() => toHub('gains')} />
+                  {lu && ventesReelles.luA !== null ? (
+                    <LectureVentes lu={quandLu(ventesReelles.luA)} etat={ventesReelles.actualisation} onActualiser={() => { void ventesReelles.actualiser(); }} />
+                  ) : null}
                   {!lu ? (
                     <>
                       <EmptyState
@@ -4831,7 +4853,7 @@ function AppSession({ fin, pile, onFin }: {
                         {...(e.hintKey === undefined ? {} : { hint: t(e.hintKey) })}
                       />
                       {e.kind === 'hors_ligne' && (
-                        <SecondaryButton label={t('ventes.reel_chargement')} onPress={() => { void ventesReelles.recharger(); }} />
+                        <SecondaryButton label={t('ventes.actualiser')} onPress={() => { void ventesReelles.recharger(); }} />
                       )}
                     </>
                   ) : null}
@@ -4887,7 +4909,7 @@ function AppSession({ fin, pile, onFin }: {
                   {ventesReelles.ecran.kind === 'liste' || ventesReelles.ecran.kind === 'vide' ? t('ventes.detail_absente') : t(ventesReelles.ecran.titreKey)}
                 </Text>
                 {ventesReelles.ecran.kind === 'hors_ligne' && (
-                  <SecondaryButton label={t('ventes.reel_chargement')} onPress={() => { void ventesReelles.recharger(); }} />
+                  <SecondaryButton label={t('ventes.actualiser')} onPress={() => { void ventesReelles.recharger(); }} />
                 )}
               </Card>
             ) : (() => {
@@ -4974,7 +4996,7 @@ function AppSession({ fin, pile, onFin }: {
                   {ventesReelles.gains.kind === 'echelle' ? t('gains.retenu_absent') : t(ventesReelles.gains.titreKey)}
                 </Text>
                 {ventesReelles.gains.kind === 'hors_ligne' && (
-                  <SecondaryButton label={t('ventes.reel_chargement')} onPress={() => { void ventesReelles.recharger(); }} />
+                  <SecondaryButton label={t('ventes.actualiser')} onPress={() => { void ventesReelles.recharger(); }} />
                 )}
               </Card>
             ) : (() => {

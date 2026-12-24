@@ -5400,6 +5400,12 @@
   "screenClass": "label"
  },
  {
+  "key": "ventes.actualiser",
+  "fr": "Actualiser mes ventes",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
   "key": "ventes.actualiser_vente",
   "fr": "Actualiser la vente",
   "register": "neutral",

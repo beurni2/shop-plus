@@ -32,7 +32,7 @@ const PAYEE = 'PAYÉE';
 const VENTES_INCOMPLET = "Cette liste n'est pas complète.";
 const GAINS_INCOMPLET = "Nous n'avons pas pu tout lire.";
 const HORS_LIGNE = "Vos ventes n'ont pas pu être lues.";
-const RECHARGER = 'Lecture de vos ventes…';
+const RECHARGER = 'Actualiser mes ventes';
 const plafondVentes = (n: number): string => `Voici vos ${n} ventes les plus récentes. Les plus anciennes ne sont pas dans cette liste.`;
 const plafondGains = (n: number): string => `Ces montants comptent vos ${n} ventes les plus récentes. Les plus anciennes ne sont pas comptées ici.`;
 
@@ -190,11 +190,15 @@ describe('her sales, a page at a time — every one reaches both screens', () =>
     screen.unmount();
   });
 
-  it('a page lost on the way: the honest offline state, never a shorter list as if it were all — and « Lecture de vos ventes… » brings all 45 back', async () => {
+  it('a page lost on the way: the honest offline state, never a shorter list as if it were all — and « Actualiser mes ventes » brings all 45 back', async () => {
     await seedAdmise();
     await moinsDeMouvement();
-    wire([...routesCommunes, pagesDuWorker(ventes(45), { perdues: new Set([2]) })]);
+    // PIN EVOLVED (VENTES-RELUES-1): opening « Ventes » reads too, so the page is lost to both reads.
+    const perdues = new Set([2]);
+    wire([...routesCommunes, pagesDuWorker(ventes(45), { perdues })]);
     const screen = await mountApp();
+    for (let i = 0; i < 60 && perdues.size > 0; i += 1) await screen.settle();
+    perdues.add(2);
 
     const liste = await surMesVentes(screen, (lu) => lu.includes(HORS_LIGNE) || combien(lu, PAYEE) > 0);
     expect(liste, 'the read failed, and she is told so').toContain(HORS_LIGNE);

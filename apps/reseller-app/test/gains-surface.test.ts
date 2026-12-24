@@ -68,7 +68,8 @@ describe('GAINS-OPP-1 — the gains screen keeps its own subject', () => {
     // removing the stray button must not have taken the honest offline path
     // with it: « hors ligne » still offers a reload, and only in that state
     expect(block).toContain("ventesReelles.gains.kind === 'hors_ligne'");
-    expect(block).toContain("t('ventes.reel_chargement')");
+    // PIN EVOLVED (VENTES-RELUES-1): the retry says what it does.
+    expect(block).toContain("t('ventes.actualiser')");
   });
 
   it('NO STATE IS A BARE TITLE: every non-ladder state says what is happening', async () => {

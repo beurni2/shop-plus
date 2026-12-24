@@ -40,7 +40,7 @@ const PAS_RELIEE = 'Pas encore reliée à votre compte';
 const HORS_LIGNE = "Vos ventes n'ont pas pu être lues.";
 /** PIN EVOLVED (redesign R4 phase 5a, R52): « Mes ventes » with no sale at all is her first-sale page. */
 const VIDE = 'Pas encore de vente';
-const RELOAD = 'Lecture de vos ventes';
+const RELOAD = 'Actualiser mes ventes';
 const PREMIER_JOUR = 'Bienvenue dans Shop+';
 
 const routesCommunes: Route[] = [
@@ -89,13 +89,15 @@ describe('PORTE-VENTES-1 — an ACTIVE phone with its session on disk never read
     for (let i = 0; i < 10 && !screen.canPress('Toutes mes ventes'); i += 1) await screen.settle();
     await screen.press('Toutes mes ventes');
     await attendre(screen, HORS_LIGNE);
-    expect(lecturesVentes(fils), 'the launch read rode her session').toBe(1);
+    // PIN EVOLVED (VENTES-RELUES-1): opening her sales reads them again.
+    for (let i = 0; i < 25 && !screen.canPress(RELOAD); i += 1) await screen.settle();
+    expect(lecturesVentes(fils), 'the launch read, and the one of her arrival').toBe(2);
     expect(screen.canPress(RELOAD), `the reload button; on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     // The book comes back; she taps the reload.
     livreDebout = true;
     await screen.press(RELOAD);
     await attendre(screen, VIDE);
-    expect(lecturesVentes(fils), 'the reload LEFT the phone').toBe(2);
+    expect(lecturesVentes(fils), 'the reload LEFT the phone').toBe(3);
     expect(fils.calls.filter((c) => c.path === '/reseller/ventes').every((c) => c.auth === `Bearer ${SESSION}`), 'every read rode her session').toBe(true);
     const lu = screen.texts().join(' | ');
     expect(lu, 'an active phone never reads the no-account sentence').not.toContain(PAS_RELIEE);
