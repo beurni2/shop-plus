@@ -10,7 +10,7 @@ The protocol simulates what production actually experiences on every deploy:
 durable storage written by YESTERDAY'S worker, read by TODAY'S.
 
     # 1. at the OLD commit (what production currently runs):
-    pnpm install && (cd packages/commerce-core && npx tsc -p tsconfig.json)
+    pnpm install && pnpm exec turbo run build --filter='{./services/storefront-service}...'
     (cd services/storefront-service && pnpm bundle:worker && pnpm bundle:worker:listing && pnpm bundle:worker:combined)
     node scripts/compat/seed-old.mjs /tmp/compat-persist
 
