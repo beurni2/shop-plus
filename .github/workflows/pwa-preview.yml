@@ -185,6 +185,14 @@ jobs:
       # address is read first and a different one stops the publish before
       # anything is uploaded. wrangler is the storefront service's own pinned
       # devDependency.
+      #
+      # THE BUILD IS REHEARSED BEFORE BUYERS GET IT (APERCU-DES-LIENS-1). Every
+      # shared link now passes through the site's one function
+      # (apps/buyer-pwa/apercu/worker.ts), which only the real host can prove. So
+      # the same upload goes first to a copy no link names (Pages gives the branch
+      # « controle » an address of its own), the copy is asked what the site will
+      # be asked, and the site is touched only once it answers. The copy can show
+      # nobody a shop: the storefront allows the pinned address alone.
       - name: Publish the site to its pinned address on Cloudflare Pages
         working-directory: services/storefront-service
         env:
@@ -197,6 +205,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PAGES_PROJECT: shop-plus
           SITE_ADDRESS: https://shop-plus.pages.dev
+          REHEARSAL_ADDRESS: https://controle.shop-plus.pages.dev
           PUBLISHED_SHA: ${{ needs.decide.outputs.sha }}
         run: |
           set -euo pipefail
@@ -243,38 +252,33 @@ jobs:
             echo "::error title=Site not published::Cloudflare gave the project the address '$GOT', not the pinned $SITE_ADDRESS. Nothing was uploaded; the old address still serves the previous build."
             exit 1
           fi
-          pnpm exec wrangler pages deploy ../../apps/buyer-pwa/dist --project-name "$PAGES_PROJECT" --branch main \
-            --commit-hash "$PUBLISHED_SHA" --commit-message "main@${PUBLISHED_SHA}" >"$ERR" 2>&1 \
-            || refused "Cloudflare refused the upload"
+          # From the site's own folder: its wrangler.toml is what gives the
+          # function its link to the shop service.
+          upload() {
+            pnpm exec wrangler pages deploy dist --cwd ../../apps/buyer-pwa --project-name "$PAGES_PROJECT" --branch "$1" \
+              --commit-hash "$PUBLISHED_SHA" --commit-message "main@${PUBLISHED_SHA}" >"$ERR" 2>&1 \
+              || refused "Cloudflare refused the upload"
+          }
+          upload controle
+          TRIES=60 bash ../../scripts/site-answers.sh "$REHEARSAL_ADDRESS" ../../apps/buyer-pwa/dist || {
+            echo "::error title=Site not published::the rehearsal copy did not answer as this build should (each attempt is above). Nothing was put on the site: it still serves the previous build."
+            exit 1
+          }
+          upload main
           echo "UPLOADED — Cloudflare accepted this build for $PAGES_PROJECT; the next step checks the address serves it."
       # The upload is not the rollout: wait (up to two minutes) until the pinned
-      # address serves THIS build's page, and its unknown paths fall to this
-      # build's 404 page (the deep-link restore). Only then is the old address
-      # changed — if this fails, the old address keeps the previous build.
+      # address serves THIS build's page, its unknown paths fall to this build's
+      # 404 page (the deep-link restore), and its link previews reach the shop
+      # service. Only then is the old address changed — if this fails, the old
+      # address keeps the previous build.
       - name: The new address answers with this build
         env:
           SITE_ADDRESS: https://shop-plus.pages.dev
         run: |
-          set -euo pipefail
-          WANT="$(sha256sum apps/buyer-pwa/dist/index.html | cut -d' ' -f1)"
-          WANT404="$(sha256sum apps/buyer-pwa/dist/404.html | cut -d' ' -f1)"
-          OUT="$(mktemp)"
-          for attempt in $(seq 1 24); do
-            CODE=$(curl -sS -m 15 -o "$OUT" -w '%{http_code}' "$SITE_ADDRESS/" 2>/dev/null || echo 000)
-            if [ "$CODE" = "200" ] && [ "$(sha256sum "$OUT" | cut -d' ' -f1)" = "$WANT" ]; then
-              CODE=$(curl -sS -m 15 -o "$OUT" -w '%{http_code}' "$SITE_ADDRESS/v/adresse-inconnue-du-controle" 2>/dev/null || echo 000)
-              if [ "$CODE" = "404" ] && [ "$(sha256sum "$OUT" | cut -d' ' -f1)" = "$WANT404" ]; then
-                echo "NEW ADDRESS OK — $SITE_ADDRESS serves this build, and an unknown path gets its 404 page."
-                exit 0
-              fi
-              echo "attempt $attempt: the page is this build, the unknown path answered HTTP $CODE"
-            else
-              echo "attempt $attempt: HTTP $CODE, not yet this build"
-            fi
-            sleep 5
-          done
-          echo "::error title=New address not answering::$SITE_ADDRESS did not serve this build within two minutes. The old address was left as it was."
-          exit 1
+          bash scripts/site-answers.sh "$SITE_ADDRESS" apps/buyer-pwa/dist || {
+            echo "::error title=New address not answering::$SITE_ADDRESS did not serve this build within two minutes. The old address was left as it was."
+            exit 1
+          }
       # The old address (GitHub Pages) now carries only the forwarding page,
       # built from the buyer site's own script and catalogue.
       - name: Build the forwarding page for the old address

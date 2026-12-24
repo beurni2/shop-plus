@@ -82,7 +82,7 @@ The daily **live-watch** goes red while a service runs an older version than `ma
 
 ## 2. The buyer site (Cloudflare Pages)
 
-Cloudflare dashboard → **Workers & Pages** → the Pages project `shop-plus` → **Deployments** → on an earlier production deployment, **⋯ → Rollback to this deployment**. It is live again within a minute at https://shop-plus.pages.dev. Nothing is rebuilt.
+Cloudflare dashboard → **Workers & Pages** → the Pages project `shop-plus` → **Deployments** → on an earlier production deployment, **⋯ → Rollback to this deployment**. It is live again within a minute at https://shop-plus.pages.dev. Nothing is rebuilt. The site's one function (a shop's name and photo under a link shared in a chat) is part of the deployment: it goes back with the pages. The deployments of the branch `controle` are the rehearsal copies each publish checks first, never the site: do not roll back to one.
 
 The old buyer-site address on GitHub Pages only forwards to the new one. If the forwarding page itself is wrong, run the « pwa-preview » workflow again from main; it republishes both.
 

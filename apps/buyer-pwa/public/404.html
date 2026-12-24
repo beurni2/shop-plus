@@ -7,8 +7,9 @@
          (https://github.com/rafgraph/spa-github-pages) — the 404 encodes the
          requested path into a query the base index.html restores via
          history.replaceState. pathSegmentsToKeep=0: the site sits at the root
-         of its own address. HEAD mirrors index.html so a WhatsApp preview of a
-         /v/ link (the crawler receives THIS page) does not degrade. -->
+         of its own address. A chat's robot gets THIS page too, with the shop's
+         name and photo put in before the closing head tag by the site's one
+         function (apercu/worker.ts, APERCU-DES-LIENS-1). -->
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#3730A3" />

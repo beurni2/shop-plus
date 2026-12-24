@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page, Route } from '@playwright/test';
 import { offerDouble, type PorteBoutik } from '../../../services/storefront-service/test/regle-helpers';
@@ -54,6 +56,7 @@ interface ReponseMF {
   text(): Promise<string>;
 }
 interface MF {
+  readonly ready: Promise<URL>;
   dispatchFetch(url: string, init?: { method?: string; headers?: Record<string, string>; body?: string | Uint8Array }): Promise<ReponseMF>;
   getDurableObjectNamespace(name: string): Promise<{
     idFromName(name: string): unknown;
@@ -110,6 +113,8 @@ export interface Pont {
   ventes(): Promise<string[]>;
   /** The founder presses (or lifts) his stop button for new orders, through the Worker's own door. */
   arreterLesCommandes(stopped: boolean): Promise<void>;
+  /** The built site in `dossier` on an address of its own, its function (`_worker.js`) in front as on the host, joined to this Worker. */
+  ouvrirLeSite(dossier: string): Promise<string>;
   fermer(): Promise<void>;
 }
 
@@ -207,6 +212,7 @@ export async function ouvrirPont(articles: readonly Article[]): Promise<Pont> {
 
   const appels: Pont['appels'] = [];
   const retenues: (() => void)[] = [];
+  const sites: MF[] = [];
   const registre = async (orderId: string): Promise<Registre> => {
     const ns = await mf.getDurableObjectNamespace('ORDER');
     return sur(await (await ns.get(ns.idFromName(orderId)).fetch('https://do/entry/audit')).text()) as Registre;
@@ -332,9 +338,30 @@ export async function ouvrirPont(articles: readonly Article[]): Promise<Pont> {
       const r = await poste('/checkout/arret', { stopped }, { Authorization: `Bearer ${OPS}` });
       if (r.status !== 200 || r.json['stopped'] !== stopped) throw new Error(`pont: stop button ${r.status} ${r.text}`);
     },
+    async ouvrirLeSite(dossier) {
+      // The host's own files, stood in as scripts/pages-racine.mjs does: a file, else 404.html with a 404.
+      const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', woff2: 'font/woff2', png: 'image/png' };
+      const fichiers = async (request: Request): Promise<Response> => {
+        const chemin = join(dossier, decodeURIComponent(new URL(request.url).pathname));
+        const voulu = chemin === `${dossier}/` ? join(dossier, 'index.html') : chemin;
+        const trouve = voulu.startsWith(`${dossier}/`) && existsSync(voulu) && statSync(voulu).isFile();
+        const servi = trouve ? voulu : join(dossier, '404.html');
+        return new Response(readFileSync(servi), { status: trouve ? 200 : 404, headers: { 'Content-Type': TYPES[servi.split('.').pop()!] ?? 'application/octet-stream' } });
+      };
+      const service = async (request: Request): Promise<Response> => {
+        const res = await mf.dispatchFetch(request.url, { method: request.method, headers: Object.fromEntries(request.headers) });
+        return new Response(await res.arrayBuffer(), { status: res.status, headers: { 'Content-Type': 'application/json' } });
+      };
+      const site = new Miniflare({
+        modules: true, modulesRoot: dossier, scriptPath: join(dossier, '_worker.js'), host: '127.0.0.1', port: 0,
+        serviceBindings: { ASSETS: fichiers, BOUTIQUE: service },
+      });
+      sites.push(site);
+      return (await site.ready).origin;
+    },
     async fermer() {
       for (const r of retenues.splice(0)) r();
-      await mf.dispose();
+      await Promise.all([mf, ...sites].map((m) => m.dispose()));
     },
   };
 }
