@@ -9,7 +9,7 @@ import {
   composeSandboxRefund,
 } from '../../../scripts/sandbox-payment-confirm.mjs';
 import { OPS_SECRET, seance, boutiqueDe } from './seance';
-import { JOUR, plusTot, vieillir } from './vieillir';
+import { JOUR, MINUTE, plusTot, vieillir } from './vieillir';
 
 /**
  * ═══ HISTOIRE-COMMANDE-1 — ONE ORDER'S WHOLE STORY, on the REAL Worker ═══
@@ -54,8 +54,12 @@ const SUPPLY = [
   { productVersionId: 'pv-hc-b', offerVersion: 'ov-hc-b', basePrice: 6_000, resellerCommission: 600, productName: 'Écharpe tissée' },
 ].map((v) => ({ ...v, available: 40, assetRefs: [] as string[], category: 'fashion_bags_fabrics', sellerTier: 'verified' }));
 
+/** Boutik+ away: it takes nothing back to its stock while this stands. */
+let stockMuet = false;
+
 async function offre(request: Request): Promise<Response> {
   const path = new URL(request.url).pathname;
+  if (stockMuet && path === '/fulfillment/stock-hold/release') return Response.json({ error: 'unavailable' }, { status: 503 });
   const single = /^\/supply-projection\/([^/]+)$/.exec(path);
   if (single) {
     const v = SUPPLY.find((x) => x.productVersionId === decodeURIComponent(single[1]!));
@@ -584,7 +588,7 @@ describe('a payment that failed, then went through', () => {
 
   it('both asks are told, with the failure between them, and the first attempt’s number is kept', async () => {
     const o = await E.commander('0101');
-    const echouee = await E.histoire(o, passes('reservation_rendue'));
+    const echouee = await E.histoire(o, passes('reservation_rendue', 'stock_rendu'));
     expect(echouee.etat).toBe('payment_failed');
     expect(noms(echouee)).toEqual(['commande_creee', 'paiement_demande', 'paiement_echoue']);
     expect(fait(echouee, 'paiement_echoue').raison, 'the record’s own word for why').toMatch(/^[a-z_]+$/);
@@ -603,6 +607,20 @@ describe('a payment that failed, then went through', () => {
     expect(new Set(demandes.map((f) => f.issue)).size, 'the two asks were not answered alike').toBe(2);
     expect(h.chaine['prior_payment_attempt_ids']).toEqual([premier]);
     expect(h.chaine['payment_attempt_id']).not.toBe(premier);
+  }, 120_000);
+
+  it('a message Boutik+ does not take is told as it stands: waiting, tried once, and why it was sent; taken at the next try, with its instant', async () => {
+    const stock = (h: Histoire) => h.messages.find((m) => m.message === 'stock_rendu');
+    stockMuet = true;
+    const o = await E.commander('0102');
+    const bloquee = await E.histoire(o, (h) => passes('reservation_rendue')(h) && (stock(h)?.essais ?? 0) > 0);
+    expect(stock(bloquee)).toEqual({ message: 'stock_rendu', etat: 'pending', essais: 1, raison: 'payment_failed' });
+
+    stockMuet = false;
+    // The next try is a minute after the first.
+    await E.plusTard(2 * MINUTE);
+    const passee = await E.histoire(o, passes('stock_rendu'));
+    expect(stock(passee)).toEqual({ message: 'stock_rendu', etat: 'delivered', essais: 2, livreLe: expect.stringMatching(/Z$/), raison: 'payment_failed' });
   }, 120_000);
 });
 
