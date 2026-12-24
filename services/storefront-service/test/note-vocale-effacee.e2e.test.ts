@@ -38,6 +38,8 @@ import { runtimeDe, voisin } from './bundle-voisin';
  * World B: the link missing, then media without its bucket, then healthy (V3);
  *   a photograph's ref, and a ref that is not the minted shape, planted in the
  *   row (V3); a fact waiting on Boutik+ in the same wakes (V5).
+ * World C: four gift lists she closes (LISTE-FERMEE-1): no order, a gift paid
+ *   before, a gift ordered before and paid after, no recording.
  */
 
 const ICI = dirname(fileURLToPath(import.meta.url));
@@ -295,6 +297,8 @@ const WA = mkdtempSync(join(tmpdir(), 'note-vocale-a-'));
 const RA = mkdtempSync(join(tmpdir(), 'note-vocale-a-seau-'));
 const WB = mkdtempSync(join(tmpdir(), 'note-vocale-b-'));
 const RB = mkdtempSync(join(tmpdir(), 'note-vocale-b-seau-'));
+const WC = mkdtempSync(join(tmpdir(), 'note-vocale-c-'));
+const RC = mkdtempSync(join(tmpdir(), 'note-vocale-c-seau-'));
 
 beforeAll(async () => {
   intake = createServer(intakeHandler);
@@ -312,7 +316,7 @@ afterAll(async () => {
   await mf?.dispose().catch(() => undefined);
   for (const s of sockets) s.destroy();
   await new Promise<void>((resolve) => intake.close(() => resolve()));
-  for (const d of [WA, RA, WB, RB]) rmSync(d, { recursive: true, force: true });
+  for (const d of [WA, RA, WB, RB, WC, RC]) rmSync(d, { recursive: true, force: true });
 });
 
 /* ─────────────────────────────── the doors ─────────────────────────────── */
@@ -898,5 +902,167 @@ describe.skipIf(saut !== null)(MEDIAS.titre('when media cannot be asked the row 
     expect(vu['alarme2w'], 'the row keeps the alarm').not.toBeNull();
     expect(T3['w']![NOTE]).toMatchObject({ status: 'efface', ref: ref['w'] });
     expect(vu['seau3w'], 'ASK THE BUCKET: gone').toBeNull();
+  });
+});
+
+/* ═══════════════════════ WORLD C — gift lists, once closed ═══════════════════════ */
+
+describe.skipIf(saut !== null)(MEDIAS.titre('a closed gift list keeps nothing: her recording leaves Boutik+ media once no gift order needs it for the rider'), () => {
+  /** `seule`: nobody ordered from it. `payee`: a gift paid before she closed it. `enCours`: a gift ordered before, paid after. `muette`: no recording. */
+  const NOMS = ['seule', 'payee', 'enCours', 'muette'] as const;
+  type Nom = (typeof NOMS)[number];
+  interface Liste { token: string; editCle: string; hex: string }
+  const L = {} as Record<Nom, Liste>;
+  const O: Record<string, Cmd> = {};
+  const vu: Record<string, unknown> = {};
+  const ref = {} as Record<Nom, string>;
+  /** Each list's whole store and its alarm, read with the world stopped, one life after another. */
+  const vies: Record<Nom, { magasin: Magasin; alarme: number | null; lue: number }>[] = [];
+  const PRISE = (o: Ordre): string => `note-prise:${o.orderId}`;
+  const lireListes = (): void => {
+    vies.push(Object.fromEntries(NOMS.map((n) => {
+      const f = fichierDe(WC, 'WishlistDO', L[n].hex);
+      return [n, { magasin: lireTout(f), alarme: alarmeMs(f), lue: Date.now() }];
+    })) as (typeof vies)[number]);
+  };
+  /** Her recording's lines: a list has no order's name to give, so its lines name none. */
+  const lignesListe = (): Ligne[] => lignes().filter((l) => l['msg'] === 'outbox_undelivered' && l['outbox'] === NOTE && l['orderId'] === undefined);
+
+  async function creer(nom: Nom, i: number, fond?: number): Promise<void> {
+    const r = await post('/listes', {
+      slug: SLUG, nom: 'Mariam', pids: [PV], telephone: tel(i),
+      livraison: { telephone: tel(i), quartier: QUARTIER, repere: REPERE, zone: `${QUARTIER}, Ouagadougou`, pin: PIN, ...(fond !== undefined ? { audioB64: b64(webm(fond)) } : {}) },
+    });
+    if (r.status !== 200 || typeof r.json['token'] !== 'string') throw new Error(`setup: liste ${nom} ${r.status} ${r.text}`);
+    L[nom] = {
+      token: r.json['token'], editCle: String(r.json['editCle']),
+      hex: (await mf.getDurableObjectNamespace('WISHLIST')).idFromName(`liste:${r.json['token']}`).toString(),
+    };
+  }
+
+  beforeAll(async () => {
+    MEDIAS.exigerAJour();
+    /* ── day 0: four lists, two gifts, then she closes them all ── */
+    monter(WC, RC);
+    await ouvrirBoutique('nvec', 'NOTEC');
+    await creer('seule', 41, 0x81);
+    await creer('payee', 42, 0x82);
+    await creer('enCours', 43, 0x83);
+    await creer('muette', 44);
+    O['payee'] = await commande('payee', { listeRef: L.payee.token });
+    await payer(O['payee']);
+    O['enCours'] = await commande('encours', { listeRef: L.enCours.token });
+    await attendre(async () => (await get(`/listes/${L.payee.token}`)).text.includes('"offert":true'), 'the paid wish');
+    await mf.dispose();
+    lireListes();
+    for (const n of ['seule', 'payee', 'enCours'] as const) {
+      ref[n] = (vies[0]![n].magasin['liste-record'] as { livraison: { audioRef: string } }).livraison.audioRef;
+    }
+
+    monter(WC, RC);
+    for (const n of NOMS) {
+      const ferme = await post(`/listes/${L[n].token}/fermer`, { editCle: L[n].editCle });
+      if (ferme.status !== 200) throw new Error(`setup: fermer ${n} ${ferme.status} ${ferme.text}`);
+    }
+    vu['portes'] = await Promise.all(NOMS.flatMap((n) => [
+      get(`/listes/${L[n].token}`),
+      post(`/listes/${L[n].token}`, { editCle: L[n].editCle, pids: [PV] }),
+      post(`/listes/${L[n].token}/fermer`, { editCle: L[n].editCle }),
+      post(`/listes/${L[n].token}/cadeaux`, { editCle: L[n].editCle }),
+    ]));
+    await pause(500);
+    await mf.dispose();
+    lireListes();
+
+    /* ── two minutes on: media has no bucket; the second gift is paid now ── */
+    vieillir(WC, 2 * MINUTE);
+    monter(WC, RC, { seau: false });
+    await payer(O['enCours']!);
+    await attendre(() => ['payee', 'enCours'].every((k) => confirmes.has(O[k]!.orderId)), 'the confirmed wires');
+    await jusqua(async () => lignesListe().length, (n) => n >= 1);
+    await pause(1000);
+    await mf.dispose();
+    lireListes();
+
+    /* ── two hours on: media healthy; both gifts are delivered ── */
+    vieillir(WC, 2 * 60 * MINUTE);
+    monter(WC, RC);
+    await jusqua(async () => typeDe(ref.seule), (t) => t === null);
+    for (const k of ['payee', 'enCours']) await livrer(O[k]!);
+    await attendre(() => ['payee', 'enCours'].every((k) => livrees.has(O[k]!.orderId)), 'the delivered facts');
+    await pause(1000);
+    for (const n of ['seule', 'payee', 'enCours'] as const) vu[`seau3${n}`] = await octetsDe(ref[n]);
+    await mf.dispose();
+    lireListes();
+    for (const k of ['payee', 'enCours']) vu[`contact3${k}`] = lire(WC, O[k]!)[CONTACT];
+
+    /* ── day 31: each gift order lets her details go ── */
+    vieillir(WC, 31 * JOUR);
+    monter(WC, RC);
+    for (const k of ['payee', 'enCours']) await attendre(async () => (await telephone(O[k]!.orderId)) === null, `the erase of ${k}`);
+    await pause(1500);
+    await mf.dispose();
+
+    /* ── the next day: the lists ask again ── */
+    vieillir(WC, JOUR + 2 * MINUTE);
+    monter(WC, RC);
+    await jusqua(async () => [await typeDe(ref.payee), await typeDe(ref.enCours)], (t) => t.every((x) => x === null));
+    await pause(1500);
+    for (const n of ['payee', 'enCours'] as const) vu[`seau5${n}`] = await octetsDe(ref[n]);
+    await mf.dispose();
+    lireListes();
+  }, 900_000);
+
+  it('closed at once: every door of the four lists answers « not found », and no store holds a word of hers', () => {
+    const portes = vu['portes'] as Rep[];
+    expect(portes).toHaveLength(16);
+    for (const p of portes) expect([p.status, p.json]).toEqual([404, { ok: false, reason: 'not_found' }]);
+    for (const n of NOMS) {
+      const texte = JSON.stringify(vies[1]![n].magasin);
+      for (const sien of ['Mariam', QUARTIER, REPERE, '70304', '70 30 4', '12.3', 'audio/webm', SLUG]) expect(texte, `${n}: ${sien}`).not.toContain(sien);
+    }
+    expect(vies[1]!.muette, 'no recording: nothing is left, not even a wake').toMatchObject({ magasin: {}, alarme: null });
+  });
+
+  it('what a closed list still holds: her recording’s ref, and the name of each order that took it for the rider, paid or not', () => {
+    expect(vies[1]!.seule.magasin).toEqual({ [NOTE]: { attempts: 0, ref: ref.seule } });
+    expect(vies[1]!.payee.magasin).toEqual({ [NOTE]: { attempts: 0, ref: ref.payee }, [PRISE(O['payee']!)]: true });
+    expect(vies[1]!.enCours.magasin).toEqual({ [NOTE]: { attempts: 0, ref: ref.enCours }, [PRISE(O['enCours']!)]: true });
+    for (const n of ['seule', 'payee', 'enCours'] as const) expect(vies[1]![n].alarme, `${n} wakes`).not.toBeNull();
+  });
+
+  it('media down: the ref waits with its count, said once per try, and a list whose gift is on its way asks media for nothing', () => {
+    const attente = vies[2]!.seule.magasin[NOTE] as { attempts: number; ref: string };
+    expect(attente).toEqual({ attempts: expect.any(Number), ref: ref.seule });
+    expect(attente.attempts).toBeGreaterThanOrEqual(1);
+    expect(lignesListe()[0]).toEqual({
+      ts: expect.any(String), level: 'warn', correlation_id: expect.any(String), service: 'storefront-service',
+      msg: 'outbox_undelivered', outbox: NOTE, attempts: 1, status: 503,
+    });
+    expect(JSON.stringify(lignesListe()), 'never her list’s link nor her recording’s ref').not.toMatch(new RegExp(`media/|${NOMS.map((n) => L[n].token).join('|')}`));
+    for (const n of ['payee', 'enCours'] as const) {
+      expect(vies[2]![n].magasin[NOTE], n).toEqual({ attempts: 0, ref: ref[n] });
+      const dans = vies[2]![n].alarme! - vies[2]![n].lue;
+      expect(dans > JOUR - 10 * MINUTE && dans <= JOUR, `${n} asks again the next day`).toBe(true);
+    }
+  });
+
+  it('once media answers, the list nobody ordered from is empty and Boutik+’s bucket no longer holds her recording', () => {
+    expect(vu['seau3seule'], 'ASK THE BUCKET: gone').toBeNull();
+    expect(vies[3]!.seule).toMatchObject({ magasin: {}, alarme: null });
+  });
+
+  it('a gift on its way keeps her recording for the rider: paid before she closed, or ordered before and paid after', () => {
+    for (const [n, fond] of [['payee', 0x82], ['enCours', 0x83]] as const) {
+      expect(vu[`seau3${n}`], `ASK THE BUCKET: ${n}`).toEqual(webm(fond));
+      expect(vu[`contact3${n}`], n).toMatchObject({ quartier: QUARTIER, repere: REPERE, audioRef: ref[n] });
+    }
+  });
+
+  it('once those orders let her details go, 30 days after they end, the lists erase the recordings and are empty', () => {
+    for (const n of ['payee', 'enCours'] as const) {
+      expect(vu[`seau5${n}`], `ASK THE BUCKET: ${n}`).toBeNull();
+      expect(vies[4]![n], n).toMatchObject({ magasin: {}, alarme: null });
+    }
   });
 });

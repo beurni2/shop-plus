@@ -343,7 +343,8 @@ entrypoint = "AudioDepot"
 # and nothing else: who may call it is who binds it, so there is no key to set.
 # The order's row asking for her recording waits, and is tried again, until
 # media erases the recording or refuses it by name, unless another order of her
-# payment still holds it. ⚠ DEPLOY ORDER: media-service, carrying
+# payment still holds it. A closed gift list asks for its own recording through
+# the same link (LISTE-FERMEE-1). ⚠ DEPLOY ORDER: media-service, carrying
 # `AudioEffacement`, is deployed before the next `wrangler deploy` of this
 # Worker runs.
 [[services]]

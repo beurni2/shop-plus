@@ -865,7 +865,7 @@ type ContactStocke = BuyerContact | { readonly quartier: string };
  * The voice note's ref, written in the same write that erases her order's
  * copy, so the recording itself can be erased where it is kept; this row holds
  * that ref and nothing else of hers. A gift-list order writes none: its note
- * is the list's own, kept and erased with the list.
+ * is the list's own, kept and erased with the list (LISTE-FERMEE-1).
  */
 const NOTE_A_EFFACER_KEY = 'note-vocale-a-effacer';
 
@@ -5609,43 +5609,25 @@ export class OrderDO {
       if (part.orderId === origin?.orderId) continue;
       const ns = this.env.ORDER;
       if (ns === undefined) return attend({ reason: 'not_configured' });
-      const res = await ns
-        .get(ns.idFromName(part.orderId))
-        .fetch(new Request('https://do/entry/note-tenue', { method: 'POST', body: JSON.stringify({ ref: row.ref }) }))
-        .catch(() => undefined);
-      const tient = res?.status === 200 ? ((await res.json().catch(() => null)) as { tient?: unknown } | null)?.tient : undefined;
-      if (typeof tient !== 'boolean') return attend(panneDe(res));
+      const tient = await noteTenue(ns, part.orderId, row.ref);
+      if (typeof tient !== 'boolean') return attend(tient);
       if (tient) {
         await this.state.storage.put(NOTE_A_EFFACER_KEY, { status: 'au_dernier', attempts, ref: row.ref, tenuePar: part.orderId } satisfies NoteAEffacer);
         return 0;
       }
     }
 
-    const res = await media
-      .fetch(
-        new Request('https://media/audio/efface', {
-          method: 'POST',
-          // One bounded attempt; the alarm's backoff owns the retry.
-          signal: AbortSignal.timeout(FLUSHER_TIMEOUT_MS),
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ref: row.ref }),
-        }),
-      )
-      .catch(() => undefined);
-    if (res?.status === 200) {
+    const issue = await effacerNoteChezMedia(media, row.ref);
+    if (issue === 'efface') {
       await this.state.storage.put(NOTE_A_EFFACER_KEY, { status: 'efface', attempts, ref: row.ref, effaceLe: new Date().toISOString() } satisfies NoteAEffacer);
       return 0;
     }
-    if (res?.status === 400 || res?.status === 409) {
-      const corps = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-      const refus = corps?.[res.status === 400 ? 'error' : 'reason'];
-      if (typeof refus === 'string' && refus !== '') {
-        await this.state.storage.put(NOTE_A_EFFACER_KEY, { status: 'refusee', attempts, ref: row.ref, refus } satisfies NoteAEffacer);
-        await this.nonLivre(NOTE_A_EFFACER_KEY, attempts, { reason: 'refused' });
-        return 0;
-      }
+    if ('refus' in issue) {
+      await this.state.storage.put(NOTE_A_EFFACER_KEY, { status: 'refusee', attempts, ref: row.ref, refus: issue.refus } satisfies NoteAEffacer);
+      await this.nonLivre(NOTE_A_EFFACER_KEY, attempts, { reason: 'refused' });
+      return 0;
     }
-    return attend(panneDe(res));
+    return attend(issue);
   }
 
   /**
@@ -7237,6 +7219,45 @@ export function panneDe(res: Response | undefined): Panne {
   return res === undefined ? { reason: 'no_answer' } : { status: res.status };
 }
 
+/**
+ * NOTE-VOCALE-EFFACEE-1 — one order asked « do you still hold this recording? »:
+ * its yes or no, or why it did not answer. Asked by another article of the same
+ * payment, and by a closed gift list.
+ */
+export async function noteTenue(ns: DurableObjectNamespace, orderId: string, ref: string): Promise<boolean | Panne> {
+  const res = await ns
+    .get(ns.idFromName(orderId))
+    .fetch(new Request('https://do/entry/note-tenue', { method: 'POST', body: JSON.stringify({ ref }) }))
+    .catch(() => undefined);
+  const tient = res?.status === 200 ? ((await res.json().catch(() => null)) as { tient?: unknown } | null)?.tient : undefined;
+  return typeof tient === 'boolean' ? tient : panneDe(res);
+}
+
+/** Boutik+ media asked to erase one recording: done, refused in media's own word, or why it must be asked again. */
+export async function effacerNoteChezMedia(
+  media: { fetch(request: Request): Promise<Response> },
+  ref: string,
+): Promise<'efface' | { readonly refus: string } | Panne> {
+  const res = await media
+    .fetch(
+      new Request('https://media/audio/efface', {
+        method: 'POST',
+        // One bounded attempt; the alarm's backoff owns the retry.
+        signal: AbortSignal.timeout(FLUSHER_TIMEOUT_MS),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ref }),
+      }),
+    )
+    .catch(() => undefined);
+  if (res?.status === 200) return 'efface';
+  if (res?.status === 400 || res?.status === 409) {
+    const corps = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    const refus = corps?.[res.status === 400 ? 'error' : 'reason'];
+    if (typeof refus === 'string' && refus !== '') return { refus };
+  }
+  return panneDe(res);
+}
+
 /** A refused key, a wire never configured, a refused refund and a message outside its shape wait on a person: error. Every other miss retries: warn. */
 export function niveauPanne(p: Panne): 'warn' | 'error' {
   if ('status' in p) return p.status === 401 || p.status === 403 ? 'error' : 'warn';
@@ -7475,7 +7496,10 @@ export default {
         // gift price may carry her address; an ordinary price never does.
         const prixListe = quoteBody.liste === listeRef;
         // ONE read of her list: where it lives, its wishes, which are given, and her address.
-        const lu = await env.WISHLIST.get(env.WISHLIST.idFromName(`liste:${listeRef}`)).fetch(new Request('https://do/entry/livraison'));
+        // It names this order, so a closed list knows who took her recording (LISTE-FERMEE-1).
+        const lu = await env.WISHLIST.get(env.WISHLIST.idFromName(`liste:${listeRef}`)).fetch(
+          new Request(`https://do/entry/livraison?pour=${encodeURIComponent(orderIdForQuote(quoteId))}`),
+        );
         const livre =
           lu.status === 200
             ? ((await lu.json().catch(() => null)) as {

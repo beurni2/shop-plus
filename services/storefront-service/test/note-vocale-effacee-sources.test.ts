@@ -36,16 +36,18 @@ function lieux(motif: string): { lieux: Record<string, number>; lus: string[] } 
 }
 
 describe('the private link to Boutik+ media and the order’s « do you still hold it? » door', () => {
-  it('wrangler.toml declares one link to media’s erase entrypoint, and the code reads that binding in one place', () => {
+  it('wrangler.toml declares one link to media’s erase entrypoint; an order and a closed gift list read that binding, and one function asks it', () => {
     const services = (unstable_readConfig({ config: join(racine, 'wrangler.toml') }).services ?? []) as { binding: string; service: string; entrypoint?: string }[];
     const liens = services.filter((s) => s.entrypoint === 'AudioEffacement');
     expect(liens).toEqual([{ binding: 'MEDIA_EFFACEMENT', service: 'media-service', entrypoint: 'AudioEffacement' }]);
     const { lieux: ou, lus } = lieux(String.raw`\benv\.MEDIA_EFFACEMENT\b`);
     expect(lus, 'the Worker’s routes were read').toContain('worker/index.ts');
-    expect(ou).toEqual({ 'worker/order-do.ts': 1 });
+    expect(ou).toEqual({ 'worker/order-do.ts': 1, 'worker/wishlist-do.ts': 1 });
+    expect(lieux(String.raw`https://media/audio/efface`).lieux).toEqual({ 'worker/order-do.ts': 1 });
+    expect(lieux(String.raw`\beffacerNoteChezMedia\(media, `).lieux).toEqual({ 'worker/order-do.ts': 1, 'worker/wishlist-do.ts': 1 });
   });
 
-  it('the door is named only by the order: its door and its one caller, never a route of the public Worker', () => {
+  it('the door is named only by the order: its door and the one function that asks it, never a route of the public Worker', () => {
     const { lieux: ou, lus } = lieux(String.raw`/entry/note-tenue\b`);
     expect(lus).toContain('worker/index.ts');
     expect(ou).toEqual({ 'worker/order-do.ts': 2 });
