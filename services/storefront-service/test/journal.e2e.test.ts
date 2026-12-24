@@ -354,6 +354,13 @@ describe('the service writes ONE structured line per request', () => {
     }
   }, 60_000);
 
+  it('the two doors of a forgotten password keep their own name on the line, never « unmatched »', async () => {
+    for (const [path, status] of [['/reseller/recover', 400], ['/reseller/accounts/recovery-code', 401]] as const) {
+      const r = await appel(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      expect((await lignesDe(r.cid))[0], path).toMatchObject({ route: path, method: 'POST', status });
+    }
+  }, 60_000);
+
   it('an unknown path is « unmatched », and a method outside the known set is « OTHER »', async () => {
     const u = await appel('/zz/nowhere');
     expect(u.status).toBe(404);
@@ -559,6 +566,8 @@ const ENTETES = {
 /** Every request the sweep sent, by correlation id. */
 const balayage: string[] = [];
 let sessionAcheteuse = '';
+/** The code the founder's door answered for a forgotten password. */
+let codeOubli = '';
 
 describe('no line ever carries a person’s data, a code, a token, a secret, a body, a query, an address or an amount', () => {
   beforeAll(async () => {
@@ -604,6 +613,9 @@ describe('no line ever carries a person’s data, a code, a token, a secret, a b
     await envoyerJson('/buyer/login', { phone: '+226 76 54 32 19', password: 'qx-mot-de-passe-77' });
     await envoyerJson('/reseller/signup', { name: 'Qxrevendeuse', email: 'qxrev@example.bf', phone: '+226 75 31 13 57', password: 'qx-rev-passe-77' });
     await envoyerJson('/reseller/login', { email: 'qxrev@example.bf', password: 'qx-mauvais-passe' });
+    // The way back after a forgotten password: the founder's code for her account, then her e-mail, the code and a new password.
+    codeOubli = String((await envoyerJson('/reseller/accounts/recovery-code?x=QXOUBLIQ', { accountId: S.accountId }, { Authorization: `Bearer ${OPS_SECRET}` })).json['code'] ?? '');
+    await envoyerJson('/reseller/recover?x=QXOUBLIQ', { email: 'qxrev@example.bf', code: 'SPM-QXCO-DEFA-UXAA-AAAA', newPassword: 'qx-nouveau-passe-77' });
     await envoyerJson('/checkout/quote', {
       slug: 'qxslug-4821', pid: 'QXPIDQUOTE', paymentMode: 'FULL_PREPAY', zoneTo: 'Qxzone Tampouy',
       attributionResellerId: S.accountId, requestKey: 'rk-qx-sentinelle-0001',
@@ -666,6 +678,7 @@ describe('no line ever carries a person’s data, a code, a token, a secret, a b
       S.accountId, B.id, B.slug, B.shortCode, S.session, 'Qxdjeneba', 'Traor', '@example.bf',
       // accounts typed at the doors
       'Qxprenom', 'Qxnomdefamille', 'qxmail', '76543219', '76 54 32 19', 'qx-mot-de-passe', 'Qxrevendeuse', 'qxrev', '75311357', 'qx-rev-passe', 'qx-mauvais-passe',
+      'QXOUBLI', 'SPM-', 'QXCO-DEFA', 'qx-nouveau-passe',
       // paths, queries, headers, bodies
       'qxslug', 'QXQUERY', 'QXPAGE', 'QXAGENT', '203.0.113.77', '198.51.100.23', 'qxreferer', 'QXBOUTIQUE', 'QXNOMBOUTIQUE', 'QXSF', 'QXPID',
       '6543217', '1234567', 'QXLISTE', 'QXMEDIA', 'QXSFUP', 'QXOCTETS', '22671935284', 'QXLEG', 'QXORD', 'QXDISP', 'QXISSUE', 'QXVENTE',
@@ -680,6 +693,7 @@ describe('no line ever carries a person’s data, a code, a token, a secret, a b
       BASE, COMMISSION, MARKUP, BASE + MARKUP, amountPaid, 73_951, 64_829, 58_317,
     ];
     if (sessionAcheteuse !== '') sentinelles.push(sessionAcheteuse);
+    expect(codeOubli, 'the founder\'s door gave a code, so its absence below means something').toMatch(/^SPM-/);
     const fautes: string[] = [];
     for (const message of recus) {
       for (const s of sentinelles) if (s !== '' && porteSentinelle(message, s)) fautes.push(`${String(s)} ⟵ ${message}`);

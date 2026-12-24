@@ -478,6 +478,7 @@ const ROUTES: readonly string[] = [
   '/fulfillment/transit',
   '/reseller/signup',
   '/reseller/login',
+  '/reseller/recover',
   '/reseller/session',
   '/reseller/admission',
   '/reseller/profile',
@@ -485,6 +486,7 @@ const ROUTES: readonly string[] = [
   '/reseller/accounts',
   '/reseller/accounts/access-code',
   '/reseller/accounts/access-code/reveal',
+  '/reseller/accounts/recovery-code',
   '/reseller/accounts/pause',
   '/reseller/accounts/resume',
   '/reseller/suivi',
@@ -632,7 +634,7 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       return withReadCors(refusLimite());
     }
 
-    // ═══ LIMITE-REVENDEUSE-1 — THE RESELLER'S TWO ANONYMOUS DOORS, EACH ITS OWN BUDGET ═══
+    // ═══ LIMITE-REVENDEUSE-1 — THE RESELLER'S ANONYMOUS DOORS, TWO BUDGETS ═══
     // Signup and login answer a stranger by design. They share neither the
     // buyer's budget nor each other's: a signup creates an account and spends
     // one of 10 000 ids, a login is one derivation and one guess — different
@@ -642,11 +644,12 @@ async function repondre(request: Request, env: Env): Promise<Response> {
     // doors' own shape (`{ ok, reason }`), which the app already reads as
     // « attendez ». The PBKDF2 probe on /health spends the LOGIN budget: it
     // costs exactly what a login costs (one derivation) and must not be a
-    // free way to burn it. An IPv6 caller is one /48 at these three doors.
+    // free way to burn it. So does the way back after a forgotten password
+    // (MOT-DE-PASSE-OUBLIE-1). An IPv6 caller is one /48 at these doors.
     if (request.method === 'POST' && pathname === '/reseller/signup' && !(await admis(env.LIMITE_INSCRIPTIONS, request, GROUPES_COMPTE_REVENDEUSE))) {
       return withResellerCors(refusLimiteCompte());
     }
-    if (request.method === 'POST' && pathname === '/reseller/login' && !(await admis(env.LIMITE_CONNEXIONS, request, GROUPES_COMPTE_REVENDEUSE))) {
+    if (request.method === 'POST' && (pathname === '/reseller/login' || pathname === '/reseller/recover') && !(await admis(env.LIMITE_CONNEXIONS, request, GROUPES_COMPTE_REVENDEUSE))) {
       return withResellerCors(refusLimiteCompte());
     }
     if (request.method === 'GET' && pathname === '/health' && url.searchParams.get('pbkdf2') === '1' && !(await admis(env.LIMITE_CONNEXIONS, request, GROUPES_COMPTE_REVENDEUSE))) {
@@ -1817,6 +1820,7 @@ async function repondre(request: Request, env: Env): Promise<Response> {
     if (
       pathname === '/reseller/signup' ||
       pathname === '/reseller/login' ||
+      pathname === '/reseller/recover' ||
       pathname === '/reseller/session' ||
       pathname === '/reseller/admission' ||
       pathname === '/reseller/profile' ||
@@ -1851,8 +1855,8 @@ async function repondre(request: Request, env: Env): Promise<Response> {
         out.headers.set('Cache-Control', 'private, no-store');
         return withResellerCors(out);
       }
-      // signup/login carry credentials in the body VERBATIM — the DO's own
-      // allowlist refuses a smuggled field rather than this layer stripping it.
+      // signup/login/recover carry credentials in the body VERBATIM — the DO's
+      // own allowlist refuses a smuggled field rather than this layer stripping it.
       // COMPTES-PORTE-1 — the login counts failures per email AND caller; the
       // caller is set here, on a request built here (an IPv6 caller's /48).
       const appelant: Record<string, string> = pathname === '/reseller/login' ? { [ENTETE_APPELANT]: cleAppelant(request, GROUPES_COMPTE_REVENDEUSE) } : {};
@@ -1873,6 +1877,7 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       pathname === '/reseller/accounts' ||
       pathname === '/reseller/accounts/access-code' ||
       pathname === '/reseller/accounts/access-code/reveal' ||
+      pathname === '/reseller/accounts/recovery-code' ||
       pathname === '/reseller/accounts/pause' ||
       pathname === '/reseller/accounts/resume'
     ) {

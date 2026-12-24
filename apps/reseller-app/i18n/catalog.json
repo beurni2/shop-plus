@@ -5770,5 +5770,53 @@
   "fr": "Votre téléphone n’a pas pu noter la réponse. Vos envois attendent toujours sur ce téléphone.",
   "register": "neutral",
   "screenClass": "status"
+ },
+ {
+  "key": "compte.recup_lien",
+  "fr": "Mot de passe oublié ?",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "compte.recup_titre",
+  "fr": "Retrouvons votre compte",
+  "register": "selling",
+  "screenClass": "label"
+ },
+ {
+  "key": "compte.recup_sous",
+  "fr": "Demandez un code à l'équipe Shop+. Elle vous appelle sur le numéro de votre compte pour vous le donner.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
+  "key": "compte.recup_code",
+  "fr": "Code de récupération",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "compte.recup_garde",
+  "fr": "Votre boutique et vos ventes restent là. Sur vos autres téléphones, il faudra vous reconnecter.",
+  "register": "neutral",
+  "screenClass": "general"
+ },
+ {
+  "key": "compte.recup_valider",
+  "fr": "Valider et entrer",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "compte.recup_retour",
+  "fr": "Revenir à la connexion",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "compte.recup_refuse",
+  "fr": "Ce code ne marche pas. Vérifiez l'email et le code, ou demandez-en un nouveau.",
+  "register": "neutral",
+  "screenClass": "status"
  }
 ]

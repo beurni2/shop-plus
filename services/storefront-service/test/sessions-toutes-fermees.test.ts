@@ -196,7 +196,7 @@ async function revendeuse(n: number) {
     sessions.push(r.json['session'] as string);
   }
   expect(mem.lignes('session:')).toBe(n);
-  return { ...mem, livre, sessions };
+  return { ...mem, livre, accountId, sessions };
 }
 
 async function ouvertesRevendeuse(livre: Livre, sessions: readonly string[]): Promise<number> {
@@ -206,6 +206,30 @@ async function ouvertesRevendeuse(livre: Livre, sessions: readonly string[]): Pr
 }
 
 describe('Shop+ reseller accounts — every other session ends, however many there are', () => {
+  it('a forgotten password on an account signed in on 65 phones: the new session opens and every earlier one is gone from the book', async () => {
+    const { livre, accountId, sessions, lignes } = await revendeuse(65);
+    const code = (await appel(livre, '/recovery-code', { accountId })).json['code'] as string;
+    const rec = await appel(livre, '/recover', { email: EMAIL, code, newPassword: NOUVEAU });
+    expect(rec.status, 'the recovery').toBe(200);
+    expect(await ouvertesRevendeuse(livre, sessions), 'earlier sessions still open').toBe(0);
+    expect(await ouvertesRevendeuse(livre, [rec.json['session'] as string])).toBe(1);
+    expect(lignes('session:'), 'session rows in the book').toBe(1);
+    expect(lignes('sessions-of:'), 'index entries in the book').toBe(1);
+  }, LENT);
+
+  it('a recovery that stops while ending the sessions leaves the code good and her password as it was: the same code, tried again, opens', async () => {
+    const { livre, accountId, sessions, casserFinDeSession } = await revendeuse(2);
+    const code = (await appel(livre, '/recovery-code', { accountId })).json['code'] as string;
+    const essai = { email: EMAIL, code, newPassword: NOUVEAU };
+    casserFinDeSession();
+    expect((await appel(livre, '/recover', essai)).status, 'the stopped recovery').toBe(500);
+    expect((await appel(livre, '/login', { email: EMAIL, password: NOUVEAU })).status, 'the password she asked for').toBe(401);
+    const encore = await appel(livre, '/recover', essai);
+    expect(encore.status, 'the same code, again').toBe(200);
+    expect(await ouvertesRevendeuse(livre, sessions), 'earlier sessions still open').toBe(0);
+    expect((await appel(livre, '/login', { email: EMAIL, password: NOUVEAU })).status).toBe(200);
+  }, LENT);
+
   it('a password change on an account signed in on 66 phones: the phone in her hand stays in, the lost ones are out', async () => {
     const { livre, sessions, lignes } = await revendeuse(66);
     const [enMain, ...autres] = sessions;
