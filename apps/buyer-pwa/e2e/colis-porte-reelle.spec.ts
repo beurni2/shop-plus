@@ -24,6 +24,8 @@ const BAZIN = { pv: 'pv-pont-bazin', nom: 'Bazin brodé indigo', prix: 12_000, f
 const SANDALES = { pv: 'pv-pont-sandales', nom: 'Sandales en cuir tressé', prix: 8_000, fournisseur: 'atelier-1' } as const;
 const PAS_ABOUTI = 'Le paiement n’a pas abouti.';
 const PORTE_COLIS = /^\/checkout\/group\/[^/]+\/porte$/;
+/** Any word that still asks for money, or tells her there is none to give. */
+const PARLE_DE_PAYER = /Ensuite seulement|payez|à payer/i;
 
 let pont: Pont;
 test.beforeAll(async () => {
@@ -37,8 +39,8 @@ const texte = async (page: Page): Promise<string> => (await page.locator('main.c
 const portesColis = () => pont.appels.filter((a) => a.method === 'POST' && PORTE_COLIS.test(a.path));
 const portesSeules = (orderId: string) => pont.appels.filter((a) => a.method === 'POST' && a.path === `/checkout/order/${orderId}/door-charge`);
 
-/** Her shop → both articles in her panier → paid (mode B) → the package on its way, both articles at her door. */
-async function jusquAuColis(page: Page, retenir?: (method: string, path: string) => boolean): Promise<{ groupId: string; articles: string[]; du: Record<string, number> }> {
+/** Her shop → both articles in her panier → paid (mode B, or all of it: A) → the package on its way, both articles at her door. */
+async function jusquAuColis(page: Page, retenir?: (method: string, path: string) => boolean, mode: 'A' | 'B' = 'B'): Promise<{ groupId: string; articles: string[]; du: Record<string, number>; regle: Record<string, number> }> {
   const avant = pont.paiements().length;
   await commeInvitee(page);
   await pont.brancher(page, retenir);
@@ -68,20 +70,21 @@ async function jusquAuColis(page: Page, retenir?: (method: string, path: string)
   await page.locator('[data-screen="C4"]').waitFor({ timeout: 15_000 });
   await page.locator('[data-action="continuer-c4"]').click();
   await page.locator('[data-screen="C5"]').waitFor();
-  await page.locator('[data-action="choix-paiement"][data-mode="B"]').click();
+  await page.locator(`[data-action="choix-paiement"][data-mode="${mode}"]`).click();
   await page.locator('[data-action="payer"]').click();
   await expect.poll(() => pont.paiements().length, { timeout: 15_000 }).toBe(avant + 1);
   const groupId = pont.paiements().at(-1)!;
   const paye = pont.appels.find((a) => a.path === '/checkout/group' && a.json['groupId'] === groupId)!;
-  const lignes = paye.json['articles'] as { orderId: string; amountDueAtDelivery: number }[];
+  const lignes = paye.json['articles'] as { orderId: string; amountDueAtDelivery: number; amountPaidAtCheckout: number }[];
   const articles = lignes.map((a) => a.orderId);
   const du = Object.fromEntries(lignes.map((a) => [a.orderId, a.amountDueAtDelivery]));
+  const regle = Object.fromEntries(lignes.map((a) => [a.orderId, a.amountPaidAtCheckout]));
   expect(articles, 'one payment for the two articles').toHaveLength(2);
   expect((paye.json['colis'] as { orderIds: string[] }[]).map((c) => c.orderIds.length), 'one package of two').toEqual([2]);
   expect(await pont.confirmerCle(groupId, 'checkout', Number(paye.json['amountPaidAtCheckout']))).toBe(200);
   await expect(page.locator('[data-role="panier-suivi"]')).toBeVisible({ timeout: 25_000 });
   for (const id of articles) await pont.jusquALaPorteDe(id);
-  return { groupId, articles, du };
+  return { groupId, articles, du, regle };
 }
 
 /** From her panier, the article's tracking → « Je suis à la porte » → C8. */
@@ -191,8 +194,39 @@ test('package: paid at her door, then back on the check page from her code — e
   await expect(page.locator('[data-role="colis-article"][data-etat="paye"]')).toHaveCount(2);
   const apres = await texte(page);
   expect(apres).toContain('Ouvrez. Vérifiez. Tout est déjà payé.');
-  expect(apres).not.toMatch(/Ensuite seulement|À payer|Reste à payer/i);
+  expect(apres).not.toMatch(PARLE_DE_PAYER);
   await page.locator('[data-action="porte-bon"]').click();
   await expect(page.locator('[data-role="code-revele"]')).toBeVisible({ timeout: 20_000 });
   expect(portesColis(), 'no second payment').toHaveLength(avantPortes + 1);
+});
+
+test('package paid in full at checkout: nothing at her door speaks of paying — an article she gives back says its price comes back, then both, and her tracking says how much', async ({ page }) => {
+  test.setTimeout(150_000);
+  const avantPortes = portesColis().length;
+  const { articles, regle } = await jusquAuColis(page, undefined, 'A');
+  await aLaPorteDe(page, articles[0]!);
+  const colis = page.locator('[data-role="colis-porte"]');
+  await expect(colis.locator('[data-etat="paye"]')).toHaveCount(2);
+  expect(await texte(page)).not.toMatch(PARLE_DE_PAYER);
+  await expect(colis).toContainText('Vous rendez un article ? Dites-le au livreur. Son prix vous revient.');
+
+  // The rider records what she gives back, one article then the other.
+  await pont.rendre(articles[0]!);
+  await expect(colis.locator('[data-etat="rendu"]')).toHaveCount(1, { timeout: 15_000 });
+  expect(await texte(page)).not.toMatch(PARLE_DE_PAYER);
+  await pont.rendre(articles[1]!);
+  await expect(colis.locator('[data-role="colis-aucun"]')).toHaveText('Ce que vous avez payé pour les articles vous revient.', { timeout: 15_000 });
+  expect(await texte(page)).not.toMatch(PARLE_DE_PAYER);
+  await expect(page.locator('[data-action="porte-bon"]'), 'nothing left to accept').toBeDisabled();
+
+  // To the franc: refused for the seller's fault, all she paid for that article comes back, said on its own tracking.
+  await page.locator('[data-action="retour-c7"]').click();
+  await page.locator('[data-screen="C7"]').waitFor();
+  await expect(async () => {
+    if ((await page.locator('[data-action="verifier-suivi"]').count()) > 0) await page.locator('[data-action="verifier-suivi"]').click();
+    await expect(page.locator('[data-role="remboursement"]')).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
+  expect(regle[articles[0]!], 'its price, and its share of the delivery').toBeGreaterThan(SANDALES.prix + 1_500);
+  expect((await page.locator('[data-role="remboursement"]').innerText()).replace(/\s/g, '')).toMatch(new RegExp(`^${regle[articles[0]!]}FCFA`));
+  expect(portesColis(), 'no payment was asked at her door').toHaveLength(avantPortes);
 });

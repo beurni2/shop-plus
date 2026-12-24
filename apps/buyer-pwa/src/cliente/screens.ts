@@ -3425,8 +3425,9 @@ export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State)
  * COLIS-FOURNISSEUR-1 — « Dans ce colis »: each article, and what the RIDER
  * recorded for it — she tells him what she gives back, and his record is the
  * only one (verifier M3/M4: a second choice on her phone could only disagree
- * with his). She pays once, for what she keeps (decision d). No franc is added
- * here: the one amount is the service's, said on the operator screen.
+ * with his). She pays once, for what she keeps (decision d); once it is paid,
+ * what she gives back comes back to her instead. No franc is added here: the
+ * one amount is the service's, said on the operator screen.
  */
 function renderColisPorte(c: {
   readonly articles: readonly { readonly orderId: string; readonly nom: string }[];
@@ -3439,7 +3440,7 @@ function renderColisPorte(c: {
   return [
     '<div class="cl-panier-colis" data-role="colis-porte">',
     `<div class="cl-door-sub">${t('cl.c8.colis_titre')}</div>`,
-    `<div class="cl-panier-suivi-note">${t('cl.c8.colis_sous')}</div>`,
+    `<div class="cl-panier-suivi-note">${paye ? t('cl.c8.colis_sous_paye') : t('cl.c8.colis_sous')}</div>`,
     c.articles
       .map((a) => {
         const rendu = c.rendus.includes(a.orderId);
@@ -3453,7 +3454,7 @@ function renderColisPorte(c: {
       })
       .join(''),
     tousRendus
-      ? `<div class="cl-panier-suivi-note" data-role="colis-aucun">${aucunIndisponible ? t('cl.c8.colis_aucun') : t('cl.c8.colis_rien_a_payer')}</div>`
+      ? `<div class="cl-panier-suivi-note" data-role="colis-aucun">${paye ? t('cl.c8.colis_aucun_paye') : aucunIndisponible ? t('cl.c8.colis_aucun') : t('cl.c8.colis_rien_a_payer')}</div>`
       : '',
     '</div>',
   ].join('');

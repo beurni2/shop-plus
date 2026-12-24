@@ -3972,6 +3972,12 @@
   "screenClass": "status"
  },
  {
+  "key": "cl.c8.colis_sous_paye",
+  "fr": "Vous rendez un article ? Dites-le au livreur. Son prix vous revient.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
   "key": "cl.c8.colis_a_payer",
   "fr": "À payer",
   "register": "money",
@@ -3992,6 +3998,12 @@
  {
   "key": "cl.c8.colis_aucun",
   "fr": "Vous avez tout rendu. Il n’y a rien à payer.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "cl.c8.colis_aucun_paye",
+  "fr": "Ce que vous avez payé pour les articles vous revient.",
   "register": "money",
   "screenClass": "status"
  },
