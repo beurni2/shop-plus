@@ -15,10 +15,12 @@ name: sandbox-payment
 # or correlation is wrong, the vault refuses and this run fails red.
 #
 # HOW THE FOUNDER USES IT (phone-friendly):
-#   1. Buy on the PWA. The buyer's page shows six characters under « Numéro de
-#      commande »; in the Boutik+ console, « Commandes » → « Rechercher une
+#   1. Buy on the PWA. The buyer's page shows six characters: under « Numéro de
+#      commande », or beside each article (« Réf. ») when several were paid
+#      together. In the Boutik+ console, « Commandes » → « Rechercher une
 #      commande » finds the order by them and shows its whole number (ord-…).
-#   2. Actions → sandbox-payment → Run workflow → paste that whole number.
+#   2. Actions → sandbox-payment → Run workflow → paste that whole number (one
+#      article's is enough for articles paid together).
 #   3. Green run = confirmed. The buyer's screen flips paid; the paid order
 #      reaches the Boutik+ board and the Séra funding fact by outbox
 #      (at-least-once, ~a minute).
