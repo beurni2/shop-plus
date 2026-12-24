@@ -111,6 +111,8 @@ export interface Pont {
   paiement(comportement: Record<string, unknown>): Promise<void>;
   /** The shop's reseller reads her sales through the Worker's own door, under her own session: the order ids it lists. */
   ventes(): Promise<string[]>;
+  /** The list of orders the founder's console reads and searches, through the Worker's own door, under his key. */
+  bureau(): Promise<{ orderId: string; state: string; article: string }[]>;
   /** The shop's reseller changes her marge on this article, through the Worker's own door, as her app does: the same publish, under a command of its own. */
   changerLaMarge(pv: string, marge: number): Promise<void>;
   /** The founder presses (or lifts) his stop button for new orders, through the Worker's own door. */
@@ -336,6 +338,12 @@ export async function ouvrirPont(articles: readonly Article[]): Promise<Pont> {
       const corps = sur(await res.text());
       if (res.status !== 200 || !Array.isArray(corps['ventes'])) throw new Error(`pont: sales read ${res.status}`);
       return (corps['ventes'] as { orderId?: unknown }[]).map((v) => String(v.orderId));
+    },
+    async bureau() {
+      const res = await mf.dispatchFetch('http://c/checkout/dispatch', { headers: { Authorization: `Bearer ${OPS}` } });
+      const corps = sur(await res.text());
+      if (res.status !== 200 || !Array.isArray(corps['orders']) || corps['next'] !== undefined) throw new Error(`pont: console list ${res.status}`);
+      return (corps['orders'] as Record<string, unknown>[]).map((o) => ({ orderId: String(o['orderId']), state: String(o['state']), article: String(o['productVersionId']) }));
     },
     changerLaMarge: publier,
     async arreterLesCommandes(stopped) {

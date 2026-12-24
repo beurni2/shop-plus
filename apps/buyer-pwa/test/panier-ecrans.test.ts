@@ -87,6 +87,53 @@ describe('PAYER-TOUT-1 — the panier on the checkout', () => {
     expect(html).not.toContain('suivre-article');
   });
 
+  /**
+   * REFERENCE-PANIER-1 — `commande` is the PAYMENT's id for a panier, and no
+   * order carries its six characters: each article says its own order's.
+   */
+  const COLLES = { articles: [{ orderId: 'ord-quote-41fd-a7f877', nom: 'Robe <bogolan>' }, { orderId: 'ord-quote-9b2c-0c44d1', nom: 'Sac en cuir' }] };
+  const PAIEMENT = 'grp-0f3b-9e51e2';
+
+  it('REFERENCE-PANIER-1 — waiting or failed, each article is named with its own order\'s number, never the payment\'s', () => {
+    for (const confirmState of ['attente', 'echec'] as const) {
+      const html = renderC6(PROD, { confirmState, paid: undefined, commande: PAIEMENT, panier: COLLES });
+      expect([...html.matchAll(/<span class="cl-conf-ref-id">([^<]*)<\/span>/g)].map((m) => m[1]), confirmState).toEqual(['A7F877', '0C44D1']);
+      expect(texte(html), confirmState).toContain('Robe &lt;bogolan&gt; · Réf. A7F877');
+      expect(texte(html), confirmState).toContain('Sac en cuir · Réf. 0C44D1');
+      expect(html, `${confirmState}: the payment's number`).not.toContain('9E51E2');
+      expect(texte(html), confirmState).not.toContain('Numéro de commande');
+    }
+  });
+
+  it('REFERENCE-PANIER-1 — confirmed, each line of the list says its own number, once, and so does « Mes articles »', () => {
+    const confirmee = renderC6(PROD, { confirmState: 'confirmed', paid: { paidNow: 39_000, dueAtDelivery: 0 }, commande: PAIEMENT, panier: COLLES });
+    // The package of the two (COLIS-FOURNISSEUR-1) lists them the same way.
+    const enColis = renderC6(PROD, {
+      confirmState: 'confirmed',
+      paid: { paidNow: 39_000, dueAtDelivery: 0 },
+      commande: PAIEMENT,
+      panier: { ...COLLES, colis: [{ orderIds: COLLES.articles.map((a) => a.orderId) }] },
+    });
+    for (const [ou, html] of [['C6', confirmee], ['C6, one package', enColis], ['Mes articles', renderMesArticles(COLLES.articles)]] as const) {
+      const lignes = html.split('data-role="panier-commande"').slice(1);
+      expect(lignes, ou).toHaveLength(2);
+      expect(texte(lignes[0]!), ou).toMatch(/Robe &lt;bogolan&gt; Réf\. A7F877 Suivre/);
+      expect(texte(lignes[1]!), ou).toMatch(/Sac en cuir Réf\. 0C44D1 Suivre/);
+      expect(html.match(/A7F877|0C44D1/g), `${ou}: said once each`).toHaveLength(2);
+      expect(html, `${ou}: the payment's number`).not.toContain('9E51E2');
+    }
+  });
+
+  it('REFERENCE-PANIER-1 — an order still on this phone names nothing, and one article paid alone keeps « Numéro de commande »', () => {
+    for (const confirmState of ['pending', 'offline'] as const) {
+      expect(renderC6(PROD, { confirmState, paid: undefined, commande: PAIEMENT, panier: COLLES }), confirmState).not.toContain('cl-conf-ref');
+    }
+    expect(renderC6(PROD, { confirmState: 'attente', paid: undefined, commande: undefined, panier: COLLES })).not.toContain('cl-conf-ref');
+    for (const confirmState of ['attente', 'confirmed', 'echec'] as const) {
+      expect(texte(renderC6(PROD, { confirmState, paid: undefined, commande: 'ord-quote-41fd-a7f877' })), confirmState).toMatch(/Numéro de commande(&nbsp;| ): A7F877/);
+    }
+  });
+
   it('a refusal about an ARTICLE names it and sends her back to the panier; any other keeps its own sentence', () => {
     const nomme = renderRefus('out_of_stock', 'Sac en cuir');
     expect(texte(nomme)).toContain('Sac en cuir n’est plus disponible.');

@@ -179,3 +179,42 @@ test('her basket\u2019s RETRY left and the page reloaded: « Vérifier ma comman
   }
   await pont.paiement({});
 });
+
+/**
+ * REFERENCE-PANIER-1 — what she reads out finds her order where whoever helps
+ * her looks: the console's own list, searched the console's way (an order's
+ * last six letters or digits, in capitals). From the wait to « Mes articles »,
+ * each article's number finds exactly that article's order. The payment's own
+ * number, which her page used to say, finds nothing.
+ */
+test('REFERENCE-PANIER-1 · the number her page says for each article finds exactly that order in the console’s list, while she waits and once confirmed', async ({ page }) => {
+  test.setTimeout(240_000);
+  const debut = paiementsDemandes().length;
+  await commeInvitee(page);
+  await pont.brancher(page);
+  await jusquAuChoix(page);
+  await page.locator('[data-action="payer"]').click();
+  await expect(page.locator('[data-etat="attente-operateur"]')).toBeVisible({ timeout: 30_000 });
+  const paye = paiementsDemandes()[debut]!;
+  const groupId = String(paye.json['groupId']);
+
+  const six = (id: string): string => id.replace(/[^A-Za-z0-9]/g, '').slice(-6).toUpperCase();
+  const trouver = async (dit: string): Promise<{ state: string; article: string }[]> =>
+    (await pont.bureau()).filter((c) => six(c.orderId) === dit).map(({ state, article }) => ({ state, article }));
+
+  const dites = new Map<string, string>();
+  for (const a of [BOGOLAN, PAGNE]) {
+    const dite = await page.locator('.cl-conf-ref > div').filter({ hasText: a.nom }).locator('.cl-conf-ref-id').innerText();
+    expect(await trouver(dite), `${a.nom} · ${dite}, while she waits`).toEqual([{ state: 'payment_pending', article: a.pv }]);
+    dites.set(a.nom, dite);
+  }
+  expect(await trouver(six(groupId)), 'CONTROL — the payment’s own number finds no order').toEqual([]);
+
+  expect(await pont.confirmerCle(groupId, 'checkout', Number(paye.json['amountPaidAtCheckout']))).toBe(200);
+  await expect(page.locator('[data-role="panier-suivi"]')).toBeVisible({ timeout: 25_000 });
+  for (const a of [BOGOLAN, PAGNE]) {
+    const ligne = page.locator('[data-role="panier-commande"]').filter({ hasText: a.nom });
+    await expect(ligne.locator('.cl-cmd'), `${a.nom}: the same number once confirmed`).toHaveText(`Réf. ${dites.get(a.nom)!}`);
+    expect(await trouver(dites.get(a.nom)!), `${a.nom}, once confirmed`).toEqual([{ state: 'confirmed', article: a.pv }]);
+  }
+});
