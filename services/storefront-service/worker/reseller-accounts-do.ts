@@ -308,15 +308,16 @@ function lignesSession(accountId: string, hash: string): Record<string, unknown>
   };
 }
 
-/** The recovery code as she heard it over the phone (the buyer book's own
- *  reading, copied): any case, any spaces or dashes, with or without « SPM »,
- *  read back to the one written form, or `''` when it cannot be one. */
-function lireCode(v: unknown): string {
+/** A code he gave her — admission (SPA) or forgotten password (SPM) — as she
+ *  heard it over the phone (the buyer book's own reading, copied): any case,
+ *  any spaces or dashes, with or without its prefix, read back to the one
+ *  written form, or `''` when it cannot be one. */
+function lireCode(prefixe: 'SPA' | 'SPM', v: unknown): string {
   if (typeof v !== 'string') return '';
   const net = v.toUpperCase().replace(/[^A-Z2-7]/g, '');
-  const corps = net.length === 19 && net.startsWith('SPM') ? net.slice(3) : net;
+  const corps = net.length === 19 && net.startsWith(prefixe) ? net.slice(3) : net;
   if (corps.length !== 16) return '';
-  return `SPM-${corps.slice(0, 4)}-${corps.slice(4, 8)}-${corps.slice(8, 12)}-${corps.slice(12)}`;
+  return `${prefixe}-${corps.slice(0, 4)}-${corps.slice(4, 8)}-${corps.slice(8, 12)}-${corps.slice(12)}`;
 }
 
 /** The day's sign-up count, keyed by its UTC date. */
@@ -789,7 +790,7 @@ export class ResellerAccountsDO {
       // budget stands in front of this door.
       const refuse = () => Response.json({ ok: false, reason: 'bad_code' }, { status: 401 });
       const email = champ(body['email'])?.toLowerCase() ?? null;
-      const code = lireCode(body['code']);
+      const code = lireCode('SPM', body['code']);
       if (email === null || code === '') return refuse();
       // Every hash and derivation comes first, for an unknown e-mail too, so
       // from the record's read to the code being spent only storage awaits
@@ -861,7 +862,7 @@ export class ResellerAccountsDO {
         // founder's cut-off outranks every credential she holds.
         return Response.json({ ok: false, reason: 'access_paused' }, { status: 403 });
       }
-      const code = typeof body?.code === 'string' ? body.code.trim() : '';
+      const code = lireCode('SPA', body?.code);
       const presente = code === '' ? null : await sha256Hex(code);
       // ONE CODE, ONE ADMISSION, even if the runtime pauses inside the digest:
       // the account is READ AGAIN after it, so from this read to the seating

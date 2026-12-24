@@ -200,6 +200,31 @@ describe('RESELLER-ACCOUNTS — signup mints the account server-side, closed', (
     expect(admise['accessCodePending']).toBe(false);
   });
 
+  it('CODE-LU-1 — the code opens however she typed it: small letters, spaces or nothing for the dashes, with or without « SPA » — once, and one letter less or more is the one refusal', async () => {
+    const formes: ((c: string) => string)[] = [
+      (c) => c.toLowerCase(),
+      (c) => c.slice(4),
+      (c) => `spa ${c.slice(4).replace(/-/g, ' ').toLowerCase()}`,
+      (c) => ` ${c.slice(4).replace(/-/g, '')} `,
+    ];
+    for (const forme of formes) {
+      const s = await inscrire();
+      const code = (await minterCode(s.json.accountId!)).json.code!;
+      for (const faux of [code.slice(0, -1), `${code}A`, '', `SPM${code.slice(3)}`]) {
+        const r = await admission(s.json.session!, faux);
+        expect(r.status, faux).toBe(401);
+        expect(r.json['reason'], faux).toBe('code_refused');
+      }
+      const ok = await admission(s.json.session!, forme(code));
+      expect(ok.status, `${forme(code)} — ${ok.text}`).toBe(200);
+      expect(ok.json['state']).toBe('active');
+      expect((await ventes(s.json.session!)).status, 'and her shop is open').toBe(200);
+      // Read the same way, it is the same code: it died with its one use.
+      const autre = await inscrire();
+      expect((await admission(autre.json.session!, forme(code))).status, 'never a second account').toBe(401);
+    }
+  });
+
   it('an admission code can be minted ONLY for a pending account — an active one has no use for it, a missing one is a 404', async () => {
     const s = await inscrire();
     const m1 = await minterCode(s.json.accountId!);
