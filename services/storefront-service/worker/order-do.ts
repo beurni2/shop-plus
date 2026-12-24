@@ -1982,7 +1982,7 @@ export class OrderDO {
             ['revendeuse_vente', await rang(RESELLER_FEED_KEY)],
             ['liste_offert', await rang(LISTE_OFFERT_KEY)],
             ['sera_code', await rang(CUSTODY_ARM_KEY)],
-            ...references.map((r): readonly [string, RangMessage] => ['sera_porte_reference', r]),
+            ...references.map((r): readonly ['sera_porte_reference', RangMessage] => ['sera_porte_reference', r]),
             ['sera_porte_paiement', await rang(DOOR_SIGNAL_KEY)],
             ['boutik_livree', await rang(BOUTIK_DELIVERED_KEY)],
             ['boutik_refusee', refusSera],

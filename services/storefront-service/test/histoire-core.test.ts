@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OrderInput } from '../src/order-core';
-import { FAITS, composerHistoire, type SourcesHistoire } from '../src/histoire-core';
+import { composerHistoire, type SourcesHistoire } from '../src/histoire-core';
+import { MOTS_HISTOIRE } from '../src/histoire-mots';
 
 /**
  * HISTOIRE-COMMANDE-1 — one order's story, composed from what the order keeps
@@ -59,7 +60,7 @@ describe('every fact the story can tell, from the record that holds it', () => {
   /** One record per fact; the last test asks that the closed list and this table name the same facts. */
   const CAS: [string, Partial<SourcesHistoire>, Record<string, unknown>][] = [
     ['paiement_demande', { tentatives: [{ requestedAt: t(1), amount: 12_500, outcome: 'pending' }] }, { le: t(1), montant: 12_500, issue: 'pending' }],
-    ['paiement_echoue', log({ kind: 'fail', command_id: 'f', actor: 'a', serverTime: t(2), reason: 'timeout' }), { le: t(2), raison: 'timeout' }],
+    ['paiement_echoue', log({ kind: 'fail', command_id: 'f', actor: 'a', serverTime: t(2), reason: 'charge_timeout' }), { le: t(2), raison: 'charge_timeout' }],
     ['paiement_confirme', log({ kind: 'provider', event: recu('payment.checkout_leg_confirmed.v1', 3, 12_500) }), { le: t(3), montant: 12_500 }],
     ['commande_confirmee', log({ kind: 'confirm', command_id: 'c', actor: 'a', serverTime: t(4) }), { le: t(4) }],
     ['paiement_recu_apres_echec', log({ kind: 'provider_apres_echec', event: recu('payment.checkout_leg_confirmed.v1', 5, 12_500), expectedProviderKey: 'cle-secrete-1' }), { le: t(5), montant: 12_500 }],
@@ -80,7 +81,7 @@ describe('every fact the story can tell, from the record that holds it', () => {
     ['lien_proche_decide', log({ kind: 'related_party', decision: { orderId: ORD, outcome: 'held_for_review', signals: {}, policyVersion: 'v1', decidedAt: t(19) } as never }), { le: t(19), raison: 'held_for_review' }],
     ['lien_proche_conteste', log({ kind: 'related_party_appeal', appeal: { at: t(20), texte: 'C’est ma cousine, elle a payé elle-même.' } }), { le: t(20) }],
     ['lien_proche_tranche', log({ kind: 'related_party_resolution', resolution: { at: t(21), outcome: 'clear' } }), { le: t(21), raison: 'clear' }],
-    ['a_verifier', { aVerifier: [{ classe: 'montant_faux', le: t(22) }] }, { le: t(22), raison: 'montant_faux' }],
+    ['a_verifier', { aVerifier: [{ classe: 'stuck_paiement', le: t(22) }] }, { le: t(22), raison: 'stuck_paiement' }],
     ['coordonnees_effacees', { effaceLe: t(23) }, { le: t(23) }],
   ];
 
@@ -96,8 +97,7 @@ describe('every fact the story can tell, from the record that holds it', () => {
   });
 
   it('the closed list names these facts and the creation, and nothing else: the console can have one sentence for each', () => {
-    expect([...FAITS].sort()).toEqual(['commande_creee', 'paiement_porte_ferme_rendu', ...CAS.map(([nom]) => nom)].sort());
-    expect(new Set(FAITS).size).toBe(FAITS.length);
+    expect([...MOTS_HISTOIRE.fait].sort()).toEqual(['commande_creee', 'paiement_porte_ferme_rendu', ...CAS.map(([nom]) => nom)].sort());
   });
 
   it('a package’s door payment is asked by the payment of its articles: each ask is told on the article, beside any of its own', () => {
@@ -118,7 +118,7 @@ describe('every fact the story can tell, from the record that holds it', () => {
     const groupe = { origin: { ...sources().origin, groupe: PARTS } };
     const demande = (outcome: string) => ({ tentatives: [{ requestedAt: t(1), amount: 1_000, outcome }] });
     expect(seul({ ...groupe, ...demande('pending') })).toEqual({ le: t(1), fait: 'paiement_demande', montant: 1_000 });
-    expect(seul({ ...groupe, ...demande('out_of_stock') })).toEqual({ le: t(1), fait: 'paiement_demande', montant: 1_000, issue: 'out_of_stock' });
+    expect(seul({ ...groupe, ...demande('timeout') })).toEqual({ le: t(1), fait: 'paiement_demande', montant: 1_000, issue: 'timeout' });
   });
 
   it('a payment made for several orders, at checkout, late or at the door: this order tells its own share, never the whole', () => {
@@ -222,7 +222,7 @@ describe('the chain, the parcel, who is owed, and the messages', () => {
         ['boutik_commande', { status: 'delivered', attempts: 1, deliveredAt: t(2) }],
         ['sera_commande', { status: 'pending', attempts: 4 }],
         ['sera_code', { status: 'abandoned', attempts: 2, reason: 'fournisseur_refuse' }],
-        ['sera_porte_reference', { status: 'delivered', attempts: 1, deliveredAt: t(3), outcome: 'refused', reason: 'door_reference_course_settled' }],
+        ['sera_porte_reference', { status: 'delivered', attempts: 1, deliveredAt: t(3), outcome: 'refused', reason: 'door_leg_not_expected' }],
         ['boutik_livree', undefined],
         ['stock_rendu', {}],
       ],
@@ -230,9 +230,56 @@ describe('the chain, the parcel, who is owed, and the messages', () => {
       { message: 'boutik_commande', etat: 'delivered', essais: 1, livreLe: t(2) },
       { message: 'sera_commande', etat: 'pending', essais: 4 },
       { message: 'sera_code', etat: 'abandoned', essais: 2, raison: 'fournisseur_refuse' },
-      { message: 'sera_porte_reference', etat: 'delivered', essais: 1, livreLe: t(3), reponse: 'refused', raison: 'door_reference_course_settled' },
-      { message: 'stock_rendu', etat: 'inconnu', essais: 0 },
+      { message: 'sera_porte_reference', etat: 'delivered', essais: 1, livreLe: t(3), reponse: 'refused', raison: 'door_leg_not_expected' },
+      { message: 'stock_rendu', etat: 'autre', essais: 0 },
     ]);
+  });
+});
+
+describe('said in closed words: the console has a sentence for every one, and for « autre »', () => {
+  const mot = 'un-mot-que-personne-ne-connait';
+  const du = (state: string, holds: string[]) => composerHistoire(sources({ dus: [{ orderId: ORD, party: 'reseller:rs-1', amount: 1, state, holds }] as never })).dus[0]!;
+  const message = (rang: Record<string, unknown>) => composerHistoire(sources({ messages: [['sera_code', { status: 'pending', attempts: 1, ...rang }]] })).messages[0]!;
+  const rembourse = (r: Record<string, unknown>) => seul({ remboursement: { ouvertLe: t(5), decision: 'ouvert', refus: null, retenu: 0, lignes: [], ...r } as never }).raison;
+  const pasDecide = ['pas_paye', 'livraison_acceptee', 'refus_illisible'];
+  const R = MOTS_HISTOIRE.raison;
+  /** Every place the story takes a word from a record: its list, and what the story says when the record holds that word. */
+  const LIEUX: [string, readonly string[], (v: string) => unknown][] = [
+    ['where the order stands', MOTS_HISTOIRE.etat, (v) => composerHistoire(sources({ etat: v })).etat],
+    ['the answer to a first payment', MOTS_HISTOIRE.issue, (v) => seul({ tentatives: [{ requestedAt: t(1), amount: 1, outcome: v }] }).issue],
+    ['the answer to a payment at her door', MOTS_HISTOIRE.issue, (v) => seul({ tentativesPorte: [{ requestedAt: t(1), amount: 1, outcome: v }] }).issue],
+    ['the answer to a package’s payment at her door', MOTS_HISTOIRE.issue, (v) => seul({ porteDuGroupe: { tentatives: [{ requestedAt: t(1), amount: 1, outcome: v }], retours: [] } }).issue],
+    ['why a payment failed', R.paiement_echoue, (v) => seul(log({ kind: 'fail', command_id: 'f', actor: 'a', serverTime: t(2), reason: v } as never)).raison],
+    ['whose fault, at the supplier’s', MOTS_HISTOIRE.faute, (v) => seul({ refusSera: evenement('delivery.refused.v1', 9, { rejection: 'pickup_refusal', fault_class: v }) }).faute],
+    ['whose fault, at her door', MOTS_HISTOIRE.faute, (v) => seul({ refusSera: evenement('delivery.refused.v1', 9, { rejection: 'valid_rejection', fault_class: v }) }).faute],
+    ['why money goes back', R.remboursement_ouvert, (v) => rembourse(pasDecide.includes(v) ? { decision: v } : { refus: { nature: v } })],
+    ['the family-link check', R.lien_proche_decide, (v) => seul(log({ kind: 'related_party', decision: { decidedAt: t(3), outcome: v } } as never)).raison],
+    ['the founder’s ruling on it', R.lien_proche_tranche, (v) => seul(log({ kind: 'related_party_resolution', resolution: { at: t(3), outcome: v } } as never)).raison],
+    ['a line « à vérifier »', R.a_verifier, (v) => seul({ aVerifier: [{ classe: v, le: t(3) }] }).raison],
+    ['where money owed stands', MOTS_HISTOIRE.du.etat, (v) => du(v, []).etat],
+    ['why money owed is held', MOTS_HISTOIRE.du.retenues, (v) => du('Held', [v]).retenues[0]],
+    ['where a message stands', MOTS_HISTOIRE.message.etat, (v) => message({ status: v }).etat],
+    ['what the far side answered', MOTS_HISTOIRE.message.reponse, (v) => message({ outcome: v }).reponse],
+    ['why a message stopped or was refused', MOTS_HISTOIRE.message.raison, (v) => message({ reason: v }).raison],
+  ];
+
+  it.each(LIEUX)('%s: each word of its list comes out as itself, any other as « autre »', (_lieu, liste, dit) => {
+    for (const v of liste) expect(dit(v), v).toBe(v);
+    expect(dit(mot)).toBe('autre');
+  });
+
+  it('a refusal of Séra’s is named by its own kind, at the supplier’s or at her door', () => {
+    const refus = (payload: Record<string, unknown>) => {
+      const f = seul({ refusSera: evenement('delivery.refused.v1', 9, payload) });
+      return [f.fait, f.raison];
+    };
+    const dits = [
+      refus({ rejection: 'pickup_refusal', fault_class: 'seller' }),
+      refus({ rejection: 'valid_rejection', fault_class: 'seller' }),
+      refus({ family: 'return', fault_class: 'buyer', fee_retained: true }),
+      refus({ result: 'rejected' }),
+    ];
+    expect(dits).toEqual([['enlevement_refuse', R.enlevement_refuse[0]], ...R.livraison_refusee.map((r) => ['livraison_refusee', r])]);
   });
 });
 
