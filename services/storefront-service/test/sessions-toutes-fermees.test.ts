@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BuyerAccountsDO } from '../worker/buyer-accounts-do.js';
 import { ResellerAccountsDO } from '../worker/reseller-accounts-do.js';
 
@@ -24,7 +24,9 @@ import { ResellerAccountsDO } from '../worker/reseller-accounts-do.js';
  * concurrency laws are NOT proven here, only the
  * size and the order of the writes. A throw out of `fetch` is what the
  * runtime answers with a 500, and `appel` reads it as one. Sessions are made
- * through the books' own logins, never planted.
+ * through the books' own logins, never planted. `pendantLeCalcul(acte)` places
+ * one whole act inside the next password work, by hand: where the runtime may
+ * let one in (`mot-de-passe-oublie.e2e.test.ts` lets the real one do it).
  */
 const MAX_CLES = 128;
 
@@ -93,6 +95,17 @@ async function appel(livre: Livre, chemin: string, body: Record<string, unknown>
 const MOT_DE_PASSE = 'grain-de-nere-77';
 const NOUVEAU = 'toute-neuve-99';
 const LENT = 120_000;
+
+/** The next password work takes this long: `acte` begins and ends inside it. */
+function pendantLeCalcul(acte: () => Promise<unknown>): void {
+  const vrai = crypto.subtle.deriveBits.bind(crypto.subtle);
+  vi.spyOn(crypto.subtle, 'deriveBits').mockImplementationOnce(async (...a) => {
+    const bits = await vrai(...a);
+    await acte();
+    return bits;
+  });
+}
+afterEach(() => vi.restoreAllMocks());
 
 /* ─── Shop+ buyer accounts ─── */
 
@@ -174,6 +187,22 @@ describe('Shop+ buyer accounts — every other session ends, however many there 
     expect(lignes('sessions-of:'), 'index entries in the book').toBe(0);
     expect((await appel(livre, '/signup', { ...NOMS, phone: TEL, password: NOUVEAU })).status, 'the number, signed up again').toBe(200);
   }, LENT);
+
+  it.each(['her recovery', 'her own change'] as const)('the old password, still being checked on another phone when %s is saved, opens nothing', async (quoi) => {
+    const { livre, sessions, lignes } = await acheteuse(1);
+    const code = (await appel(livre, '/recovery-code', { phone: TEL })).json['code'] as string;
+    let sauvee = 0;
+    pendantLeCalcul(async () => {
+      sauvee = (quoi === 'her recovery'
+        ? await appel(livre, '/recover', { ...NOMS, phone: TEL, code, newPassword: NOUVEAU })
+        : await appel(livre, '/profile', { session: sessions[0], currentPassword: MOT_DE_PASSE, newPassword: NOUVEAU })).status;
+    });
+    const autre = await appel(livre, '/login', { phone: TEL, password: MOT_DE_PASSE });
+    expect(sauvee, 'the new password was saved meanwhile').toBe(200);
+    expect(autre).toEqual({ status: 401, json: { ok: false, reason: 'bad_credentials' } });
+    expect(lignes('session:'), 'the one phone that is in, in the book').toBe(1);
+    expect((await appel(livre, '/login', { phone: TEL, password: NOUVEAU })).status).toBe(200);
+  }, LENT);
 });
 
 /* ─── Shop+ reseller accounts ─── */
@@ -248,5 +277,21 @@ describe('Shop+ reseller accounts — every other session ends, however many the
     expect(change.status, 'the stopped change').toBe(500);
     expect((await appel(livre, '/login', { email: EMAIL, password: MOT_DE_PASSE })).status, 'the password she had').toBe(200);
     expect((await appel(livre, '/login', { email: EMAIL, password: NOUVEAU })).status, 'the password she asked for').toBe(401);
+  }, LENT);
+
+  it.each(['her recovery', 'her own change'] as const)('the old password, still being checked on another phone when %s is saved, opens nothing', async (quoi) => {
+    const { livre, accountId, sessions, lignes } = await revendeuse(1);
+    const code = (await appel(livre, '/recovery-code', { accountId })).json['code'] as string;
+    let sauvee = 0;
+    pendantLeCalcul(async () => {
+      sauvee = (quoi === 'her recovery'
+        ? await appel(livre, '/recover', { email: EMAIL, code, newPassword: NOUVEAU })
+        : await appel(livre, '/profile', { session: sessions[0], currentPassword: MOT_DE_PASSE, newPassword: NOUVEAU })).status;
+    });
+    const autre = await appel(livre, '/login', { email: EMAIL, password: MOT_DE_PASSE });
+    expect(sauvee, 'the new password was saved meanwhile').toBe(200);
+    expect(autre).toEqual({ status: 401, json: { ok: false, reason: 'bad_credentials' } });
+    expect(lignes('session:'), 'the one phone that is in, in the book').toBe(1);
+    expect((await appel(livre, '/login', { email: EMAIL, password: NOUVEAU })).status).toBe(200);
   }, LENT);
 });

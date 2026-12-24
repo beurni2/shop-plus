@@ -1461,6 +1461,9 @@ const REFUS: Readonly<Record<string, RefusVue>> = {
    *
    * They get the KEY-MINTING action instead (`prix-a-jour` → `forgetRequestKey`
    * → a new key on the wire), under a label that says what will happen.
+   *
+   * `amounts_disagree` is a fifth: the same key brings the same two stored
+   * quotes back, so the same disagreement. The generic words, a new key.
    */
   request_key_reused: {
     overline: t('cl.refus.request_key_reused.overline'),
@@ -1490,6 +1493,7 @@ const REFUS: Readonly<Record<string, RefusVue>> = {
     action: 'prix-a-jour',
     libelle: t('cl.refus.unknown_field.libelle'),
   },
+  amounts_disagree: { ...REFUS_GENERIQUE, action: 'prix-a-jour' },
   /**
    * No CSPRNG on this device — `mintUuid` found neither API.
    *
@@ -1953,8 +1957,8 @@ export const MERCI = {
 } as const;
 
 /** The view a refusal name renders as — the generic one for every name this
- *  table does not know (`amounts_disagree`, `quote_not_issuable`, `stored_*`,
- *  `request_key_reused`, and anything the service grows next). */
+ *  table does not know (`quote_not_issuable`, `stored_*`, and anything the
+ *  service grows next). */
 export function refusVue(reason: string): RefusVue {
   return REFUS[reason] ?? REFUS_GENERIQUE;
 }

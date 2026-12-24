@@ -1817,8 +1817,13 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       if (envoiSansPrix(reprendre)) return;
       // PORTE-NON-VERIFIEE-1 — no answer, or « too many requests », says
       // nothing about the price she already has: she keeps it, her choice too,
-      // and the door is still unchecked.
-      if (porteDemandee && (fetched.status !== 'refused' || fetched.reason === 'too_many_requests')) {
+      // and the door is still unchecked. The same when the door comes back at
+      // another price (her seller changed hers since): the one she was shown
+      // still stands.
+      if (
+        porteDemandee &&
+        (fetched.status !== 'refused' || fetched.reason === 'too_many_requests' || fetched.reason === 'amounts_disagree')
+      ) {
         render();
         placerSurLaPorte();
         return;
@@ -3787,6 +3792,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
             return;
           }
           state.loading = true;
+          attentePorte = false;
           render();
           void nouvelleCommandePermise().then((oui) => demanderLePrix(oui));
           return;

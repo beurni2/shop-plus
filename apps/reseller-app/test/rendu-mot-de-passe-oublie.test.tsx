@@ -45,7 +45,8 @@ const CHAMP_EMAIL = 'Votre email';
 const CHAMP_CODE = 'Code de récupération';
 const CHAMP_MDP = 'Nouveau mot de passe (8 lettres ou plus)';
 const VALIDER = 'Valider et entrer';
-const REFUSE = "Ce code ne marche pas. Vérifiez l'email et le code, ou demandez-en un nouveau.";
+const REFUSE =
+  "Ce code ne marche pas. Vérifiez l'email et le code, ou demandez-en un nouveau. Si vous l'avez déjà utilisé, connectez-vous avec votre nouveau mot de passe.";
 
 type Reponse = { status: number; json: Record<string, unknown> };
 const entree = (state: string): Reponse => ({ status: 200, json: { ok: true, ...COMPTE, state, session: SESSION_NEUVE } });
@@ -176,6 +177,41 @@ describe('MOT-DE-PASSE-OUBLIE-1 — the way back into her shop, driven', () => {
     await screen.press(VALIDER);
     await screen.settle();
     expect(envois(fils).map((c) => c.body?.['code'])).toEqual(['SPM-ABCD-EFGH-JKMN-PQRT', CODE]);
+    expect(screen.canPress('Opportunités'), `after: ${JSON.stringify(screen.texts())}`).toBe(true);
+    screen.unmount();
+  }, 30_000);
+
+  it('the code was taken and the answer got lost on the way: pressed again it is spent, and she is told the way that works — her new password on the sign-in form', async () => {
+    let prise = false;
+    const fils = wire([
+      (path) =>
+        path === '/reseller/login'
+          ? { status: 200, json: { ok: true, ...COMPTE, state: 'active', session: SESSION_NEUVE } }
+          : null,
+      ...routes({
+        recover: () => {
+          if (prise) return refus(401, 'bad_code');
+          prise = true;
+          return Promise.reject(new Error('the answer never came back'));
+        },
+      }),
+    ]);
+    const screen = await versRecuperation();
+    await remplir(screen);
+    await screen.press(VALIDER);
+    await attendre(screen, 'Pas de réseau. Réessayez dès que ça revient.');
+    await screen.press(VALIDER);
+    await attendre(screen, REFUSE);
+    expect(envois(fils)).toHaveLength(2);
+
+    await screen.press('Revenir à la connexion');
+    expect(screen.shows(CONNEXION), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await screen.type(NOUVEAU, 'Votre mot de passe (8 lettres ou plus)');
+    await screen.press('Me connecter');
+    await screen.settle();
+    expect(fils.calls.filter((c) => c.path === '/reseller/login').map((c) => c.body)).toEqual([
+      { email: 'awa@example.bf', password: NOUVEAU },
+    ]);
     expect(screen.canPress('Opportunités'), `after: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   }, 30_000);

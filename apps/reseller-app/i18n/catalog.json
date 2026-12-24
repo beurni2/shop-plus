@@ -5815,7 +5815,7 @@
  },
  {
   "key": "compte.recup_refuse",
-  "fr": "Ce code ne marche pas. Vérifiez l'email et le code, ou demandez-en un nouveau.",
+  "fr": "Ce code ne marche pas. Vérifiez l'email et le code, ou demandez-en un nouveau. Si vous l'avez déjà utilisé, connectez-vous avec votre nouveau mot de passe.",
   "register": "neutral",
   "screenClass": "status"
  }

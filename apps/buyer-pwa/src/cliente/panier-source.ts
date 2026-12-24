@@ -193,14 +193,14 @@ function lireEnvoiPanier(cle: string, storage: Storage | undefined): EnvoiPanier
 const memeEnsemble = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n');
 
-/** Race every door ask against ONE grace period, counted from the moment the full prices are known. */
-async function portesDansLeDelai(asks: readonly Promise<QuoteOutcome>[], graceMs: number): Promise<readonly QuoteOutcome[] | null> {
+/** What paying at the door may cost the bill in time: its answer, or `null` once the grace period is over. */
+async function dansLeDelai<T>(reponse: Promise<T>, graceMs: number): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const delai = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), graceMs);
   });
   try {
-    return await Promise.race([Promise.all(asks), delai]);
+    return await Promise.race([reponse, delai]);
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
@@ -451,7 +451,9 @@ export function creerSourcePanier(args: {
       if (f.status !== 'quote') return { status: 'unreachable' };
       quotes.push(f.quote);
     }
-    const portes = await portesDansLeDelai(doorAsks, porteDemandee === true ? DOOR_GRACE_DEMANDEE_MS : (args.doorGraceMs ?? DOOR_GRACE_MS));
+    const graceMs = porteDemandee === true ? DOOR_GRACE_DEMANDEE_MS : (args.doorGraceMs ?? DOOR_GRACE_MS);
+    // ONE grace period for every door price, counted from the moment the full prices are known.
+    const portes = await dansLeDelai(Promise.all(doorAsks), graceMs);
     // A quote a payment was sent for belongs to that payment: a CHANGED panier
     // that still carries one takes fresh quotes (once — the fresh ones are free).
     const lie = lireLie(args.slug, args.session);
@@ -502,12 +504,11 @@ export function creerSourcePanier(args: {
     livraisons = plein.prix.livraisons;
     let porte: PrixPanier | undefined;
     if (!bIndisponible) {
-      const p = await port.prix(doorQuotes.map((q) => q.quoteId));
-      if (p.status === 'prix' && prixPorteCoherent(p.prix, plein.prix, articles.length)) porte = p.prix;
+      const p = await dansLeDelai(port.prix(doorQuotes.map((q) => q.quoteId)), graceMs);
+      if (p?.status === 'prix' && prixPorteCoherent(p.prix, plein.prix, articles.length)) porte = p.prix;
       else {
         bIndisponible = true;
-        // A total that came and disagrees is an answer: asked again, it is the same one.
-        bNonVerifie = p.status !== 'prix' && !porteRefusee(p);
+        bNonVerifie = p === null || !porteRefusee(p);
       }
     }
     const splits = {

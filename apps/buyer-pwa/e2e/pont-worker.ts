@@ -111,6 +111,8 @@ export interface Pont {
   paiement(comportement: Record<string, unknown>): Promise<void>;
   /** The shop's reseller reads her sales through the Worker's own door, under her own session: the order ids it lists. */
   ventes(): Promise<string[]>;
+  /** The shop's reseller changes her marge on this article, through the Worker's own door, as her app does: the same publish, under a command of its own. */
+  changerLaMarge(pv: string, marge: number): Promise<void>;
   /** The founder presses (or lifts) his stop button for new orders, through the Worker's own door. */
   arreterLesCommandes(stopped: boolean): Promise<void>;
   /** The built site in `dossier` on an address of its own, its function (`_worker.js`) in front as on the host, joined to this Worker. */
@@ -202,13 +204,14 @@ export async function ouvrirPont(articles: readonly Article[]): Promise<Pont> {
   }, bearer);
   if (cree.status !== 200) throw new Error(`pont: storefront ${cree.text}`);
   await poste(`/storefronts/${encodeURIComponent(id)}/publish`, { correlationId: 'corr-pont-en-ligne' }, bearer);
-  for (const a of articles) {
+  const publier = async (pv: string, markup: number): Promise<void> => {
     const pub = await poste('/listings', {
-      commandId: `cmd-listing-pont-${a.pv}`, listingId: `lst-${id}-${a.pv}`, storefrontId: id, resellerId: accountId,
-      productVersionId: a.pv, offerVersion: `ov-${a.pv}`, markup: 1_500, correlationId: 'corr-pont', at: new Date().toISOString(),
+      commandId: `cmd-listing-pont-${pv}-m${markup}`, listingId: `lst-${id}-${pv}`, storefrontId: id, resellerId: accountId,
+      productVersionId: pv, offerVersion: `ov-${pv}`, markup, correlationId: 'corr-pont', at: new Date().toISOString(),
     }, bearer);
     if (pub.json['status'] !== 'published') throw new Error(`pont: listing ${pub.text}`);
-  }
+  };
+  for (const a of articles) await publier(a.pv, 1_500);
 
   const appels: Pont['appels'] = [];
   const retenues: (() => void)[] = [];
@@ -334,6 +337,7 @@ export async function ouvrirPont(articles: readonly Article[]): Promise<Pont> {
       if (res.status !== 200 || !Array.isArray(corps['ventes'])) throw new Error(`pont: sales read ${res.status}`);
       return (corps['ventes'] as { orderId?: unknown }[]).map((v) => String(v.orderId));
     },
+    changerLaMarge: publier,
     async arreterLesCommandes(stopped) {
       const r = await poste('/checkout/arret', { stopped }, { Authorization: `Bearer ${OPS}` });
       if (r.status !== 200 || r.json['stopped'] !== stopped) throw new Error(`pont: stop button ${r.status} ${r.text}`);

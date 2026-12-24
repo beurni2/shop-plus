@@ -741,23 +741,19 @@ export class ResellerAccountsDO {
       const { session, ecritures } = await this.minterSession(accountId);
       // PBKDF2-HAUSSE-1 — an older hash is lifted NOW, while the password is
       // in hand: a fresh salt, the current count, one commit with the session.
-      // The derivations are non-storage awaits, so another request on this
-      // account (a profile change) may have landed since the record was read:
-      // the lift spreads a RE-READ record (a gated storage read), and only if
-      // the hash it just verified is still the hash on it (verifier, MINOR 4).
+      let leve: { passwordSaltHex: string; passwordHashHex: string; passwordIterations: number } | null = null;
       if (iterations < PBKDF2_ITERATIONS) {
         const saltHex = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-        const leve = await derivePassword(password, saltHex);
-        const frais = await this.compte(accountId);
-        if (frais !== undefined && frais.passwordHashHex === record.passwordHashHex) {
-          ecritures[`${ACCOUNT_PREFIX}${accountId}`] = {
-            ...frais,
-            passwordSaltHex: saltHex,
-            passwordHashHex: leve,
-            passwordIterations: PBKDF2_ITERATIONS,
-          } satisfies AccountRecord;
-        }
+        leve = { passwordSaltHex: saltHex, passwordHashHex: await derivePassword(password, saltHex), passwordIterations: PBKDF2_ITERATIONS };
       }
+      // The derivations are non-storage awaits, so another request on this
+      // account may have landed since the record was read: it is READ AGAIN (a
+      // gated storage read), and she is let in only if the hash just verified
+      // is still the hash on it. A password change ends every other session,
+      // one still being opened included; a new name or number is kept.
+      const frais = await this.compte(accountId);
+      if (frais === undefined || frais.passwordHashHex !== record.passwordHashHex) return refuse();
+      if (leve !== null) ecritures[`${ACCOUNT_PREFIX}${accountId}`] = { ...frais, ...leve } satisfies AccountRecord;
       await this.state.storage.put(ecritures);
       await this.state.storage.delete(cleEchecs);
       return Response.json({ ok: true, accountId, name: record.name, ...(record.categories !== undefined ? { categories: record.categories } : {}), state: record.state, session });

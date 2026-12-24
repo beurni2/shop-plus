@@ -577,6 +577,8 @@ describe('the refusal surface — one cause, one consequence, one action, for ev
     // REFUS-NOMMÉS-1 (F-53): `stored_quote_unreadable` moved out too — it is
     // a name the reserve and order roads answer, and now has its own card
     // (test/refus-nommes.test.ts); the rest of the stored_* family stays generic.
+    // PORTE-NON-VERIFIEE-1: `amounts_disagree` is in the table for its action
+    // alone (§ BLOCKER 6 below); its words are still these.
     for (const reason of ['amounts_disagree', 'quote_not_issuable', 'stored_amounts_incoherent', 'commission_not_frozen', '', 'wat']) {
       const html = renderRefus(reason);
       expect(html, reason).toContain('Nous ne pouvons pas afficher le prix.');
@@ -598,7 +600,8 @@ describe('the refusal surface — one cause, one consequence, one action, for ev
     expect(refusVue('listing_not_live').action).toBe('voir-boutique');
     expect(refusVue('out_of_stock').action).toBe('voir-boutique');
     expect(refusVue('unreachable').action).toBe('reessayer-prix');
-    expect(refusVue('amounts_disagree').action).toBe('reessayer-prix');
+    // PIN EVOLVED (PORTE-NON-VERIFIEE-1): was `reessayer-prix`; see BLOCKER 6 below.
+    expect(refusVue('amounts_disagree').action).toBe('prix-a-jour');
   });
 
   it('no amount is ever rendered on a refusal surface — there is no price to show', () => {
@@ -1325,8 +1328,16 @@ describe('BLOCKER 6 — a retry that provably cannot work is not offered', () =>
     expect(fresh, 'the retry re-sent the SAME key the server already refused').not.toBe(stale);
   });
 
+  // PORTE-NON-VERIFIEE-1 — it kept the plain retry until the real service was
+  // walked (e2e/porte-non-verifiee-reelle.spec.ts): the same keys bring back
+  // the same two quotes, a price apart, for as long as they live.
+  it('« amounts_disagree » asks with a new key too, in the generic words: « Réessayer »', () => {
+    expect(refusVue('amounts_disagree')).toEqual({ ...refusVue('wat'), action: 'prix-a-jour' });
+    expect(refusVue('amounts_disagree').libelle).toBe('Réessayer');
+  });
+
   it('everything else KEEPS the plain retry — this did not become a blanket change', () => {
-    for (const reason of ['unreachable', 'answer_unreadable', 'checkout_killed', 'already_reserved', 'amounts_disagree']) {
+    for (const reason of ['unreachable', 'answer_unreadable', 'checkout_killed', 'already_reserved']) {
       expect(refusVue(reason).action, reason).toBe('reessayer-prix');
     }
   });

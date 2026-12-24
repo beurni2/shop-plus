@@ -69,8 +69,9 @@ interface Scripted {
   /** PORTE-NON-VERIFIEE-1 — per door ask, the LAST repeating: what comes of
    *  it when it is not a plain quote or a plain refusal. `tardive`: the quote,
    *  after 5 s · `coupee`: nothing answers · `illisible`: something that is no
-   *  answer · `limite`: too many requests. Overrides the two above. */
-  porteReponses?: Array<'devis' | 'refus' | 'tardive' | 'coupee' | 'illisible' | 'limite'>;
+   *  answer · `limite`: too many requests · `autrePrix`: a quote, on the price
+   *  her seller asks since. Overrides the two above. */
+  porteReponses?: Array<'devis' | 'refus' | 'tardive' | 'coupee' | 'illisible' | 'limite' | 'autrePrix'>;
   /** PORTE-NON-VERIFIEE-1 — per price ask, the LAST repeating: what comes of
    *  the full price when it is not a price. `coupe`: nothing answers (her
    *  network is gone) · `limite`: too many requests. */
@@ -301,6 +302,9 @@ async function scriptService(page: Page, opts: Scripted = {}): Promise<Wire> {
       if (reponse === 'illisible') return route.fulfill({ status: 502, contentType: 'text/html', body: '<html>502</html>' });
       if (reponse === 'limite') return json(429, { error: 'too_many_requests' });
       if (reponse === 'refus') return json(422, { error: 'pay_at_door_not_eligible' });
+      if (reponse === 'autrePrix') {
+        return json(200, { ...DOOR_QUOTE, productSubtotal: 12_000, buyerTotal: 13_000, amountDueAtDelivery: 12_000, expiry: new Date(Date.now() + ttl).toISOString() });
+      }
       if (reponse === 'tardive') await new Promise((r) => setTimeout(r, 5_000));
       if (reponse === 'tardive' || reponse === 'devis') {
         return json(200, { ...DOOR_QUOTE, expiry: new Date(Date.now() + ttl).toISOString() }).catch(() => undefined);
@@ -665,9 +669,14 @@ for (const reponse of ['coupee', 'illisible', 'limite'] as const) {
   });
 }
 
-for (const [quoi, reponse] of [['her network is gone', 'coupe'], ['the service has too many requests', 'limite']] as const) {
+const REPRISES: ReadonlyArray<readonly [string, Scripted]> = [
+  ['her network is gone', { porteReponses: ['coupee'], prixReponses: ['devis', 'coupe'] }],
+  ['the service has too many requests', { porteReponses: ['coupee'], prixReponses: ['devis', 'limite'] }],
+  ['her seller changed her price since', { porteReponses: ['coupee', 'autrePrix'] }],
+];
+for (const [quoi, reponses] of REPRISES) {
   test(`PORTE-NON-VERIFIEE-1 · she asks again and ${quoi}: she keeps the price she had, and can still pay everything now`, async ({ page }) => {
-    const wire = await scriptService(page, { rejouerDevis: true, porteReponses: ['coupee'], prixReponses: ['devis', reponse] });
+    const wire = await scriptService(page, { rejouerDevis: true, ...reponses });
     await askForPrice(page);
     await toChoix(page);
     await page.locator('[data-action="choix-paiement"][data-mode="A"]').click();
@@ -714,6 +723,38 @@ test('PORTE-NON-VERIFIEE-1 · after a payment that failed she checks the door ag
   await page.locator('[data-action="payer"]').click();
   await expect.poll(() => wire.orders.length, { timeout: 10_000 }).toBe(2);
   expect(wire.orders.map((o) => o.body['quoteId'])).toEqual(['quote-full-1', 'quote-full-2']);
+});
+
+test('PORTE-NON-VERIFIEE-1 · she had the door checked, then records a voice note after a payment that failed: the wait speaks of her price, not of the door', async ({ page }) => {
+  const wire = await scriptService(page, { rejouerDevis: true, porteReponses: ['coupee', 'devis'], orderStates: ['payment_failed'] });
+  let tenir = false;
+  await page.route('**/checkout/order/**', async (route: Route) => {
+    if (tenir) await new Promise((r) => setTimeout(r, 2_000));
+    return route.fallback();
+  });
+  await askForPrice(page);
+  await toChoix(page);
+  await page.locator('[data-action="choix-paiement"][data-mode="A"]').click();
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-action="retour-echec"]').click({ timeout: 15_000 });
+  await page.locator('[data-action="verifier-choix-porte"]').click();
+  await expect(page.locator('[data-action="choix-paiement"][data-mode="B"]')).toBeVisible({ timeout: 15_000 });
+
+  await page.locator('[data-screen="C5"] [data-action="retour-c4"]').click();
+  await page.locator('[data-screen="C4"] [data-action="retour-c3"]').first().click();
+  await page.locator('[data-action="voix-ouvrir"]').click();
+  await page.locator('[data-action="voix-demarrer"]').click();
+  await page.locator('[data-action="voix-arreter"]').waitFor();
+  await page.waitForTimeout(1_200);
+  await page.locator('[data-action="voix-arreter"]').click();
+  await page.locator('[data-role="voice-recorded"]').waitFor();
+  await page.locator('[data-action="voix-garder"]').click();
+  tenir = true; // her failed order is read before a new price is asked
+  await page.locator('[data-action="continuer-c3"]').click();
+  await expect(page.locator('[data-screen="squelette"]')).toHaveText('Nous calculons votre prix pour cette adresse…');
+  await page.locator('[data-screen="C4"]').waitFor({ timeout: 15_000 });
+  expect(wire.sequence.lastIndexOf('order-read'), 'her failed order was read before the new price was asked')
+    .toBeLessThan(wire.sequence.lastIndexOf('quote'));
 });
 
 test('PORTE-NON-VERIFIEE-1 · CONTROL — the service says no at once: « Pas disponible », as before, with nothing to press', async ({ page }) => {

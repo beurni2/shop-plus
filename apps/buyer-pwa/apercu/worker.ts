@@ -114,6 +114,7 @@ function balises(carte: Carte, lien: URL): string {
     site_name: __APERCU__.site,
     type: 'website',
     // The link itself, whole: a chat that opens the card's address lands where the link leads.
+    // A list's secret stays between the chat that just asked with it and this one answer, never kept (`no-store`).
     url: lien.href,
     title: carte.titre,
     description: carte.phrase,

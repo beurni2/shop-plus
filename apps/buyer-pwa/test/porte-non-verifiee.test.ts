@@ -80,7 +80,7 @@ describe('a panier — one word for all its articles', () => {
   const prix: PrixOutcome = { status: 'prix', prix: { paymentMode: 'FULL_PREPAY', articles: 2, amountPaidAtCheckout: 25_000, amountDueAtDelivery: 0, deliveryTotal: 2_000, productTotal: 23_000 } };
   const prixPorte: PrixOutcome = { status: 'prix', prix: { paymentMode: 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR', articles: 2, amountPaidAtCheckout: 2_000, amountDueAtDelivery: 23_000, deliveryTotal: 2_000, productTotal: 23_000 } };
 
-  function panier(portes: Record<string, () => Promise<QuoteOutcome>>, totalPorte: PrixOutcome = prixPorte) {
+  function panier(portes: Record<string, () => Promise<QuoteOutcome>>, totalPorte: PrixOutcome | (() => Promise<PrixOutcome>) = prixPorte) {
     const demandes: string[] = [];
     const non = async (): Promise<never> => { throw new Error('not asked here'); };
     const p: PanierPort = {
@@ -89,7 +89,7 @@ describe('a panier — one word for all its articles', () => {
         const q = i.paymentMode === 'FULL_PREPAY' ? FULL : DOOR;
         return i.paymentMode === 'FULL_PREPAY' ? Promise.resolve({ status: 'quote', quote: { ...q, quoteId: `${q.quoteId}-${i.pid}` } }) : portes[i.pid]!();
       },
-      prix: (ids) => Promise.resolve(ids[0]!.startsWith('quote-door') ? totalPorte : prix),
+      prix: (ids) => (!ids[0]!.startsWith('quote-door') ? Promise.resolve(prix) : typeof totalPorte === 'function' ? totalPorte() : Promise.resolve(totalPorte)),
       reserve: non, payer: non, etat: non, porte: non,
     };
     const s = creerSourcePanier({
@@ -115,6 +115,27 @@ describe('a panier — one word for all its articles', () => {
     for (const total of [{ status: 'unreachable' }, { status: 'unreadable' }, { status: 'refused', reason: 'too_many_requests' }] as PrixOutcome[]) {
       expect(mode(await panier({ p1: offerte('p1'), p2: offerte('p2') }, total).s.quoteSource('Gounghin')), JSON.stringify(total)).toEqual({ indisponible: true, nonVerifie: true });
     }
+  });
+
+  it('the panier’s door total late: the bill waits no longer for it than for a door price, and it could not be checked', async () => {
+    const depart = Date.now();
+    const lent = panier({ p1: offerte('p1'), p2: offerte('p2') }, () => apres(2_000, prixPorte));
+    expect(mode(await lent.s.quoteSource('Gounghin'))).toEqual({ indisponible: true, nonVerifie: true });
+    expect(Date.now() - depart).toBeLessThan(1_000);
+  });
+
+  it('a door total that disagrees with the bill is never offered, and nobody said no: it could not be checked', async () => {
+    const autre: PrixOutcome = { status: 'prix', prix: { paymentMode: 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR', articles: 2, amountPaidAtCheckout: 2_000, amountDueAtDelivery: 22_500, deliveryTotal: 2_000, productTotal: 22_500 } };
+    expect(mode(await panier({ p1: offerte('p1'), p2: offerte('p2') }, autre).s.quoteSource('Gounghin'))).toEqual({ indisponible: true, nonVerifie: true });
+  });
+
+  it('the service says no on the total itself: « not available », nothing left to check', async () => {
+    expect(mode(await panier({ p1: offerte('p1'), p2: offerte('p2') }, { status: 'refused', reason: 'pay_at_door_not_eligible' }).s.quoteSource('Gounghin'))).toEqual({ indisponible: true, nonVerifie: false });
+  });
+
+  it('she asks again: the door total is waited for like the door prices', async () => {
+    const lent = panier({ p1: offerte('p1'), p2: offerte('p2') }, () => apres(300, prixPorte));
+    expect(mode(await lent.s.quoteSource('Gounghin', false, true))).toEqual({ indisponible: false, nonVerifie: false });
   });
 
   it('every article and the total offered: the door is hers', async () => {

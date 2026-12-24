@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
+import { modulesAvecCrypto, pauseCrypto } from './crypto-compteur';
 
 /**
  * ═══ COMPTE-CLIENTE-2 — THE WAY BACK, HER ORDERS, AND LEAVING, ON THE REAL BUNDLE ═══
@@ -24,8 +25,8 @@ const SCRIPT = 'dist/worker/worker.mjs';
 const OPS = 'test-checkout-ops-secret-compte2';
 const persist = mkdtempSync(join(tmpdir(), 'comptes-clientes-2-'));
 const mf = new Miniflare({
-  modules: true,
-  scriptPath: SCRIPT,
+  // The bundle as is, its password work able to pause (`crypto-compteur.ts`): one test asks for it.
+  ...modulesAvecCrypto(SCRIPT),
   durableObjects: {
     STOREFRONT: 'StorefrontDO', LISTING: 'ListingDO', CHECKOUT: 'CheckoutDO', ORDER: 'OrderDO', ATTRIBUTION_LOCK: 'AttributionLockDO',
     LADDER: 'BuyerLadderDO', DISPATCH: 'DispatchIndexDO', RESELLER: 'ResellerFeedDO', COMPTES: 'ResellerAccountsDO', COMPTES_CLIENTES: 'BuyerAccountsDO',
@@ -100,6 +101,26 @@ describe('COMPTE-CLIENTE-2 — the founder\'s recovery code', () => {
     const encore = await recuperer({ phone, code: body['code'], newPassword: 'autre-mot-long' });
     expect(encore.res.status).toBe(401);
     expect(encore.body).toEqual({ ok: false, reason: 'bad_code' });
+  });
+
+  it('her new password is the only way in: the old one, still being checked on another phone when hers is saved, opens nothing', async () => {
+    const { phone, password } = await inscrire();
+    const { body } = await code(phone);
+    // The sign-in reads her account before the new password is saved, and ends after it.
+    await pauseCrypto(mf, 300);
+    let recup: Awaited<ReturnType<typeof poste>>;
+    let autre: Awaited<ReturnType<typeof poste>>;
+    try {
+      [recup, autre] = await Promise.all([
+        recuperer({ phone, code: body['code'], newPassword: 'karite-du-soir-8' }),
+        new Promise<void>((ok) => setTimeout(ok, 300)).then(() => poste('/buyer/login', { phone, password })),
+      ]);
+    } finally {
+      await pauseCrypto(mf, 0);
+    }
+    expect(recup.res.status).toBe(200);
+    expect((await lire(String(autre.body['session']))).res.status, `the other phone was told ${autre.res.status}`).toBe(401);
+    expect((await lire(recup.body['session'] as string)).res.status).toBe(200);
   });
 
   it('a number someone else took goes back to its owner CLEAN — nothing the intruder left passes to her, least of all an order\'s read token', async () => {

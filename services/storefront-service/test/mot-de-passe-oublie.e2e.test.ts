@@ -371,6 +371,28 @@ describe('the book holds while the runtime pauses inside its password work', () 
     expect((await registre(lent)).find((l) => l.accountId === elle.accountId)?.state).toBe('paused');
   });
 
+  it('HER NEW PASSWORD IS THE ONLY WAY IN: the old one, still being checked on another phone when hers is saved, leaves no phone in but hers', async () => {
+    const elle = await admise('ancien-mot', lent);
+    const c = await code(elle.accountId, lent);
+    // Both take four pauses. The sign-in starts one pause after her recovery, so
+    // it reads her account before the new password is saved and ends after it.
+    await pauseCrypto(lent, PAUSE_MS);
+    let retour: Reponse;
+    let autre: Reponse;
+    try {
+      [retour, autre] = await Promise.all([
+        recuperer({ email: elle.email, code: c, newPassword: NOUVEAU }, lent),
+        apres(PAUSE_MS, () => connexion(elle.email, MOT_DE_PASSE, lent)),
+      ]);
+    } finally {
+      await pauseCrypto(lent, 0);
+    }
+    expect(retour.status, retour.text).toBe(200);
+    const index = `sessions-of:${elle.accountId}:`;
+    const ouvertes = [...lireLivre(dossier).keys()].filter((k) => k.startsWith(index)).map((k) => k.slice(index.length));
+    expect(ouvertes, `in the book (the other phone was told ${autre.status})`).toEqual([hex(String(retour.json['session']))]);
+  });
+
   it('a refusal does the same password work whether or not the e-mail has an account', async () => {
     const elle = await admise('meme-travail', lent);
     await code(elle.accountId, lent);
