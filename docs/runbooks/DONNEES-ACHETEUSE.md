@@ -60,11 +60,13 @@ The recording asked for is the one whose reference the order holds when her deta
 
 **An order made from a gift list:** the voice note belongs to the list, not to the order, so the order leaves it to the list and erases nothing of it: only the order's copy of the reference is erased; no row is written and Boutik+ media is not asked.
 
+**When she closes her gift list,** the list is emptied at once: her name, her phone, her address and her articles. Its voice recording goes last, because a gift still on its way needs it for the rider. Each order made from the list wrote its name on it when it took her address, so the closed list asks those orders whether one still holds the recording: a minute after she closes it, then once a day. An order lets it go when its own details are erased, 30 days after it ends. Once no order holds it, the list asks Boutik+ media to erase it, and then keeps nothing at all. If an order or Boutik+ media cannot answer, the list tries again on the same schedule as above; if Boutik+ media refuses in its own word, the list keeps that word and the reference, the service log says it once, and it never asks again.
+
 ## 3. What she keeps herself
 
 These are her own records. She deletes them when she wants; the 30 days do not apply:
 
-- **A gift list** she made: it keeps its address, phone and voice note for as long as the list exists; the 30 days do not apply to it.
+- **A gift list** she made: it keeps its address, phone and voice note for as long as the list exists; the 30 days do not apply to it. When she closes it, section 2 says what happens to the recording.
 - **Her buyer account**: her phone (her login), her name and her list of orders stay until she deletes her account.
 
 ## 4. What is kept by ruling
