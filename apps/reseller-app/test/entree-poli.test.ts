@@ -128,6 +128,29 @@ describe('ENTREE-POLI-1 — the card, by token', () => {
     expect(styleOf(src, 'mdpBascule')).toContain('minHeight: touch.minTargetPx');
   });
 
+  it('MOT-DE-PASSE-OUBLIE-1 — the recovery form is the same card: a label above each field, the code in the code field, the new password masked with the same toggle, and it yields to the keyboard', () => {
+    const src = app();
+    const ecran = src.slice(src.indexOf('function EcranCompte('), src.indexOf('function EcranAdmission('));
+    const debut = ecran.indexOf("if (mode === 'recuperation') {");
+    expect(debut, 'the recovery form must exist').toBeGreaterThan(-1);
+    const form = ecran.slice(debut, ecran.indexOf('\n  }\n', debut));
+    expect(form).toContain('<View style={styles.entreeCarte}>');
+    expect(form).toContain('keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets');
+    for (const cle of ['compte.email', 'compte.recup_code', 'profil.mdp_nouveau']) {
+      expect(form, `${cle} must be the field's label`).toContain(`<Text style={styles.champLabel}>{t('${cle}')}</Text>`);
+      expect(form, `${cle} must stay the field's accessibilityLabel`).toContain(`accessibilityLabel={t('${cle}')}`);
+    }
+    // The placeholder shows the code's shape, as on the admission screen; it never names a field.
+    expect(form.match(/placeholder=/g)).toHaveLength(1);
+    expect(form).toMatch(/style=\{styles\.codeInput\}[\s\S]*?placeholder="SPM-"/);
+    expect(form).toContain('secureTextEntry={!mdpVisible}');
+    expect(form).toMatch(/<IconOeil size=\{dimension\.iconSizePx\.listRow\} color=\{shopColour\.deep\} \/>\s*<Text style=\{styles\.mdpBasculeTexte\}>\{t\(mdpVisible \? 'compte\.cacher' : 'compte\.voir'\)\}<\/Text>/);
+    // Both links (there and back) are the entrance's own link row, with the canon chevron.
+    for (const cle of ['compte.recup_lien', 'compte.recup_retour']) {
+      expect(ecran).toMatch(new RegExp(`style=\\{\\(\\{ pressed \\}\\) => \\[styles\\.lienRangee, pressed && styles\\.pressed\\]\\}\\s*>\\s*<Text style=\\{styles\\.lienAction\\}>\\{t\\('${cle.replace('.', '\\.')}'\\)\\}</Text>\\s*<IconChevron `));
+    }
+  });
+
   it('the primary button carries the canvas\'s top-light: a native gradient from the on-primary tint into the plum, at a token-derived veil, with the colour still on backgroundColor', () => {
     const kit = stripComments(readFileSync(join(appDir, 'src/ui/kit.tsx'), 'utf8'));
     expect(kit).toContain("import { LinearGradient } from 'expo-linear-gradient';");

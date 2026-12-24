@@ -33,7 +33,7 @@ import { defauts, lettresDoublees } from './grand-texte';
  */
 
 const ECRANS = [
-  'C1', 'C1&stock=out', 'C2', 'C3', 'C4', 'C5', 'C5&b=indisponible', 'C5&prix=1250000&frais=12500',
+  'C1', 'C1&stock=out', 'C2', 'C3', 'C4', 'C5', 'C5&b=indisponible', 'C5&b=non-verifie', 'C5&prix=1250000&frais=12500',
   'C6', 'C6&conf=attente', 'C6&conf=operateur', 'C6&conf=echec', 'C6&conf=hors-ligne',
   'C7', 'C8', 'C9', 'C9&revealed=1',
 ];

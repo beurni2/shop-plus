@@ -9,8 +9,10 @@ at the real cause (a Pages publish cancelled mid-flight).
 The protocol simulates what production actually experiences on every deploy:
 durable storage written by YESTERDAY'S worker, read by TODAY'S.
 
-    # 1. at the OLD commit (what production currently runs):
-    pnpm install && (cd packages/commerce-core && npx tsc -p tsconfig.json)
+    # 1. at the OLD commit (what production currently runs). A commit older than
+    #    2026-12-24 holds scripts that write nothing (see below): copy this
+    #    commit's scripts/compat over them first.
+    pnpm install && pnpm exec turbo run build --filter='{./services/storefront-service}...'
     (cd services/storefront-service && pnpm bundle:worker && pnpm bundle:worker:listing && pnpm bundle:worker:combined)
     node scripts/compat/seed-old.mjs /tmp/compat-persist
 
@@ -28,9 +30,12 @@ cannot express cheaply. It is a pre-deploy gate for the operator — and the
 operator is the CTO agent, which is bound to run it by the JOURNAL's
 2026-08-13 incident entry.
 
-Note: the final `/checkout/quote` probe is commit-sensitive (request shapes
-move) and is informational only — the GATE is the four storefront checks:
-same headerStyle, same cover, same curatedItems, and a successful publish.
+A step that is refused ends the run with an error, on both sides and for the
+final price request too. Until 2026-12-24 the scripts gave her shop and her
+listing invented ids; the service accepts only her own numbers, so every write
+was refused and the run still ended on « DONE ».
+`services/storefront-service/test/compat-protocole.test.ts` now runs both
+scripts on the current build at every check, so they cannot fall behind it again.
 
 ## ACCES-ARME-2 (2026-09-05) — the protocol rides a SESSION, not a key
 
@@ -39,7 +44,4 @@ reseller's session or 401. `seed-old.mjs` therefore seats one on the real doors
 (signup → the founder mints on key C → admission), writes the shop AS HER, and
 saves her seat in `<persist>/seance.json` beside the durable storage; the account
 book lives in that same storage, so `read-new.mjs` loads the seat and acts as her
-on the NEW build. A persist dir seeded by a build from BEFORE a2b carries no seat
-(it wrote with the retired key): `read-new.mjs` says so and runs the buyer half
-and the founder's key-C directory read only — re-seed with an a2b-or-later build
-for the reseller half.
+on the NEW build. Without that file there is no shop to read, and it says so.

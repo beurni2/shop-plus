@@ -63,15 +63,25 @@
  */
 
 import type { ClienteQuote, LegSplits, ModePaiement } from './screens';
-import { mintCommandId, type ContactLivraison, type EnvoiGarde, type OrderOutcome, type PaymentModeWire, type QuoteIntent, type QuoteOutcome, type QuotePort, type RemiseOutcome, type ServerQuote } from './quote-port';
+import { LECTURE_COMMANDE_TIMEOUT_MS, mintCommandId, type ContactLivraison, type EnvoiGarde, type OrderOutcome, type PaymentModeWire, type QuoteIntent, type QuoteOutcome, type QuotePort, type RemiseOutcome, type ServerQuote } from './quote-port';
 
 export type ClienteQuoteFromServer =
-  | { readonly ok: true; readonly quote: ClienteQuote; readonly bIndisponible: boolean }
+  | { readonly ok: true; readonly quote: ClienteQuote; readonly bIndisponible: boolean; readonly bNonVerifie: boolean }
   | { readonly ok: false; readonly reason: 'amounts_disagree' | 'mode_mismatch' };
 
 /** Does this quote reconcile to the franc? An EQUALITY GUARD at the boundary —
  *  see the header: comparing two server figures is not computing a third. */
 const reconcile = (q: ServerQuote): boolean => q.productSubtotal + q.deliveryFee === q.buyerTotal;
+
+/**
+ * PORTE-NON-VERIFIEE-1 — the only answers that say this order cannot be paid
+ * at the door: the service's rule, and a gift's. Anything else that is not a
+ * door price (late, cut, unreadable, too many requests, a name this page does
+ * not know) leaves the question open.
+ */
+const REFUS_DE_LA_PORTE: ReadonlySet<string> = new Set(['pay_at_door_not_eligible', 'liste_prepaiement_requis']);
+export const porteRefusee = (r: { readonly status: string; readonly reason?: string }): boolean =>
+  r.status === 'refused' && r.reason !== undefined && REFUS_DE_LA_PORTE.has(r.reason);
 
 /**
  * Fill the screens' quote from the server's bytes.
@@ -82,10 +92,11 @@ const reconcile = (q: ServerQuote): boolean => q.productSubtotal + q.deliveryFee
  * one fee. The screens keep the two-field shape because the harness still drives
  * both; the real path's C4 renders ONE delivery line for exactly this reason.
  *
- * `bIndisponible` is true whenever the door quote is anything but a quote — a
- * refusal, an unreachable service, or amounts that disagree. That is the
- * existing, approved « Pas disponible pour cette commande » state, and it is the
- * truth today: the service refuses every pay-at-door request.
+ * `bIndisponible` is true whenever the door quote is anything but a quote:
+ * there is no door price, so mode B is not offered. `bNonVerifie` says that
+ * nobody refused it (`porteRefusee`): « Pas disponible pour cette commande » is
+ * the service's own no, and every other silence reads « Nous n'avons pas pu
+ * vérifier ce choix. », with « Réessayer ».
  */
 export function clienteQuoteFromServer(full: ServerQuote, door: QuoteOutcome): ClienteQuoteFromServer {
   // THE ANSWER MUST BE ABOUT THE QUESTION. A quote carrying a mode we did not
@@ -160,7 +171,7 @@ export function clienteQuoteFromServer(full: ServerQuote, door: QuoteOutcome): C
    * reason, as `feeToday`/`feeTomorrow`: the canon prices one zone pair, one
    * fee, so there is one split and both slots carry it. `B` is ABSENT (never a
    * zero) whenever the door quote was a refusal, a timeout or an unreachable
-   * service — the state C5 renders as « Pas disponible pour cette commande ».
+   * service — the states C5 renders without a B to choose.
    */
   const splits: LegSplits = {
     A: { paidNow: full.amountPaidAtCheckout, dueAtDelivery: full.amountDueAtDelivery },
@@ -179,6 +190,7 @@ export function clienteQuoteFromServer(full: ServerQuote, door: QuoteOutcome): C
       splitsTomorrow: splits,
     },
     bIndisponible,
+    bNonVerifie: bIndisponible && !porteRefusee(door),
   };
 }
 
@@ -264,6 +276,8 @@ export type QuoteFetch =
       readonly status: 'ready';
       readonly quote: ClienteQuote;
       readonly bIndisponible: boolean;
+      /** PORTE-NON-VERIFIEE-1 — no door price, and no refusal either: it could not be checked. */
+      readonly bNonVerifie?: boolean;
       /**
        * The ids this checkout attempt is made of — all fixed for its life. The
        * DOOR pair is absent whenever mode B was not issued (which is every
@@ -369,19 +383,23 @@ export const MODES_WIRE: readonly PaymentModeWire[] = ['FULL_PREPAY', 'DELIVERY_
  *     ask; on 2G that is the difference between a sale and a closed tab.
  *
  * WHAT A TIMEOUT MEANS, AND WHAT IT MUST NEVER MEAN. It means « we do not have
- * a door price », which is the plain truth and yields the existing, approved
- * « Pas disponible pour cette commande » state — the same state a refusal
- * yields, and the state EVERY request gets in production today. It NEVER means
- * « the door quote was fine »: a door quote that arrives IN TIME and
- * contradicts the full one is still `amounts_disagree` and still refuses. The
- * deadline may only ever turn a door quote into « unavailable », never turn a
- * contradiction into « fine ».
+ * a door price », and nothing about whether this order may be paid at the door:
+ * she is told it could not be checked, with « Réessayer » (`bNonVerifie`),
+ * never « Pas disponible ». It NEVER means « the door quote was fine » either:
+ * a door quote that arrives IN TIME and contradicts the full one is still
+ * `amounts_disagree` and still refuses. The deadline may only ever take the
+ * offer away, never turn a contradiction into « fine ».
  */
 export const DOOR_GRACE_MS = 1_500;
 
-/** The deadline's own answer — never a quote, so it can only ever mean
- *  « mode B unavailable ». Kept distinct from a refusal so no refusal NAME is
- *  invented for something the server never said. */
+/**
+ * PORTE-NON-VERIFIEE-1 — the grace when SHE asked for the door again: its
+ * answer is what she waits for, so the only limit left is the request's own.
+ */
+export const DOOR_GRACE_DEMANDEE_MS = LECTURE_COMMANDE_TIMEOUT_MS;
+
+/** The deadline's own answer — never a quote, so mode B is not offered, and
+ *  never a refusal, so nothing the server did not say is put in its mouth. */
 const DOOR_TIMED_OUT = { status: 'unreachable' } as const;
 
 /**
@@ -417,7 +435,8 @@ async function doorWithinGrace(ask: Promise<QuoteOutcome>, graceMs: number): Pro
  * quote there is no price and no screen: its refusal name (or `unreachable`)
  * goes straight back. The DOOR ask only ever decides whether mode B may be
  * offered — its refusal is the approved « Pas disponible pour cette commande »
- * state, never a reason to hide the bill.
+ * state and its silence « Nous n'avons pas pu vérifier ce choix. », never a
+ * reason to hide the bill.
  *
  * THERE IS NO FALLBACK BRANCH HERE, deliberately. Nothing in this function can
  * reach `composeQuote`; a refusal is returned as a refusal and an unreachable
@@ -585,6 +604,7 @@ export async function fetchClienteQuote(
     status: 'ready',
     quote: model.quote,
     bIndisponible: model.bIndisponible,
+    bNonVerifie: model.bNonVerifie,
     ids: {
       fullQuoteId: quoteId,
       commandId,
@@ -597,8 +617,8 @@ export async function fetchClienteQuote(
     reserve: (mode: ModePaiement): Promise<ReserveFetch> => {
       if (mode === 'B') {
         // Unreachable through the UI — with no door quote, `bIndisponible` is
-        // true and C5 renders the « Pas disponible » block instead of a B
-        // button. Named rather than silently held on the wrong quote.
+        // true and C5 renders no B to choose. Named rather than silently held
+        // on the wrong quote.
         if (doorHold === undefined) {
           return Promise.resolve({ status: 'refused', reason: 'mode_indisponible' });
         }

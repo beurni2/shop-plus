@@ -770,6 +770,9 @@ export const CLIENTE_STYLES = `
   .cl-payinel-head { display: flex; align-items: center; gap: 10px; opacity: .45; }
   .cl-payinel-head span { font-weight: 700; font-size: 14.5px; }
   .cl-payinel-body { margin-top: 7px; font-size: 13px; line-height: 1.55; color: #6F6355; }
+  .cl-payinel:focus { outline: none; }
+  /* PORTE-NON-VERIFIEE-1 — not checked is not « off »: the option's name keeps its full ink. */
+  .cl-payinel-nv .cl-payinel-head { opacity: 1; }
   .cl-cta-c5 { margin-top: 15px; }
   /* CHECKOUT-POLI-1 — « recommandé » as a golden pill inside option A's title.
      Kept display:inline so the title's children stay all-inline and the title

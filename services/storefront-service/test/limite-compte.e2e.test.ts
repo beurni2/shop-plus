@@ -25,6 +25,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  *   · the buyer's budgets are SEPARATE: with the create budget spent first,
  *     signups and logins from the same address still reach their doors, and
  *     the create door's own refusal stands on its own count;
+ *   · the way back after a forgotten password SPENDS the login budget too:
+ *     it costs a login's derivation, and one address cannot have both;
  *   · an IPv6 caller is counted by its /48 at signup, login and the probe
  *     (the founder's choice for these doors, 2026-12-09): two /64s of one
  *     site share each budget, while the buyer's door still counts the /64.
@@ -37,6 +39,8 @@ const SCRIPT = 'dist/worker/worker.mjs';
 const A = '203.0.113.9';
 const B = '198.51.100.7';
 const C = '192.0.2.44';
+const D = '192.0.2.61';
+const E = '192.0.2.62';
 /** Two /64s of one /48 — one site — and a /48 elsewhere. */
 const SITE_UN = '2001:db8:aa:1::5';
 const SITE_DEUX = '2001:db8:aa:2::5';
@@ -113,6 +117,18 @@ describe('LIMITE-REVENDEUSE-1 — signup and login, two budgets per address', ()
     expect((await de(B, '/reseller/login', corps)).status).toBe(401);
     // A preflight is never refused, budget or no budget.
     expect((await de(A, '/reseller/login', { method: 'OPTIONS' })).status).toBe(204);
+  });
+
+  it('the way back after a forgotten password spends the login budget: past it both doors refuse this address, and another address still reaches the book', async () => {
+    const essai = { ...corps, body: JSON.stringify({ email: 'personne@example.bf', code: 'SPM-AAAA-AAAA-AAAA-AAAA', newPassword: 'assez-long-1' }) };
+    for (let i = 0; i < 3; i += 1) expect((await de(D, '/reseller/recover', essai)).status, `code ${i + 1} of 3`).toBe(401);
+    const trop = await de(D, '/reseller/recover', essai);
+    expect(trop.status).toBe(429);
+    expect(await trop.json()).toEqual({ ok: false, reason: 'too_many_requests' });
+    expect(trop.headers.get('access-control-allow-origin')).toBe('*');
+    expect((await de(D, '/reseller/login', corps)).status, 'one budget for the two').toBe(429);
+    expect((await de(D, '/reseller/signup', corps)).status, 'and signup keeps its own').toBe(400);
+    expect((await de(E, '/reseller/recover', essai)).status).toBe(401);
   });
 
   it('the PBKDF2 probe answers the live count and SPENDS the login budget; a plain /health costs nothing', async () => {

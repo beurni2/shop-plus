@@ -236,12 +236,51 @@ export function feuillesSansNotes(): Plugin {
   };
 }
 
+/** APERCU-DES-LIENS-1 — the words of the link previews: the catalog's own, put
+ *  into the function by the build (the whole catalog has no place in it). */
+function motsDeLApercu(): Record<'site' | 'ouvrir' | 'prix' | 'sera', string> {
+  const catalogue = JSON.parse(readFileSync(join(import.meta.dirname, 'i18n/catalog.json'), 'utf8')) as { key: string; fr: string }[];
+  const mot = (cle: string): string => {
+    const entree = catalogue.find((e) => e.key === cle);
+    if (entree === undefined) throw new Error(`apercu-des-liens: the catalog has no ${cle}`);
+    return entree.fr;
+  };
+  return { site: mot('app.title'), ouvrir: mot('racine.titre'), prix: mot('racine.pied'), sera: mot('vit.livraison_sera') };
+}
+const APERCU = { __APERCU__: JSON.stringify(motsDeLApercu()) };
+
+/**
+ * APERCU-DES-LIENS-1 — write dist/_worker.js and dist/_routes.json: the function
+ * Cloudflare Pages runs in front of the shop links so a chat can name her shop
+ * (apercu/worker.ts says why and how), and the two roads it stands on. The host
+ * reads both files and serves neither.
+ */
+function apercuDesLiens(): Plugin {
+  let config: ResolvedConfig;
+  return {
+    name: 'apercu-des-liens',
+    apply: 'build',
+    configResolved(c) {
+      config = c;
+    },
+    async closeBundle() {
+      const sortie = resolve(config.root, config.build.outDir);
+      const source = readFileSync(resolve(config.root, 'apercu/worker.ts'), 'utf8');
+      const { code } = await transformWithEsbuild(source, 'worker.ts', { define: APERCU });
+      writeFileSync(join(sortie, '_worker.js'), code);
+      writeFileSync(join(sortie, '_routes.json'), JSON.stringify({ version: 1, include: ['/v/*', '/s/*'], exclude: [] }));
+    },
+  };
+}
+
 export default defineConfig({
   // WO-4.2E: relative base — the SAME build serves the local harness, the
   // payload gate, and the site at the root of its own address.
   base: './',
   build: { outDir: 'dist' },
-  plugins: [feuillesSansNotes(), politiqueContenuPlugin(), coquilleHorsLigne()],
+  plugins: [feuillesSansNotes(), politiqueContenuPlugin(), coquilleHorsLigne(), apercuDesLiens()],
+  // The unit tests read apercu/worker.ts as it is built; no screen names it.
+  define: APERCU,
   // vitest reads this config: unit tests only — e2e/ belongs to Playwright
   test: {
     include: ['test/**/*.test.ts'],

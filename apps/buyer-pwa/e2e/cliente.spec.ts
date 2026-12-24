@@ -63,6 +63,7 @@ test('every C1–C9 screen and state mounts (reachability), with zero economics 
     ['C4', 'C4'],
     ['C5', 'C5'],
     ['C5&b=indisponible', 'C5'],
+    ['C5&b=non-verifie', 'C5'],
     ['C6', 'C6'],
     ['C6&conf=attente', 'C6'],
     ['C6&conf=hors-ligne', 'C6'],
@@ -115,7 +116,7 @@ test('C6 mounted with no chosen mode states NO amount — the operator confirmed
 
 test('SCREEN-FIT — every screen/state fills a 360px phone with ZERO horizontal overflow (founder, 2026-07-22)', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
-  const cases = ['C1', 'C1&stock=out', 'C2', 'C3', 'C4', 'C5', 'C5&b=indisponible', 'C6', 'C7', 'C8', 'C9', 'C9&revealed=1'];
+  const cases = ['C1', 'C1&stock=out', 'C2', 'C3', 'C4', 'C5', 'C5&b=indisponible', 'C5&b=non-verifie', 'C6', 'C7', 'C8', 'C9', 'C9&revealed=1'];
   for (const q of cases) {
     await page.goto(`/?demo-cliente=${q}`);
     await expect(page.locator('main.cl-root')).toBeVisible();

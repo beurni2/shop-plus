@@ -1452,6 +1452,12 @@
   "screenClass": "status"
  },
  {
+  "key": "cl.squelette.porte",
+  "fr": "Nous vérifions si vous pouvez payer le produit à la livraison…",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
   "key": "cl.message.prix_en_cours_de_mise_ajour",
   "fr": "Nous demandons un nouveau prix…",
   "register": "money",
@@ -3394,6 +3400,18 @@
   "fr": "Pas disponible pour cette commande. Vous pouvez tout payer maintenant, en sécurité — et toujours inspecter avant d’accepter.",
   "register": "money",
   "screenClass": "checkout"
+ },
+ {
+  "key": "cl.c5.b_non_verifie",
+  "fr": "Nous n’avons pas pu vérifier ce choix. Réessayez, ou payez tout maintenant, en sécurité — vous inspectez toujours avant d’accepter.",
+  "register": "money",
+  "screenClass": "checkout"
+ },
+ {
+  "key": "cl.c5.b_reessayer",
+  "fr": "Réessayer",
+  "register": "money",
+  "screenClass": "label"
  },
  {
   "key": "cl.c5.citation",

@@ -54,6 +54,13 @@ export type ConnexionResult =
    *  retry loop. */
   | { readonly ok: false; readonly reason: 'refuse' | 'trop_vite' | 'trop_essais' | 'unreachable' };
 
+/** MOT-DE-PASSE-OUBLIE-1 — the code the team gave her, with a new password.
+ *  `refuse` is the book's ONE refusal (no such e-mail, a wrong code, a spent
+ *  or expired one); `champ_invalide` is the new password. */
+export type RecuperationResult =
+  | { readonly ok: true; readonly compte: CompteLocal; readonly session: string }
+  | { readonly ok: false; readonly reason: 'refuse' | 'champ_invalide' | 'trop_vite' | 'unreachable'; readonly field?: string };
+
 /** SESSION-VIE-1 — the logout is best-effort on the wire: the phone forgets
  *  the session either way (see `App.finirSession`), and an unreachable book
  *  is named so the caller can decide what to tell her. */
@@ -104,6 +111,9 @@ export type ProfilResult =
 export interface CompteServicePort {
   inscrire(d: { name: string; email: string; phone: string; password: string; categories?: readonly string[] }): Promise<InscriptionResult>;
   connecter(email: string, password: string): Promise<ConnexionResult>;
+  /** MOT-DE-PASSE-OUBLIE-1 — the way back in: the code the team gave her by
+   *  phone, and the password she wants from now on. */
+  recuperer(email: string, code: string, newPassword: string): Promise<RecuperationResult>;
   admission(session: string, code: string): Promise<AdmissionResult>;
   /** The background refresh — how a pause reaches a device that is already in. */
   session(session: string): Promise<SessionResult>;
@@ -206,6 +216,26 @@ export function resolveCompteService(): CompteServicePort | null {
       // email oracle and this client does not reconstruct one.
       if (res.status === 401) return { ok: false, reason: 'refuse' };
       if (res.status === 429) return { ok: false, reason: attente(res.body) };
+      const compte = lireCompte(res.body);
+      const session = res.body?.['session'];
+      if (res.status !== 200 || compte === null || typeof session !== 'string' || session === '') {
+        return { ok: false, reason: 'unreachable' };
+      }
+      return { ok: true, compte, session };
+    },
+
+    async recuperer(email, code, newPassword): Promise<RecuperationResult> {
+      const res = await appel('/reseller/recover', { method: 'POST', body: JSON.stringify({ email, code, newPassword }) });
+      if (res === null) return { ok: false, reason: 'unreachable' };
+      // By NAME, never by the status alone: a service from before this door
+      // answers its own 401, and her code was not read there.
+      if (res.status === 401 && res.body?.['reason'] === 'bad_code') return { ok: false, reason: 'refuse' };
+      // Only the per-address ceiling refuses here: the book counts no wrong code.
+      if (res.status === 429) return { ok: false, reason: 'trop_vite' };
+      if (res.status === 400) {
+        const field = res.body?.['field'];
+        return { ok: false, reason: 'champ_invalide', ...(typeof field === 'string' ? { field } : {}) };
+      }
       const compte = lireCompte(res.body);
       const session = res.body?.['session'];
       if (res.status !== 200 || compte === null || typeof session !== 'string' || session === '') {

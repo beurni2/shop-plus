@@ -27,7 +27,7 @@
  */
 
 import type { ClienteQuote, ModePaiement } from './screens';
-import { clienteQuoteFromServer, DOOR_GRACE_MS, type OrderFetch, type QuoteFetch, type Relance, type ReserveFetch } from './quote-model';
+import { clienteQuoteFromServer, DOOR_GRACE_DEMANDEE_MS, DOOR_GRACE_MS, porteRefusee, type OrderFetch, type QuoteFetch, type Relance, type ReserveFetch } from './quote-model';
 import {
   commandIdFor,
   forgetRequestKey,
@@ -63,7 +63,7 @@ export interface LignePanier {
 }
 
 export interface SourcePanier {
-  readonly quoteSource: (quartier: string, renouveler?: boolean) => Promise<QuoteFetch>;
+  readonly quoteSource: (quartier: string, renouveler?: boolean, porteDemandee?: boolean) => Promise<QuoteFetch>;
   /** The récap's lines, once the service has priced them. */
   lignes(): readonly LignePanier[];
   /** Each article's own order, once the payment is created. */
@@ -193,14 +193,14 @@ function lireEnvoiPanier(cle: string, storage: Storage | undefined): EnvoiPanier
 const memeEnsemble = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n');
 
-/** Race every door ask against ONE grace period, counted from the moment the full prices are known. */
-async function portesDansLeDelai(asks: readonly Promise<QuoteOutcome>[], graceMs: number): Promise<readonly QuoteOutcome[] | null> {
+/** What paying at the door may cost the bill in time: its answer, or `null` once the grace period is over. */
+async function dansLeDelai<T>(reponse: Promise<T>, graceMs: number): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const delai = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), graceMs);
   });
   try {
-    return await Promise.race([Promise.all(asks), delai]);
+    return await Promise.race([reponse, delai]);
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
@@ -398,7 +398,7 @@ export function creerSourcePanier(args: {
     };
   };
 
-  const quoteSource = async (quartier: string, renouveler?: boolean): Promise<QuoteFetch> => {
+  const quoteSource = async (quartier: string, renouveler?: boolean, porteDemandee?: boolean): Promise<QuoteFetch> => {
     const oublier = (): void => {
       for (const a of articles) {
         for (const m of [FULL, DOOR]) {
@@ -430,10 +430,14 @@ export function creerSourcePanier(args: {
         return r;
       }),
     );
+    // PORTE-NON-VERIFIEE-1 — one article refused at the door settles the whole
+    // panier, whatever the others answer; any other missing answer leaves it open.
+    let porteDitNon = false;
     const doorAsks = articles.map((_, i) =>
       port.request(asks[i]!.door, cles[i]!.door!).then(
         (r) => {
           noter(i, DOOR, r);
+          if (porteRefusee(r)) porteDitNon = true;
           return r;
         },
         (): QuoteOutcome => ({ status: 'unreadable' }),
@@ -447,7 +451,9 @@ export function creerSourcePanier(args: {
       if (f.status !== 'quote') return { status: 'unreachable' };
       quotes.push(f.quote);
     }
-    const portes = await portesDansLeDelai(doorAsks, args.doorGraceMs ?? DOOR_GRACE_MS);
+    const graceMs = porteDemandee === true ? DOOR_GRACE_DEMANDEE_MS : (args.doorGraceMs ?? DOOR_GRACE_MS);
+    // ONE grace period for every door price, counted from the moment the full prices are known.
+    const portes = await dansLeDelai(Promise.all(doorAsks), graceMs);
     // A quote a payment was sent for belongs to that payment: a CHANGED panier
     // that still carries one takes fresh quotes (once — the fresh ones are free).
     const lie = lireLie(args.slug, args.session);
@@ -456,7 +462,7 @@ export function creerSourcePanier(args: {
       const memePanier = memeEnsemble(lie, quotes.map((q) => q.quoteId)) || memeEnsemble(lie, ici.slice(quotes.length));
       if (!memePanier && ici.some((id) => lie.includes(id))) {
         ecrireLie(args.slug, undefined, args.session);
-        return quoteSource(quartier, true);
+        return quoteSource(quartier, true, porteDemandee);
       }
     }
     noms.clear();
@@ -479,6 +485,7 @@ export function creerSourcePanier(args: {
         produits.set(door.quote.quoteId, articles[i]!.pid);
       }
     }
+    let bNonVerifie = bIndisponible && !porteDitNon;
 
     // 2. THE PANIER'S TOTALS, stated by the service.
     const fullIds = quotes.map((q) => q.quoteId);
@@ -489,7 +496,7 @@ export function creerSourcePanier(args: {
     // once; and if the fresh ones disagree too, « Réessayer » starts fresh.
     if (plein.status === 'refused' && plein.reason === 'colis_incomplet') {
       oublier();
-      if (renouveler !== true) return quoteSource(quartier, true);
+      if (renouveler !== true) return quoteSource(quartier, true, porteDemandee);
     }
     if (plein.status === 'refused') return { status: 'refused', reason: plein.reason, ...nomDe(plein.quoteId) };
     if (plein.status !== 'prix') return plein;
@@ -497,9 +504,12 @@ export function creerSourcePanier(args: {
     livraisons = plein.prix.livraisons;
     let porte: PrixPanier | undefined;
     if (!bIndisponible) {
-      const p = await port.prix(doorQuotes.map((q) => q.quoteId));
-      if (p.status === 'prix' && prixPorteCoherent(p.prix, plein.prix, articles.length)) porte = p.prix;
-      else bIndisponible = true;
+      const p = await dansLeDelai(port.prix(doorQuotes.map((q) => q.quoteId)), graceMs);
+      if (p?.status === 'prix' && prixPorteCoherent(p.prix, plein.prix, articles.length)) porte = p.prix;
+      else {
+        bIndisponible = true;
+        bNonVerifie = p === null || !porteRefusee(p);
+      }
     }
     const splits = {
       A: { paidNow: plein.prix.amountPaidAtCheckout, dueAtDelivery: 0 },
@@ -535,6 +545,7 @@ export function creerSourcePanier(args: {
       status: 'ready',
       quote,
       bIndisponible,
+      bNonVerifie,
       ids: {
         fullQuoteId: quotes[0]!.quoteId,
         commandId: commandes.get(quotes[0]!.quoteId)!,

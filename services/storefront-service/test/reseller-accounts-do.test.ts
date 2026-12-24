@@ -194,7 +194,8 @@ describe('PBKDF2-HAUSSE-1 — 100 000 iterations, and an older record is lifted 
     expect(apres.passwordHashHex).toBe(await pbkdf2Hex(MOT_DE_PASSE, apres.passwordSaltHex, 100_000));
   });
 
-  it('a PASSWORD CHANGE that lands while the lifting login derives wins: the lift writes nothing over a hash it did not verify, and the login still opens', async () => {
+  // PIN EVOLVED (MISE-EN-SERVICE-1): the login used to open all the same; a password change ends every other session, this one too.
+  it('a PASSWORD CHANGE that lands while the lifting login derives wins: the lift writes nothing over a hash it did not verify, and the old password opens nothing', async () => {
     const { m, state } = memoire();
     const livre = new ResellerAccountsDO(state);
     const inscrite = await appel(livre, '/signup', { name: 'Mariam', email: 'mariam@example.bf', phone: '+226 70 00 00 06', password: MOT_DE_PASSE });
@@ -210,7 +211,10 @@ describe('PBKDF2-HAUSSE-1 — 100 000 iterations, and an older record is lifted 
       if (k === `account:${id}` && (lectures += 1) === 2) m.set(k, { ...(m.get(k) as Enregistrement), passwordSaltHex: selNeuf, passwordHashHex: hashNeuf, passwordIterations: 100_000 });
       return get(k);
     };
-    expect((await appel(livre, '/login', { email: 'mariam@example.bf', password: MOT_DE_PASSE })).status, 'the verified login still opens').toBe(200);
+    const sessions = () => [...m.keys()].filter((k) => k.startsWith('session:')).length;
+    const avant = sessions();
+    expect(await appel(livre, '/login', { email: 'mariam@example.bf', password: MOT_DE_PASSE })).toEqual({ status: 401, json: { ok: false, reason: 'bad_credentials' } });
+    expect(sessions(), 'no session is saved on the password that is gone').toBe(avant);
     const apres = m.get(`account:${id}`) as Enregistrement;
     expect(apres.passwordSaltHex, 'the new password’s salt stands').toBe(selNeuf);
     expect(apres.passwordHashHex, 'the lift did not overwrite a hash it never verified').toBe(hashNeuf);

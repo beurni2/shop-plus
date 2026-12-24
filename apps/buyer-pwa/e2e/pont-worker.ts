@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page, Route } from '@playwright/test';
 import { offerDouble, type PorteBoutik } from '../../../services/storefront-service/test/regle-helpers';
@@ -54,6 +56,7 @@ interface ReponseMF {
   text(): Promise<string>;
 }
 interface MF {
+  readonly ready: Promise<URL>;
   dispatchFetch(url: string, init?: { method?: string; headers?: Record<string, string>; body?: string | Uint8Array }): Promise<ReponseMF>;
   getDurableObjectNamespace(name: string): Promise<{
     idFromName(name: string): unknown;
@@ -85,8 +88,8 @@ export interface Pont {
   readonly slug: string;
   /** Every call the browser made through the bridge, in order. */
   readonly appels: { method: string; path: string; status: number; json: Record<string, unknown>; corps: Record<string, unknown> }[];
-  /** Route the page's service calls to the Worker. `retenir` holds the answer to matching calls. */
-  brancher(page: Page, retenir?: (method: string, path: string) => boolean): Promise<void>;
+  /** Route the page's service calls to the Worker. `retenir` holds the answer to matching calls (`corps`: what was posted). */
+  brancher(page: Page, retenir?: (method: string, path: string, corps: Record<string, unknown>) => boolean): Promise<void>;
   /** Let every held answer go (a held answer otherwise waits for the end of the walk). */
   relacher(): void;
   /** The orders the browser created (single orders), in order. */
@@ -108,6 +111,12 @@ export interface Pont {
   paiement(comportement: Record<string, unknown>): Promise<void>;
   /** The shop's reseller reads her sales through the Worker's own door, under her own session: the order ids it lists. */
   ventes(): Promise<string[]>;
+  /** The shop's reseller changes her marge on this article, through the Worker's own door, as her app does: the same publish, under a command of its own. */
+  changerLaMarge(pv: string, marge: number): Promise<void>;
+  /** The founder presses (or lifts) his stop button for new orders, through the Worker's own door. */
+  arreterLesCommandes(stopped: boolean): Promise<void>;
+  /** The built site in `dossier` on an address of its own, its function (`_worker.js`) in front as on the host, joined to this Worker. */
+  ouvrirLeSite(dossier: string): Promise<string>;
   fermer(): Promise<void>;
 }
 
@@ -195,16 +204,18 @@ export async function ouvrirPont(articles: readonly Article[]): Promise<Pont> {
   }, bearer);
   if (cree.status !== 200) throw new Error(`pont: storefront ${cree.text}`);
   await poste(`/storefronts/${encodeURIComponent(id)}/publish`, { correlationId: 'corr-pont-en-ligne' }, bearer);
-  for (const a of articles) {
+  const publier = async (pv: string, markup: number): Promise<void> => {
     const pub = await poste('/listings', {
-      commandId: `cmd-listing-pont-${a.pv}`, listingId: `lst-${id}-${a.pv}`, storefrontId: id, resellerId: accountId,
-      productVersionId: a.pv, offerVersion: `ov-${a.pv}`, markup: 1_500, correlationId: 'corr-pont', at: new Date().toISOString(),
+      commandId: `cmd-listing-pont-${pv}-m${markup}`, listingId: `lst-${id}-${pv}`, storefrontId: id, resellerId: accountId,
+      productVersionId: pv, offerVersion: `ov-${pv}`, markup, correlationId: 'corr-pont', at: new Date().toISOString(),
     }, bearer);
     if (pub.json['status'] !== 'published') throw new Error(`pont: listing ${pub.text}`);
-  }
+  };
+  for (const a of articles) await publier(a.pv, 1_500);
 
   const appels: Pont['appels'] = [];
   const retenues: (() => void)[] = [];
+  const sites: MF[] = [];
   const registre = async (orderId: string): Promise<Registre> => {
     const ns = await mf.getDurableObjectNamespace('ORDER');
     return sur(await (await ns.get(ns.idFromName(orderId)).fetch('https://do/entry/audit')).text()) as Registre;
@@ -242,11 +253,9 @@ export async function ouvrirPont(articles: readonly Article[]): Promise<Pont> {
         // The read routes allow exactly the published site; this page is served from 127.0.0.1.
         const origine = req.headers()['origin'];
         if (headers['access-control-allow-origin'] === SITE_PUBLIE && origine !== undefined) headers['access-control-allow-origin'] = origine;
-        appels.push({
-          method: req.method(), path: u.pathname.slice('/api'.length), status: res.status,
-          json: sur(octets.toString('utf8')), corps: sur(corps !== null ? corps.toString('utf8') : ''),
-        });
-        if (retenir?.(req.method(), u.pathname.slice('/api'.length)) === true) {
+        const poste = sur(corps !== null ? corps.toString('utf8') : '');
+        appels.push({ method: req.method(), path: u.pathname.slice('/api'.length), status: res.status, json: sur(octets.toString('utf8')), corps: poste });
+        if (retenir?.(req.method(), u.pathname.slice('/api'.length), poste) === true) {
           await new Promise<void>((r) => { retenues.push(r); page.once('close', () => r()); });
           return route.abort('timedout').catch(() => undefined);
         }
@@ -328,9 +337,35 @@ export async function ouvrirPont(articles: readonly Article[]): Promise<Pont> {
       if (res.status !== 200 || !Array.isArray(corps['ventes'])) throw new Error(`pont: sales read ${res.status}`);
       return (corps['ventes'] as { orderId?: unknown }[]).map((v) => String(v.orderId));
     },
+    changerLaMarge: publier,
+    async arreterLesCommandes(stopped) {
+      const r = await poste('/checkout/arret', { stopped }, { Authorization: `Bearer ${OPS}` });
+      if (r.status !== 200 || r.json['stopped'] !== stopped) throw new Error(`pont: stop button ${r.status} ${r.text}`);
+    },
+    async ouvrirLeSite(dossier) {
+      // The host's own files, stood in as scripts/pages-racine.mjs does: a file, else 404.html with a 404.
+      const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', woff2: 'font/woff2', png: 'image/png' };
+      const fichiers = async (request: Request): Promise<Response> => {
+        const chemin = join(dossier, decodeURIComponent(new URL(request.url).pathname));
+        const voulu = chemin === `${dossier}/` ? join(dossier, 'index.html') : chemin;
+        const trouve = voulu.startsWith(`${dossier}/`) && existsSync(voulu) && statSync(voulu).isFile();
+        const servi = trouve ? voulu : join(dossier, '404.html');
+        return new Response(readFileSync(servi), { status: trouve ? 200 : 404, headers: { 'Content-Type': TYPES[servi.split('.').pop()!] ?? 'application/octet-stream' } });
+      };
+      const service = async (request: Request): Promise<Response> => {
+        const res = await mf.dispatchFetch(request.url, { method: request.method, headers: Object.fromEntries(request.headers) });
+        return new Response(await res.arrayBuffer(), { status: res.status, headers: { 'Content-Type': 'application/json' } });
+      };
+      const site = new Miniflare({
+        modules: true, modulesRoot: dossier, scriptPath: join(dossier, '_worker.js'), host: '127.0.0.1', port: 0,
+        serviceBindings: { ASSETS: fichiers, BOUTIQUE: service },
+      });
+      sites.push(site);
+      return (await site.ready).origin;
+    },
     async fermer() {
       for (const r of retenues.splice(0)) r();
-      await mf.dispose();
+      await Promise.all([mf, ...sites].map((m) => m.dispose()));
     },
   };
 }

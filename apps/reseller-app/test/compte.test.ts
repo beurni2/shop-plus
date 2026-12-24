@@ -215,6 +215,40 @@ describe('RESELLER-ACCOUNTS-1d — what the device remembers', () => {
   });
 });
 
+describe('MOT-DE-PASSE-OUBLIE-1 — the way back in, honestly mapped', () => {
+  it('recuperer POSTs EXACTLY the email, the code and the new password, with no session, and success carries the account + the new session', async () => {
+    vi.stubEnv(BASE, 'https://shop.example');
+    const spy = stubFetch(async () => new Response(JSON.stringify({ ok: true, ...COMPTE, state: 'active', session: 'SPS-NEUF' })));
+    const res = await resolveCompteService()!.recuperer('awa@example.bf', 'SPM-ABCD', 'nouveau-mil-44');
+    expect(res).toEqual({ ok: true, compte: { ...COMPTE, state: 'active' }, session: 'SPS-NEUF' });
+    const [url, init] = spy.mock.calls[0]!;
+    expect(url).toBe('https://shop.example/reseller/recover');
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(String(init?.body))).toEqual({ email: 'awa@example.bf', code: 'SPM-ABCD', newPassword: 'nouveau-mil-44' });
+    expect((init?.headers as Record<string, string>)['Authorization']).toBeUndefined();
+  });
+
+  it('the refusals keep their names: `bad_code` is the one refusal, 400 names the field, 429 is a minute, anything unreadable is « not reached »', async () => {
+    vi.stubEnv(BASE, 'https://shop.example');
+    const port = resolveCompteService()!;
+    const essai = async (r: () => Promise<Response>) => {
+      stubFetch(r);
+      return port.recuperer('awa@example.bf', 'SPM-ABCD', 'nouveau-mil-44');
+    };
+    expect(await essai(async () => new Response(JSON.stringify({ ok: false, reason: 'bad_code' }), { status: 401 }))).toEqual({ ok: false, reason: 'refuse' });
+    expect(await essai(async () => new Response(JSON.stringify({ ok: false, reason: 'bad_field', field: 'newPassword' }), { status: 400 })))
+      .toEqual({ ok: false, reason: 'champ_invalide', field: 'newPassword' });
+    expect(await essai(async () => new Response(JSON.stringify({ ok: false, reason: 'too_many_requests' }), { status: 429 }))).toEqual({ ok: false, reason: 'trop_vite' });
+    expect(await essai(() => Promise.reject(new Error('down')))).toEqual({ ok: false, reason: 'unreachable' });
+    expect(await essai(async () => new Response(JSON.stringify({ ok: false, reason: 'accounts_unavailable' }), { status: 503 }))).toEqual({ ok: false, reason: 'unreachable' });
+    // a service that does not know this door yet answers its own 401: her code was never read, so it is never « ce code ne marche pas »
+    expect(await essai(async () => new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }))).toEqual({ ok: false, reason: 'unreachable' });
+    // a 200 with no session, or with a state this app does not know, is not a way in
+    expect(await essai(async () => new Response(JSON.stringify({ ok: true, ...COMPTE, state: 'active' })))).toEqual({ ok: false, reason: 'unreachable' });
+    expect(await essai(async () => new Response(JSON.stringify({ ok: true, accountId: 'rs-1', name: 'A', state: 'banned', session: 'SPS-1' })))).toEqual({ ok: false, reason: 'unreachable' });
+  });
+});
+
 describe('SESSION-VIE-1 — the door out, and the door that counts', () => {
   it('deconnecter POSTs /reseller/logout riding the Bearer with an empty body; 200 ok is the only success', async () => {
     vi.stubEnv(BASE, 'https://shop.example');

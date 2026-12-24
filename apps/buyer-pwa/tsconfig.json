@@ -8,5 +8,5 @@
     "resolveJsonModule": true,
     "types": []
   },
-  "include": ["src", "e2e", "test", "playwright.config.ts", "vite.config.ts"]
+  "include": ["src", "apercu", "e2e", "test", "playwright.config.ts", "vite.config.ts"]
 }

@@ -1,0 +1,19 @@
+# APERCU-DES-LIENS-1 — the buyer site's settings on Cloudflare Pages.
+#
+# The site is static but for ONE function (apercu/worker.ts, built into
+# dist/_worker.js), which reads a shop's public page so a chat can show her name
+# and photo under her link. This file joins the two, and the publish
+# (.github/workflows/pwa-preview.yml) uploads what it says.
+#
+# From the day it is published, THIS FILE is the project's settings: Cloudflare
+# reads them here and no longer in its dashboard. No key belongs in it.
+
+name = "shop-plus"
+pages_build_output_dir = "dist"
+compatibility_date = "2025-07-05"
+
+# The storefront service, called directly inside Cloudflare: never by its public
+# address, which one Worker may not ask of another (error 1042).
+[[services]]
+binding = "BOUTIQUE"
+service = "storefront-service"

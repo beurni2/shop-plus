@@ -91,12 +91,22 @@ export function lireSeance(persist) {
   return { ...seat, bearer: { Authorization: `Bearer ${seat.session}`, 'Content-Type': 'application/json' } };
 }
 
+/** Her shop carries her own number, and no other is accepted: `rs-4491` opens `sf-4491`, at /s/repro-4491.
+ *  Likewise a listing: `lst-{her shop}-{the product}`. */
+export const saBoutique = (accountId) => {
+  const chiffres = accountId.replace(/^rs-/, '');
+  return { id: `sf-${chiffres}`, shortCode: `REPRO-${chiffres}`, slug: `repro-${chiffres}` };
+};
+
+/** Prints one answer. A refusal stops the run: a shop that was never written has nothing to compare,
+ *  and this protocol once printed « DONE » over five refusals. */
 export async function show(label, res) {
   const text = await res.text();
   let body;
   try { body = JSON.parse(text); } catch { body = text.slice(0, 400); }
   console.log(`\n== ${label} -> ${res.status}`);
   console.log(typeof body === 'string' ? body : JSON.stringify(body).slice(0, 900));
+  if (!res.ok) throw new Error(`${label} was refused: this run proves nothing`);
   return body;
 }
 

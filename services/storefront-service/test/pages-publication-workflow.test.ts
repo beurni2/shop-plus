@@ -19,7 +19,11 @@ import { describe, expect, it } from 'vitest';
  *   after its owner's email) and the account id, and this log is public. On a
  *   refusal real wrangler also writes the account's name to its normal output
  *   (its « who am I » table); the stand-in does the same;
- * - the pinned address and the first-publish path behave as before.
+ * - the pinned address and the first-publish path behave as before;
+ * - the build goes to the rehearsal copy first, and to the site only once the
+ *   copy answers as it should (APERCU-DES-LIENS-1). The check itself
+ *   (scripts/site-answers.sh) is stood in here by its verdict, at the path the
+ *   step calls; `site-answers.test.ts` runs the real one.
  */
 
 const RACINE = join(import.meta.dirname, '../../..');
@@ -101,20 +105,31 @@ case "$1 $2 \${3:-}" in
     if [ "$FAUX_CREATION" = "refus" ]; then printf '%s' "$(cat "$FAUX_QUI")"; printf '%s' "$(cat "$FAUX_ERREUR_AUTH")" >&2; exit 1; fi
     echo present > "$FAUX_ETAT"; echo "✨ Successfully created the 'shop-plus' project." ;;
   "pages deploy "*)
-    if [ "$FAUX_DEPLOI" = "refus" ]; then printf '%s' "$(cat "$FAUX_QUI")"; printf '%s' "$(cat "$FAUX_ERREUR_AUTH")" >&2; exit 1; fi
+    if [[ "$*" == *"--branch $FAUX_DEPLOI "* ]]; then printf '%s' "$(cat "$FAUX_QUI")"; printf '%s' "$(cat "$FAUX_ERREUR_AUTH")" >&2; exit 1; fi
     echo "✨ Deployment complete! Take a peek over at https://abc123.shop-plus.pages.dev" ;;
   *) echo "unexpected wrangler $*" >&2; exit 98 ;;
 esac
 `;
 
+/** The check's stand-in: writes down what it was asked, and gives the verdict the test chose. */
+const FAUX_CONTROLE = `#!/usr/bin/env bash
+echo "site-answers $* | tries=\${TRIES:-24}" >> "$FAUX_JOURNAL"
+[ "$FAUX_COPIE" = "bonne" ] || { echo "attempt 1: asked as WhatsApp asks it answered HTTP 200, x-apercu muette"; exit 1; }
+`;
+
 interface Jeu { code: number; sortie: string; journal: string[] }
 
-function publier(etat: string, compte: string, refus: { creation?: true; deploi?: true } = {}): Jeu {
+function publier(etat: string, compte: string, refus: { creation?: true; deploi?: 'controle' | 'main'; copie?: true } = {}): Jeu {
   const ici = mkdtempSync(join(tmpdir(), 'pages-jeu-'));
   try {
     const bin = join(ici, 'bin');
     mkdirSync(bin);
     writeFileSync(join(bin, 'pnpm'), FAUX_PNPM, { mode: 0o755 });
+    // The step runs in the service's folder and calls the check from there.
+    const service = join(ici, 'services/storefront-service');
+    mkdirSync(service, { recursive: true });
+    mkdirSync(join(ici, 'scripts'));
+    writeFileSync(join(ici, 'scripts/site-answers.sh'), FAUX_CONTROLE);
     const fichier = (nom: string, contenu: string): string => {
       const p = join(ici, nom);
       writeFileSync(p, contenu);
@@ -125,7 +140,7 @@ function publier(etat: string, compte: string, refus: { creation?: true; deploi?
     let sortie = '';
     try {
       sortie = execFileSync('bash', ['-c', scriptDe(etapePublier())], {
-        cwd: ici,
+        cwd: service,
         env: {
           PATH: `${bin}:${process.env['PATH'] ?? ''}`,
           HOME: ici,
@@ -135,11 +150,13 @@ function publier(etat: string, compte: string, refus: { creation?: true; deploi?
           FAUX_ERREUR_AUTH: fichier('erreur-auth', ERREURS['auth']!),
           FAUX_QUI: fichier('qui', QUI),
           FAUX_CREATION: refus.creation ? 'refus' : 'ok',
-          FAUX_DEPLOI: refus.deploi ? 'refus' : 'ok',
+          FAUX_DEPLOI: refus.deploi ?? 'aucun',
+          FAUX_COPIE: refus.copie ? 'mauvaise' : 'bonne',
           CLOUDFLARE_API_TOKEN: 'cle-pages-de-test',
           CLOUDFLARE_ACCOUNT_ID: compte,
           PAGES_PROJECT: 'shop-plus',
           SITE_ADDRESS: 'https://shop-plus.pages.dev',
+          REHEARSAL_ADDRESS: 'https://controle.shop-plus.pages.dev',
           PUBLISHED_SHA: 'abc1234',
         },
         encoding: 'utf8',
@@ -174,14 +191,28 @@ describe('pwa-preview — the buyer site goes to its pinned address, and a refus
     expect(ls.slice(debut, fin)).toContain('    environment: publication');
   });
 
-  it('the project at its pinned address: listed once, then published, with the account handed over', () => {
+  // From the site's own folder, where the settings that link its function to the shop service are.
+  const envoi = (branche: string): string =>
+    `pages deploy dist --cwd ../../apps/buyer-pwa --project-name shop-plus --branch ${branche} --commit-hash abc1234 --commit-message main@abc1234 | compte=${ID_COMPTE}`;
+  const controle = 'site-answers https://controle.shop-plus.pages.dev ../../apps/buyer-pwa/dist | tries=60';
+
+  it('the project at its pinned address: listed once, rehearsed on its copy, then published, with the account handed over', () => {
     const j = publier('present', ID_COMPTE);
     expect(j.code, j.sortie).toBe(0);
-    expect(j.journal).toEqual([
-      `pages project list --json | compte=${ID_COMPTE}`,
-      `pages deploy ../../apps/buyer-pwa/dist --project-name shop-plus --branch main --commit-hash abc1234 --commit-message main@abc1234 | compte=${ID_COMPTE}`,
-    ]);
+    expect(j.journal).toEqual([`pages project list --json | compte=${ID_COMPTE}`, envoi('controle'), controle, envoi('main')]);
     expect(j.sortie).toContain('UPLOADED — Cloudflare accepted this build for shop-plus');
+    // The address the copy is asked at is the workflow's own, never this test's.
+    expect(etapePublier()).toContain('          REHEARSAL_ADDRESS: https://controle.shop-plus.pages.dev');
+  });
+
+  it('the copy does not answer as it should: the site is not touched, and the log says so', () => {
+    const j = publier('present', ID_COMPTE, { copie: true });
+    expect(j.code).toBe(1);
+    expect(j.journal).toEqual([`pages project list --json | compte=${ID_COMPTE}`, envoi('controle'), controle]);
+    expect(j.sortie).toContain('x-apercu muette');
+    expect(j.sortie).toContain('::error title=Site not published::the rehearsal copy did not answer as this build should');
+    expect(j.sortie).toContain('it still serves the previous build');
+    expect(j.sortie).not.toContain('UPLOADED');
   });
 
   it('with no account set, wrangler is still asked (it may find the account by itself), as before', () => {
@@ -195,7 +226,8 @@ describe('pwa-preview — the buyer site goes to its pinned address, and a refus
     expect(j.code, j.sortie).toBe(0);
     expect(j.sortie).toContain('first publish: creating the Pages project shop-plus');
     expect(j.journal.map((l) => l.split(' | ')[0]!.split(' ').slice(0, 3).join(' '))).toEqual([
-      'pages project list', 'pages project create', 'pages project list', 'pages deploy ../../apps/buyer-pwa/dist',
+      'pages project list', 'pages project create', 'pages project list',
+      'pages deploy dist', 'site-answers https://controle.shop-plus.pages.dev ../../apps/buyer-pwa/dist', 'pages deploy dist',
     ]);
   });
 
@@ -245,9 +277,13 @@ describe('pwa-preview — the buyer site goes to its pinned address, and a refus
     rienDeCloudflare(j);
   });
 
-  it('the upload refused: said plainly, nothing of Cloudflare\'s text, and never « UPLOADED »', () => {
-    const j = publier('present', ID_COMPTE, { deploi: true });
+  it.each([
+    ['controle', 2],
+    ['main', 4],
+  ] as const)('the upload to %s refused: said plainly, nothing of Cloudflare\'s text, and never « UPLOADED »', (branche, appels) => {
+    const j = publier('present', ID_COMPTE, { deploi: branche });
     expect(j.code).toBe(1);
+    expect(j.journal).toHaveLength(appels);
     expect(j.sortie).toContain("::error title=Site not published::Cloudflare refused the upload: Cloudflare did not accept this key for Pages");
     expect(j.sortie).toContain("Cloudflare's error numbers: 10000.");
     expect(j.sortie).not.toContain('UPLOADED');

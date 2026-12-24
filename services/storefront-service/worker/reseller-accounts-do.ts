@@ -22,6 +22,8 @@ import {
  *   3. Admitted (`active`), nothing inside the app ever asks again.
  *   4. The founder can pause any account; paused means every authenticated
  *      read on this Worker refuses BY NAME — never a client-side hidden button.
+ *   5. A forgotten password (MOT-DE-PASSE-OUBLIE-1): he mints a one-time code
+ *      for her account and gives it by calling its number (`/recover`).
  *
  * ═══ CREDENTIALS NEVER LEAVE THIS OBJECT ═══
  *
@@ -127,6 +129,10 @@ export const DELAI_EFFACEMENT_MS = 30 * 24 * 60 * 60 * 1000;
 /** What each sweep and the backfill read at a time. */
 const LOT = 50;
 
+/** MOT-DE-PASSE-OUBLIE-1 — how long the founder's code for a forgotten
+ *  password works: a day, as the buyer's (the founder, 2026-09-24). */
+export const RECUPERATION_VIE_MS = 24 * 60 * 60 * 1000;
+
 interface SessionRow {
   readonly accountId: string;
   readonly issuedAt: string;
@@ -182,6 +188,10 @@ export interface AccountRecord {
    *  stripped in the same write that spends the hash. Founder-read only:
    *  `toView` never carries it. */
   readonly accessCode?: string;
+  /** MOT-DE-PASSE-OUBLIE-1 — the founder's one-time code for a forgotten
+   *  password, as SHA-256 only, and when it stops working. Absent when none is live. */
+  readonly recoveryHash?: string;
+  readonly recoveryExpiresAt?: string;
 }
 
 /** The roster row the console reads — NEVER the record itself: no salt, no
@@ -298,6 +308,17 @@ function lignesSession(accountId: string, hash: string): Record<string, unknown>
   };
 }
 
+/** The recovery code as she heard it over the phone (the buyer book's own
+ *  reading, copied): any case, any spaces or dashes, with or without « SPM »,
+ *  read back to the one written form, or `''` when it cannot be one. */
+function lireCode(v: unknown): string {
+  if (typeof v !== 'string') return '';
+  const net = v.toUpperCase().replace(/[^A-Z2-7]/g, '');
+  const corps = net.length === 19 && net.startsWith('SPM') ? net.slice(3) : net;
+  if (corps.length !== 16) return '';
+  return `SPM-${corps.slice(0, 4)}-${corps.slice(4, 8)}-${corps.slice(8, 12)}-${corps.slice(12)}`;
+}
+
 /** The day's sign-up count, keyed by its UTC date. */
 const cleDuJour = (iso: string): string => `${INSCRIPTIONS_PREFIX}${iso.slice(0, 10)}`;
 
@@ -310,8 +331,8 @@ export function egaleConstante(a: string, b: string): boolean {
 }
 
 /** Base32 over CSPRNG, with its own prefix so one look says which door a code
- *  opens (SPA- admission · SPS- session; the old SP- feed codes are retired,
- *  CODES-RETIRES-1). */
+ *  opens (SPA- admission · SPS- session · SPM- forgotten password; the old
+ *  SP- feed codes are retired, CODES-RETIRES-1). */
 export function mintToken(prefix: string): string {
   const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
   const bytes = crypto.getRandomValues(new Uint8Array(10)); // 80 bits
@@ -415,6 +436,14 @@ export class ResellerAccountsDO {
     // a delete takes at most 128 keys, and she may be signed in on many phones
     for (let i = 0; i < liste.length; i += 128) await this.state.storage.delete(liste.slice(i, i + 128));
     return cles.size;
+  }
+
+  /** Every failure count that is hers: her login's, from any address, and her
+   *  password change's. */
+  private async effacerEchecs(accountId: string, emailHash: string): Promise<void> {
+    const comptes = await this.state.storage.list({ prefix: `${ECHECS_PREFIX}${emailHash}:` });
+    const cles = [`${ECHECS_PREFIX}mdp:${accountId}`, ...comptes.keys()];
+    for (let i = 0; i < cles.length; i += 128) await this.state.storage.delete(cles.slice(i, i + 128));
   }
 
   /** The audit trail IS the canon event payload, parsed before it is written —
@@ -712,26 +741,86 @@ export class ResellerAccountsDO {
       const { session, ecritures } = await this.minterSession(accountId);
       // PBKDF2-HAUSSE-1 — an older hash is lifted NOW, while the password is
       // in hand: a fresh salt, the current count, one commit with the session.
-      // The derivations are non-storage awaits, so another request on this
-      // account (a profile change) may have landed since the record was read:
-      // the lift spreads a RE-READ record (a gated storage read), and only if
-      // the hash it just verified is still the hash on it (verifier, MINOR 4).
+      let leve: { passwordSaltHex: string; passwordHashHex: string; passwordIterations: number } | null = null;
       if (iterations < PBKDF2_ITERATIONS) {
         const saltHex = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-        const leve = await derivePassword(password, saltHex);
-        const frais = await this.compte(accountId);
-        if (frais !== undefined && frais.passwordHashHex === record.passwordHashHex) {
-          ecritures[`${ACCOUNT_PREFIX}${accountId}`] = {
-            ...frais,
-            passwordSaltHex: saltHex,
-            passwordHashHex: leve,
-            passwordIterations: PBKDF2_ITERATIONS,
-          } satisfies AccountRecord;
-        }
+        leve = { passwordSaltHex: saltHex, passwordHashHex: await derivePassword(password, saltHex), passwordIterations: PBKDF2_ITERATIONS };
       }
+      // The derivations are non-storage awaits, so another request on this
+      // account may have landed since the record was read: it is READ AGAIN (a
+      // gated storage read), and she is let in only if the hash just verified
+      // is still the hash on it. A password change ends every other session,
+      // one still being opened included; a new name or number is kept.
+      const frais = await this.compte(accountId);
+      if (frais === undefined || frais.passwordHashHex !== record.passwordHashHex) return refuse();
+      if (leve !== null) ecritures[`${ACCOUNT_PREFIX}${accountId}`] = { ...frais, ...leve } satisfies AccountRecord;
       await this.state.storage.put(ecritures);
       await this.state.storage.delete(cleEchecs);
       return Response.json({ ok: true, accountId, name: record.name, ...(record.categories !== undefined ? { categories: record.categories } : {}), state: record.state, session });
+    }
+
+    /**
+     * ═══ MOT-DE-PASSE-OUBLIE-1 — HER WAY BACK IN ═══
+     *
+     * The code the founder gave her by calling the number on her account,
+     * with her e-mail and a new password: every session she had ends, the old
+     * password dies, the code is spent, and a new session opens as at login.
+     * Unlike the buyer's recovery nothing starts clean: he admitted this
+     * account and called its own number, so her shop, her name, her rayons
+     * and her state stay. A paused account stays paused.
+     */
+    if (request.method === 'POST' && pathname === '/recover') {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      for (const key of Object.keys(body)) {
+        if (!['email', 'code', 'newPassword'].includes(key)) {
+          return Response.json({ ok: false, reason: 'unknown_field', field: key }, { status: 400 });
+        }
+      }
+      const nouveau = typeof body['newPassword'] === 'string' ? body['newPassword'] : '';
+      if (nouveau.length < 8 || nouveau.length > MAX_FIELD) {
+        return Response.json({ ok: false, reason: 'bad_field', field: 'newPassword' }, { status: 400 });
+      }
+      // ONE refusal for an unknown e-mail, a wrong code and a spent or expired
+      // one. Nothing is counted ahead of the code, so a code he gave her always
+      // opens: it is a one-time value of 80 bits, and the login's per-address
+      // budget stands in front of this door.
+      const refuse = () => Response.json({ ok: false, reason: 'bad_code' }, { status: 401 });
+      const email = champ(body['email'])?.toLowerCase() ?? null;
+      const code = lireCode(body['code']);
+      if (email === null || code === '') return refuse();
+      // Every hash and derivation comes first, for an unknown e-mail too, so
+      // from the record's read to the code being spent only storage awaits
+      // stand: one code opens once, and a pause that landed meanwhile is seen.
+      const presente = await sha256Hex(code);
+      const emailHash = await sha256Hex(email);
+      const saltHex = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      const passwordHashHex = await derivePassword(nouveau, saltHex);
+      const session = mintToken('SPS');
+      const hashSession = await sha256Hex(session);
+      const accountId = await this.state.storage.get<string>(`${EMAIL_PREFIX}${emailHash}`);
+      const record = accountId === undefined ? undefined : await this.compte(accountId);
+      if (
+        record?.recoveryHash === undefined ||
+        record.recoveryExpiresAt === undefined ||
+        Date.parse(record.recoveryExpiresAt) <= Date.now() ||
+        !egaleConstante(presente, record.recoveryHash)
+      ) {
+        return refuse();
+      }
+      // Her sessions end and her failure counts go BEFORE the code is spent, in
+      // one write with the new password and session: a recovery that stops
+      // half-way leaves the code good for another try.
+      await this.effacerAutresSessions(record.accountId, '');
+      await this.effacerEchecs(record.accountId, emailHash);
+      const { recoveryHash: _spent, recoveryExpiresAt: _fin, ...reste } = record;
+      await this.state.storage.put({
+        [`${ACCOUNT_PREFIX}${record.accountId}`]: { ...reste, passwordSaltHex: saltHex, passwordHashHex, passwordIterations: PBKDF2_ITERATIONS } satisfies AccountRecord,
+        ...lignesSession(record.accountId, hashSession),
+      });
+      return Response.json({ ok: true, accountId: record.accountId, name: record.name, ...(record.categories !== undefined ? { categories: record.categories } : {}), state: record.state, session });
     }
 
     /** SESSION-VIE-1 — her own way out. The row and its index entry go; an
@@ -928,8 +1017,10 @@ export class ResellerAccountsDO {
         return Response.json({ ok: false, reason: 'email_taken' }, { status: 409 });
       }
 
+      // A password she changed herself ends the code the founder may have given her.
+      const { recoveryHash: _code, recoveryExpiresAt: _fin, ...sansCode } = frais;
       let maj: AccountRecord = {
-        ...frais,
+        ...(nouveauMotDePasse !== null ? sansCode : frais),
         ...(patch.name !== undefined ? { name: patch.name } : {}),
         ...(patch.phone !== undefined ? { phone: patch.phone } : {}),
         ...(changeEmail ? { email: patch.email! } : {}),
@@ -1100,6 +1191,30 @@ export class ResellerAccountsDO {
         return Response.json({ ok: false, reason: 'code_anterieur' }, { status: 409 });
       }
       return Response.json({ ok: true, accountId, code: record.accessCode });
+    }
+
+    /**
+     * MOT-DE-PASSE-OUBLIE-1 — mint the one-time code for ONE account whose
+     * seller forgot her password; he gives it by CALLING the number on that
+     * account. A new one replaces the last. In any state, and the state never
+     * moves: a pause stays a pause, and only an admission code admits. The
+     * plaintext is in this answer once and is never kept, as the buyer's: it
+     * opens an account by itself, where an admission code opens nothing
+     * without her session.
+     */
+    if (request.method === 'POST' && pathname === '/recovery-code') {
+      const body = (await request.json().catch(() => null)) as { accountId?: unknown } | null;
+      const accountId = champ(body?.['accountId']);
+      if (accountId === null || Object.keys(body ?? {}).length !== 1) {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      const code = mintToken('SPM');
+      const recoveryHash = await sha256Hex(code);
+      const record = await this.compte(accountId);
+      if (record === undefined) return Response.json({ ok: false, reason: 'not_found' }, { status: 404 });
+      const recoveryExpiresAt = new Date(Date.now() + RECUPERATION_VIE_MS).toISOString();
+      await this.state.storage.put(`${ACCOUNT_PREFIX}${accountId}`, { ...record, recoveryHash, recoveryExpiresAt } satisfies AccountRecord);
+      return Response.json({ ok: true, accountId, code, expiresAt: recoveryExpiresAt });
     }
 
     if (request.method === 'POST' && (pathname === '/pause' || pathname === '/resume')) {

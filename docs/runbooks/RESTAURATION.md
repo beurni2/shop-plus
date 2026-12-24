@@ -30,7 +30,7 @@ The run asks for a **classe** (the book's binding name) and a **nom** (one objec
 | --- | --- | --- |
 | `STOREFRONT` | each reseller's shop | `sf-` and four digits (for example `sf-0042`); `slug:` followed by the shop's link name (the part after `/s/` in her link); `index` (the list of shops) |
 | `LISTING` | the products in the shops | the listing's own id (`lst-…`); `pid:` with the shop and the product |
-| `CHECKOUT` | each frozen quote | `quote-` and an id; `key:` and the buyer's request key |
+| `CHECKOUT` | each frozen quote; the stop button for new orders | `quote-` and an id; `key:` and the buyer's request key; `arret-commandes` (that button, one for everybody: press it, never rewind it) |
 | `ORDER` | each order | `ord-quote-` and the quote's id |
 | `DISPATCH` | the list of orders the console reads | `dispatch-orders` (one for everybody) |
 | `RESELLER` | the resellers' sales feed | `reseller-feed` (one for everybody) |

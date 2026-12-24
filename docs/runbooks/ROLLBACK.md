@@ -25,6 +25,8 @@ The rollback goes **never below the floor**. The floor only goes up, and **only 
 - A refusal the founder took back: if « Signaler » is pressed again on that same order, an older release answers with the refusal as it first stood. It records nothing new, and what the buyer may do stays as the take-back left it.
 - A buyer's number written another way (with or without the 0, or with 226 in front) is found only as it was typed: her refusals and her account kept under another way of writing it are not seen. An account she opens while the older release runs, typing her number another way, stays a second account once the service moves forward: nothing joins the two.
 - A parcel lost on the road: Shop+ does not tell Boutik+ yet. A note already waiting is kept, and goes out once the service moves forward again, the next time that order is worked on. A parcel lost while the older release runs gets no note.
+- **The stop button for new orders does not hold.** An older release does not read it: new orders start again as soon as that release is live, even while the button says stopped, and the console cannot reach the button. What it said is kept, and counts again once the service moves forward. The command-line stop (`CHECKOUT_KILL`) is no way around it: a rollback puts back the older version's keys. If new orders must stay stopped, do not roll back: fix forward.
+- A seller who forgot her password: an older release has no way back in for her, and her app says it cannot reach the service. A code the founder already gave her is kept, and works once the service moves forward if its 24 hours are not over. If she changes her password herself while the older release runs, that code is not ended with it, as it would be on this release: it still works, once, until its 24 hours are over.
 - A gift a friend paid for after the buyer had taken that wish off her list: if the payment is refunded while the older release runs, the wish stays on her list as one of her own, as it did before batch 24.
 - Reseller accounts nobody admitted (from batch 25). This release stores five new things in the reseller accounts book. An older release leaves all five as they are, and uses none of them:
   - the date each account still waiting for its code is erased (`effaceApres`, on her account). An older release keeps it when it changes her account, but erases nobody;
@@ -80,7 +82,7 @@ The daily **live-watch** goes red while a service runs an older version than `ma
 
 ## 2. The buyer site (Cloudflare Pages)
 
-Cloudflare dashboard → **Workers & Pages** → the Pages project `shop-plus` → **Deployments** → on an earlier production deployment, **⋯ → Rollback to this deployment**. It is live again within a minute at https://shop-plus.pages.dev. Nothing is rebuilt.
+Cloudflare dashboard → **Workers & Pages** → the Pages project `shop-plus` → **Deployments** → on an earlier production deployment, **⋯ → Rollback to this deployment**. It is live again within a minute at https://shop-plus.pages.dev. Nothing is rebuilt. The site's one function (a shop's name and photo under a link shared in a chat) is part of the deployment: it goes back with the pages. The deployments of the branch `controle` are the rehearsal copies each publish checks first, never the site: do not roll back to one.
 
 The old buyer-site address on GitHub Pages only forwards to the new one. If the forwarding page itself is wrong, run the « pwa-preview » workflow again from main; it republishes both.
 

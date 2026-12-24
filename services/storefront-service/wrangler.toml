@@ -293,6 +293,10 @@ PRODUCT_MEDIA_BASE = "https://media-service.ilboudobernard2.workers.dev"
 # the right failure direction for an emergency stop). There is no fetched flag
 # snapshot behind this: the env read is atomic with the request, so there is no
 # outage in which the switch could silently disarm.
+#
+# ARRET-COMMANDES-1 — the same stop without a computer: the founder presses it
+# from his console (`/checkout/arret`, key C) and it is kept in storage. The two
+# stand apart: either one stops new prices, and lifting one leaves the other on.
 
 # ORDER-PAID-WIRE-1b — FULFILLMENT_WRITE_SECRET is this Worker's copy of the
 # shared credential the boutik fulfillment intake gates on, presented as

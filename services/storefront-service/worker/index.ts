@@ -1,7 +1,7 @@
 import sfRouter, { StorefrontDO } from './storefront-do.js';
 import { decodeSur } from '../src/decode-sur.js';
 import lstRouter, { ListingDO } from './listing-do.js';
-import checkoutRouter, { CheckoutDO } from './checkout-do.js';
+import checkoutRouter, { ARRET_NAME, CheckoutDO } from './checkout-do.js';
 import orderRouter, { FORME_ID, ID_ALPHABET, OrderDO, bounded, idJournal, journalService, nomErreur, televerserNoteVocale } from './order-do.js';
 import { PaymentGroupDO, groupRouter } from './payment-group-do.js';
 import { isGroupId } from '../src/payment-group-core.js';
@@ -162,7 +162,8 @@ interface Env extends WriteAuthEnv {
    * `checkout_killed` (503). Reads, orders in flight, and her shop are
    * untouched. Arm/disarm in seconds, no code deploy:
    * `printf '1' | wrangler secret put CHECKOUT_KILL` · `wrangler secret delete
-   * CHECKOUT_KILL`. Declared here for documentation; the router never reads it. */
+   * CHECKOUT_KILL`. Declared here for documentation; the router never reads it.
+   * The same stop from his console, without a computer: `/checkout/arret`. */
   CHECKOUT_KILL?: string;
   /** EMPREINTE-CLE-1 — the key of the rewind door's fingerprints (`empreinteDe`).
    *  Set once by the founder and kept: changing it changes every fingerprint.
@@ -468,6 +469,7 @@ const ROUTES: readonly string[] = [
   '/checkout/webhook/group/:groupId',
   '/checkout/dlq',
   '/checkout/dlq/acknowledge',
+  '/checkout/arret',
   '/checkout/gains',
   '/checkout/dispatch',
   '/checkout/dispatch/:orderId/refusal',
@@ -478,6 +480,7 @@ const ROUTES: readonly string[] = [
   '/fulfillment/transit',
   '/reseller/signup',
   '/reseller/login',
+  '/reseller/recover',
   '/reseller/session',
   '/reseller/admission',
   '/reseller/profile',
@@ -485,6 +488,7 @@ const ROUTES: readonly string[] = [
   '/reseller/accounts',
   '/reseller/accounts/access-code',
   '/reseller/accounts/access-code/reveal',
+  '/reseller/accounts/recovery-code',
   '/reseller/accounts/pause',
   '/reseller/accounts/resume',
   '/reseller/suivi',
@@ -632,7 +636,7 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       return withReadCors(refusLimite());
     }
 
-    // ═══ LIMITE-REVENDEUSE-1 — THE RESELLER'S TWO ANONYMOUS DOORS, EACH ITS OWN BUDGET ═══
+    // ═══ LIMITE-REVENDEUSE-1 — THE RESELLER'S ANONYMOUS DOORS, TWO BUDGETS ═══
     // Signup and login answer a stranger by design. They share neither the
     // buyer's budget nor each other's: a signup creates an account and spends
     // one of 10 000 ids, a login is one derivation and one guess — different
@@ -642,11 +646,12 @@ async function repondre(request: Request, env: Env): Promise<Response> {
     // doors' own shape (`{ ok, reason }`), which the app already reads as
     // « attendez ». The PBKDF2 probe on /health spends the LOGIN budget: it
     // costs exactly what a login costs (one derivation) and must not be a
-    // free way to burn it. An IPv6 caller is one /48 at these three doors.
+    // free way to burn it. So does the way back after a forgotten password
+    // (MOT-DE-PASSE-OUBLIE-1). An IPv6 caller is one /48 at these doors.
     if (request.method === 'POST' && pathname === '/reseller/signup' && !(await admis(env.LIMITE_INSCRIPTIONS, request, GROUPES_COMPTE_REVENDEUSE))) {
       return withResellerCors(refusLimiteCompte());
     }
-    if (request.method === 'POST' && pathname === '/reseller/login' && !(await admis(env.LIMITE_CONNEXIONS, request, GROUPES_COMPTE_REVENDEUSE))) {
+    if (request.method === 'POST' && (pathname === '/reseller/login' || pathname === '/reseller/recover') && !(await admis(env.LIMITE_CONNEXIONS, request, GROUPES_COMPTE_REVENDEUSE))) {
       return withResellerCors(refusLimiteCompte());
     }
     if (request.method === 'GET' && pathname === '/health' && url.searchParams.get('pbkdf2') === '1' && !(await admis(env.LIMITE_CONNEXIONS, request, GROUPES_COMPTE_REVENDEUSE))) {
@@ -1817,6 +1822,7 @@ async function repondre(request: Request, env: Env): Promise<Response> {
     if (
       pathname === '/reseller/signup' ||
       pathname === '/reseller/login' ||
+      pathname === '/reseller/recover' ||
       pathname === '/reseller/session' ||
       pathname === '/reseller/admission' ||
       pathname === '/reseller/profile' ||
@@ -1851,8 +1857,8 @@ async function repondre(request: Request, env: Env): Promise<Response> {
         out.headers.set('Cache-Control', 'private, no-store');
         return withResellerCors(out);
       }
-      // signup/login carry credentials in the body VERBATIM — the DO's own
-      // allowlist refuses a smuggled field rather than this layer stripping it.
+      // signup/login/recover carry credentials in the body VERBATIM — the DO's
+      // own allowlist refuses a smuggled field rather than this layer stripping it.
       // COMPTES-PORTE-1 — the login counts failures per email AND caller; the
       // caller is set here, on a request built here (an IPv6 caller's /48).
       const appelant: Record<string, string> = pathname === '/reseller/login' ? { [ENTETE_APPELANT]: cleAppelant(request, GROUPES_COMPTE_REVENDEUSE) } : {};
@@ -1873,6 +1879,7 @@ async function repondre(request: Request, env: Env): Promise<Response> {
       pathname === '/reseller/accounts' ||
       pathname === '/reseller/accounts/access-code' ||
       pathname === '/reseller/accounts/access-code/reveal' ||
+      pathname === '/reseller/accounts/recovery-code' ||
       pathname === '/reseller/accounts/pause' ||
       pathname === '/reseller/accounts/resume'
     ) {
@@ -2083,6 +2090,35 @@ async function repondre(request: Request, env: Env): Promise<Response> {
         new Request('https://do/entry/acknowledge', { method: 'POST', body: JSON.stringify({ parkId: args.parkId }) }),
       );
       return withDispatchCors(new Response(res.body, { status: res.status, headers: { 'Content-Type': 'application/json' } }));
+    }
+
+    /**
+     * ARRET-COMMANDES-1 — THE STOP BUTTON FOR NEW ORDERS, on key C like the
+     * founder's other doors: GET says what buyers meet and which stop is on,
+     * POST `{ stopped: true | false }` presses it and answers the same. It
+     * stops NEW PRICES only, exactly as `CHECKOUT_KILL` does: a price already
+     * given keeps its fifteen minutes, and nothing after a price asks it.
+     */
+    if (pathname === '/checkout/arret') {
+      if (request.method === 'OPTIONS') return dispatchPreflight('GET, POST');
+      if (request.method !== 'GET' && request.method !== 'POST') return withDispatchCors(unauthorized());
+      const refused = await rejectUnauthorizedOpsRead(request, env);
+      if (refused) return withDispatchCors(refused);
+      let demande: Request;
+      if (request.method === 'POST') {
+        const corps = (await request.json().catch(() => null)) as { stopped?: unknown } | null;
+        if (typeof corps?.stopped !== 'boolean') {
+          return withDispatchCors(Response.json({ ok: false, reason: 'malformed' }, { status: 400 }));
+        }
+        demande = new Request('https://do/entry/arret', { method: 'POST', body: JSON.stringify({ stopped: corps.stopped }) });
+      } else {
+        demande = new Request('https://do/entry/arret');
+      }
+      const res = await env.CHECKOUT.get(env.CHECKOUT.idFromName(ARRET_NAME)).fetch(demande).catch(() => undefined);
+      const etat = (await res?.json().catch(() => null)) as { ok?: unknown } | null | undefined;
+      // « I do not know » by name: never « nothing is stopped », never a press he believes landed.
+      if (etat?.ok !== true) return withDispatchCors(Response.json({ ok: false, reason: 'arret_unavailable' }, { status: 503 }));
+      return withDispatchCors(Response.json(etat));
     }
 
     /**
@@ -3441,7 +3477,7 @@ function decodeOrderId(raw: string): string | undefined {
   }
 }
 
-function dispatchPreflight(methods: 'GET' | 'POST' = 'GET'): Response {
+function dispatchPreflight(methods: 'GET' | 'POST' | 'GET, POST' = 'GET'): Response {
   return new Response(null, {
     status: 204,
     headers: {

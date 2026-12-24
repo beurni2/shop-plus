@@ -231,7 +231,7 @@ const ECRANS = {
   'cl.c3.manque_quartier': M('neutral', I()), 'cl.c3.manque_repere': M('neutral', I()), 'cl.c3.manque_numero': M('neutral', I()),
   'cl.c5.total_change': M('money', C(['{maintenant}', '{avant}'])),
   'cl.c9.relance': M('neutral', S()), 'cl.c9.actualiser': M('neutral', L()),
-  'cl.squelette.prix': M('money', S()),
+  'cl.squelette.prix': M('money', S()), 'cl.squelette.porte': M('money', S()),
   // REDESIGN-R4 B29-B33 — the labelled fields, their helper lines, the two sheets.
   'cl.c3.quartier_aide': M('neutral', I()), 'cl.c3.quartier_choisir': M('neutral', L()), 'cl.c3.quartier_confirmer': M('neutral', L()),
   'cl.c3.feuille_annuler': M('neutral', L()), 'cl.c3.repere_aide': M('neutral', I()), 'cl.c3.numero_aide': M('neutral', I()),
@@ -256,6 +256,7 @@ const ECRANS = {
   'cl.c5.envoi_corps': M('money', C(['{X}'])), 'cl.c5.envoi_fin': M('money', L()), 'cl.c5.commande': M('neutral', L()),
   'cl.c5.bill_livraison': M('money', L()), 'cl.c5.bill_total': M('money', L()), 'cl.c5.reconcile_promesse': M('money', L()),
   'cl.c5.comment_payer': M('money', L()), 'cl.c5.b_indisponible': M('money', C()), 'cl.c5.citation': M('money', S()),
+  'cl.c5.b_non_verifie': M('money', C()), 'cl.c5.b_reessayer': M('money', L()),
   'cl.envoi.overline': M('money', L()), 'cl.envoi.titre': M('money', S()), 'cl.envoi.phrase': M('money', S()), 'cl.envoi.verifier': M('money', L()),
   'cl.envoi.refus_phrase': M('money', S()),
   // C6 — the confirmation

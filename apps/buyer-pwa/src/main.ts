@@ -47,7 +47,7 @@ import { SUIVI } from './cliente/screens';
 import { monterMesArticles, monterMesCommandes, monterPanier } from './cliente/panier-montage';
 import { garderPanierPaye, oublierPanierPaye, panierPaye, paniersPayes, resolveSuiviArticle, type PanierPaye } from './cliente/panier-port';
 import { t } from './i18n';
-import { fetchClienteQuote, MODES_WIRE, relanceArticle, type QuoteBase, type QuoteFetch } from './cliente/quote-model';
+import { DOOR_GRACE_DEMANDEE_MS, fetchClienteQuote, MODES_WIRE, relanceArticle, type QuoteBase, type QuoteFetch } from './cliente/quote-model';
 import { LISTE_TOKEN, resolveListePort } from './vitrine/liste';
 import { productFromSeed, seedProduct } from './vitrine/catalog';
 import { CLIENTE_STYLES } from './cliente/styles';
@@ -710,7 +710,7 @@ if (app) {
   // absent/present distinction is the pure `enteteOverride`, pinned by test.
   const entete = enteteOverride(window.location.search);
   // PWA CLIENTE harness: drives any C1–C9 screen/state under any of the four
-  // habillages (C2 mounts C1 with the sheet open). `?demo-cliente=<C1..C9>&theme=&stock=out&voix=0&offline=1&b=indisponible&micro=refuse&demo=0&etat=loading&conf=&revealed=1&prix=&frais=`.
+  // habillages (C2 mounts C1 with the sheet open). `?demo-cliente=<C1..C9>&theme=&stock=out&voix=0&offline=1&b=indisponible|non-verifie&micro=refuse&demo=0&etat=loading&conf=&revealed=1&prix=&frais=`.
   // (`prix`/`frais` = what the mock quote service is asked to price — `harnessFrancs`.)
   // (The retired `?demo-achat=` S1–S7 param is read by NOTHING — un-generatable.)
   // CODES-EFFACES-1 (founder order 2026-09-30) — the harness walks a demo order
@@ -1076,7 +1076,7 @@ if (app) {
         // ENVOIS-BORNES-1 — each payment's quote, holder and command, kept the
         // moment it leaves: a reload sends THAT payment again with no price.
         const noterEnvoi = (e: EnvoiGarde): void => garderEnvoi(lienReprise, e, sessionStorageOrUndefined());
-        const quoteSource = async (quartier: string, renouveler?: boolean): Promise<QuoteFetch> => {
+        const quoteSource = async (quartier: string, renouveler?: boolean, porteDemandee?: boolean): Promise<QuoteFetch> => {
           const base = quoteBase(quartier);
           const storage = sessionStorageOrUndefined();
           // « Voir le prix à jour » — the old price is dead, so its key must die
@@ -1091,8 +1091,9 @@ if (app) {
             // Keyed on the QUOTE id, so a reload mid-checkout replays her own
             // hold instead of colliding with it.
             (quoteId) => commandIdFor(quoteId, storage),
-            // The door ask's grace period — the module's own default.
-            undefined,
+            // The door ask's grace period — the module's own default, or the
+            // long one when she asked for the door again (PORTE-NON-VERIFIEE-1).
+            porteDemandee === true ? DOOR_GRACE_DEMANDEE_MS : undefined,
             // SP3.3c — the ORDER command id, keyed on (quote, attempt) and
             // backed by the same session storage: a reload while she waits on
             // the operator replays her own order instead of creating a second
@@ -1250,7 +1251,8 @@ if (app) {
       epuise: !produit.inStock,
       sansVoix: params.get('voix') === '0',
       offline: params.get('offline') === '1',
-      bIndisponible: params.get('b') === 'indisponible',
+      bIndisponible: params.get('b') === 'indisponible' || params.get('b') === 'non-verifie',
+      bNonVerifie: params.get('b') === 'non-verifie',
       microRefuse: params.get('micro') === 'refuse',
       demo: params.get('demo') !== '0',
       etat: params.get('etat') === 'loading' ? 'loading' : 'ready',

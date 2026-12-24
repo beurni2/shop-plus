@@ -297,6 +297,11 @@ export class BuyerAccountsDO {
       const derive = await derivePassword(password, record.passwordSaltHex, record.passwordIterations);
       if (!egaleConstante(derive, record.passwordHashHex)) return refus('bad_credentials', 401);
       const { session, ecritures } = await this.minterSession(accountId);
+      // The password work is a non-storage await: the record is READ AGAIN, and
+      // she is let in only if the hash just verified is still the hash on it. A
+      // password change ends every other session, one still being opened included.
+      const frais = await this.compte(accountId);
+      if (frais === undefined || frais.passwordHashHex !== record.passwordHashHex) return refus('bad_credentials', 401);
       await this.state.storage.put(ecritures);
       await this.state.storage.delete(cleEchecs);
       return Response.json({ ...profil(record), session });

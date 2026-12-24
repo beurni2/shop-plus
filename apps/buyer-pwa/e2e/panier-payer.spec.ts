@@ -148,6 +148,8 @@ async function service(
     /** ENVOIS-BORNES-1 — per payment / per payment read (the LAST repeating),
      *  how long its answer is held. One the browser gave up on is never delivered. */
     tenirPaiementMs?: number[]; tenirLectureMs?: number[];
+    /** PORTE-NON-VERIFIEE-1 — this article's first door answer is cut on the way. */
+    porteCoupee?: string;
   } = {},
 ): Promise<Wire> {
   const w: Wire = { quotes: [], reserves: [], prix: [], groupes: [], groupReads: [], groupAuths: [], orderReads: [], doorCharges: [] };
@@ -251,6 +253,9 @@ async function service(
     const pid = String(body['pid']);
     const b = body['paymentMode'] === 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR';
     if (b && o.door !== true) return json(422, { error: 'pay_at_door_not_eligible' });
+    if (b && o.porteCoupee === pid && w.quotes.filter((q) => q['pid'] === pid && q['paymentMode'] === body['paymentMode']).length === 1) {
+      return route.abort('connectionreset');
+    }
     const f = FIG[pid]!;
     return json(200, {
       quoteId: `q-${pid}-${b ? 'B' : 'A'}`,
@@ -314,6 +319,26 @@ test('REAL · one payment: every article held under ONE holder, ONE group asked,
   await page.locator('[data-action="suivre-article"][data-order="ord-q-p2-A"]').click();
   await expect(page.locator('[data-screen="C7"]')).toBeVisible();
   await expect.poll(() => w.orderReads.includes('ord-q-p2-A')).toBe(true);
+});
+
+/**
+ * PORTE-NON-VERIFIEE-1 — one article's door answer is lost: the whole panier
+ * reads « could not be checked », and « Réessayer » asks every article again
+ * on the same keys, so she pays the panier at her door on the prices she saw.
+ */
+test('PORTE-NON-VERIFIEE-1 · one article’s door answer is cut: « Réessayer » brings the door back for the whole panier, on the same prices', async ({ page }) => {
+  const w = await service(page, { door: true, porteCoupee: 'p2' });
+  await jusquauPaiement(page, 'A');
+  expect((await page.locator('[data-screen="C5"]').innerText())).toContain('Nous n’avons pas pu vérifier ce choix.');
+  await expect(page.locator('[data-action="choix-paiement"][data-mode="B"]')).toHaveCount(0);
+  await page.locator('[data-action="verifier-choix-porte"]').click();
+  await page.locator('[data-action="choix-paiement"][data-mode="B"]').click({ timeout: 15_000 });
+  const cles = w.quotes.map((q) => `${String(q['pid'])}:${String(q['paymentMode'])}:${String(q['requestKey'])}`).sort();
+  expect(cles).toHaveLength(8);
+  expect(new Set(cles).size, 'four asks, each made twice under its own key').toBe(4);
+  await page.locator('[data-action="payer"]').click();
+  await expect.poll(() => w.groupes.length, { timeout: 10_000 }).toBe(1);
+  expect((w.groupes[0]!['quoteIds'] as string[]).sort()).toEqual(['q-p1-B', 'q-p2-B']);
 });
 
 /**

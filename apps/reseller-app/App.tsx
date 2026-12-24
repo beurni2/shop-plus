@@ -5931,6 +5931,9 @@ const styles = StyleSheet.create({
  * she needs. One primary action per mode (§5). Errors name the field and the
  * way out; a refused login is ONE sentence, because the server is not an email
  * oracle and this screen does not paint one.
+ *
+ * MOT-DE-PASSE-OUBLIE-1 — a third form, reached from the sign-in: the code the
+ * Shop+ team gives her by phone, and the password she wants from now on.
  */
 /** The country prefix the entrance SHOWS beside her number, never typed: the
  *  service's wa.me normal form (`whatsappDigits`, customer-projection) prefixes
@@ -5986,7 +5989,7 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', onEnvoi
   // an account: what Shop+ is and how she gets in, BEFORE any field. A phone
   // whose session ended opens straight on the sign-in (R03), where the
   // sentence above the form says why (SESSION-VIE-1).
-  const [mode, setMode] = useState<'bienvenue' | 'creer' | 'connexion'>(modeInitial === 'creer' ? 'bienvenue' : 'connexion');
+  const [mode, setMode] = useState<'bienvenue' | 'creer' | 'connexion' | 'recuperation'>(modeInitial === 'creer' ? 'bienvenue' : 'connexion');
   const [nom, setNom] = useState('');
   const [email, setEmail] = useState('');
   const [tel, setTel] = useState('');
@@ -5995,24 +5998,29 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', onEnvoi
   // password is MASKED by default and she can reveal it with one tap; the
   // toggle is the same control in both modes and says what it will do next.
   const [mdpVisible, setMdpVisible] = useState(false);
+  // MOT-DE-PASSE-OUBLIE-1 — apart from the password she tried to sign in with.
+  const [codeRecup, setCodeRecup] = useState('');
+  const [mdpNouveau, setMdpNouveau] = useState('');
   // R02 — when the book refuses a field BY NAME, the sentence names that
   // field and the cursor goes to it (the server's own `field`, never a guess).
-  const [champFautif, setChampFautif] = useState<'name' | 'phone' | 'email' | 'password' | null>(null);
+  const [champFautif, setChampFautif] = useState<'name' | 'phone' | 'email' | 'password' | 'newPassword' | null>(null);
   const refNom = useRef<TextInputInstance>(null);
   const refTel = useRef<TextInputInstance>(null);
   const refEmail = useRef<TextInputInstance>(null);
   const refMdp = useRef<TextInputInstance>(null);
+  const refMdpNouveau = useRef<TextInputInstance>(null);
   // The cursor moves only once the send is over: while it runs the fields are
   // locked (`editable={!envoi}`) and a locked field refuses focus on a phone.
   useEffect(() => {
     if (envoi || champFautif === null) return;
-    const ref = champFautif === 'name' ? refNom : champFautif === 'phone' ? refTel : champFautif === 'email' ? refEmail : refMdp;
+    const ref = champFautif === 'name' ? refNom : champFautif === 'phone' ? refTel : champFautif === 'email' ? refEmail : champFautif === 'newPassword' ? refMdpNouveau : refMdp;
     ref.current?.focus?.();
   }, [champFautif, envoi]);
   // SAISIE-RETOUR-1 — Android's Back on the sign-up or sign-in form returns to
   // the welcome, as « ← Retour » goes back one step inside the app; what she
   // typed stays in the fields. Only the welcome lets the phone leave. While
-  // her details are on their way, Back waits, as the locked fields do.
+  // her details are on their way, Back waits, as the locked fields do. The
+  // recovery form is one step past the sign-in, so its Back stops there.
   const modeRetour = useRef(mode);
   modeRetour.current = mode;
   const envoiRetour = useRef(envoi);
@@ -6023,7 +6031,7 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', onEnvoi
       if (envoiRetour.current) return true;
       onErreur(null);
       setChampFautif(null);
-      setMode('bienvenue');
+      setMode(modeRetour.current === 'recuperation' ? 'connexion' : 'bienvenue');
       return true;
     });
     return () => sub.remove();
@@ -6077,7 +6085,9 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', onEnvoi
       // rayons any more: they are asked on their own screen after her code.
       const res = mode === 'creer'
         ? await service.inscrire({ name: nom.trim(), email: email.trim(), phone: tel.trim(), password: mdp })
-        : await service.connecter(email.trim(), mdp);
+        : mode === 'recuperation'
+          ? await service.recuperer(email.trim(), codeRecup.trim(), mdpNouveau)
+          : await service.connecter(email.trim(), mdp);
       onEnvoi(false);
       if (res.ok) {
         onCompte(res.compte, res.session);
@@ -6085,13 +6095,13 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', onEnvoi
       }
       if (res.reason === 'champ_invalide') {
         const f = 'field' in res ? res.field : undefined;
-        const nomme = f === 'name' || f === 'phone' || f === 'email' || f === 'password' ? f : null;
+        const nomme = f === 'name' || f === 'phone' || f === 'email' || f === 'password' || f === 'newPassword' ? f : null;
         setChampFautif(nomme);
       }
       onErreur(
         res.reason === 'email_pris' ? 'compte.email_pris'
         : res.reason === 'champ_invalide' ? 'compte.champ_invalide'
-        : res.reason === 'refuse' ? 'compte.refuse'
+        : res.reason === 'refuse' ? (mode === 'recuperation' ? 'compte.recup_refuse' : 'compte.refuse')
         : res.reason === 'trop_vite' ? 'compte.trop_vite'
         : res.reason === 'trop_essais' ? 'compte.trop_essais'
         : res.reason === 'trop_inscriptions' ? 'compte.trop_inscriptions'
@@ -6102,12 +6112,94 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', onEnvoi
 
   const pret = mode === 'creer'
     ? nom.trim() !== '' && email.trim() !== '' && tel.trim() !== '' && mdp.length >= 8
-    : email.trim() !== '' && mdp !== '';
+    : mode === 'recuperation'
+      ? email.trim() !== '' && codeRecup.trim() !== '' && mdpNouveau.length >= 8
+      : email.trim() !== '' && mdp !== '';
   const labelFautif = champFautif === 'name' ? t('compte.nom')
     : champFautif === 'phone' ? t('compte.telephone')
     : champFautif === 'email' ? t('compte.email')
     : champFautif === 'password' ? t('compte.mot_de_passe')
+    : champFautif === 'newPassword' ? t('profil.mdp_nouveau')
     : null;
+  const messages = (
+    <>
+      {envoi && <Text style={styles.accesMessage}>{t('compte.envoi')}</Text>}
+      {!envoi && erreurKey !== null && (
+        <Text style={styles.accesMessage}>
+          {erreurKey === 'compte.champ_invalide' && labelFautif !== null ? tf('compte.champ_a_revoir', { champ: labelFautif }) : t(erreurKey)}
+        </Text>
+      )}
+    </>
+  );
+
+  if (mode === 'recuperation') {
+    // Who gives the code and how is said before any field; that her shop stays
+    // hers, and that her other phones go out, before she presses.
+    return (
+      <ScrollView style={styles.screen} contentContainerStyle={styles.entreeContenu} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        <View style={styles.entreeEntete}>
+          <Text style={styles.accesTitre}>{t('compte.recup_titre')}</Text>
+          <Text style={styles.entreeSous}>{t('compte.recup_sous')}</Text>
+        </View>
+        <View style={styles.entreeCarte}>
+          <View style={styles.champ}>
+            <Text style={styles.champLabel}>{t('compte.email')}</Text>
+            <TextInput ref={refEmail} style={styles.champInput} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" accessibilityLabel={t('compte.email')} editable={!envoi} />
+          </View>
+          <View style={styles.champ}>
+            <Text style={styles.champLabel}>{t('compte.recup_code')}</Text>
+            <TextInput
+              style={styles.codeInput}
+              value={codeRecup}
+              onChangeText={setCodeRecup}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              placeholder="SPM-"
+              accessibilityLabel={t('compte.recup_code')}
+              editable={!envoi}
+            />
+          </View>
+          <View style={styles.champ}>
+            <Text style={styles.champLabel}>{t('profil.mdp_nouveau')}</Text>
+            <View style={styles.telRangee}>
+              <TextInput
+                ref={refMdpNouveau}
+                style={styles.mdpInput}
+                value={mdpNouveau}
+                onChangeText={setMdpNouveau}
+                autoCapitalize="none"
+                autoCorrect={false}
+                secureTextEntry={!mdpVisible}
+                accessibilityLabel={t('profil.mdp_nouveau')}
+                editable={!envoi}
+              />
+              <Pressable
+                onPress={() => setMdpVisible((v) => !v)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: mdpVisible }}
+                style={({ pressed }) => [styles.mdpBascule, pressed && styles.pressed]}
+              >
+                <IconOeil size={dimension.iconSizePx.listRow} color={shopColour.deep} />
+                <Text style={styles.mdpBasculeTexte}>{t(mdpVisible ? 'compte.cacher' : 'compte.voir')}</Text>
+              </Pressable>
+            </View>
+          </View>
+          <Text style={styles.profilAide}>{t('compte.recup_garde')}</Text>
+        </View>
+        {messages}
+        <PrimaryButton label={t('compte.recup_valider')} onPress={soumettre} disabled={envoi || !pret} />
+        <Pressable
+          onPress={() => { onErreur(null); setChampFautif(null); setMode('connexion'); }}
+          disabled={envoi}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.lienRangee, pressed && styles.pressed]}
+        >
+          <Text style={styles.lienAction}>{t('compte.recup_retour')}</Text>
+          <IconChevron size={dimension.iconSizePx.listRow} color={shopColour.primary} />
+        </Pressable>
+      </ScrollView>
+    );
+  }
 
   // ENTREE-POLI-1 — one white card holds the form; a label sits ABOVE every
   // field (the placeholder no longer carries the field's name, so a filled
@@ -6180,18 +6272,24 @@ function EcranCompte({ service, envoi, erreurKey, modeInitial = 'creer', onEnvoi
         </View>
       </View>
 
-      {envoi && <Text style={styles.accesMessage}>{t('compte.envoi')}</Text>}
-      {!envoi && erreurKey !== null && (
-        <Text style={styles.accesMessage}>
-          {erreurKey === 'compte.champ_invalide' && labelFautif !== null ? tf('compte.champ_a_revoir', { champ: labelFautif }) : t(erreurKey)}
-        </Text>
-      )}
+      {messages}
 
       <PrimaryButton
         label={t(mode === 'creer' ? 'compte.creer' : 'compte.se_connecter')}
         onPress={soumettre}
         disabled={envoi || !pret}
       />
+      {mode === 'connexion' && (
+        <Pressable
+          onPress={() => { onErreur(null); setChampFautif(null); setMode('recuperation'); }}
+          disabled={envoi}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.lienRangee, pressed && styles.pressed]}
+        >
+          <Text style={styles.lienAction}>{t('compte.recup_lien')}</Text>
+          <IconChevron size={dimension.iconSizePx.listRow} color={shopColour.primary} />
+        </Pressable>
+      )}
       <Pressable
         onPress={() => { onErreur(null); setChampFautif(null); setMode(mode === 'creer' ? 'connexion' : 'creer'); }}
         accessibilityRole="button"

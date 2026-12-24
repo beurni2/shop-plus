@@ -66,6 +66,16 @@ interface Scripted {
   /** R4-18 — per door ask, the LAST repeating: whether the door quote is
    *  answered (overrides `doorAvailable`). */
   porteParDevis?: boolean[];
+  /** PORTE-NON-VERIFIEE-1 — per door ask, the LAST repeating: what comes of
+   *  it when it is not a plain quote or a plain refusal. `tardive`: the quote,
+   *  after 5 s · `coupee`: nothing answers · `illisible`: something that is no
+   *  answer · `limite`: too many requests · `autrePrix`: a quote, on the price
+   *  her seller asks since. Overrides the two above. */
+  porteReponses?: Array<'devis' | 'refus' | 'tardive' | 'coupee' | 'illisible' | 'limite' | 'autrePrix'>;
+  /** PORTE-NON-VERIFIEE-1 — per price ask, the LAST repeating: what comes of
+   *  the full price when it is not a price. `coupe`: nothing answers (her
+   *  network is gone) · `limite`: too many requests. */
+  prixReponses?: Array<'devis' | 'coupe' | 'limite'>;
   /** AUDIT-4 A-03 — the product price the service quotes now (her page showed 11 500). */
   produitDevis?: number;
   /** answer the door ask with a real quote (default: refuse, production truth) */
@@ -157,6 +167,8 @@ async function scriptService(page: Page, opts: Scripted = {}): Promise<Wire> {
   let issued = 0;
   /** R4-18 — door asks so far, so `porteParDevis` walks per ask. */
   let doorAsked = 0;
+  /** PORTE-NON-VERIFIEE-1 — full price asks so far, so `prixReponses` walks per ask. */
+  let pleins = 0;
   /** R4-18 — what each re-priced full quote charges, so the order created on
    *  it answers with ITS amounts (only filled when `fraisParDevis` is set). */
   const payeParDevis = new Map<string, number>();
@@ -285,11 +297,26 @@ async function scriptService(page: Page, opts: Scripted = {}): Promise<Wire> {
     if (isDoor) {
       doorAsked += 1;
       if (opts.doorDelayMs) await new Promise((r) => setTimeout(r, opts.doorDelayMs));
+      const reponse = parDevis(opts.porteReponses, doorAsked);
+      if (reponse === 'coupee') return route.abort('connectionreset');
+      if (reponse === 'illisible') return route.fulfill({ status: 502, contentType: 'text/html', body: '<html>502</html>' });
+      if (reponse === 'limite') return json(429, { error: 'too_many_requests' });
+      if (reponse === 'refus') return json(422, { error: 'pay_at_door_not_eligible' });
+      if (reponse === 'autrePrix') {
+        return json(200, { ...DOOR_QUOTE, productSubtotal: 12_000, buyerTotal: 13_000, amountDueAtDelivery: 12_000, expiry: new Date(Date.now() + ttl).toISOString() });
+      }
+      if (reponse === 'tardive') await new Promise((r) => setTimeout(r, 5_000));
+      if (reponse === 'tardive' || reponse === 'devis') {
+        return json(200, { ...DOOR_QUOTE, expiry: new Date(Date.now() + ttl).toISOString() }).catch(() => undefined);
+      }
       // PRODUCTION TRUTH: the service refuses every pay-at-door ask today.
       if ((parDevis(opts.porteParDevis, doorAsked) ?? opts.doorAvailable) !== true) return json(422, { error: 'pay_at_door_not_eligible' });
       const ttlPorte = parDevis(opts.ttlParDevis, doorAsked) ?? ttl;
       return json(200, { ...DOOR_QUOTE, expiry: new Date(Date.now() + ttlPorte).toISOString() });
     }
+    pleins += 1;
+    if (parDevis(opts.prixReponses, pleins) === 'coupe') return route.abort('connectionreset');
+    if (parDevis(opts.prixReponses, pleins) === 'limite') return json(429, { error: 'too_many_requests' });
     const cle = String(body['requestKey'] ?? '');
     if (opts.rejouerDevis === true && devisParCle.has(cle)) {
       const rejoue = devisParCle.get(cle) as { expiry: string };
@@ -581,6 +608,171 @@ test('NOTE 7 · a stalled door ask does not hold the bill', async ({ page }) => 
   expect(text).toContain('Livraison par Séra');
   // the NNBSP comes from the escape, never a raw byte in source (money.ts law)
   expect(text).toContain(`1${'\u202f'}000${'\u202f'}FCFA`);
+});
+
+/* ── PORTE-NON-VERIFIEE-1 — « Pas disponible » is said only when the service said so ── */
+
+/** …to her payment choice, nothing chosen yet. */
+async function toChoix(page: Page): Promise<void> {
+  await page.locator('[data-screen="C4"]').waitFor({ timeout: 15_000 });
+  await page.locator('[data-action="continuer-c4"]').click();
+  await page.locator('[data-screen="C5"]').waitFor();
+}
+const PAS_VERIFIE = 'Nous n’avons pas pu vérifier ce choix.';
+
+test('PORTE-NON-VERIFIEE-1 · the door answer comes late: she is told it could not be checked, « Réessayer » asks the SAME price again, and she pays at her door', async ({ page }) => {
+  const wire = await scriptService(page, { rejouerDevis: true, porteReponses: ['tardive', 'tardive'] });
+  await askForPrice(page);
+  await toChoix(page);
+  const texte = await stage(page);
+  expect(texte, 'nobody said it is not available').not.toContain('Pas disponible');
+  expect(texte).toContain(PAS_VERIFIE);
+  await expect(page.locator('[data-action="choix-paiement"][data-mode="B"]')).toHaveCount(0);
+  // Paying everything now is still hers, meanwhile.
+  await page.locator('[data-action="choix-paiement"][data-mode="A"]').click();
+  await expect(page.locator('[data-action="payer"]')).toBeEnabled();
+
+  // She asks again. This time the door is what she waits for, so an answer as
+  // slow as the first one still counts.
+  await page.locator('[data-action="verifier-choix-porte"]').click();
+  await expect(page.locator('[data-screen="squelette"]'), 'the wait says what is being checked').toContainText('Nous vérifions si vous pouvez payer le produit à la livraison');
+  const porte = page.locator('[data-action="choix-paiement"][data-mode="B"]');
+  await expect(porte).toBeVisible({ timeout: 15_000 });
+  expect(await screenOf(page), 'back on her payment choice, not a step before').toBe('C5');
+  await expect(porte, 'her place is the choice she asked about').toBeFocused();
+  await expect(page.locator('[data-action="choix-paiement"][data-mode="A"]'), 'what she had chosen is kept').toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('[data-role="total-change"]')).toHaveCount(0);
+  expect(await stage(page)).not.toContain(PAS_VERIFIE);
+
+  // Same keys for both asks: the price she was looking at, never a new one.
+  const cles = wire.quotes.map((q) => `${String(q['paymentMode'])}:${String(q['requestKey'])}`);
+  expect(cles).toHaveLength(4);
+  expect(cles.slice(2).sort()).toEqual(cles.slice(0, 2).sort());
+
+  await porte.click();
+  await page.locator('[data-action="payer"]').click();
+  await expect.poll(() => wire.orders.length, { timeout: 10_000 }).toBe(1);
+  expect(wire.reserves.map((r) => r.url)).toEqual([expect.stringContaining('/checkout/quote/quote-door-1/reserve')]);
+  expect(wire.orders[0]!.body['quoteId']).toBe('quote-door-1');
+});
+
+for (const reponse of ['coupee', 'illisible', 'limite'] as const) {
+  test(`PORTE-NON-VERIFIEE-1 · the door answer is « ${reponse} »: could not be checked, and « Réessayer » brings the choice`, async ({ page }) => {
+    await scriptService(page, { rejouerDevis: true, porteReponses: [reponse, 'devis'] });
+    await askForPrice(page);
+    await toChoix(page);
+    const texte = await stage(page);
+    expect(texte).toContain(PAS_VERIFIE);
+    expect(texte).not.toContain('Pas disponible');
+    await page.locator('[data-action="verifier-choix-porte"]').click();
+    await expect(page.locator('[data-action="choix-paiement"][data-mode="B"]')).toBeVisible({ timeout: 15_000 });
+  });
+}
+
+const REPRISES: ReadonlyArray<readonly [string, Scripted]> = [
+  ['her network is gone', { porteReponses: ['coupee'], prixReponses: ['devis', 'coupe'] }],
+  ['the service has too many requests', { porteReponses: ['coupee'], prixReponses: ['devis', 'limite'] }],
+  ['her seller changed her price since', { porteReponses: ['coupee', 'autrePrix'] }],
+];
+for (const [quoi, reponses] of REPRISES) {
+  test(`PORTE-NON-VERIFIEE-1 · she asks again and ${quoi}: she keeps the price she had, and can still pay everything now`, async ({ page }) => {
+    const wire = await scriptService(page, { rejouerDevis: true, ...reponses });
+    await askForPrice(page);
+    await toChoix(page);
+    await page.locator('[data-action="choix-paiement"][data-mode="A"]').click();
+    await page.locator('[data-action="verifier-choix-porte"]').click();
+    await expect.poll(() => wire.quotes.length, { timeout: 10_000 }).toBe(4);
+    await expect(page.locator('[data-screen="C5"]')).toBeVisible({ timeout: 15_000 });
+    expect(await stage(page)).toContain(PAS_VERIFIE);
+    await expect(page.locator('[data-action="verifier-choix-porte"]'), 'her place is the button she pressed').toBeFocused();
+    await expect(page.locator('[data-action="payer"]')).toHaveText(`Payer 12${'\u202f'}500${'\u202f'}FCFA`);
+    await page.locator('[data-action="payer"]').click();
+    await expect.poll(() => wire.orders.length, { timeout: 10_000 }).toBe(1);
+    expect(wire.orders[0]!.body['quoteId'], 'on the price she was shown').toBe('quote-full-1');
+  });
+}
+
+test('PORTE-NON-VERIFIEE-1 · she asks again and the service now says no: « Pas disponible » is then the truth, and nothing is left to press', async ({ page }) => {
+  await scriptService(page, { rejouerDevis: true, porteReponses: ['coupee', 'refus'] });
+  await askForPrice(page);
+  await toChoix(page);
+  await page.locator('[data-action="verifier-choix-porte"]').click();
+  await expect(page.locator('[data-role="pay-inel"]')).toContainText('Pas disponible pour cette commande.', { timeout: 15_000 });
+  await expect(page.locator('[data-role="pay-inel"]')).toBeInViewport();
+  await expect(page.locator('[data-action="verifier-choix-porte"]')).toHaveCount(0);
+});
+
+test('PORTE-NON-VERIFIEE-1 · after a payment that failed she checks the door again: her failed order still stands behind the page, so a price that runs out later is asked afresh, never held back', async ({ page }) => {
+  await page.addInitScript(() => {
+    const vrai = Date.now.bind(Date);
+    Date.now = () => vrai() + ((window as unknown as { __avance?: number }).__avance ?? 0);
+  });
+  const wire = await scriptService(page, { rejouerDevis: true, porteReponses: ['coupee', 'devis'], orderStates: ['payment_failed'] });
+  await askForPrice(page);
+  await toChoix(page);
+  await page.locator('[data-action="choix-paiement"][data-mode="A"]').click();
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-action="retour-echec"]').click({ timeout: 15_000 });
+  await page.locator('[data-action="verifier-choix-porte"]').click();
+  await expect(page.locator('[data-action="choix-paiement"][data-mode="B"]')).toBeVisible({ timeout: 15_000 });
+
+  await page.evaluate(() => { (window as unknown as { __avance?: number }).__avance = 16 * 60_000; });
+  await page.locator('[data-action="payer"]').click();
+  await expect(page.locator('.cl-toasts')).toContainText('Le montant n’a pas changé', { timeout: 15_000 });
+  await expect(page.locator('[data-screen="ENVOI-COUPE"]'), 'her order is known failed: nothing holds a new one back').toHaveCount(0);
+  await page.locator('[data-action="payer"]').click();
+  await expect.poll(() => wire.orders.length, { timeout: 10_000 }).toBe(2);
+  expect(wire.orders.map((o) => o.body['quoteId'])).toEqual(['quote-full-1', 'quote-full-2']);
+});
+
+test('PORTE-NON-VERIFIEE-1 · she had the door checked, then records a voice note after a payment that failed: the wait speaks of her price, not of the door', async ({ page }) => {
+  const wire = await scriptService(page, { rejouerDevis: true, porteReponses: ['coupee', 'devis'], orderStates: ['payment_failed'] });
+  let tenir = false;
+  await page.route('**/checkout/order/**', async (route: Route) => {
+    if (tenir) await new Promise((r) => setTimeout(r, 2_000));
+    return route.fallback();
+  });
+  await askForPrice(page);
+  await toChoix(page);
+  await page.locator('[data-action="choix-paiement"][data-mode="A"]').click();
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-action="retour-echec"]').click({ timeout: 15_000 });
+  await page.locator('[data-action="verifier-choix-porte"]').click();
+  await expect(page.locator('[data-action="choix-paiement"][data-mode="B"]')).toBeVisible({ timeout: 15_000 });
+
+  await page.locator('[data-screen="C5"] [data-action="retour-c4"]').click();
+  await page.locator('[data-screen="C4"] [data-action="retour-c3"]').first().click();
+  await page.locator('[data-action="voix-ouvrir"]').click();
+  await page.locator('[data-action="voix-demarrer"]').click();
+  await page.locator('[data-action="voix-arreter"]').waitFor();
+  await page.waitForTimeout(1_200);
+  await page.locator('[data-action="voix-arreter"]').click();
+  await page.locator('[data-role="voice-recorded"]').waitFor();
+  await page.locator('[data-action="voix-garder"]').click();
+  tenir = true; // her failed order is read before a new price is asked
+  await page.locator('[data-action="continuer-c3"]').click();
+  await expect(page.locator('[data-screen="squelette"]')).toHaveText('Nous calculons votre prix pour cette adresse…');
+  await page.locator('[data-screen="C4"]').waitFor({ timeout: 15_000 });
+  expect(wire.sequence.lastIndexOf('order-read'), 'her failed order was read before the new price was asked')
+    .toBeLessThan(wire.sequence.lastIndexOf('quote'));
+});
+
+test('PORTE-NON-VERIFIEE-1 · CONTROL — the service says no at once: « Pas disponible », as before, with nothing to press', async ({ page }) => {
+  await scriptService(page, { porteReponses: ['refus'] });
+  await askForPrice(page);
+  await toChoix(page);
+  await expect(page.locator('[data-role="pay-inel"]')).toContainText('Pas disponible pour cette commande.');
+  await expect(page.locator('[data-action="verifier-choix-porte"]')).toHaveCount(0);
+});
+
+test('PORTE-NON-VERIFIEE-1 · the phone’s Back while it is checked again is kept and walked: back on her delivery', async ({ page }) => {
+  await scriptService(page, { rejouerDevis: true, porteReponses: ['coupee', 'tardive'] });
+  await askForPrice(page);
+  await toChoix(page);
+  await page.locator('[data-action="verifier-choix-porte"]').click();
+  await page.locator('[data-screen="squelette"]').waitFor();
+  await page.evaluate(() => window.history.back());
+  await expect(page.locator('[data-screen="C4"]')).toBeVisible({ timeout: 15_000 });
 });
 
 test('BLOCKER 2 · the hold follows the chosen mode — B reserves the DOOR quote', async ({ page }) => {
