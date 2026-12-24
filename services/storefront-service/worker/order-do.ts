@@ -1725,6 +1725,16 @@ export class OrderDO {
       if (origin === undefined) return Response.json({ ok: false }, { status: 404 });
       const leg = new URL(request.url).searchParams.get('leg') ?? 'checkout';
       if (leg !== 'checkout' && leg !== 'door') return Response.json({ ok: false }, { status: 404 });
+      // PORTE-D-ESSAI-1 — a package's article is paid at the door with its
+      // package: the stand-in is told that collection, and confirms it. They
+      // are kept in the order she entered them, and an article is in one live
+      // collection at a time: only the last can still be the one that pays it.
+      if (leg === 'door' && origin.colis !== undefined) {
+        const portes = (await this.state.storage.get<Record<string, PorteColis>>(PORTES_COLIS_KEY)) ?? {};
+        const derniere = Object.entries(portes).at(-1);
+        if (derniere === undefined) return Response.json({ ok: false }, { status: 404 });
+        return Response.json({ ok: true, legKey: derniere[1].providerKey, groupId: derniere[0] });
+      }
       const keys = (await this.state.storage.get<Record<string, string>>(LEG_KEYS_KEY)) ?? {};
       const legKey = Object.prototype.hasOwnProperty.call(keys, leg) ? keys[leg] : undefined;
       if (legKey === undefined) return Response.json({ ok: false }, { status: 404 });
@@ -7234,7 +7244,7 @@ export function niveauPanne(p: Panne): 'warn' | 'error' {
 }
 
 /** COLIS-FOURNISSEUR-1 — a package door collection's id: `<groupId>-porte-<n>`. */
-const PORTE_ID = /^(grp-[0-9a-f]{40})-porte-[1-9][0-9]{0,3}$/;
+export const PORTE_ID = /^(grp-[0-9a-f]{40})-porte-[1-9][0-9]{0,3}$/;
 
 export function statusForRefusal(reason: string): number {
   if (reason === 'quote_unknown' || reason === 'unknown_order' || reason === 'not_found') return 404;
@@ -7949,8 +7959,9 @@ export default {
     /**
      * VIE-PRIVEE-ACHETEUSE — the sandbox stand-in's read of the order it is
      * about to confirm, behind the webhook secret (checked at the composition
-     * root). An ALLOWLIST of the three facts the tool checks, like /suivi: a
-     * field added to the buyer view later stays out of it.
+     * root). An ALLOWLIST of the four facts the tool checks, like /suivi: a
+     * field added to the buyer view later stays out of it. `doorLeg`
+     * (PORTE-D-ESSAI-1) is what it checks before and after a door payment.
      */
     {
       const commandeMatch = /^\/checkout\/webhook\/order\/([^/]+)$/.exec(pathname);
@@ -7961,7 +7972,7 @@ export default {
         const body = (await res.json().catch(() => null)) as { ok?: boolean; view?: Record<string, unknown> } | null;
         if (body?.ok !== true || body.view === undefined) return Response.json({ ok: false }, { status: 404 });
         const faits: Record<string, unknown> = {};
-        for (const cle of ['state', 'amountPaidAtCheckout', 'amountDueAtDelivery'] as const) {
+        for (const cle of ['state', 'amountPaidAtCheckout', 'amountDueAtDelivery', 'doorLeg'] as const) {
           if (body.view[cle] !== undefined) faits[cle] = body.view[cle];
         }
         return Response.json(faits, { status: 200 });

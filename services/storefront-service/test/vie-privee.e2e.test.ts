@@ -262,13 +262,13 @@ describe('the gift link: her order view answers her token alone', () => {
     for (const k of MONTANTS) expect(suivi.json[k], k).toBeUndefined();
   }, 60_000);
 
-  it('the founder’s sandbox tool reads state and the two sums behind the webhook secret, and nothing else', async () => {
+  it('the founder’s sandbox tool reads state, the two sums and where the door payment stands behind the webhook secret, and nothing else', async () => {
     const path = `/checkout/webhook/order/${encodeURIComponent(liste.orderId)}`;
     expect((await get(path)).status, 'no secret').toBe(401);
     expect((await get(path, { 'X-Payment-Webhook-Key': 'pas-le-secret' })).status, 'wrong secret').toBe(401);
     const lu = await get(path, { 'X-Payment-Webhook-Key': WEBHOOK_SECRET });
     expect(lu.status, lu.text).toBe(200);
-    expect(lu.json).toEqual({ state: 'confirmed', amountPaidAtCheckout: liste.paye, amountDueAtDelivery: 0 });
+    expect(lu.json).toEqual({ state: 'confirmed', amountPaidAtCheckout: liste.paye, amountDueAtDelivery: 0, doorLeg: 'none' });
     const inconnu = await get('/checkout/webhook/order/ord-inconnu-vp', { 'X-Payment-Webhook-Key': WEBHOOK_SECRET });
     expect(inconnu.status).toBe(404);
   }, 60_000);

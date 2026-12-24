@@ -15,12 +15,21 @@ name: sandbox-payment
 # or correlation is wrong, the vault refuses and this run fails red.
 #
 # HOW THE FOUNDER USES IT (phone-friendly):
-#   1. Buy on the PWA. The order screen shows « Commande ord-q-… » — that id
-#      also sits on the console's Livraisons rows (state: payment_pending).
-#   2. Actions → sandbox-payment → Run workflow → paste the order id.
+#   1. Buy on the PWA. The buyer's page shows six characters under « Numéro de
+#      commande »; in the Boutik+ console, « Commandes » → « Rechercher une
+#      commande » finds the order by them and shows its whole number (ord-…).
+#   2. Actions → sandbox-payment → Run workflow → paste that whole number.
 #   3. Green run = confirmed. The buyer's screen flips paid; the paid order
 #      reaches the Boutik+ board and the Séra funding fact by outbox
 #      (at-least-once, ~a minute).
+#
+# PORTE-D-ESSAI-1 — tick « paiement_porte » to play the provider AT HER DOOR,
+# for an order whose product is paid there. Its first payment is confirmed as
+# above, without the tick. Then, the rider at her door, she taps « Le produit
+# est conforme »: start this run again with the tick. For a package, the number
+# of any article she keeps: the run confirms the package's one payment. Green =
+# paid, and her code opens on her page. If the rider has already recorded that
+# she cannot pay, approve it within the 15 minutes Séra then waits.
 #
 # REMBOURSEMENT-1 — tick « remboursement » to play the provider's REFUND
 # confirmation instead, for an order Séra refused home: the run confirms the
@@ -43,9 +52,14 @@ on:
   workflow_dispatch:
     inputs:
       order_id:
-        description: "L'identifiant de la commande (ord-…) ou du paiement groupé (grp-…)"
+        description: "Le numéro entier de la commande (ord-…), copié dans la console : Commandes, Rechercher une commande. Ou celui du paiement groupé (grp-…)"
         required: true
         type: string
+      paiement_porte:
+        description: "Confirmer le paiement à la porte (le livreur est là, la cliente a touché « Le produit est conforme »)"
+        required: false
+        type: boolean
+        default: false
       remboursement:
         description: "Confirmer le remboursement de cette commande (après un refus de livraison)"
         required: false
@@ -83,6 +97,7 @@ jobs:
       - name: Play the provider's confirmation for this order
         env:
           STOREFRONT_BASE: https://storefront-service.ilboudobernard2.workers.dev
+          PAIEMENT_PORTE: ${{ inputs.paiement_porte }}
           REMBOURSEMENT: ${{ inputs.remboursement }}
           SANDBOX_CONFIRM_SECRET: ${{ secrets.SANDBOX_CONFIRM_SECRET }}
         run: |

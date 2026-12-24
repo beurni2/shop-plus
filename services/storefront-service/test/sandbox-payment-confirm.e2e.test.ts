@@ -5,8 +5,10 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
+import { MockPaymentProvider } from '@shop-plus/commerce-core';
+import { arriveeALaPorte } from './arrivee';
 import { OPS_SECRET, seance, boutiqueDe } from './seance';
-import { composeSandboxConfirmation } from '../../../scripts/sandbox-payment-confirm.mjs';
+import { composeSandboxConfirmation, composeSandboxDoorConfirmation } from '../../../scripts/sandbox-payment-confirm.mjs';
 
 /**
  * ═══ SANDBOX-PAY-1 — the founder's tool, run EXACTLY as the workflow runs it ═══
@@ -41,7 +43,9 @@ const WEBHOOK_SECRET = 'test-payment-webhook-secret-sp001';
 /** The founder's tool holds its OWN key — never the provider's. */
 const SANDBOX_SECRET = 'test-sandbox-confirm-secret-sp001';
 const PROGRESS_SECRET = 'test-progress-write-secret-sp001';
+const SUPPLY_SECRET = 'test-supply-read-secret-sp001';
 
+/** Both articles leave from ONE supplier: asked as one panier, they are one package. */
 const SUPPLY = [
   {
     productVersionId: 'pv-sandbox-1',
@@ -91,12 +95,30 @@ const mf = new Miniflare({
     SANDBOX_CONFIRM_SECRET: SANDBOX_SECRET,
     CHECKOUT_OPS_SECRET: OPS_SECRET,
     PROGRESS_WRITE_SECRET: PROGRESS_SECRET,
+    SUPPLY_READ_SECRET: SUPPLY_SECRET,
   },
   serviceBindings: {
     OFFER: async (request: Request) => {
       const path = new URL(request.url).pathname;
       if (request.method === 'POST' && path === '/fulfillment/order-confirmed') {
         return Response.json({ ok: true, status: 'registered' });
+      }
+      // Boutik+'s grouping door, with its real bounds (certified in colis.e2e.test.ts).
+      if (path === '/supply-grouping') {
+        if (request.method !== 'POST') return Response.json({ error: 'method_not_allowed' }, { status: 405 });
+        if (request.headers.get('Authorization') !== `Bearer ${SUPPLY_SECRET}`) return Response.json({ error: 'unauthorized' }, { status: 401 });
+        const body = (await request.json().catch(() => null)) as { productVersionIds?: unknown } | null;
+        const ids = body?.productVersionIds;
+        if (
+          body === null || Object.keys(body).join(',') !== 'productVersionIds' ||
+          !Array.isArray(ids) || ids.length < 2 || ids.length > 10 || new Set(ids).size !== ids.length ||
+          !ids.every((x) => typeof x === 'string' && x !== '')
+        ) {
+          return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+        }
+        const connus = (ids as string[]).filter((id) => SUPPLY.some((v) => v.productVersionId === id));
+        const seuls = (ids as string[]).filter((id) => !connus.includes(id)).map((id) => [id]);
+        return Response.json({ groups: [...(connus.length > 0 ? [connus] : []), ...seuls] });
       }
       const single = /^\/supply-projection\/([^/]+)$/.exec(path);
       if (single) {
@@ -127,8 +149,10 @@ function safeJson(text: string): Record<string, unknown> {
 let keyN = 0;
 const freshKey = (): string => `rk-sandbox-${String((keyN += 1)).padStart(4, '0')}-${'x'.repeat(10)}`;
 
+const PORTE = 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR';
+
 /** The buyer's own road: storefront → listing → quote → reserve → order. */
-async function realOrder(n: string): Promise<{ orderId: string }> {
+async function realOrder(n: string, paymentMode: 'FULL_PREPAY' | typeof PORTE = 'FULL_PREPAY'): Promise<{ orderId: string }> {
   const S = await seance(mf, `sand${n}`);
   const B = boutiqueDe(S, 'SAND');
   const created = await mf.dispatchFetch('http://c/storefronts', {
@@ -159,7 +183,7 @@ async function realOrder(n: string): Promise<{ orderId: string }> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      slug: B.slug, pid: 'pv-sandbox-1', paymentMode: 'FULL_PREPAY', zoneTo: 'Ouagadougou',
+      slug: B.slug, pid: 'pv-sandbox-1', paymentMode, zoneTo: 'Ouagadougou',
       attributionResellerId: S.accountId, requestKey: freshKey(),
     }),
   });
@@ -179,7 +203,11 @@ async function realOrder(n: string): Promise<{ orderId: string }> {
   const res = await mf.dispatchFetch('http://c/checkout/order', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ quoteId: quote.quoteId, holderRef: `holder-${n}`, commandId: `cmd-order-${n}` }),
+    body: JSON.stringify({
+      quoteId: quote.quoteId, holderRef: `holder-${n}`, commandId: `cmd-order-${n}`,
+      // The rider reaches her at her door: paying there needs her number.
+      ...(paymentMode === PORTE ? { contact: { phone: `7044${n}`, quartier: 'Dassasgho', repere: 'la boutique bleue' } } : {}),
+    }),
   });
   if (res.status !== 200) throw new Error(`setup: order ${res.status} ${await res.text()}`);
   jetons.set(`ord-${quote.quoteId}`, String(safeJson(await res.text())['buyerRef']));
@@ -390,6 +418,232 @@ describe('SANDBOX-PAY-1 — the founder plays the provider against the real Work
     expect(sent.status, await sent.clone().text()).toBe(200);
     expect((await publicState(orderId)).state).toBe('confirmed');
   }, 60_000);
+});
+
+/**
+ * ═══ PORTE-D-ESSAI-1 — THE TOOL PLAYS THE PAYMENT AT HER DOOR TOO ═══
+ *
+ * Shop+ Build Spec §5.5: « product paid by MoMo at the door before custody
+ * transfer; not COD », `amountDueAtDelivery = productSubtotal`; §6.3: « the
+ * buyer enters the drop code last, after any door payment is
+ * provider-confirmed ». The tool only ever confirmed the first payment, so a
+ * practice order paid at the door stopped there: the rider waited for a
+ * confirmation nobody could send, and her code never opened.
+ *
+ * The same SPAWNED SCRIPT, the workflow's « paiement_porte » tick set
+ * (`PAIEMENT_PORTE`), against the same real Worker: one article alone, and a
+ * supplier's package paid in one payment. What moved is asked of the order's
+ * own record (its paid legs, to the franc) and of her code's own door. The two
+ * walks a package needs a stored world for — a payment cut between its two
+ * articles, a closed payment — are in colis.e2e.test.ts.
+ */
+describe('PORTE-D-ESSAI-1 — the founder plays the provider at her door', () => {
+  const A_LA_PORTE = { PAIEMENT_PORTE: 'true' };
+  const confirmerLeDebut = async (orderId: string): Promise<void> => {
+    const run = await runScript(orderId, SANDBOX_SECRET);
+    if (run.code !== 0) throw new Error(`setup: first payment ${run.stdout}${run.stderr}`);
+  };
+  const demander = async (orderId: string, n: string): Promise<void> => {
+    const res = await mf.dispatchFetch(`http://c/checkout/order/${encodeURIComponent(orderId)}/door-charge`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ holderRef: `holder-${n}`, commandId: `cmd-porte-${n}` }),
+    });
+    if (res.status !== 200) throw new Error(`setup: door-charge ${res.status} ${await res.text()}`);
+  };
+  /** The order's own record: what its door leg is, and the legs paid into it. */
+  const registre = async (orderId: string) => {
+    const ns = await mf.getDurableObjectNamespace('ORDER');
+    const res = await ns.get(ns.idFromName(orderId)).fetch('https://do/entry/audit');
+    const a = (await res.json()) as { doorLeg?: string; escrow: { paymentLegs: { legType: string; amount: number }[] } | null; reconAlerts: unknown[] };
+    return {
+      porte: a.doorLeg,
+      payesALaPorte: (a.escrow?.paymentLegs ?? []).filter((l) => l.legType === 'door').map((l) => l.amount),
+      alertes: a.reconAlerts.length,
+    };
+  };
+  const sonCode = async (orderId: string): Promise<number> =>
+    (await mf.dispatchFetch(`http://c/checkout/order/${encodeURIComponent(orderId)}/remise`, saVue(orderId))).status;
+
+  /** Two articles of one supplier: one package, one delivery fee now, one payment at the door. */
+  async function colisALaPorte(n: string) {
+    const S = await seance(mf, `sand${n}`);
+    const B = boutiqueDe(S, 'SAND');
+    const created = await mf.dispatchFetch('http://c/storefronts', {
+      method: 'POST',
+      headers: S.bearer,
+      body: JSON.stringify({
+        commandId: `cmd-create-${n}`, id: B.id, resellerId: S.accountId,
+        shortCode: B.shortCode, name: 'Boutique du fondateur', zone: 'Ouagadougou',
+        category: 'Général', correlationId: `corr-${n}`, at: T0,
+      }),
+    });
+    if (created.status !== 200) throw new Error(`setup: storefront ${created.status}`);
+    await mf.dispatchFetch(`http://c/storefronts/${encodeURIComponent(B.id)}/publish`, { method: 'POST', headers: S.bearer, body: JSON.stringify({ correlationId: 'corr-en-ligne' }) });
+    const pids = SUPPLY.map((v) => v.productVersionId);
+    for (const [i, pid] of pids.entries()) {
+      const pub = await mf.dispatchFetch('http://c/listings', {
+        method: 'POST',
+        headers: S.bearer,
+        body: JSON.stringify({
+          commandId: `cmd-listing-${n}-${i}`, listingId: `lst-${B.id}-${pid}`, storefrontId: B.id,
+          resellerId: S.accountId, productVersionId: pid, offerVersion: pid.replace('pv-', 'ov-'),
+          markup: 1_500, correlationId: `corr-${n}`, at: T0,
+        }),
+      });
+      if (((await pub.json()) as { status?: string }).status !== 'published') throw new Error('setup: listing');
+    }
+    const devis: { quoteId: string; amountDueAtDelivery: number }[] = [];
+    for (const [i, pid] of pids.entries()) {
+      const quoteRes = await mf.dispatchFetch('http://c/checkout/quote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          slug: B.slug, pid, paymentMode: PORTE, zoneTo: 'Ouagadougou',
+          attributionResellerId: S.accountId, requestKey: freshKey(), panier: pids,
+        }),
+      });
+      const quote = safeJson(await quoteRes.text()) as { quoteId: string; amountDueAtDelivery: number };
+      if (quoteRes.status !== 200) throw new Error(`setup: quote ${quoteRes.status}`);
+      devis.push(quote);
+      const held = await mf.dispatchFetch(`http://c/checkout/quote/${encodeURIComponent(quote.quoteId)}/reserve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ commandId: `cmd-reserve-${n}-${i}`, holderRef: `holder-${n}` }),
+      });
+      if (held.status !== 200) throw new Error(`setup: reserve ${held.status}`);
+    }
+    const paid = await mf.dispatchFetch('http://c/checkout/group', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        quoteIds: devis.map((q) => q.quoteId), holderRef: `holder-${n}`, commandId: `cmd-group-${n}`,
+        contact: { phone: `7044${n}`, quartier: 'Dassasgho', repere: 'la boutique bleue' },
+      }),
+    });
+    const group = safeJson(await paid.text());
+    if (paid.status !== 200) throw new Error(`setup: group ${paid.status} ${JSON.stringify(group)}`);
+    for (const c of (group['commandes'] ?? []) as { orderId: string; buyerRef: string }[]) jetons.set(c.orderId, c.buyerRef);
+    const colis = (group['colis'] ?? []) as { packageId: string }[];
+    expect(colis, 'the two articles must travel as ONE package').toHaveLength(1);
+    const orderIds = devis.map((q) => `ord-${q.quoteId}`);
+    const groupId = String(group['groupId']);
+    const payerLaPorte = async (): Promise<number> => {
+      const res = await mf.dispatchFetch(`http://c/checkout/group/${groupId}/porte`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ packageId: colis[0]!.packageId, orderIds, holderRef: `holder-${n}`, commandId: `cmd-porte-${n}` }),
+      });
+      const j = safeJson(await res.text());
+      if (res.status !== 200) throw new Error(`setup: porte ${res.status} ${JSON.stringify(j)}`);
+      return Number(j['montant']);
+    };
+    return { groupId, orderIds, parts: devis.map((q) => q.amountDueAtDelivery), payerLaPorte };
+  }
+
+  it('the whole road at the door: her payment is asked, the tool confirms it, her product is paid to the franc and only then her code opens', async () => {
+    const { orderId } = await realOrder('0101', PORTE);
+    await confirmerLeDebut(orderId);
+    await arriveeALaPorte(mf, orderId);
+    const du = Number((await publicState(orderId)).body['amountDueAtDelivery']);
+    expect(du, 'the product, B + M, is what is owed at her door').toBe(11_500);
+    await demander(orderId, '0101');
+    expect(await registre(orderId)).toEqual({ porte: 'due', payesALaPorte: [], alertes: 0 });
+    expect(await sonCode(orderId), 'her code before the door payment is confirmed').toBe(404);
+
+    const run = await runScript(orderId, SANDBOX_SECRET, A_LA_PORTE);
+    expect(run.code, run.stdout + run.stderr).toBe(0);
+    expect(run.stdout).toContain('PAID AT THE DOOR');
+    expect(await registre(orderId)).toEqual({ porte: 'paid', payesALaPorte: [11_500], alertes: 0 });
+    expect(await sonCode(orderId), 'her code once the door payment is confirmed').toBe(200);
+
+    // A second run is the provider redelivering: said so, and nothing is paid twice.
+    const encore = await runScript(orderId, SANDBOX_SECRET, A_LA_PORTE);
+    expect(encore.code, encore.stdout + encore.stderr).toBe(0);
+    expect(encore.stdout).toContain('ALREADY PAID AT THE DOOR');
+    expect(await registre(orderId)).toEqual({ porte: 'paid', payesALaPorte: [11_500], alertes: 0 });
+  }, 60_000);
+
+  it('a package: handed ONE of its articles, the tool confirms its one payment, and each article is paid its own share', async () => {
+    const c = await colisALaPorte('0102');
+    await confirmerLeDebut(c.orderIds[0]!);
+    for (const id of c.orderIds) await arriveeALaPorte(mf, id);
+    const montant = await c.payerLaPorte();
+    expect(montant).toBe(c.parts[0]! + c.parts[1]!);
+    for (const id of c.orderIds) expect((await registre(id)).porte).toBe('due');
+
+    const run = await runScript(c.orderIds[1]!, SANDBOX_SECRET, A_LA_PORTE);
+    expect(run.code, run.stdout + run.stderr).toBe(0);
+    expect(run.stdout).toContain('PAID AT THE DOOR');
+    for (const [i, id] of c.orderIds.entries()) {
+      expect(await registre(id), id).toEqual({ porte: 'paid', payesALaPorte: [c.parts[i]], alertes: 0 });
+      expect(await sonCode(id), id).toBe(200);
+    }
+    // Its other article is the same payment: already paid, nothing sent again.
+    const autre = await runScript(c.orderIds[0]!, SANDBOX_SECRET, A_LA_PORTE);
+    expect(autre.code, autre.stdout + autre.stderr).toBe(0);
+    expect(autre.stdout).toContain('ALREADY PAID AT THE DOOR');
+  }, 60_000);
+
+  it('before her payment at the door is asked, nothing is sent, for one article and for a package, and the run says what is missing', async () => {
+    const { orderId } = await realOrder('0104', PORTE);
+    await confirmerLeDebut(orderId);
+    const c = await colisALaPorte('0105');
+    await confirmerLeDebut(c.orderIds[0]!);
+    for (const id of [orderId, c.orderIds[0]!]) {
+      const run = await runScript(id, SANDBOX_SECRET, A_LA_PORTE);
+      expect(run.code, run.stdout + run.stderr).toBe(1);
+      expect(run.stderr).toContain('NOT ASKED YET');
+      expect(await registre(id)).toEqual({ porte: 'due', payesALaPorte: [], alertes: 0 });
+    }
+  }, 60_000);
+
+  it('refuses by name what it cannot be: a first payment still waiting, an order with nothing due at the door, a group’s number, both ticks at once', async () => {
+    const { orderId: attend } = await realOrder('0106', PORTE);
+    const tot = await runScript(attend, SANDBOX_SECRET, A_LA_PORTE);
+    expect(tot.code, tot.stdout + tot.stderr).toBe(1);
+    expect(tot.stderr).toContain("REFUSING: the order is 'payment_pending'");
+    expect((await publicState(attend)).state, 'the door tick must never confirm the first payment').toBe('payment_pending');
+
+    const { orderId: prepaye } = await realOrder('0107');
+    await confirmerLeDebut(prepaye);
+    const rien = await runScript(prepaye, SANDBOX_SECRET, A_LA_PORTE);
+    expect(rien.code, rien.stdout + rien.stderr).toBe(1);
+    expect(rien.stderr).toContain('REFUSING: nothing is due at the door');
+
+    const groupe = await runScript(`grp-${'0'.repeat(40)}`, SANDBOX_SECRET, A_LA_PORTE);
+    expect(groupe.code, groupe.stdout + groupe.stderr).toBe(1);
+    expect(groupe.stderr).toContain('REFUSING: a door payment is found by an article');
+
+    const deux = await runScript(attend, SANDBOX_SECRET, { ...A_LA_PORTE, REMBOURSEMENT: 'true' });
+    expect(deux.code, deux.stdout + deux.stderr).toBe(1);
+    expect(deux.stderr).toContain('REFUSING: tick one box only');
+    expect((await publicState(attend)).state).toBe('payment_pending');
+  }, 60_000);
+
+  it('a wrong key and an unknown order stop it by name, at the door as at the first payment', async () => {
+    const { orderId } = await realOrder('0108', PORTE);
+    const cle = await runScript(orderId, 'not-the-sandbox-key', A_LA_PORTE);
+    expect(cle.code).toBe(1);
+    expect(cle.stderr).toContain('KEY READ REFUSED 401');
+    const inconnue = await runScript('ord-does-not-exist', SANDBOX_SECRET, A_LA_PORTE);
+    expect(inconnue.code).toBe(1);
+    expect(inconnue.stderr).toContain('NO SUCH ORDER');
+  }, 60_000);
+
+  it('what the tool sends is the certified mock’s own door event, field for field, under a command id of its own', () => {
+    const at = '2026-12-24T18:00:00.000Z';
+    const provider = new MockPaymentProvider({});
+    provider.initiateCharge({ orderId: 'ord-q-1', paymentAttemptId: 'leg-1', amount: 11_500, correlationId: 'corr-ord-q-1', requestedAtIso: at, legType: 'door' });
+    const certifie = provider.webhookDeliveryPlan()[0]!.event;
+    expect(certifie.name).toBe('payment.door_leg_confirmed.v1');
+    const outil = composeSandboxDoorConfirmation('ord-q-1', 11_500, at, 'leg-1');
+    expect({ ...outil, envelope: { ...outil.envelope, command_id: certifie.envelope.command_id } }).toEqual(certifie);
+    // The same run twice is one redelivery; and never the first payment's id,
+    // which the order has already heard and would absorb without paying.
+    expect(outil.envelope.command_id).toBe(composeSandboxDoorConfirmation('ord-q-1', 11_500, at, 'leg-1').envelope.command_id);
+    expect(outil.envelope.command_id).not.toBe(composeSandboxConfirmation('ord-q-1', 11_500, at, 'leg-1').envelope.command_id);
+  });
 });
 
 describe('RB-3 — the gains read serves the FROZEN waterfall, franc-exact, founder-only', () => {

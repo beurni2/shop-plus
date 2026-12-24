@@ -229,6 +229,32 @@ describe('sandbox-payment — the order id is read from the event file, checked 
     }
   });
 
+  // PORTE-D-ESSAI-1 — the door tick and the refund tick, from the form to the
+  // tool: the step's own env lines are read for them, and the REAL tool says
+  // what it was handed. A tick the form offers and the tool never hears would
+  // confirm the first payment in its place, in green.
+  it('each tick of the form reaches the tool under the name it reads, and both at once are refused by it', () => {
+    const cocher = (...coches: string[]): Jeu => {
+      const { pas } = etape('sandbox-payment.yml', PAS);
+      const env: Record<string, string> = {};
+      for (const l of pas) {
+        const m = /^ {10}([A-Z_]+): \$\{\{ inputs\.([a-z_]+) \}\}$/.exec(l);
+        if (m !== null) env[m[1]!] = String(coches.includes(m[2]!));
+      }
+      // Port 9 is one fetch refuses to open: nothing can be sent from here.
+      return jouer(`cd '${RACINE}'\n${scriptDe(pas)}`, { ...env, STOREFRONT_BASE: 'http://127.0.0.1:9', SANDBOX_CONFIRM_SECRET: 'cle-d-essai' }, { inputs: { order_id: 'ord-abc' } });
+    };
+    const deux = cocher('paiement_porte', 'remboursement');
+    expect(deux.code, deux.sortie).toBe(1);
+    expect(deux.sortie).toContain('REFUSING: tick one box only');
+    for (const seul of ['paiement_porte', 'remboursement']) expect(cocher(seul).sortie, seul).not.toContain('tick one box only');
+    const form = lire('sandbox-payment.yml');
+    for (const tick of ['paiement_porte', 'remboursement']) {
+      const at = form.indexOf(`      ${tick}:`);
+      expect(form.slice(at + 2, at + 5), tick).toEqual(['        required: false', '        type: boolean', '        default: false']);
+    }
+  });
+
   it('the id is never written as an expression anywhere in the file', () => {
     const tout = lire('sandbox-payment.yml').map((l) => l.replace(/(^|\s)#.*$/, '')).join('\n');
     expect(tout).not.toMatch(/\$\{\{[^}]*order_id/i);

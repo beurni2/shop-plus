@@ -4,8 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { MockPaymentProvider } from '@shop-plus/commerce-core';
-import { WEBHOOK_KEY_HEADER, composeSandboxConfirmation } from '../../../scripts/sandbox-payment-confirm.mjs';
+import { WEBHOOK_KEY_HEADER, composeSandboxConfirmation, composeSandboxDoorConfirmation } from '../../../scripts/sandbox-payment-confirm.mjs';
 import { GARDE, LOGISTIQUE, MEDIAS, OFFRE, runtimeDe } from './bundle-voisin';
 import { photoOffre } from './photo-offre';
 import { OPS_SECRET, boutiqueDe, cleC, seance, type Boutique, type Seance } from './seance';
@@ -1104,9 +1103,10 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
    * provider-confirmed door payment ». She asks for the door collection and
    * the provider confirms it while Séra has no course for her yet, so
    * custody has no file to hear it on. The provider's half is played by the
-   * certified mock of the shared vault (the sandbox composer plays the
-   * checkout leg only), charged the quote's own amount due at delivery; a
-   * redelivery of that same confirmation is the provider's own « try again ».
+   * founder's own tool (PORTE-D-ESSAI-1: what it sends for the door, held
+   * elsewhere to the shared vault's certified mock, field for field), at the
+   * quote's own amount due at delivery; a redelivery of that same confirmation
+   * is the provider's own « try again ».
    * The book: custody's ledger, and its drop door, which refuses the drop
    * until custody has heard her door payment.
    */
@@ -1134,14 +1134,7 @@ describe.skipIf(saut !== null)(titre('TRAVERSÉES — the four money and custody
       exiger(cle.status === 200 && typeof cle.json['legKey'] === 'string', `door leg key ${cle.status}`);
       const du = (await devisStocke(c.quoteId))['amountDueAtDelivery'];
       exiger(typeof du === 'number' && du > 0, `the stored quote names no amount due at delivery: ${String(du)}`);
-      const provider = new MockPaymentProvider({});
-      provider.initiateCharge({
-        orderId: c.orderId, paymentAttemptId: cle.json['legKey'] as string, amount: du as number,
-        correlationId: `corr-${c.orderId}`, requestedAtIso: new Date().toISOString(), legType: 'door',
-      });
-      const plan = provider.webhookDeliveryPlan().find((d) => d.event.name === 'payment.door_leg_confirmed.v1');
-      exiger(plan !== undefined, 'the certified mock emitted no door confirmation');
-      return plan!.event;
+      return composeSandboxDoorConfirmation(c.orderId, du as number, new Date().toISOString(), cle.json['legKey'] as string);
     }
 
     /** « Tried », never asserted: the state of Shop+'s door-signal wire, read only to know custody was asked. */

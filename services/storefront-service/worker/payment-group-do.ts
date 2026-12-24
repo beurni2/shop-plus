@@ -27,6 +27,7 @@ import { lireEligibilite } from './buyer-ladder-do.js';
 import {
   DOOR_MODE,
   ID_ALPHABET,
+  PORTE_ID,
   bounded,
   decodeId,
   doorAttemptsMax,
@@ -431,6 +432,21 @@ export class PaymentGroupDO {
       const c = Object.prototype.hasOwnProperty.call(portes, collectId) ? portes[collectId] : undefined;
       if (c === undefined) return Response.json({ ok: false }, { status: 404 });
       return Response.json({ ok: true, legKey: c.providerKey, groupId: c.collectId });
+    }
+    /**
+     * PORTE-D-ESSAI-1 — the stand-in's two facts of a door collection (webhook
+     * secret): its one sum, and where it stands. PAID is the word of every
+     * article's own record, never this object's: a confirmation that stopped
+     * after the first article still reads `due`, and is sent again.
+     */
+    if (request.method === 'GET' && pathname === '/entry/porte-faits') {
+      const collectId = new URL(request.url).searchParams.get('collecte') ?? '';
+      const portes = (await this.state.storage.get<Record<string, PorteCollecte>>(PORTES_KEY)) ?? {};
+      const c = Object.prototype.hasOwnProperty.call(portes, collectId) ? portes[collectId] : undefined;
+      if (c === undefined) return Response.json({ ok: false }, { status: 404 });
+      const vues = await Promise.all(c.orderIds.map((id) => this.lire(id)));
+      const payee = vues.every((v) => (v.json?.['view'] as { doorLeg?: unknown } | undefined)?.doorLeg === 'paid');
+      return Response.json({ ok: true, doorLeg: c.abandonnee === true ? 'closed' : payee ? 'paid' : 'due', amountDueAtDelivery: c.total });
     }
     /** The sandbox stand-in's key read — reached only behind the webhook secret. */
     if (request.method === 'GET' && pathname === '/entry/leg-key') {
@@ -1849,11 +1865,22 @@ export const groupRouter = {
      * confirms, behind the webhook secret (checked at the composition root,
      * like its order read). An ALLOWLIST of the two facts the tool checks: a
      * field added to the payment's view later stays out of it.
+     * PORTE-D-ESSAI-1 — a package's door collection is read from its group's
+     * object: where it stands and the one sum asked for.
      */
     const outil = /^\/checkout\/webhook\/group\/([^/]+)$/.exec(pathname);
     if (outil && request.method === 'GET') {
       const groupId = decodeId(outil[1]!);
       if (groupId === undefined || !ID_ALPHABET.test(groupId) || !isGroupId(groupId)) return badRequest('bad_field', 'groupId');
+      const collecte = PORTE_ID.exec(groupId);
+      if (collecte !== null) {
+        const res = await env.PAYMENT_GROUP.get(env.PAYMENT_GROUP.idFromName(collecte[1]!)).fetch(
+          new Request(`https://do/entry/porte-faits?collecte=${encodeURIComponent(groupId)}`),
+        );
+        const lu = (await res.json().catch(() => null)) as { ok?: boolean; doorLeg?: unknown; amountDueAtDelivery?: unknown } | null;
+        if (lu?.ok !== true) return Response.json({ ok: false }, { status: 404 });
+        return Response.json({ doorLeg: lu.doorLeg, amountDueAtDelivery: lu.amountDueAtDelivery }, { status: 200 });
+      }
       const res = await env.PAYMENT_GROUP.get(env.PAYMENT_GROUP.idFromName(groupId)).fetch(new Request('https://do/entry'));
       const body = (await res.json().catch(() => null)) as { ok?: boolean; view?: Record<string, unknown> } | null;
       if (body?.ok !== true || body.view === undefined) return Response.json({ ok: false }, { status: 404 });
