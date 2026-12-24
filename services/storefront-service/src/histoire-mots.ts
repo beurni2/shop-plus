@@ -48,11 +48,26 @@ export const MOTS_HISTOIRE = {
     'a_verifier',
     'coordonnees_effacees',
   ],
-  /** How the provider answered a payment the order asked for (`paiement_demande`, `paiement_porte_demande`). */
+  /**
+   * How the provider answered a payment the order asked for (`paiement_demande`,
+   * `paiement_porte_demande`): `pending` while its answer is awaited, and no
+   * word at all for an ask that ended without one.
+   */
   issue: ['pending', 'accepted', 'timeout', 'idempotency_key_amount_mismatch', 'provider_amount_divergence'],
   /** Why, by the fact that says it: a fact not named here never carries a reason. */
   raison: {
-    paiement_echoue: ['charge_rejected', 'charge_timeout', 'webhook_never_arrived'],
+    paiement_echoue: [
+      // The provider refused it, did not answer, or never confirmed it.
+      'charge_rejected',
+      'charge_timeout',
+      'webhook_never_arrived',
+      // The order ended it itself: Boutik+ had no unit to set aside; another
+      // friend's payment had just won the gift; or one of its own checks said no.
+      'out_of_stock',
+      'liste_deja_offert',
+      'leg_key_not_durable',
+      'provider_amount_divergence',
+    ],
     enlevement_refuse: ['refus_enlevement'],
     livraison_refusee: ['refus_justifie', 'refus_acheteur', 'livraison_rejetee'],
     remboursement_ouvert: [
@@ -128,6 +143,12 @@ export const MOTS_HISTOIRE = {
       'liste_plus_offert',
       'reservation_rendue',
       'stock_rendu',
+      // Asked of the shop's own accounts book, and told only while they wait:
+      // is the buyer's number the seller's? Once at the payment, once at the delivery.
+      'comptes_lien_au_paiement',
+      'comptes_lien_a_la_livraison',
+      // Asked of Boutik+'s media once her details are erased: her voice recording.
+      'boutik_note_a_effacer',
     ],
     etat: ['pending', 'delivered', 'abandoned', 'unsendable'],
     reponse: ['accepted', 'refused'],
@@ -148,6 +169,8 @@ export const MOTS_HISTOIRE = {
       'command_id_reused_with_other_content',
       // Why what was set aside for her goes back.
       'payment_failed',
+      // Another order of her payment still keeps the recording, and asks for its erase when it ends.
+      'note_gardee_par_une_autre_commande',
     ],
   },
 } as const;

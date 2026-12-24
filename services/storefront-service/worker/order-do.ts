@@ -50,7 +50,7 @@ import {
   type OrderOrigin,
   type ReservationReceipt,
 } from '../src/order-core.js';
-import { composerHistoire, type PorteDuGroupe, type RangMessage } from '../src/histoire-core.js';
+import { composerHistoire, rangDeLaNote, type PorteDuGroupe, type RangMessage } from '../src/histoire-core.js';
 import { isGroupId } from '../src/payment-group-core.js';
 import { readSandboxBehavior, sandboxPaymentProvider, type ChargeOutcome } from '../src/payment-port.js';
 import { resolveProducerHold } from '../src/producer-hold.js';
@@ -1991,6 +1991,9 @@ export class OrderDO {
             ['liste_plus_offert', await rang(LISTE_PLUS_OFFERT_KEY)],
             ['reservation_rendue', await rang(RELEASE_KEY)],
             ['stock_rendu', await rang(HOLD_RELEASE_KEY)],
+            ['comptes_lien_au_paiement', await rang(LIEN_A_COMPARER_KEY)],
+            ['comptes_lien_a_la_livraison', await rang(LIEN_A_DECIDER_KEY)],
+            ['boutik_note_a_effacer', rangDeLaNote(await this.state.storage.get<NoteAEffacer>(NOTE_A_EFFACER_KEY))],
           ],
         }),
       });

@@ -270,6 +270,17 @@ async function lectureFondateur(orderId: string): Promise<{ status: number; body
   return { status: res.status, body: safeJson(await res.text()) };
 }
 
+/** What the order's story says of its questions to the accounts book: each with how it stands and how often it was asked. */
+async function questionsAuCarnet(orderId: string): Promise<{ faits: string[]; questions: Record<string, unknown>[] }> {
+  const res = await monde().dispatchFetch(`http://c/checkout/dispatch/${encodeURIComponent(orderId)}/histoire`, { headers: cleC });
+  const lu = safeJson(await res.text());
+  if (res.status !== 200) throw new Error(`setup: histoire ${res.status}`);
+  return {
+    faits: (lu['faits'] as { fait: string }[]).map((f) => f.fait),
+    questions: (lu['messages'] as Record<string, unknown>[]).filter((m) => String(m['message']).startsWith('comptes_')),
+  };
+}
+
 /** The order's own internal read of the buyer's number: null once it is erased. */
 async function sonTelephone(orderId: string): Promise<unknown> {
   const ns = await monde().getDurableObjectNamespace('ORDER');
@@ -299,6 +310,13 @@ describe('§6.5 — the order makes its own related-party decision once the acco
     await attendre(() => livrees.has(orderId), 'the delivered fact at Boutik+');
     const pendant = await lectureFondateur(orderId);
     expect(pendant.body['decision'], 'nothing can be decided while the book cannot answer').toBeNull();
+    // The founder reads what holds it: both questions to the accounts book, asked and still waiting.
+    const enAttente = await jusqua(() => questionsAuCarnet(orderId), (l) => l.questions.length === 2 && l.questions.every((q) => Number(q['essais']) > 0));
+    expect(enAttente.faits).not.toContain('lien_proche_decide');
+    expect(enAttente.questions).toEqual([
+      { message: 'comptes_lien_au_paiement', etat: 'pending', essais: expect.any(Number) },
+      { message: 'comptes_lien_a_la_livraison', etat: 'pending', essais: expect.any(Number) },
+    ]);
     await pause(1500);
     await mf.dispose();
 
@@ -317,6 +335,8 @@ describe('§6.5 — the order makes its own related-party decision once the acco
     expect(sienne?.holds).toEqual(['related_party:auto_void']);
     expect(fournisseur?.state).toBe('Eligible');
     expect(fournisseur?.holds).toEqual([]);
+    const repondu = await jusqua(() => questionsAuCarnet(orderId), (l) => l.questions.length === 0);
+    expect(repondu, 'answered: the decision is told, and nothing waits on the book').toEqual({ faits: expect.arrayContaining(['lien_proche_decide']), questions: [] });
     await pause(500);
     await mf.dispose();
     mf = undefined;

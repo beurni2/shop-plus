@@ -1,7 +1,7 @@
 import { PlatformEventSchema, type OrderPackage, type SettlementObligation } from '@platform/contracts';
 import { lireRefusCourse, type DoorLegState, type GroupPaymentShares, type RefusCourse } from '@shop-plus/commerce-core';
 import { AUTRE, MOTS_HISTOIRE } from './histoire-mots.js';
-import type { OrderInput, OrderOrigin } from './order-core.js';
+import { chargeFaultOf, type OrderInput, type OrderOrigin } from './order-core.js';
 
 /**
  * HISTOIRE-COMMANDE-1 — ONE ORDER'S WHOLE STORY, for the founder's console.
@@ -105,7 +105,7 @@ export interface SourcesHistoire {
     readonly decision: string;
     readonly refus: RefusCourse | null;
     readonly retenu: number;
-    readonly lignes: readonly { readonly amount: number }[];
+    readonly lignes: readonly { readonly legType: string; readonly amount: number }[];
   };
   readonly aVerifier: readonly { readonly classe: string; readonly le: string | null }[];
   /** « À vérifier » lines the order's record had no room to keep. */
@@ -161,6 +161,19 @@ function lireEvenement(event: unknown): { le: string | null; corps: Record<strin
 
 const texte = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
 
+/** The log's entries that carry the provider's own instant. */
+const DU_PRESTATAIRE: ReadonlySet<OrderInput['kind']> = new Set([
+  'provider',
+  'group_provider',
+  'provider_apres_echec',
+  'door_provider',
+  'door_group_provider',
+  'refund_provider',
+]);
+
+/** A place in the story just after an instant: places sort as text. */
+const apres = (le: string): string => `${le}+`;
+
 /** What the provider confirmed for THIS order: its own sum, or its share of a payment made for several. */
 function montantRecu(orderId: string, corps: Record<string, unknown>, parts?: GroupPaymentShares): { montant?: number } {
   const v = parts === undefined ? corps['amount'] : parts.parts.find((p) => p.orderId === orderId)?.amount;
@@ -171,7 +184,8 @@ function montantRecu(orderId: string, corps: Record<string, unknown>, parts?: Gr
 function faitDuJournal(orderId: string, e: OrderInput): FaitHistoire | undefined {
   switch (e.kind) {
     case 'fail':
-      return { le: instant(e.serverTime), fait: 'paiement_echoue', raison: mot(RAISONS.paiement_echoue, e.reason) };
+      // The rule book has three words for why; the order writes the true cause in the entry's id when it ended the attempt itself.
+      return { le: instant(e.serverTime), fait: 'paiement_echoue', raison: mot(RAISONS.paiement_echoue, chargeFaultOf(e.command_id) ?? e.reason) };
     case 'confirm':
       return { le: instant(e.serverTime), fait: 'commande_confirmee' };
     case 'provider':
@@ -231,26 +245,78 @@ function messageDe(message: NomMessage, r: RangMessage): MessageHistoire {
   };
 }
 
+/**
+ * Her recording's erase, asked of Boutik+'s media, as one more message: never
+ * the recording's reference, media's own word for a refusal, nor which order
+ * of her payment still keeps it.
+ */
+export function rangDeLaNote(r: { readonly status: string; readonly attempts: number; readonly effaceLe?: string } | undefined): RangMessage | undefined {
+  if (r === undefined) return undefined;
+  const { attempts } = r;
+  switch (r.status) {
+    case 'efface':
+      return { status: 'delivered', attempts, ...(r.effaceLe !== undefined ? { deliveredAt: r.effaceLe } : {}) };
+    case 'refusee':
+      return { status: 'delivered', attempts, outcome: 'refused' };
+    case 'au_dernier':
+      return { status: 'abandoned', attempts, reason: 'note_gardee_par_une_autre_commande' };
+    default:
+      return { status: r.status, attempts };
+  }
+}
+
 export function composerHistoire(s: SourcesHistoire): Histoire {
   const orderId = s.origin.orderId;
   const faits: FaitHistoire[] = [{ le: instant(s.origin.createdAt), fait: 'commande_creee' }];
-  // Paid with others, an order hears only that the one payment failed, never that it was accepted: « pending » would say it still waits.
-  for (const t of s.tentatives) {
-    const issue = s.origin.groupe !== undefined && t.outcome === 'pending' ? {} : { issue: mot(MOTS_HISTOIRE.issue, t.outcome) };
-    faits.push({ le: instant(t.requestedAt), fait: 'paiement_demande', montant: t.amount, ...issue });
-  }
-  for (const e of s.journal) {
+  // « pending » is said only while the answer is awaited. Paid with others, an order hears
+  // only that the one payment failed, never that it was accepted: it never says it waits.
+  const demandes = (fait: 'paiement_demande' | 'paiement_porte_demande', tentatives: readonly TentativeLue[], attendue: boolean): void =>
+    tentatives.forEach((t, i) => {
+      const sansReponse = t.outcome === 'pending' && !(attendue && i === tentatives.length - 1);
+      faits.push({ le: instant(t.requestedAt), fait, montant: t.amount, ...(sansReponse ? {} : { issue: mot(MOTS_HISTOIRE.issue, t.outcome) }) });
+    });
+  demandes('paiement_demande', s.tentatives, s.etat === 'payment_pending' && s.origin.groupe === undefined);
+  /**
+   * WHERE A FACT STANDS, when its own instant cannot say. The provider stamps
+   * what it confirms on its own clock, before its message travels, so by that
+   * instant alone money could be told before the end it came after. The order
+   * logs what it hears in the order it hears it: such a fact stands between
+   * the entries of ours around it, after what it answers, and before the
+   * refund it opened. The instant shown stays the provider's.
+   */
+  const places = new Map<FaitHistoire, string>();
+  const place = (f: FaitHistoire): string | null => places.get(f) ?? f.le;
+  const demandesPorte = [...s.tentativesPorte, ...(s.porteDuGroupe?.tentatives ?? [])];
+  const demandeePorte = instant(demandesPorte.at(-1)?.requestedAt);
+  const rembourseLe = instant(s.remboursement?.ouvertLe);
+  const lus = s.journal.map((e) => {
     const fait = faitDuJournal(orderId, e);
-    if (fait !== undefined) faits.push(fait);
-  }
+    return { e, fait, aNous: DU_PRESTATAIRE.has(e.kind) ? null : 'serverTime' in e ? instant(e.serverTime) : (fait?.le ?? null) };
+  });
+  let avant = '';
+  lus.forEach(({ e, fait, aNous }, i) => {
+    if (aNous !== null) avant = aNous;
+    if (fait === undefined) return;
+    faits.push(fait);
+    if (fait.le === null || !DU_PRESTATAIRE.has(e.kind)) return;
+    // A paid door is never asked again, so its last ask came before; a refund is confirmed once opened.
+    const repond = e.kind === 'refund_provider' ? rembourseLe : e.kind.startsWith('door_') ? demandeePorte : null;
+    const plusTot = [avant, ...(repond === null ? [] : [apres(repond)])];
+    const plusTard = [
+      lus.slice(i + 1).find((x) => x.aNous !== null)?.aNous ?? null,
+      e.kind === 'provider_apres_echec' && s.remboursement?.refus?.nature === 'paiement_apres_echec' ? rembourseLe : null,
+    ];
+    let la = fait.le;
+    for (const t of plusTard) if (t !== null && t < la) la = t;
+    for (const t of plusTot) if (t > la) la = t;
+    places.set(fait, la);
+  });
   if (s.preparation?.acceptedAt !== undefined) faits.push({ le: instant(s.preparation.acceptedAt), fait: 'fournisseur_accepte' });
   if (s.preparation?.readyAt !== undefined) faits.push({ le: instant(s.preparation.readyAt), fait: 'colis_pret' });
   if (s.refusFournisseurLe !== undefined) faits.push({ le: instant(s.refusFournisseurLe), fait: 'fournisseur_refuse' });
   if (s.trajet?.departedAt !== undefined) faits.push({ le: instant(s.trajet.departedAt), fait: 'livreur_parti' });
   if (s.trajet?.arrivedAt !== undefined) faits.push({ le: instant(s.trajet.arrivedAt), fait: 'livreur_arrive' });
-  for (const t of [...s.tentativesPorte, ...(s.porteDuGroupe?.tentatives ?? [])]) {
-    faits.push({ le: instant(t.requestedAt), fait: 'paiement_porte_demande', montant: t.amount, issue: mot(MOTS_HISTOIRE.issue, t.outcome) });
-  }
+  demandes('paiement_porte_demande', demandesPorte, s.porte === 'due');
   for (const r of s.porteDuGroupe?.retours ?? []) {
     faits.push({ le: instant(r.recuLe), fait: 'paiement_porte_ferme_recu', montant: r.montant });
     if (r.renduLe !== undefined) faits.push({ le: instant(r.renduLe), fait: 'paiement_porte_ferme_rendu', montant: r.montant });
@@ -259,18 +325,38 @@ export function composerHistoire(s: SourcesHistoire): Histoire {
   if (s.colisPerduLe !== undefined) faits.push({ le: instant(s.colisPerduLe), fait: 'colis_perdu' });
   if (s.remboursement !== undefined) {
     const r = s.remboursement;
+    const raison = mot(RAISONS.remboursement_ouvert, r.decision === 'ouvert' && r.refus !== null ? r.refus.nature : r.decision);
+    const montant = (lignes: typeof r.lignes): number => lignes.reduce((somme, l) => somme + l.amount, 0);
+    // A payment at her door confirmed once the refund was open joined it then, for its own sum.
+    const porte = faits.find((f) => f.fait === 'paiement_porte_confirme');
+    const porteLa = porte === undefined ? null : place(porte);
+    const apresCoup = porteLa !== null && rembourseLe !== null && porteLa > rembourseLe ? r.lignes.filter((l) => l.legType === 'door') : [];
     faits.push({
-      le: instant(r.ouvertLe),
+      le: rembourseLe,
       fait: 'remboursement_ouvert',
-      montant: r.lignes.reduce((somme, l) => somme + l.amount, 0),
+      montant: montant(r.lignes.filter((l) => !apresCoup.includes(l))),
       ...(r.retenu > 0 ? { retenu: r.retenu } : {}),
-      raison: mot(RAISONS.remboursement_ouvert, r.decision === 'ouvert' && r.refus !== null ? r.refus.nature : r.decision),
+      raison,
     });
+    if (porte !== undefined && porteLa !== null && apresCoup.length > 0) {
+      const rejoint: FaitHistoire = { le: porte.le, fait: 'remboursement_ouvert', montant: montant(apresCoup), raison };
+      places.set(rejoint, porteLa);
+      faits.push(rejoint);
+    }
   }
-  for (const v of s.aVerifier) faits.push({ le: v.le, fait: 'a_verifier', raison: mot(RAISONS.a_verifier, v.classe) });
+  for (const v of s.aVerifier) {
+    const fait: FaitHistoire = { le: v.le, fait: 'a_verifier', raison: mot(RAISONS.a_verifier, v.classe) };
+    // An alert the provider's word raised carries that word's instant: it stands with it.
+    const cause = [...places].find(([f]) => f.le === v.le)?.[1];
+    if (cause !== undefined) places.set(fait, cause);
+    faits.push(fait);
+  }
   if (s.effaceLe !== undefined) faits.push({ le: instant(s.effaceLe), fait: 'coordonnees_effacees' });
-  // Facts of one instant keep the order they were told in; one with no instant comes last.
-  faits.sort((a, b) => (a.le === b.le ? 0 : a.le === null ? 1 : b.le === null ? -1 : a.le < b.le ? -1 : 1));
+  // Facts of one place keep the order they were told in; one with no instant comes last.
+  faits.sort((a, b) => {
+    const [x, y] = [place(a), place(b)];
+    return x === y ? 0 : x === null ? 1 : y === null ? -1 : x < y ? -1 : 1;
+  });
 
   // Séra names its delivery in the message that ends it: delivered, or refused.
   const fins = s.journal.flatMap((e) => (e.kind === 'eligibility' ? [lireEvenement(e.event).corps] : []));

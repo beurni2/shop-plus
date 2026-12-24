@@ -19,6 +19,7 @@ const sansCommentaires = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '
 const COMMANDE = sansCommentaires(lire('../worker/order-do.ts'));
 const GROUPE = sansCommentaires(lire('../worker/payment-group-do.ts'));
 const RECIT = sansCommentaires(lire('../src/order-core.ts'));
+const HISTOIRE = sansCommentaires(lire('../src/histoire-core.ts'));
 const EPINE = sansCommentaires(lire('../../../packages/commerce-core/src/order-spine.ts'));
 const PASSE = sansCommentaires(lire('../../../packages/commerce-core/src/reconcile.ts'));
 
@@ -86,8 +87,11 @@ describe('the lists the order closes are the order’s', () => {
     memes(MOTS.issue, [...siennes, ...duColis]);
   });
 
-  it('why a payment failed', () => {
-    memes(MOTS.raison.paiement_echoue, union(EPINE, /type PaymentFailureReason = ([^;]+);/g));
+  it('why a payment failed: the rule book’s words, and the causes the order writes when it ends an attempt itself', () => {
+    const causes = union(RECIT, /const CHARGE_FAULTS = \[([^\]]+)\] as const;/g);
+    memes(MOTS.raison.paiement_echoue, [...union(EPINE, /type PaymentFailureReason = ([^;]+);/g), ...causes]);
+    // The one cause a payment made for several names in its notice.
+    for (const cause of trouves(COMMANDE, /`ord-grp-fail-([a-z_]+)-\$\{/g)) expect(causes).toContain(cause);
   });
 
   it('why it was refused, and why money goes back, or was not decided', () => {
@@ -109,8 +113,36 @@ describe('the lists the order closes are the order’s', () => {
     ]);
   });
 
-  it('every message it sends, where one can stand, what the far side can answer', () => {
-    memes(MOTS.message.message, trouves(COMMANDE, /\['([a-z_]+)', (?:await rang\(|refusSera\]|r\])/g));
+  it('every message it sends: each wire its alarm works is told, or is a payment told as facts', () => {
+    const alarme = COMMANDE.slice(COMMANDE.indexOf('async alarm()'));
+    /** The alarm's wires, and what the story calls each. */
+    const FILS: Record<string, string | null> = {
+      'flushLienAComparer()': 'comptes_lien_au_paiement',
+      'flushLienADecider()': 'comptes_lien_a_la_livraison',
+      'flushBoutikOutbox()': 'boutik_commande',
+      'flushInscriptionRevendeuse()': 'revendeuse_vente',
+      'flushSeraOutbox()': 'sera_commande',
+      'flushSeraOutbox(SERA_ANNULATION_KEY)': 'sera_annulation',
+      'flushBoutikDeliveredOutbox()': 'boutik_livree',
+      'flushCustodyArmOutbox()': 'sera_code',
+      'flushDoorReferenceOutbox()': 'sera_porte_reference',
+      'flushDoorSignalOutbox()': 'sera_porte_paiement',
+      'flushBoutikRefusedOutbox()': 'boutik_refusee',
+      // Her refund, asked of the provider: opened, confirmed, or « à vérifier ».
+      'flushRemboursement()': null,
+      'flushBoutikLostOutbox()': 'boutik_perdue',
+      'flushListeOffertOutbox()': 'liste_offert',
+      'flushListePlusOffertOutbox()': 'liste_plus_offert',
+      'flushReleaseOutbox()': 'reservation_rendue',
+      'flushHoldReleaseOutbox()': 'stock_rendu',
+      'flushNoteVocaleOutbox()': 'boutik_note_a_effacer',
+    };
+    memes(Object.keys(FILS), trouves(alarme.slice(0, alarme.indexOf('\n  }\n')), /this\.(flush\w+\([A-Z_]*\))/g));
+    memes(MOTS.message.message, Object.values(FILS).filter((m) => m !== null));
+    memes(MOTS.message.message, trouves(COMMANDE, /\['([a-z_]+)', (?:await rang\(|refusSera\]|r\]|rangDeLaNote\()/g));
+  });
+
+  it('where a message can stand, and what the far side can answer', () => {
     memes(MOTS.message.etat, union(COMMANDE, /status: ('pending' \| [^;]+);/g));
     memes(MOTS.message.reponse, union(COMMANDE, /outcome\?: ([^;]+);/g));
   });
@@ -126,6 +158,7 @@ describe('the lists the order closes are the order’s', () => {
     ];
     // The rest is what Séra's seal book answers when a payment's reference is declared to it.
     const deSera = ['door_leg_not_expected', 'door_references_full', 'command_id_reused_with_other_content'];
-    memes(MOTS.message.raison, [...siennes, ...deSera]);
+    const deLaNote = trouves(HISTOIRE, /reason: '([a-z_]+)'/g);
+    memes(MOTS.message.raison, [...siennes, ...deSera, ...deLaNote]);
   });
 });

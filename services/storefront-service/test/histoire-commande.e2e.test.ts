@@ -56,10 +56,13 @@ const SUPPLY = [
 
 /** Boutik+ away: it takes nothing back to its stock while this stands. */
 let stockMuet = false;
+/** Boutik+ has no unit left to set aside while this stands. */
+let stockVide = false;
 
 async function offre(request: Request): Promise<Response> {
   const path = new URL(request.url).pathname;
   if (stockMuet && path === '/fulfillment/stock-hold/release') return Response.json({ error: 'unavailable' }, { status: 503 });
+  if (stockVide && path === '/fulfillment/stock-hold') return Response.json({ error: 'insufficient_stock', available: 0 }, { status: 409 });
   const single = /^\/supply-projection\/([^/]+)$/.exec(path);
   if (single) {
     const v = SUPPLY.find((x) => x.productVersionId === decodeURIComponent(single[1]!));
@@ -79,6 +82,28 @@ async function offre(request: Request): Promise<Response> {
     if (path === '/fulfillment/package-lost') return Response.json({ ok: true, status: 'lost' });
   }
   return Response.json({ status: 'not_found' }, { status: 404 });
+}
+
+/** Boutik+'s media away: it erases nothing while this stands. */
+let mediaMuet = false;
+/** Every recording media keeps, by the reference it gave. */
+const notes = new Set<string>();
+/** Boutik+'s media, to the bounds of its two doors: `AudioDepot` takes a WebM recording, `AudioEffacement` erases one by its reference. */
+async function depot(request: Request): Promise<Response> {
+  if (request.method !== 'POST' || new URL(request.url).pathname !== '/media/audio') return Response.json({ error: 'not_found' }, { status: 404 });
+  const octets = new Uint8Array(await request.arrayBuffer());
+  if (![0x1a, 0x45, 0xdf, 0xa3].every((o, i) => octets[i] === o)) return Response.json({ error: 'rejected', reason: 'unsupported_type' }, { status: 400 });
+  const ref = `media/${crypto.randomUUID()}`;
+  notes.add(ref);
+  return Response.json({ ref, contentType: 'audio/webm', durationSeconds: null, byteLength: octets.length }, { status: 201 });
+}
+async function effacement(request: Request): Promise<Response> {
+  if (request.method !== 'POST') return Response.json({ error: 'not_found' }, { status: 404 });
+  const ref = ((await request.json().catch(() => null)) as { ref?: unknown } | null)?.ref;
+  if (typeof ref !== 'string') return Response.json({ error: 'malformed', param: 'ref' }, { status: 400 });
+  if (mediaMuet) return Response.json({ error: 'storage_unbound' }, { status: 503 });
+  notes.delete(ref);
+  return Response.json({ status: 'efface', ref });
 }
 
 async function garde(request: Request): Promise<Response> {
@@ -154,7 +179,7 @@ function monde(prefixe: string, extra: Record<string, string> = {}) {
       SHOP_ARM_SECRET: ARM_SECRET, SERA_INTAKE_BASE: SERA_BASE, SERA_INTAKE_SECRET: INTAKE_SECRET,
       ...extra,
     },
-    serviceBindings: { OFFER: offre, CUSTODY: garde },
+    serviceBindings: { OFFER: offre, CUSTODY: garde, MEDIA: depot, MEDIA_EFFACEMENT: effacement },
     outboundService: reseau,
   });
   let mf = monter();
@@ -205,11 +230,11 @@ function monde(prefixe: string, extra: Record<string, string> = {}) {
     return { quoteId, paye: Number(q['amountPaidAtCheckout']), du: Number(q['amountDueAtDelivery']) };
   }
 
-  async function commander(n: string, mode = 'FULL_PREPAY'): Promise<Commande> {
+  async function commander(n: string, mode = 'FULL_PREPAY', contact: Record<string, unknown> = CONTACT): Promise<Commande> {
     const b = await boutique(n);
     const holderRef = `holder-hc-${n}`;
     const q = await devis(b, 'pv-hc-a', mode, holderRef);
-    const o = await exige('order', poste('/checkout/order', { quoteId: q.quoteId, holderRef, commandId: `cmd-order-hc-${n}`, contact: CONTACT }));
+    const o = await exige('order', poste('/checkout/order', { quoteId: q.quoteId, holderRef, commandId: `cmd-order-hc-${n}`, contact }));
     return { ...q, orderId: `ord-${q.quoteId}`, buyerRef: String(o['buyerRef']), holderRef };
   }
 
@@ -459,6 +484,27 @@ describe('HISTOIRE-COMMANDE-1 — the founder reads one order from its first ins
     expect(fait(h, 'remboursement_ouvert')).not.toHaveProperty('retenu');
   }, 120_000);
 
+  it('refused for the seller’s fault while her door payment is on its way: the refund opened first keeps its own sum, and the door’s sum joins it the moment it is confirmed', async () => {
+    const o = await W.commander('0013', PORTE);
+    await W.confirmer(o.orderId, o.paye);
+    await W.route(o.orderId, 'arrivee');
+    await W.exige('door-charge', W.poste(`/checkout/order/${encodeURIComponent(o.orderId)}/door-charge`, { holderRef: o.holderRef, commandId: 'cmd-porte-hc-0013' }));
+    await W.sera(o.orderId, 'delivery.refused.v1', { order_id: o.orderId, task_id: `task-${o.orderId}`, rejection: 'valid_rejection', fault_class: 'seller' });
+    const ouvert = await W.histoire(o, (h) => noms(h).includes('remboursement_ouvert'));
+    const debut = ouvert.faits.slice(ouvert.faits.findIndex((f) => f.fait === 'livraison_refusee'));
+    expect(debut.map(({ le: _, ...f }) => f)).toEqual([
+      { fait: 'livraison_refusee', raison: 'refus_justifie', faute: 'seller' }, { fait: 'remboursement_ouvert', montant: 1_000, raison: 'refus_justifie' },
+    ]);
+
+    await W.confirmerPorte(o.orderId, o.du);
+    const h = await W.histoire(o, (x) => noms(x).includes('paiement_porte_confirme'));
+    const suite = h.faits.slice(h.faits.findIndex((f) => f.fait === 'livraison_refusee'));
+    expect(suite.slice(0, 2), 'what was already told does not change').toEqual(debut);
+    expect(suite.slice(2).map(({ le: _, ...f }) => f)).toEqual([
+      { fait: 'paiement_porte_confirme', montant: 11_500 }, { fait: 'remboursement_ouvert', montant: 11_500, raison: 'refus_justifie' },
+    ]);
+  }, 120_000);
+
   /** A delivered order made under the seller's own number: her part of it is held back. */
   async function partTenue(n: string) {
     const b = await W.boutique(n);
@@ -554,6 +600,36 @@ describe('HISTOIRE-COMMANDE-1 — the founder reads one order from its first ins
   }, 120_000);
 });
 
+describe('a payment the order ended before it asked the provider', () => {
+  it('Boutik+ has nothing left when she pays, for one article or for one of two: the story says that is why, and that the provider answered nothing', async () => {
+    const b = await W.boutique('0011');
+    const seul = await W.devis(b, 'pv-hc-a', 'FULL_PREPAY', 'holder-hc-0011');
+    const panier = ['pv-hc-a', 'pv-hc-b'];
+    const deux = [await W.devis(b, 'pv-hc-a', 'FULL_PREPAY', 'holder-hc-0012', panier), await W.devis(b, 'pv-hc-b', 'FULL_PREPAY', 'holder-hc-0012', panier)];
+    stockVide = true;
+    const refus = [
+      await W.poste('/checkout/order', { quoteId: seul.quoteId, holderRef: 'holder-hc-0011', commandId: 'cmd-order-hc-0011', contact: CONTACT }),
+      await W.poste('/checkout/group', { quoteIds: deux.map((q) => q.quoteId), holderRef: 'holder-hc-0012', commandId: 'cmd-group-hc-0012', contact: CONTACT }),
+    ];
+    stockVide = false;
+    for (const r of refus) expect([r.status, r.json['error']], r.text).toEqual([422, 'out_of_stock']);
+
+    for (const q of [seul, ...deux]) {
+      const lu = await jusqua(
+        () => W.lireHistoire(`ord-${q.quoteId}`),
+        (r) => r.status !== 200 || passes('reservation_rendue', 'stock_rendu')(r.json as unknown as Histoire),
+      );
+      expect(lu.status, lu.text).toBe(200);
+      servies.push({ texte: lu.text, secrets: [] });
+      const h = lu.json as unknown as Histoire;
+      expect(h.etat).toBe('payment_failed');
+      expect(h.faits.map(({ le: _, ...f }) => f)).toEqual([
+        { fait: 'commande_creee' }, { fait: 'paiement_demande', montant: q.paye }, { fait: 'paiement_echoue', raison: 'out_of_stock' },
+      ]);
+    }
+  }, 120_000);
+});
+
 describe('thirty days after an order ends', () => {
   let V: ReturnType<typeof monde>;
   beforeAll(() => {
@@ -575,6 +651,33 @@ describe('thirty days after an order ends', () => {
     expect(faits.slice(0, -1), 'every fact it told before').toEqual(faitsAvant);
     expect(faits.at(-1)).toEqual({ le: expect.stringMatching(/Z$/), fait: 'coordonnees_effacees' });
     expect(reste).toEqual(resteAvant);
+  }, 120_000);
+
+  it('her voice recording goes with them: told as waiting while Boutik+’s media does not answer, then as done, and never by its reference', async () => {
+    const webm = new Uint8Array(180).fill(0x42);
+    webm.set([0x1a, 0x45, 0xdf, 0xa3]);
+    const deja = notes.size;
+    const o = await V.commander('0302', 'FULL_PREPAY', { ...CONTACT, audioB64: Buffer.from(webm).toString('base64') });
+    expect(notes.size, 'media took her recording').toBe(deja + 1);
+    const ref = [...notes].at(-1)!;
+    await V.confirmer(o.orderId, o.paye);
+    await V.livrer(o.orderId);
+    const note = (h: Histoire) => h.messages.find((m) => m.message === 'boutik_note_a_effacer');
+    expect(note(await V.histoire(o, passes('boutik_livree'))), 'nothing to erase while the order still needs it').toBeUndefined();
+
+    mediaMuet = true;
+    await V.plusTard(31 * JOUR);
+    const attend = await V.histoire(o, (h) => (note(h)?.essais ?? 0) > 0);
+    expect(noms(attend)).toContain('coordonnees_effacees');
+    expect(note(attend)).toEqual({ message: 'boutik_note_a_effacer', etat: 'pending', essais: 1 });
+    expect(notes.has(ref), 'media still keeps it').toBe(true);
+
+    mediaMuet = false;
+    await V.plusTard(2 * MINUTE);
+    const fini = await V.histoire(o, passes('boutik_note_a_effacer'));
+    expect(note(fini)).toEqual({ message: 'boutik_note_a_effacer', etat: 'delivered', essais: 2, livreLe: expect.stringMatching(/Z$/) });
+    expect(notes.has(ref), 'media keeps it no more').toBe(false);
+    for (const h of [attend, fini]) servies.push({ texte: JSON.stringify(h), secrets: [ref, ref.slice('media/'.length)] });
   }, 120_000);
 });
 

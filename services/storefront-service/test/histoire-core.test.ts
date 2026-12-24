@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { OrderInput } from '../src/order-core';
-import { composerHistoire, type SourcesHistoire } from '../src/histoire-core';
+import { chargeFaultInput, type OrderInput } from '../src/order-core';
+import { composerHistoire, rangDeLaNote, type SourcesHistoire } from '../src/histoire-core';
 import { MOTS_HISTOIRE } from '../src/histoire-mots';
 
 /**
@@ -59,7 +59,7 @@ const log = (...entrees: OrderInput[]): Partial<SourcesHistoire> => ({ journal: 
 describe('every fact the story can tell, from the record that holds it', () => {
   /** One record per fact; the last test asks that the closed list and this table name the same facts. */
   const CAS: [string, Partial<SourcesHistoire>, Record<string, unknown>][] = [
-    ['paiement_demande', { tentatives: [{ requestedAt: t(1), amount: 12_500, outcome: 'pending' }] }, { le: t(1), montant: 12_500, issue: 'pending' }],
+    ['paiement_demande', { tentatives: [{ requestedAt: t(1), amount: 12_500, outcome: 'accepted' }] }, { le: t(1), montant: 12_500, issue: 'accepted' }],
     ['paiement_echoue', log({ kind: 'fail', command_id: 'f', actor: 'a', serverTime: t(2), reason: 'charge_timeout' }), { le: t(2), raison: 'charge_timeout' }],
     ['paiement_confirme', log({ kind: 'provider', event: recu('payment.checkout_leg_confirmed.v1', 3, 12_500) }), { le: t(3), montant: 12_500 }],
     ['commande_confirmee', log({ kind: 'confirm', command_id: 'c', actor: 'a', serverTime: t(4) }), { le: t(4) }],
@@ -70,13 +70,13 @@ describe('every fact the story can tell, from the record that holds it', () => {
     ['enlevement_refuse', { refusSera: evenement('delivery.refused.v1', 9, { order_id: ORD, task_id: 'task-1', rejection: 'pickup_refusal', fault_class: 'seller' }) }, { le: t(9), raison: 'refus_enlevement', faute: 'seller' }],
     ['livreur_parti', { trajet: { departedAt: t(10) } }, { le: t(10) }],
     ['livreur_arrive', { trajet: { arrivedAt: t(11) } }, { le: t(11) }],
-    ['paiement_porte_demande', { tentativesPorte: [{ requestedAt: t(12), amount: 11_500, outcome: 'pending' }] }, { le: t(12), montant: 11_500, issue: 'pending' }],
+    ['paiement_porte_demande', { tentativesPorte: [{ requestedAt: t(12), amount: 11_500, outcome: 'accepted' }] }, { le: t(12), montant: 11_500, issue: 'accepted' }],
     ['paiement_porte_confirme', log({ kind: 'door_provider', event: recu('payment.door_leg_confirmed.v1', 13, 11_500) }), { le: t(13), montant: 11_500 }],
     ['paiement_porte_ferme_recu', { porteDuGroupe: { tentatives: [], retours: [{ recuLe: t(13), montant: 17_500 }] } }, { le: t(13), montant: 17_500 }],
     ['livraison_validee', log({ kind: 'eligibility', event: evenement('delivery.validated.v1', 14, { order_id: ORD, task_id: 'task-1', validation_id: 'val-1', result: 'validated' }) }), { le: t(14) }],
     ['livraison_refusee', { refusSera: evenement('delivery.refused.v1', 15, { order_id: ORD, task_id: 'task-1', family: 'return', reason_code: 'change_of_mind', fault_class: 'buyer', fee_retained: true }) }, { le: t(15), raison: 'refus_acheteur', faute: 'buyer' }],
     ['colis_perdu', { colisPerduLe: t(16) }, { le: t(16) }],
-    ['remboursement_ouvert', { remboursement: { ouvertLe: t(17), decision: 'ouvert', refus: { nature: 'refus_acheteur', faultClass: 'buyer', fraisRetenus: true }, retenu: 1_000, lignes: [{ amount: 1_500 }, { amount: 10_000 }] } }, { le: t(17), montant: 11_500, retenu: 1_000, raison: 'refus_acheteur' }],
+    ['remboursement_ouvert', { remboursement: { ouvertLe: t(17), decision: 'ouvert', refus: { nature: 'refus_acheteur', faultClass: 'buyer', fraisRetenus: true }, retenu: 1_000, lignes: [{ legType: 'checkout', amount: 1_500 }, { legType: 'door', amount: 10_000 }] } }, { le: t(17), montant: 11_500, retenu: 1_000, raison: 'refus_acheteur' }],
     ['remboursement_confirme', log({ kind: 'refund_provider', event: evenement('payment.refund_confirmed.v1', 18, { provider: 'sandbox-provider', refund_key: 'cle-retour-1', refundRef: 'refund-cle-retour-1', collectRef: 'collect-cle-secrete-1', amount: 11_500, fee: 0, status: 'refunded', order_id: ORD, redelivery: false }), attendus: [] }), { le: t(18), montant: 11_500 }],
     ['lien_proche_decide', log({ kind: 'related_party', decision: { orderId: ORD, outcome: 'held_for_review', signals: {}, policyVersion: 'v1', decidedAt: t(19) } as never }), { le: t(19), raison: 'held_for_review' }],
     ['lien_proche_conteste', log({ kind: 'related_party_appeal', appeal: { at: t(20), texte: 'C’est ma cousine, elle a payé elle-même.' } }), { le: t(20) }],
@@ -114,6 +114,31 @@ describe('every fact the story can tell, from the record that holds it', () => {
     expect(composerHistoire(sources({ porteDuGroupe: null })).porteNonLue).toBe(true);
   });
 
+  it('« pending » is said of the last ask alone, and only while its payment is still awaited: one that ended unanswered, or was paid, has no answer to show', () => {
+    const demandes = (n: number) => [1, 2].slice(0, n).map((minute) => ({ requestedAt: t(minute), amount: 12_500, outcome: 'pending' }));
+    const issues = (autres: Partial<SourcesHistoire>) => raconte(autres).slice(1).map((f) => f.issue);
+    expect(issues({ etat: 'payment_pending', tentatives: demandes(1) })).toEqual(['pending']);
+    expect(issues({ etat: 'payment_pending', tentatives: demandes(2) }), 'she asked again: the first is over').toEqual([undefined, 'pending']);
+    for (const etat of ['payment_failed', 'confirmed', 'refunded']) expect(issues({ etat, tentatives: demandes(1) }), etat).toEqual([undefined]);
+    for (const porte of [(n: number) => ({ tentativesPorte: demandes(n) }), (n: number) => ({ porteDuGroupe: { tentatives: demandes(n), retours: [] } })]) {
+      expect(issues({ porte: 'due', ...porte(1) })).toEqual(['pending']);
+      expect(issues({ porte: 'due', ...porte(2) })).toEqual([undefined, 'pending']);
+      expect(issues({ porte: 'paid', ...porte(1) }), 'paid at her door').toEqual([undefined]);
+    }
+  });
+
+  it('a payment the order ended itself says its true cause, never that the provider refused it', () => {
+    const fin = (fault: 'out_of_stock' | 'liste_deja_offert') => seul(log(chargeFaultInput({ fault, attemptId: 'pay-1', actor: 'a', serverTime: t(2) })));
+    expect(fin('out_of_stock')).toEqual({ le: t(2), fait: 'paiement_echoue', raison: 'out_of_stock' });
+    expect(fin('liste_deja_offert')).toEqual({ le: t(2), fait: 'paiement_echoue', raison: 'liste_deja_offert' });
+    // Paid with others: the one payment names an article with no unit left in its notice, and nothing else.
+    const avis = (command_id: string) => seul(log({ kind: 'fail', command_id, actor: 'a', serverTime: t(2), reason: 'charge_rejected' })).raison;
+    expect(avis('ord-grp-fail-out_of_stock-gatt-1')).toBe('out_of_stock');
+    expect(avis('ord-grp-fail-gatt-1')).toBe('charge_rejected');
+    // A buyer writes her own command id: it can never pass for a cause.
+    expect(avis('ord-fail-out_of_stock-x')).toBe('charge_rejected');
+  });
+
   it('paid with others, an order never hears « accepted »: its ask is told without an answer, never as still waiting; a failure it did hear is told', () => {
     const groupe = { origin: { ...sources().origin, groupe: PARTS } };
     const demande = (outcome: string) => ({ tentatives: [{ requestedAt: t(1), amount: 1_000, outcome }] });
@@ -142,6 +167,30 @@ describe('every fact the story can tell, from the record that holds it', () => {
     expect(composerHistoire(sources({ aVerifierCoupees: 3 })).aVerifierCoupees).toBe(3);
   });
 
+  it('a payment at her door confirmed once the refund was open joins it then: each opening says only the money received before it', () => {
+    const ouvert = { ouvertLe: t(20), decision: 'ouvert', refus: { nature: 'refus_justifie' }, retenu: 0, lignes: [{ legType: 'checkout', amount: 1_000 }, { legType: 'door', amount: 11_500 }] };
+    const raconter = (minute: number, porte: 'door_provider' | 'door_group_provider', autres: object = {}) => raconte({
+      ...log({ kind: porte, event: recu('payment.door_leg_confirmed.v1', minute, 11_500), expectedProviderKey: 'cle-secrete-1', collecte: { ...PARTS, parts: [{ orderId: ORD, amount: 11_500 }] } } as never),
+      remboursement: { ...ouvert, ...autres } as never,
+    }).slice(1);
+    for (const porte of ['door_provider', 'door_group_provider'] as const) {
+      expect(raconter(22, porte), `${porte}: confirmed after`).toEqual([
+        { le: t(20), fait: 'remboursement_ouvert', montant: 1_000, raison: 'refus_justifie' },
+        { le: t(22), fait: 'paiement_porte_confirme', montant: 11_500 },
+        { le: t(22), fait: 'remboursement_ouvert', montant: 11_500, raison: 'refus_justifie' },
+      ]);
+      expect(raconter(18, porte), `${porte}: confirmed before`).toEqual([
+        { le: t(18), fait: 'paiement_porte_confirme', montant: 11_500 },
+        { le: t(20), fait: 'remboursement_ouvert', montant: 12_500, raison: 'refus_justifie' },
+      ]);
+    }
+    // What is kept from her is said once, with the opening that kept it.
+    expect(raconter(22, 'door_provider', { retenu: 1_000, lignes: [{ legType: 'door', amount: 11_500 }] }).filter((f) => f.fait === 'remboursement_ouvert')).toEqual([
+      { le: t(20), fait: 'remboursement_ouvert', montant: 0, retenu: 1_000, raison: 'refus_justifie' },
+      { le: t(22), fait: 'remboursement_ouvert', montant: 11_500, raison: 'refus_justifie' },
+    ]);
+  });
+
   it('a refund that was not decided says why, and gives back nothing', () => {
     const r = seul({ remboursement: { ouvertLe: t(5), decision: 'refus_illisible', refus: null, retenu: 0, lignes: [] } });
     expect(r).toEqual({ le: t(5), fait: 'remboursement_ouvert', montant: 0, raison: 'refus_illisible' });
@@ -163,6 +212,64 @@ describe('told in the order it happened', () => {
 
   it('two facts of one instant keep the order they are told in: created, then asked to pay', () => {
     expect(raconte({ tentatives: [{ requestedAt: t(0), amount: 1, outcome: 'pending' }] }).map((f) => f.fait)).toEqual(['commande_creee', 'paiement_demande']);
+  });
+
+  /** Names and instants, in the order told; the creation, always first, left out. */
+  const suite = (autres: Partial<SourcesHistoire>) => raconte(autres).slice(1).map((f) => [f.fait, f.le]);
+  const demande = (minute: number, outcome = 'accepted') => ({ requestedAt: t(minute), amount: 12_500, outcome });
+  const echec = (minute: number): OrderInput => ({ kind: 'fail', command_id: 'f', actor: 'a', serverTime: t(minute), reason: 'webhook_never_arrived' });
+  const confirmee = (minute: number): OrderInput => ({ kind: 'confirm', command_id: 'c', actor: 'a', serverTime: t(minute) });
+  const paye = (minute: number): OrderInput => ({ kind: 'provider', event: recu('payment.checkout_leg_confirmed.v1', minute, 12_500) });
+  const payeApres = (minute: number): OrderInput => ({ kind: 'provider_apres_echec', event: recu('payment.checkout_leg_confirmed.v1', minute, 12_500), expectedProviderKey: 'cle-secrete-1' });
+  const payePorte = (minute: number): OrderInput => ({ kind: 'door_provider', event: recu('payment.door_leg_confirmed.v1', minute, 11_500) });
+  const validee = (minute: number): OrderInput => ({ kind: 'eligibility', event: evenement('delivery.validated.v1', minute, { order_id: ORD, task_id: 'task-1', validation_id: 'val-1' }) });
+  const rendu = (minute: number): OrderInput => ({ kind: 'refund_provider', event: evenement('payment.refund_confirmed.v1', minute, { amount: 12_500, order_id: ORD }), attendus: [] });
+  const rembourse = (minute: number, nature: string) =>
+    ({ remboursement: { ouvertLe: t(minute), decision: 'ouvert', refus: { nature }, retenu: 0, lignes: [{ legType: 'checkout', amount: 12_500 }] } }) as unknown as Partial<SourcesHistoire>;
+
+  it('money the provider took before its attempt ended here, and said after: the end is told first, then the money, its alert and its refund, each with its own instant', () => {
+    expect(suite({
+      tentatives: [demande(1, 'timeout')],
+      ...log(echec(16), payeApres(15)),
+      aVerifier: [{ classe: 'genuine_webhook_after_local_failure', le: t(15) }],
+      ...rembourse(17, 'paiement_apres_echec'),
+    })).toEqual([
+      ['paiement_demande', t(1)], ['paiement_echoue', t(16)], ['paiement_recu_apres_echec', t(15)], ['a_verifier', t(15)], ['remboursement_ouvert', t(17)],
+    ]);
+  });
+
+  it('she asks again while the provider’s word on her first ask is on its way: both asks are told before the payment', () => {
+    expect(suite({
+      tentatives: [demande(1, 'timeout'), demande(16)],
+      ...log(echec(15), { kind: 'retry', command_id: 'x', actor: 'a', serverTime: t(16), newPaymentAttemptId: 'pay-2' }, paye(14), confirmee(17)),
+    })).toEqual([
+      ['paiement_demande', t(1)], ['paiement_echoue', t(15)], ['paiement_demande', t(16)], ['paiement_confirme', t(14)], ['commande_confirmee', t(17)],
+    ]);
+  });
+
+  it('the provider’s clock runs ahead: only its own lines are filed back where the order heard them, never another’s', () => {
+    expect(suite({ tentatives: [demande(1)], ...log(paye(50), confirmee(3)), preparation: { acceptedAt: t(5) } }), 'her first payment').toEqual([
+      ['paiement_demande', t(1)], ['paiement_confirme', t(50)], ['commande_confirmee', t(3)], ['fournisseur_accepte', t(5)],
+    ]);
+    expect(suite({ ...log(echec(16), payeApres(50)), ...rembourse(17, 'paiement_apres_echec') }), 'money after a failure, and the refund it opened').toEqual([
+      ['paiement_echoue', t(16)], ['paiement_recu_apres_echec', t(50)], ['remboursement_ouvert', t(17)],
+    ]);
+    expect(suite({ tentativesPorte: [demande(20)], ...log(confirmee(3), payePorte(50), validee(24)) }), 'at her door').toEqual([
+      ['commande_confirmee', t(3)], ['paiement_porte_demande', t(20)], ['paiement_porte_confirme', t(50)], ['livraison_validee', t(24)],
+    ]);
+  });
+
+  it('the provider’s clock runs behind: its answer is never told before what it answers', () => {
+    const attendu = (dit: number) => [['commande_confirmee', t(3)], ['paiement_porte_demande', t(20)], ['paiement_porte_demande', t(22)], ['paiement_porte_confirme', t(dit)], ['livraison_validee', t(24)]];
+    for (const dit of [10, 21, 22]) {
+      expect(suite({ tentativesPorte: [demande(20, 'timeout'), demande(22)], ...log(confirmee(3), payePorte(dit), validee(24)) }), `at her door, said at ${dit}`).toEqual(attendu(dit));
+      expect(suite({ porteDuGroupe: { tentatives: [demande(20, 'timeout'), demande(22)], retours: [] }, ...log(confirmee(3), payePorte(dit), validee(24)) }), `a package’s, said at ${dit}`).toEqual(attendu(dit));
+    }
+    for (const dit of [29, 30]) {
+      expect(suite({ ...log(confirmee(3), rendu(dit)), ...rembourse(30, 'refus_justifie') }), `her refund, said at ${dit}`).toEqual([
+        ['commande_confirmee', t(3)], ['remboursement_ouvert', t(30)], ['remboursement_confirme', t(dit)],
+      ]);
+    }
   });
 
   it('one clock’s format or another’s, the same instant: « +00:00 » and « Z » sort together', () => {
@@ -236,20 +343,42 @@ describe('the chain, the parcel, who is owed, and the messages', () => {
   });
 });
 
+describe('her recording’s erase, asked of Boutik+ media, told as one more message', () => {
+  const dite = (rang: Record<string, unknown>) => composerHistoire(sources({ messages: [['boutik_note_a_effacer', rangDeLaNote({ ref: 'media/secret', ...rang } as never)]] })).messages;
+
+  it('waiting, erased, refused by media, or left to another order of her payment: never its reference, media’s own word, nor which order keeps it', () => {
+    expect(dite({ status: 'pending', attempts: 2 })).toEqual([{ message: 'boutik_note_a_effacer', etat: 'pending', essais: 2 }]);
+    expect(dite({ status: 'efface', attempts: 1, effaceLe: t(9) })).toEqual([{ message: 'boutik_note_a_effacer', etat: 'delivered', essais: 1, livreLe: t(9) }]);
+    expect(dite({ status: 'refusee', attempts: 1, refus: 'not_a_voice_note' })).toEqual([{ message: 'boutik_note_a_effacer', etat: 'delivered', essais: 1, reponse: 'refused' }]);
+    expect(dite({ status: 'au_dernier', attempts: 1, tenuePar: 'ord-q-2' })).toEqual([
+      { message: 'boutik_note_a_effacer', etat: 'abandoned', essais: 1, raison: 'note_gardee_par_une_autre_commande' },
+    ]);
+  });
+
+  it('an order with no recording to erase lists nothing', () => {
+    expect(rangDeLaNote(undefined)).toBeUndefined();
+  });
+});
+
 describe('said in closed words: the console has a sentence for every one, and for « autre »', () => {
   const mot = 'un-mot-que-personne-ne-connait';
   const du = (state: string, holds: string[]) => composerHistoire(sources({ dus: [{ orderId: ORD, party: 'reseller:rs-1', amount: 1, state, holds }] as never })).dus[0]!;
   const message = (rang: Record<string, unknown>) => composerHistoire(sources({ messages: [['sera_code', { status: 'pending', attempts: 1, ...rang }]] })).messages[0]!;
   const rembourse = (r: Record<string, unknown>) => seul({ remboursement: { ouvertLe: t(5), decision: 'ouvert', refus: null, retenu: 0, lignes: [], ...r } as never }).raison;
   const pasDecide = ['pas_paye', 'livraison_acceptee', 'refus_illisible'];
+  /** The causes the order writes itself when it ends an attempt. */
+  const PAR_LA_COMMANDE = ['out_of_stock', 'liste_deja_offert', 'leg_key_not_durable', 'provider_amount_divergence'];
   const R = MOTS_HISTOIRE.raison;
   /** Every place the story takes a word from a record: its list, and what the story says when the record holds that word. */
   const LIEUX: [string, readonly string[], (v: string) => unknown][] = [
     ['where the order stands', MOTS_HISTOIRE.etat, (v) => composerHistoire(sources({ etat: v })).etat],
-    ['the answer to a first payment', MOTS_HISTOIRE.issue, (v) => seul({ tentatives: [{ requestedAt: t(1), amount: 1, outcome: v }] }).issue],
-    ['the answer to a payment at her door', MOTS_HISTOIRE.issue, (v) => seul({ tentativesPorte: [{ requestedAt: t(1), amount: 1, outcome: v }] }).issue],
-    ['the answer to a package’s payment at her door', MOTS_HISTOIRE.issue, (v) => seul({ porteDuGroupe: { tentatives: [{ requestedAt: t(1), amount: 1, outcome: v }], retours: [] } }).issue],
-    ['why a payment failed', R.paiement_echoue, (v) => seul(log({ kind: 'fail', command_id: 'f', actor: 'a', serverTime: t(2), reason: v } as never)).raison],
+    ['the answer to a first payment', MOTS_HISTOIRE.issue, (v) => seul({ etat: 'payment_pending', tentatives: [{ requestedAt: t(1), amount: 1, outcome: v }] }).issue],
+    ['the answer to a payment at her door', MOTS_HISTOIRE.issue, (v) => seul({ porte: 'due', tentativesPorte: [{ requestedAt: t(1), amount: 1, outcome: v }] }).issue],
+    ['the answer to a package’s payment at her door', MOTS_HISTOIRE.issue, (v) => seul({ porte: 'due', porteDuGroupe: { tentatives: [{ requestedAt: t(1), amount: 1, outcome: v }], retours: [] } }).issue],
+    ['why a payment failed', R.paiement_echoue, (v) =>
+      seul(log(PAR_LA_COMMANDE.includes(v)
+        ? chargeFaultInput({ fault: v as never, attemptId: 'pay-1', actor: 'a', serverTime: t(2) })
+        : ({ kind: 'fail', command_id: 'f', actor: 'a', serverTime: t(2), reason: v } as never))).raison],
     ['whose fault, at the supplier’s', MOTS_HISTOIRE.faute, (v) => seul({ refusSera: evenement('delivery.refused.v1', 9, { rejection: 'pickup_refusal', fault_class: v }) }).faute],
     ['whose fault, at her door', MOTS_HISTOIRE.faute, (v) => seul({ refusSera: evenement('delivery.refused.v1', 9, { rejection: 'valid_rejection', fault_class: v }) }).faute],
     ['why money goes back', R.remboursement_ouvert, (v) => rembourse(pasDecide.includes(v) ? { decision: v } : { refus: { nature: v } })],
@@ -294,7 +423,7 @@ describe('what never comes out, whatever a record holds', () => {
         { kind: 'refund_provider', event: evenement('payment.refund_confirmed.v1', 5, { refund_key: secret, refundRef: secret, collectRef: secret, amount: 1, status: 'refunded', order_id: ORD }), attendus: [] },
       ),
       tentatives: [{ requestedAt: t(1), amount: 12_500, outcome: 'pending', providerKey: secret, attemptId: 'pay-1' } as never],
-      remboursement: { ouvertLe: t(6), decision: 'ouvert', refus: { nature: 'refus_fournisseur' }, retenu: 0, lignes: [{ amount: 1, refundKey: secret, collectRef: secret } as never] },
+      remboursement: { ouvertLe: t(6), decision: 'ouvert', refus: { nature: 'refus_fournisseur' }, retenu: 0, lignes: [{ legType: 'checkout', amount: 1, refundKey: secret, collectRef: secret } as never] },
       trajet: { departedAt: t(2), pin: secret } as never,
       messages: [['sera_code', { status: 'pending', attempts: 1, secret, event: { payload: secret }, body: secret } as never]],
     })));
