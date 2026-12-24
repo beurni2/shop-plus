@@ -38,7 +38,7 @@ const BOUTIQUE = {
   cover: { status: 'none' }, avatar: { mode: 'monogram' }, theme: 'laterite', sections: [], productNotes: {},
   headerStyle: 'classique', discoverable: true, createdAt: '2026-09-01T00:00:00.000Z', updatedAt: '2026-09-01T00:00:00.000Z',
 };
-const ECRANS = ['C1', 'C1&stock=out', 'C2', 'C3', 'C4', 'C5', 'C5&b=indisponible', 'C6', 'C7', 'C8', 'C9', 'C9&revealed=1'];
+const ECRANS = ['C1', 'C1&stock=out', 'C2', 'C3', 'C4', 'C5', 'C5&b=indisponible', 'C5&b=non-verifie', 'C6', 'C7', 'C8', 'C9', 'C9&revealed=1'];
 
 interface Mesure { largeur: number; defile: number; depasse: string[]; coupes: string[] }
 

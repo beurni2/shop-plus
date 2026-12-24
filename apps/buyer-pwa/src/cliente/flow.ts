@@ -121,8 +121,10 @@ export interface ClienteInit {
    * composes it into the wire `zoneTo` (« {quartier}, {ville} ») because only
    * the caller knows her shop's city. `renouveler` asks for a NEW request key —
    * the « Voir le prix à jour » action after an expiry, and nothing else.
+   * `porteDemandee` asks for the SAME price again and waits for the door's
+   * answer — her « Réessayer » on a door choice that could not be checked.
    */
-  readonly quoteSource?: ((quartier: string, renouveler?: boolean) => Promise<QuoteFetch>) | undefined;
+  readonly quoteSource?: ((quartier: string, renouveler?: boolean, porteDemandee?: boolean) => Promise<QuoteFetch>) | undefined;
   /**
    * LISTE-ADRESSE — the liste this fiche was opened through STORED AN ADDRESS
    * (its public boolean said so; the address itself never reaches this app).
@@ -139,6 +141,7 @@ export interface ClienteInit {
   readonly sansVoix?: boolean | undefined;
   readonly offline?: boolean | undefined;
   readonly bIndisponible?: boolean | undefined;
+  readonly bNonVerifie?: boolean | undefined;
   readonly microRefuse?: boolean | undefined;
   readonly demo?: boolean | undefined;
   /** Harness levers (reachability): squelette · C6 variant · C9 révélé. */
@@ -284,6 +287,8 @@ interface FlowState {
   offline: boolean;
   stock: 'ok' | 'out';
   bInel: boolean;
+  /** PORTE-NON-VERIFIEE-1 — `bInel` because nobody answered, not because the service said no. */
+  bNonVerifie: boolean;
   sheet: boolean;
   toasts: Array<{ id: number; m: string }>;
   zone: string | null;
@@ -663,6 +668,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     offline: init.offline ?? false,
     stock: (init.epuise ?? false) ? 'out' : 'ok',
     bInel: init.bIndisponible ?? false,
+    bNonVerifie: init.bNonVerifie ?? false,
     sheet: init.ecran === 'C2',
     toasts: [],
     zone: null,
@@ -977,6 +983,8 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
    * changed note never makes a second order (`nouvelleCommandePermise`).
    */
   let chargeEnvoyee = false;
+  /** The price on its way was asked for the door's answer (« Réessayer »): the wait says so. */
+  let attentePorte = false;
   /**
    * ENVOIS-BORNES-1 — AFTER A RELOAD, HER PAYMENT WITHOUT A PRICE. A price
    * asked again may have run out (a payment that left 15 minutes ago) or be
@@ -1557,7 +1565,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
         if (q === null) return state.paying === 'submitting' && relance !== null ? renderEnvoiSansMontant() : renderRefus('');
         return renderC5(m, q, {
           delivery: state.delivery ?? 'today', pay: state.pay,
-          paying: state.paying, bInel: state.bInel,
+          paying: state.paying, bInel: state.bInel, bNonVerifie: state.bNonVerifie,
           ...(state.totalChange !== null ? { totalChange: state.totalChange } : {}),
           // REDESIGN-R4 B37 — the panier's articles and deliveries, read as C4 reads them.
           ...(init.panier !== undefined
@@ -1757,15 +1765,23 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
   /** RETOUR-ETAPES-1 — the price ask, then any Back she pressed while it was
    *  asked: walked once its answer has placed her screen (a toast drawn on
    *  the way is not her screen yet). */
-  async function demanderLePrix(renouveler = false, auto = false, reprendre?: Reprise): Promise<void> {
+  async function demanderLePrix(renouveler = false, auto = false, reprendre?: Reprise, porteDemandee = false): Promise<void> {
     try {
-      await demanderLePrixSeul(renouveler, auto, reprendre);
+      await demanderLePrixSeul(renouveler, auto, reprendre, porteDemandee);
     } finally {
       retourApresPrix();
     }
   }
 
-  async function demanderLePrixSeul(renouveler: boolean, auto: boolean, reprendre: Reprise | undefined): Promise<void> {
+  /** PORTE-NON-VERIFIEE-1 — she asked about paying at the door, so her place
+   *  is the answer: the choice, now hers to take, or the block that says why not. */
+  function placerSurLaPorte(): void {
+    container
+      .querySelector<HTMLElement>('[data-action="choix-paiement"][data-mode="B"], [data-action="verifier-choix-porte"], [data-role="pay-inel"]')
+      ?.focus();
+  }
+
+  async function demanderLePrixSeul(renouveler: boolean, auto: boolean, reprendre: Reprise | undefined, porteDemandee: boolean): Promise<void> {
     const ask = init.quoteSource;
     if (ask === undefined) return;
     // WHAT SHE HAD CHOSEN, so an automatic refresh does not quietly throw it
@@ -1775,13 +1791,14 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     const totalAvant = state.serverQuote?.totalToday ?? null;
     state.refus = null;
     state.loading = true;
+    attentePorte = porteDemandee;
     // SAY THAT IT IS HAPPENING. The skeleton alone reads as « still loading »;
     // this names the reason she was moved off the Payer button.
     if (auto) toast(MESSAGES.prixEnCoursDeMiseAJour);
     render();
     let fetched: QuoteFetch;
     try {
-      fetched = await ask(state.zone ?? '', renouveler);
+      fetched = await ask(state.zone ?? '', renouveler, porteDemandee);
     } catch {
       // ANY REJECTION, FROM ANY CAUSE, LANDS ON A SCREEN WITH AN ACTION
       // (verifier BLOCKER 4). Without this the throw escaped, `loading` stayed
@@ -1790,13 +1807,22 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       // worst answer available; the honest generic card is the least bad.
       state.loading = false;
       if (envoiSansPrix(reprendre)) return;
-      state.refus = 'answer_unreadable';
+      if (!porteDemandee) state.refus = 'answer_unreadable';
       render();
+      if (porteDemandee) placerSurLaPorte();
       return;
     }
     state.loading = false;
     if (fetched.status !== 'ready') {
       if (envoiSansPrix(reprendre)) return;
+      // PORTE-NON-VERIFIEE-1 — no answer, or « too many requests », says
+      // nothing about the price she already has: she keeps it, her choice too,
+      // and the door is still unchecked.
+      if (porteDemandee && (fetched.status !== 'refused' || fetched.reason === 'too_many_requests')) {
+        render();
+        placerSurLaPorte();
+        return;
+      }
       state.refus = nomDuRefus(fetched);
       state.refusArticle = fetched.status === 'refused' ? (fetched.article ?? null) : null;
       render();
@@ -1809,6 +1835,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     }
     state.serverQuote = fetched.quote;
     state.bInel = fetched.bIndisponible;
+    state.bNonVerifie = fetched.bNonVerifie === true;
     state.live = {
       quoteId: fetched.ids.fullQuoteId,
       commandId: fetched.ids.commandId,
@@ -1820,6 +1847,15 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       remise: fetched.remise,
       titulairePorte: fetched.titulairePorte,
     };
+    // PORTE-NON-VERIFIEE-1 — the very price she was looking at: the same
+    // checkout goes on (a failed try's order behind it included), and only the
+    // door's answer is new. Just answered, so alive (the clock rule below).
+    if (porteDemandee && memePrix) {
+      state.horlogeDouteuse = prixExpire(fetched.expiry, Date.now());
+      jump('C5');
+      placerSurLaPorte();
+      return;
+    }
     // A NEW PRICE IS A NEW CHECKOUT. The old order id belonged to the old
     // quote; carrying it forward would let « Vérifier à nouveau » poll an order
     // that no longer describes what she is about to pay.
@@ -1863,21 +1899,22 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
     // gets a fresh allowance.
     state.prixRafraichi = auto;
 
-    if (auto) {
+    if (auto || porteDemandee) {
       // TELL HER WHAT CHANGED, calmly, and only if something did.
       const total = fetched.quote.totalToday;
       const change = totalAvant !== null && totalAvant !== total;
       // A moved total is said in a line that stays on C5, old beside new; a
       // toast would be gone before she read it, and one more tap on the same
       // spot would pay it.
-      if (!change) toast(MESSAGES.prixRafraichiIdentique);
+      if (auto && !change) toast(MESSAGES.prixRafraichiIdentique);
       // KEEP HER WHERE SHE WAS, WITH HER MODE — unless the new quote makes that
       // mode impossible, in which case the existing « Pas disponible » state on
       // C5 already speaks for itself and she chooses again. A new total is new
       // terms: she chooses again too, so her next tap is a choice made on it.
       const modeEncorePossible = modeAvant === 'A' || (modeAvant === 'B' && !fetched.bIndisponible);
-      if (modeAvant !== null) {
+      if (modeAvant !== null || porteDemandee) {
         jump('C5', { delivery: 'today', pay: modeEncorePossible && !change ? modeAvant : null, totalChange: change ? { avant: totalAvant, maintenant: total } : null });
+        if (porteDemandee) placerSurLaPorte();
         return;
       }
     }
@@ -3023,7 +3060,7 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       '<div class="cl-status"></div>',
       '<div class="cl-lisere"></div>',
       state.offline ? renderOffline() : '',
-      `<div class="cl-stage" tabindex="-1">${state.loading ? renderSkeleton() : screenHtml()}</div>`,
+      `<div class="cl-stage" tabindex="-1">${state.loading ? renderSkeleton(attentePorte) : screenHtml()}</div>`,
       state.sheet ? renderSheet() : '',
       state.galerie !== null ? renderGalerie(m, state.galerie) : '',
       // GEO-CARTE-PRO — the carte face is a TOP layer like the galerie, a
@@ -3759,6 +3796,10 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
       // — the refusal surface's own two actions —
       case 'reessayer-prix':
         void demanderLePrix(); return;
+      // PORTE-NON-VERIFIEE-1 — « Réessayer » on the door choice: the same price
+      // asked again (same keys, so the same quotes), and the door waited for.
+      case 'verifier-choix-porte':
+        void demanderLePrix(false, false, undefined, true); return;
       case 'prix-a-jour':
         // An expired price is dead. A NEW price needs a NEW request key, or the
         // server hands back the same expired quote forever.

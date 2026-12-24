@@ -27,7 +27,7 @@
  */
 
 import type { ClienteQuote, ModePaiement } from './screens';
-import { clienteQuoteFromServer, DOOR_GRACE_MS, type OrderFetch, type QuoteFetch, type Relance, type ReserveFetch } from './quote-model';
+import { clienteQuoteFromServer, DOOR_GRACE_DEMANDEE_MS, DOOR_GRACE_MS, porteRefusee, type OrderFetch, type QuoteFetch, type Relance, type ReserveFetch } from './quote-model';
 import {
   commandIdFor,
   forgetRequestKey,
@@ -63,7 +63,7 @@ export interface LignePanier {
 }
 
 export interface SourcePanier {
-  readonly quoteSource: (quartier: string, renouveler?: boolean) => Promise<QuoteFetch>;
+  readonly quoteSource: (quartier: string, renouveler?: boolean, porteDemandee?: boolean) => Promise<QuoteFetch>;
   /** The récap's lines, once the service has priced them. */
   lignes(): readonly LignePanier[];
   /** Each article's own order, once the payment is created. */
@@ -398,7 +398,7 @@ export function creerSourcePanier(args: {
     };
   };
 
-  const quoteSource = async (quartier: string, renouveler?: boolean): Promise<QuoteFetch> => {
+  const quoteSource = async (quartier: string, renouveler?: boolean, porteDemandee?: boolean): Promise<QuoteFetch> => {
     const oublier = (): void => {
       for (const a of articles) {
         for (const m of [FULL, DOOR]) {
@@ -430,10 +430,14 @@ export function creerSourcePanier(args: {
         return r;
       }),
     );
+    // PORTE-NON-VERIFIEE-1 — one article refused at the door settles the whole
+    // panier, whatever the others answer; any other missing answer leaves it open.
+    let porteDitNon = false;
     const doorAsks = articles.map((_, i) =>
       port.request(asks[i]!.door, cles[i]!.door!).then(
         (r) => {
           noter(i, DOOR, r);
+          if (porteRefusee(r)) porteDitNon = true;
           return r;
         },
         (): QuoteOutcome => ({ status: 'unreadable' }),
@@ -447,7 +451,7 @@ export function creerSourcePanier(args: {
       if (f.status !== 'quote') return { status: 'unreachable' };
       quotes.push(f.quote);
     }
-    const portes = await portesDansLeDelai(doorAsks, args.doorGraceMs ?? DOOR_GRACE_MS);
+    const portes = await portesDansLeDelai(doorAsks, porteDemandee === true ? DOOR_GRACE_DEMANDEE_MS : (args.doorGraceMs ?? DOOR_GRACE_MS));
     // A quote a payment was sent for belongs to that payment: a CHANGED panier
     // that still carries one takes fresh quotes (once — the fresh ones are free).
     const lie = lireLie(args.slug, args.session);
@@ -456,7 +460,7 @@ export function creerSourcePanier(args: {
       const memePanier = memeEnsemble(lie, quotes.map((q) => q.quoteId)) || memeEnsemble(lie, ici.slice(quotes.length));
       if (!memePanier && ici.some((id) => lie.includes(id))) {
         ecrireLie(args.slug, undefined, args.session);
-        return quoteSource(quartier, true);
+        return quoteSource(quartier, true, porteDemandee);
       }
     }
     noms.clear();
@@ -479,6 +483,7 @@ export function creerSourcePanier(args: {
         produits.set(door.quote.quoteId, articles[i]!.pid);
       }
     }
+    let bNonVerifie = bIndisponible && !porteDitNon;
 
     // 2. THE PANIER'S TOTALS, stated by the service.
     const fullIds = quotes.map((q) => q.quoteId);
@@ -489,7 +494,7 @@ export function creerSourcePanier(args: {
     // once; and if the fresh ones disagree too, « Réessayer » starts fresh.
     if (plein.status === 'refused' && plein.reason === 'colis_incomplet') {
       oublier();
-      if (renouveler !== true) return quoteSource(quartier, true);
+      if (renouveler !== true) return quoteSource(quartier, true, porteDemandee);
     }
     if (plein.status === 'refused') return { status: 'refused', reason: plein.reason, ...nomDe(plein.quoteId) };
     if (plein.status !== 'prix') return plein;
@@ -499,7 +504,11 @@ export function creerSourcePanier(args: {
     if (!bIndisponible) {
       const p = await port.prix(doorQuotes.map((q) => q.quoteId));
       if (p.status === 'prix' && prixPorteCoherent(p.prix, plein.prix, articles.length)) porte = p.prix;
-      else bIndisponible = true;
+      else {
+        bIndisponible = true;
+        // A total that came and disagrees is an answer: asked again, it is the same one.
+        bNonVerifie = p.status !== 'prix' && !porteRefusee(p);
+      }
     }
     const splits = {
       A: { paidNow: plein.prix.amountPaidAtCheckout, dueAtDelivery: 0 },
@@ -535,6 +544,7 @@ export function creerSourcePanier(args: {
       status: 'ready',
       quote,
       bIndisponible,
+      bNonVerifie,
       ids: {
         fullQuoteId: quotes[0]!.quoteId,
         commandId: commandes.get(quotes[0]!.quoteId)!,

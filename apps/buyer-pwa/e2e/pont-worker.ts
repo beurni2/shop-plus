@@ -85,8 +85,8 @@ export interface Pont {
   readonly slug: string;
   /** Every call the browser made through the bridge, in order. */
   readonly appels: { method: string; path: string; status: number; json: Record<string, unknown>; corps: Record<string, unknown> }[];
-  /** Route the page's service calls to the Worker. `retenir` holds the answer to matching calls. */
-  brancher(page: Page, retenir?: (method: string, path: string) => boolean): Promise<void>;
+  /** Route the page's service calls to the Worker. `retenir` holds the answer to matching calls (`corps`: what was posted). */
+  brancher(page: Page, retenir?: (method: string, path: string, corps: Record<string, unknown>) => boolean): Promise<void>;
   /** Let every held answer go (a held answer otherwise waits for the end of the walk). */
   relacher(): void;
   /** The orders the browser created (single orders), in order. */
@@ -242,11 +242,9 @@ export async function ouvrirPont(articles: readonly Article[]): Promise<Pont> {
         // The read routes allow exactly the published site; this page is served from 127.0.0.1.
         const origine = req.headers()['origin'];
         if (headers['access-control-allow-origin'] === SITE_PUBLIE && origine !== undefined) headers['access-control-allow-origin'] = origine;
-        appels.push({
-          method: req.method(), path: u.pathname.slice('/api'.length), status: res.status,
-          json: sur(octets.toString('utf8')), corps: sur(corps !== null ? corps.toString('utf8') : ''),
-        });
-        if (retenir?.(req.method(), u.pathname.slice('/api'.length)) === true) {
+        const poste = sur(corps !== null ? corps.toString('utf8') : '');
+        appels.push({ method: req.method(), path: u.pathname.slice('/api'.length), status: res.status, json: sur(octets.toString('utf8')), corps: poste });
+        if (retenir?.(req.method(), u.pathname.slice('/api'.length), poste) === true) {
           await new Promise<void>((r) => { retenues.push(r); page.once('close', () => r()); });
           return route.abort('timedout').catch(() => undefined);
         }

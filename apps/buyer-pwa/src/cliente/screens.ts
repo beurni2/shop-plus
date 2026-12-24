@@ -571,13 +571,13 @@ export function renderOffline(): string {
   return `<div class="cl-offline" data-role="offline-banner">${iconWifiOff(14)}${t('cl.chrome.hors_ligne')}</div>`;
 }
 
-export function renderSkeleton(): string {
+export function renderSkeleton(porte = false): string {
   // R4-SUITE — the price is asked after her address: the placeholder has the
   // shape of a step (title, two cards, the button), never the product page,
   // and says out loud what is happening.
   return [
     '<div class="cl-skel" data-screen="squelette" role="status" aria-busy="true">',
-    `<p class="cl-skel-mot">${t('cl.squelette.prix')}</p>`,
+    `<p class="cl-skel-mot">${porte ? t('cl.squelette.porte') : t('cl.squelette.prix')}</p>`,
     '<div class="cl-skel-title" aria-hidden="true"></div><div class="cl-skel-carte" aria-hidden="true"></div><div class="cl-skel-carte" aria-hidden="true"></div><div class="cl-skel-cta" aria-hidden="true"></div>',
     '</div>',
   ].join('');
@@ -2050,6 +2050,8 @@ export interface C5State {
   readonly pay: ModePaiement | null;
   readonly paying: 'idle' | 'submitting' | 'provider';
   readonly bInel: boolean;
+  /** PORTE-NON-VERIFIEE-1 — mode B is off because its answer never came, not because the service refused it. */
+  readonly bNonVerifie?: boolean | undefined;
   /** The price was asked again at « Payer » and her total moved (the server's two figures). */
   readonly totalChange?: { readonly avant: number; readonly maintenant: number } | undefined;
   /**
@@ -2279,6 +2281,7 @@ export function renderC5(m: ClienteProduit, q: ClienteQuote, s: C5State): string
   /** The door split, or `undefined` when EITHER signal says mode B is off:
    *  the flow's flag, or a server that never priced the mode. */
   const splitBPayable = s.bInel ? undefined : splitFor(q, s.delivery, 'B');
+  const nonVerifie = splitBPayable === undefined && s.bNonVerifie === true;
   /**
    * THE SPLIT THE BUYER'S CHOSEN MODE IS PRICED BY — the one source for every
    * figure that follows her choice. `undefined` means « nothing is payable
@@ -2397,9 +2400,9 @@ export function renderC5(m: ClienteProduit, q: ClienteQuote, s: C5State): string
     lignesSplit(splitA, 'A'),
     `<div class="cl-payopt-body">${PAIEMENT.corpsA}</div>`,
     '</button>',
-    splitBPayable === undefined
+    nonVerifie ? '' : splitBPayable === undefined
       ? [
-          '<div class="cl-payinel" data-role="pay-inel">',
+          '<div class="cl-payinel" data-role="pay-inel" tabindex="-1">',
           `<div class="cl-payinel-head">${iconScooter(18)}<span>${TITRE_B}</span></div>`,
           `<div class="cl-payinel-body">${t('cl.c5.b_indisponible')}</div>`,
           '</div>',
@@ -2416,6 +2419,17 @@ export function renderC5(m: ClienteProduit, q: ClienteQuote, s: C5State): string
           '</button>',
         ].join(''),
     '</div>',
+    // PORTE-NON-VERIFIEE-1 — after the group, not in it: « Réessayer » is a
+    // button, and there is no B to choose while nobody has answered.
+    nonVerifie
+      ? [
+          '<div class="cl-payinel cl-payinel-nv" data-role="pay-non-verifie">',
+          `<div class="cl-payinel-head">${iconScooter(18)}<span id="cl-porte-nv-titre">${TITRE_B}</span></div>`,
+          `<div class="cl-payinel-body" id="cl-porte-nv">${t('cl.c5.b_non_verifie')}</div>`,
+          `<button class="cl-secondaire" data-action="verifier-choix-porte" aria-describedby="cl-porte-nv-titre cl-porte-nv">${t('cl.c5.b_reessayer')}</button>`,
+          '</div>',
+        ].join('')
+      : '',
     // GLUED AS ONE CLAUSE. Set in Instrument Sans at 360px this sentence needs
     // 301px of a 299px box, so « reste. » — the word that says what she still
     // owes — dropped alone onto a second line at 0.137 of the block. It only
