@@ -546,6 +546,20 @@ describe('VENTES-RELUES-1 — a sale that came in while her app was open', () =>
     expect(lectures(fils)).toBe(1);
     screen.unmount();
   });
+
+  it('the launch read did not answer and the network is back: opening « Ventes » reads again by itself, no button to find', async () => {
+    await seedAdmise();
+    await moinsDeMouvement();
+    const monde: Monde = { ventes: [NOUVELLE], incomplet: false, livreDebout: false };
+    const fils = wire(routes(monde));
+    const screen = await mountApp();
+    await attendre(screen, () => screen.canPress('Ventes') && lectures(fils) === 1, 'her home, the read refused');
+    monde.livreDebout = true;
+    await screen.press('Ventes');
+    await attendre(screen, () => net(4_100).test(lu(screen)), 'the sale');
+    expect(lectures(fils)).toBe(2);
+    screen.unmount();
+  });
 });
 
 describe('R4-SUITE — after the book ends her session, she comes back to the tab, not to a page that needs its item', () => {

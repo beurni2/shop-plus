@@ -2978,6 +2978,26 @@ test('REPRISE · un rechargement après paiement retombe sur sa commande', async
     .toBeGreaterThan(apresRechargeC9);
 });
 
+test('REPRISE · the same link again: in the same tab her order goes on, in a new tab it sells a second one, her first order still one tap away', async ({ page, context }) => {
+  test.setTimeout(120_000);
+  // The founder's ruling is a REFRESH's (2026-08-13): the journey belongs to
+  // its tab. A new tab is a new visit, so the link sells again.
+  await scriptService(page, { orderStates: ['confirmed'], marques: [MARQUES_ARRIVEE] });
+  await commanderEnEntier(page);
+  await page.goto(ENTRY);
+  await page.locator('[data-etat="confirmee"]').waitFor({ timeout: 15_000 });
+  await expect(page.locator('[data-action="commander"]')).toHaveCount(0);
+
+  const onglet = await context.newPage();
+  await scriptService(onglet, { orderStates: ['confirmed'], marques: [MARQUES_ARRIVEE] });
+  await onglet.goto(ENTRY);
+  await onglet.locator('[data-screen="C1"]').waitFor();
+  await expect(onglet.locator('[data-action="commander"]')).toBeEnabled();
+  await onglet.locator('[data-role="ma-commande"]').click();
+  await onglet.locator('[data-screen="C7"]').waitFor({ timeout: 15_000 });
+  await expect(onglet.locator('.cl-cmd')).toHaveText('Réf. EFULL1');
+});
+
 test('REPRISE · un rechargement pendant le paiement re-demande la vérité au serveur', async ({ page }) => {
   test.setTimeout(120_000);
   /**

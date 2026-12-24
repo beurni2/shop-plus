@@ -223,6 +223,19 @@ describe('every rendered amount carries the money bytes; no bare F, no breakable
     expect(titre(0)).not.toContain('payez');
   });
 
+  it('a package already paid: only the article she keeps reads « Payé », never one she gave back or never had', () => {
+    const colis = {
+      articles: [{ orderId: 'o-garde', nom: 'Robe' }, { orderId: 'o-rendu', nom: 'Sac' }, { orderId: 'o-absent', nom: 'Foulard' }],
+      rendus: ['o-rendu'],
+      indisponibles: ['o-absent'],
+    };
+    const lignes = (duAlaPorte: number): string[] =>
+      [...renderC8(ROBE, Q, { door: 'inspecting', pay: 'B', reason: null, duAlaPorte, colis })
+        .matchAll(/data-role="colis-article"[^>]*>(.*?)<\/span>/g)].map((l) => stripTags(l[1]!));
+    expect(lignes(0)).toEqual(['RobePayé', 'SacRendu au livreur', 'FoulardPlus disponible, pas dans le colis']);
+    expect(lignes(11_500)).toEqual(['RobeÀ payer', 'SacRendu au livreur', 'FoulardPlus disponible, pas dans le colis']);
+  });
+
   it('NO SPLIT ⇒ NO FIGURE — the door band vanishes rather than guess', () => {
     // The same rule C5 and C6 obey: `undefined` is a state with no amount,
     // never a state with a fallback one.
