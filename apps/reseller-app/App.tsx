@@ -876,8 +876,6 @@ type FinDeSession = 'session.finie' | 'session.deconnectee';
  * the new session — or, when it showed one item held in memory, the screen
  * that opened it (`pileSansObjet`). A sign-out she chose starts at the beginning.
  */
-/** VENTES-RELUES-1 — the screens drawn from ONE reading of her sales. */
-const ECRANS_VENTES: ReadonlySet<Screen> = new Set<Screen>(['ventes', 'gains', 'vente', 'gain-retenu']);
 /**
  * R4-SUITE — the screens that show ONE item held in this session's
  * memory (a product, a sale, a held gain, a link). The next session starts with
@@ -888,6 +886,8 @@ function pileSansObjet(pile: readonly Screen[]): Screen[] {
   const i = pile.findIndex((e) => ECRANS_A_OBJET.has(e));
   return i < 0 ? [...pile] : pile.slice(0, Math.max(1, i));
 }
+/** VENTES-RELUES-1 — the screens drawn from ONE reading of her sales. */
+const ECRANS_VENTES: ReadonlySet<Screen> = new Set<Screen>(['ventes', 'gains', 'vente', 'gain-retenu']);
 
 export default function App() {
   const [session, setSession] = useState<{ n: number; fin: FinDeSession | null; pile: Screen[] | null }>({ n: 0, fin: null, pile: null });
