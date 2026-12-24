@@ -3672,6 +3672,12 @@
   "screenClass": "label"
  },
  {
+  "key": "cl.c8.porte_titre_paye",
+  "fr": "Tout est déjà payé.",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
   "key": "cl.c8.porte_sous",
   "fr": "Prenez votre temps — 2 à 4 minutes, c’est votre droit. Le livreur attend.",
   "register": "money",
@@ -3968,6 +3974,12 @@
  {
   "key": "cl.c8.colis_a_payer",
   "fr": "À payer",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c8.colis_paye",
+  "fr": "Payé",
   "register": "money",
   "screenClass": "label"
  },

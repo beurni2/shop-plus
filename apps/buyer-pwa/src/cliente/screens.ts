@@ -3255,6 +3255,7 @@ export interface C8State {
    * SP4.2b — what she still owes at the door, as the SERVER split it for her
    * mode. `undefined` ⇒ no split to speak for, and the screen shows no figure
    * rather than a guessed one (SP3.3b1's rule, third screen to obey it).
+   * `0` ⇒ everything is paid, and nothing on this page asks her to pay.
    */
   readonly duAlaPorte?: number | undefined;
   /**
@@ -3368,7 +3369,7 @@ export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State)
         );
     body = [
       '<div data-etat="inspection">',
-      `<div class="cl-door-title">${t('cl.c8.porte_titre_1')}<br>${t('cl.c8.porte_titre_2')}</div>`,
+      `<div class="cl-door-title">${t('cl.c8.porte_titre_1')}<br>${s.duAlaPorte === 0 ? t('cl.c8.porte_titre_paye') : t('cl.c8.porte_titre_2')}</div>`,
       `<div class="cl-door-sub">${t('cl.c8.porte_sous')}</div>`,
       // REDESIGN-R4 B47 — what she checks, named; and what a look at the door
       // can never prove, said before she chooses (no authenticity or
@@ -3379,7 +3380,7 @@ export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State)
       '</div>',
       `<div class="cl-door-garantie" data-role="sans-garantie">${t('cl.c8.sans_garantie')}</div>`,
       s.colis !== undefined
-        ? renderColisPorte(s.colis)
+        ? renderColisPorte(s.colis, s.duAlaPorte === 0)
         : s.pay !== 'A' && s.duAlaPorte !== undefined && s.duAlaPorte > 0
           ? `<div class="cl-owing" data-role="owing"><span>${PORTE.resteAPayer}</span><b>${uniteSecable(produitStr)}</b></div>`
           : '',
@@ -3414,7 +3415,7 @@ function renderColisPorte(c: {
   readonly articles: readonly { readonly orderId: string; readonly nom: string }[];
   readonly rendus: readonly string[];
   readonly indisponibles: readonly string[];
-}): string {
+}, paye: boolean): string {
   const tousRendus = c.articles.every((a) => c.rendus.includes(a.orderId));
   // An article the supplier did not have was never in her hands: « tout rendu » would not be true.
   const aucunIndisponible = c.articles.every((a) => !c.indisponibles.includes(a.orderId));
@@ -3427,9 +3428,9 @@ function renderColisPorte(c: {
         const rendu = c.rendus.includes(a.orderId);
         const indisponible = c.indisponibles.includes(a.orderId);
         return [
-          `<div class="cl-panier-ligne" data-role="colis-article" data-etat="${indisponible ? 'indisponible' : rendu ? 'rendu' : 'a-payer'}">`,
+          `<div class="cl-panier-ligne" data-role="colis-article" data-etat="${indisponible ? 'indisponible' : rendu ? 'rendu' : paye ? 'paye' : 'a-payer'}">`,
           `<div class="cl-panier-nom"><v>${esc(a.nom)}</v></div>`,
-          `<span class="cl-panier-suivi-note">${indisponible ? t('cl.c8.colis_indisponible') : rendu ? t('cl.c8.colis_rendu') : t('cl.c8.colis_a_payer')}</span>`,
+          `<span class="cl-panier-suivi-note">${indisponible ? t('cl.c8.colis_indisponible') : rendu ? t('cl.c8.colis_rendu') : paye ? t('cl.c8.colis_paye') : t('cl.c8.colis_a_payer')}</span>`,
           '</div>',
         ].join('');
       })

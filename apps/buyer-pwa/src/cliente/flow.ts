@@ -1667,10 +1667,14 @@ export function createCliente(container: HTMLElement, init: ClienteInit): () => 
           reason: state.reason,
           // THE SERVER'S SPLIT for her chosen mode, or NO figure at all. Same
           // rule as C6's amount clause: `undefined` is a state with no amount,
-          // never a state with a fallback one.
-          duAlaPorte: state.pay !== null && q !== null
-            ? splitFor(q, state.delivery ?? 'today', state.pay)?.dueAtDelivery
-            : state.montants?.dueAtDelivery,
+          // never a state with a fallback one. Nothing is owed any more once
+          // the server says her door payment is confirmed: she comes back to
+          // this page from her code.
+          duAlaPorte: state.doorLeg === 'paid'
+            ? 0
+            : state.pay !== null && q !== null
+              ? splitFor(q, state.delivery ?? 'today', state.pay)?.dueAtDelivery
+              : state.montants?.dueAtDelivery,
           // COLIS-FOURNISSEUR-1 — her package, and what she keeps of it.
           ...(init.suivi?.colis !== undefined
             ? { colis: { articles: init.suivi.colis.articles, rendus: state.rendus, indisponibles: state.indisponibles }, montantPorte: state.montantPorte ?? undefined }

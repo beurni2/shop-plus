@@ -174,3 +174,25 @@ test('package: she gives one article back and closes it with « C’est terminé
   expect((await pont.registre(garde)).doorLeg).toBe('paid');
   expect((await pont.registre(rendu)).doorLeg, 'nothing taken for the article she gave back').not.toBe('paid');
 });
+
+test('package: paid at her door, then back on the check page from her code — each article she keeps reads « Payé », and nothing asks her to pay again', async ({ page }) => {
+  test.setTimeout(150_000);
+  const { groupId, articles } = await jusquAuColis(page);
+  await aLaPorteDe(page, articles[0]!);
+  await expect(page.locator('[data-role="colis-article"][data-etat="a-payer"]')).toHaveCount(2);
+  const avantPortes = portesColis().length;
+  await page.locator('[data-action="porte-bon"]').click();
+  await expect.poll(() => portesColis().length, { timeout: 15_000 }).toBe(avantPortes + 1);
+  expect(await pont.confirmerCle(`${groupId}-porte-1`, 'door', Number(portesColis().at(-1)!.json['montant']))).toBe(200);
+  await expect(page.locator('[data-role="code-revele"]')).toBeVisible({ timeout: 45_000 });
+  await page.locator('[data-action="signaler-c9"]').click();
+  await page.locator('[data-action="motif"]').first().click();
+  await page.locator('[data-action="retour-inspection"]').click();
+  await expect(page.locator('[data-role="colis-article"][data-etat="paye"]')).toHaveCount(2);
+  const apres = await texte(page);
+  expect(apres).toContain('Ouvrez. Vérifiez. Tout est déjà payé.');
+  expect(apres).not.toMatch(/Ensuite seulement|À payer|Reste à payer/i);
+  await page.locator('[data-action="porte-bon"]').click();
+  await expect(page.locator('[data-role="code-revele"]')).toBeVisible({ timeout: 20_000 });
+  expect(portesColis(), 'no second payment').toHaveLength(avantPortes + 1);
+});

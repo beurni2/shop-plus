@@ -213,6 +213,16 @@ describe('every rendered amount carries the money bytes; no bare F, no breakable
     expect(renderC8(ROBE, Q, { door: 'inspecting', pay: 'A', reason: null, duAlaPorte: 0 })).not.toContain('Reste à payer');
   });
 
+  it('the check page asks her to pay only while something is owed', () => {
+    const titre = (duAlaPorte: number | undefined): string =>
+      stripTags(/<div class="cl-door-title">.*?<\/div>/.exec(renderC8(ROBE, Q, { door: 'inspecting', pay: 'B', reason: null, duAlaPorte }))?.[0] ?? '');
+    expect(titre(11_500)).toContain('Ensuite seulement, payez.');
+    // Not read yet: the sentence that protects her stays.
+    expect(titre(undefined)).toContain('Ensuite seulement, payez.');
+    expect(titre(0)).toContain('Tout est déjà payé.');
+    expect(titre(0)).not.toContain('payez');
+  });
+
   it('NO SPLIT ⇒ NO FIGURE — the door band vanishes rather than guess', () => {
     // The same rule C5 and C6 obey: `undefined` is a state with no amount,
     // never a state with a fallback one.

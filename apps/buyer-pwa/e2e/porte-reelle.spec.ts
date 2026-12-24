@@ -33,8 +33,8 @@ test.afterAll(async () => {
 const texte = async (page: Page): Promise<string> => (await page.locator('main.cl-root').innerText()).replace(/\s+/g, ' ');
 const chargesPorte = (): number => pont.appels.filter((a) => a.method === 'POST' && /\/door-charge$/.test(a.path)).length;
 
-/** Her real link → C1 → … → paid at checkout (mode B) → the rider at her door → « Tout est bon ». */
-async function jusquALaPorte(page: Page, retenir?: (method: string, path: string) => boolean): Promise<{ orderId: string; duAlaPorte: number }> {
+/** Her real link → C1 → … → paid at checkout → the rider at her door → the check page. */
+async function jusquAuControle(page: Page, mode: 'A' | 'B', retenir?: (method: string, path: string) => boolean): Promise<{ orderId: string; duAlaPorte: number }> {
   const avant = pont.commandes().length;
   await commeInvitee(page);
   await pont.brancher(page, retenir);
@@ -51,7 +51,7 @@ async function jusquALaPorte(page: Page, retenir?: (method: string, path: string
   await page.locator('[data-screen="C4"]').waitFor({ timeout: 15_000 });
   await page.locator('[data-action="continuer-c4"]').click();
   await page.locator('[data-screen="C5"]').waitFor();
-  await page.locator('[data-action="choix-paiement"][data-mode="B"]').click();
+  await page.locator(`[data-action="choix-paiement"][data-mode="${mode}"]`).click();
   await page.locator('[data-action="payer"]').click();
   await expect.poll(() => pont.commandes().length, { timeout: 15_000 }).toBe(avant + 1);
   const orderId = pont.commandes().at(-1)!;
@@ -64,8 +64,14 @@ async function jusquALaPorte(page: Page, retenir?: (method: string, path: string
   await page.locator('[data-action="porte"]').waitFor({ timeout: 30_000 });
   await page.locator('[data-action="porte"]').click();
   await page.locator('[data-screen="C8"]').waitFor();
-  await page.locator('[data-action="porte-bon"]').click();
   return { orderId, duAlaPorte: Number(cree.json['amountDueAtDelivery']) };
+}
+
+/** The same road for a product paid at the door, up to « Le produit est conforme ». */
+async function jusquALaPorte(page: Page, retenir?: (method: string, path: string) => boolean): Promise<{ orderId: string; duAlaPorte: number }> {
+  const porte = await jusquAuControle(page, 'B', retenir);
+  await page.locator('[data-action="porte-bon"]').click();
+  return porte;
 }
 
 test('the operator confirms 40 s after her request: the screen keeps waiting with « Vérifier à nouveau », never « pas abouti », and her code comes on that read', async ({ page }) => {
@@ -124,4 +130,43 @@ test('the answer to her door request never reaches her phone: within the time li
   await expect(page.locator('[data-screen="C9"]'), 'her code, without a tap, once the time limit has passed').toBeVisible({ timeout: 45_000 });
   expect(await texte(page)).not.toContain(PAS_ABOUTI);
   expect((await pont.registre(orderId)).doorAttempts).toHaveLength(1);
+});
+
+test('she paid everything at checkout: the check page asks her for no money, and « Le produit est conforme » brings her code', async ({ page }) => {
+  test.setTimeout(120_000);
+  const avantPorte = chargesPorte();
+  const { orderId, duAlaPorte } = await jusquAuControle(page, 'A');
+  expect(duAlaPorte, 'nothing is left for her door').toBe(0);
+  const controle = await texte(page);
+  expect(controle).toContain('Ouvrez. Vérifiez. Tout est déjà payé.');
+  expect(controle, 'no word that asks her to pay').not.toMatch(/payez|Reste à payer/i);
+  await page.locator('[data-action="porte-bon"]').click();
+  await expect(page.locator('[data-screen="C9"]')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-role="code-revele"]')).toBeVisible({ timeout: 20_000 });
+  expect(chargesPorte(), 'nothing was asked at her door').toBe(avantPorte);
+  expect((await pont.registre(orderId)).doorLeg).toBe('none');
+});
+
+test('she paid at her door, then goes back to the check page from her code: it says that everything is paid, and her code is one tap away', async ({ page }) => {
+  test.setTimeout(150_000);
+  const { orderId, duAlaPorte } = await jusquAuControle(page, 'B');
+  const avant = await texte(page);
+  expect(avant).toContain('Ouvrez. Vérifiez. Ensuite seulement, payez.');
+  expect(avant).toContain('Reste à payer, après inspection');
+  await page.locator('[data-action="porte-bon"]').click();
+  await page.locator('[data-etat="paiement-porte"]').waitFor({ timeout: 15_000 });
+  expect(await pont.confirmer(orderId, 'door', duAlaPorte)).toBe(200);
+  await expect(page.locator('[data-role="code-revele"]')).toBeVisible({ timeout: 45_000 });
+  const demandes = chargesPorte();
+  // A doubt after paying: « Signaler un problème », a reason, « Retour ».
+  await page.locator('[data-action="signaler-c9"]').click();
+  await page.locator('[data-action="motif"]').first().click();
+  await expect(page.locator('[data-role="report-note"]'), 'her money would come back').toContainText('votre argent vous revient');
+  await page.locator('[data-action="retour-inspection"]').click();
+  const apres = await texte(page);
+  expect(apres).toContain('Ouvrez. Vérifiez. Tout est déjà payé.');
+  expect(apres, 'nothing asks her to pay again').not.toMatch(/payez|Reste à payer/i);
+  await page.locator('[data-action="porte-bon"]').click();
+  await expect(page.locator('[data-role="code-revele"]')).toBeVisible({ timeout: 20_000 });
+  expect(chargesPorte(), 'no second payment').toBe(demandes);
 });
