@@ -17,7 +17,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#cd4a10ab61a04e20b977912e4ae63429a0c7474d&path:packages/contracts",
+    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#3c3b711de65a8fe5e1de95e4d781c498ad4afbc4&path:packages/contracts",
     "typescript": "^5.9.2",
     "vitest": "^3.2.4"
   }
