@@ -334,7 +334,9 @@ describe('RESELLER-UX-1 — the seven-item founder walk, pinned', () => {
     // PIN EVOLVED (VIGNETTE-OPPORTUNITES-1): the opportunités tile asks for the
     // small copy of the same photograph (`vignette(item.assetRefs[0])`), still
     // the real photograph with the glyph as fallback.
-    const CLIP_WITH_PHOTO = /<Product(?:Clip\s+videoRef=\{(?:item\.videoRef|clip)\}|Photo)\s+photoUri=\{(?:item\.assetRefs\[0\]|item\.assetRefs\[0\] !== undefined \? vignette\(item\.assetRefs\[0\]\) : undefined)\}/g;
+    // PIN EVOLVED (PHOTOS-UNE-FOIS-1): « Ma vitrine »'s product page draws from
+    // `photos`, her list without the same picture cut tall; its first is the same.
+    const CLIP_WITH_PHOTO = /<Product(?:Clip\s+videoRef=\{(?:item\.videoRef|clip)\}|Photo)\s+photoUri=\{(?:item\.assetRefs\[0\]|photos\[0\]|item\.assetRefs\[0\] !== undefined \? vignette\(item\.assetRefs\[0\]\) : undefined)\}/g;
     const photoSites = [
       // PIN EVOLVED (REDESIGN-R4 R45): the share héro reads `partageProduit.offre`.
       ...(app.match(/<Image source=\{\{ uri: (item|opp|partageProduit\.offre)\.assetRefs\[0\] \}\}/g) ?? []),
@@ -344,8 +346,9 @@ describe('RESELLER-UX-1 — the seven-item founder walk, pinned', () => {
     // …and the clip surfaces pass the photograph, never a bare video with no
     // fallback: a product whose clip fails to load must still look like itself.
     expect(app).toMatch(new RegExp(CLIP_WITH_PHOTO.source));
-    // aperçu cliente goes through the kit tile's photo variant
-    expect(app).toMatch(/photoUri=\{item\.assetRefs\[0\]\}/);
+    // PIN EVOLVED (PHOTOS-UNE-FOIS-1): the aperçu cliente this line was written
+    // for is gone (founder order); what it still held is « Ma vitrine »'s page.
+    expect(app).toMatch(/photoUri=\{photos\[0\]\}/);
   });
 
   it('ITEMS 2+3 — the fiche money card is three NAMED rows with net FIRST and a typable markup', () => {
@@ -574,12 +577,16 @@ describe('RESELLER-UX-2 — the four-item founder walk, pinned', () => {
     // product must still get a héro — so the gate widened by exactly that case.
     // The property this line guards is unchanged: nothing renders a héro frame
     // for a product with no media at all (the glyph branch owns that).
-    expect(app).toMatch(/opp\.assetRefs\.length > 0 \|\| \(opp\.videoRef !== undefined && opp\.videoRef !== ''\) \? \(/);
-    expect(app).toMatch(/setGallery\(\{ name: opp\.productName, refs: opp\.assetRefs, startAt: ficheHeroIdx \}\)/);
+    // PIN EVOLVED (PHOTOS-UNE-FOIS-1): one list, `photos`, feeds the héro, the
+    // strip and the gallery, so an index means the same photo in all three.
+    expect(app).toMatch(/const photos = photosMontrees\(opp\.assetRefs\);/);
+    expect(app).toMatch(/photos\.length > 0 \|\| \(opp\.videoRef !== undefined && opp\.videoRef !== ''\) \? \(/);
+    expect(app).toMatch(/setGallery\(\{ name: opp\.productName, refs: photos, startAt: ficheHeroIdx \}\)/);
     expect(app).toMatch(/ficheHero: \{\n[^}]*aspectRatio: 1,/);
     // the thumbnail strip exists only when there is more than one capture, and
     // tapping a thumb switches the héro (the reference behaviour)
-    expect(app).toMatch(/opp\.assetRefs\.length > 1 && \(\s*\n\s*<View style=\{styles\.thumbRow\}>/);
+    const fiche = app.slice(app.indexOf('const photos = photosMontrees(opp.assetRefs);'));
+    expect(fiche).toMatch(/photos\.length > 1 && \(\s*\n\s*<View style=\{styles\.thumbRow\}>/);
     expect(app).toMatch(/onPress=\{\(\) => setFicheHeroIdx\(i\)\}/);
     // …and the héro index resets on every fiche open, so product B never opens
     // on product A's remembered photo
@@ -605,7 +612,8 @@ describe('RESELLER-UX-2 — the four-item founder walk, pinned', () => {
     // the héro is ProductClip, not a bare Image
     expect(app).toMatch(/<ProductClip\s+videoRef=\{ficheHeroIdx === 0 \? opp\.videoRef : undefined\}/);
     // …carrying the photograph as its resting state, from the SELECTED thumbnail
-    expect(app).toMatch(/photoUri=\{opp\.assetRefs\[Math\.min\(ficheHeroIdx, opp\.assetRefs\.length - 1\)\]\}/);
+    // (PIN EVOLVED, PHOTOS-UNE-FOIS-1: `photos`, the list the thumbnails show)
+    expect(app).toMatch(/photoUri=\{photos\[Math\.min\(ficheHeroIdx, photos\.length - 1\)\]\}/);
 
     // THE RULE — the clip rides the COVER only — is carried by the first
     // matcher above (`ficheHeroIdx === 0 ? opp.videoRef : undefined`), which is
@@ -617,21 +625,25 @@ describe('RESELLER-UX-2 — the four-item founder walk, pinned', () => {
 
     // AND THE OLD SPELLING CANNOT COME BACK: a bare <Image> reading the fiche
     // héro index is exactly the defect the founder photographed.
-    expect(app).not.toMatch(/<Image\s+source=\{\{ uri: opp\.assetRefs\[Math\.min\(ficheHeroIdx/);
+    expect(app).not.toMatch(/<Image\s+source=\{\{ uri: (?:opp\.assetRefs|photos)\[Math\.min\(ficheHeroIdx/);
 
     // a clip-only product has no gallery to open — the press returns instead of
     // opening an empty viewer (never a dead tap that lies)
-    expect(app).toMatch(/if \(opp\.assetRefs\.length === 0\) return;/);
+    expect(app).toMatch(/if \(photos\.length === 0\) return;/);
   });
 
   it('item 3 (UX-3 form) — Ma Vitrine card is a PRODUCT PAGE: square photo, thumbnail strip, named money rows', () => {
     // PIN EVOLVED (OPPORTUNITES-LEGER-1): the card opens the gallery through
     // the stable App callback `ouvrirGalerie(name, refs, startAt?)`.
-    expect(app).toMatch(/onPress=\{\(\) => onGalerie\(item\.productName, item\.assetRefs\)\}/);
+    // PIN EVOLVED (PHOTOS-UNE-FOIS-1): the page and the gallery it opens share
+    // `photos`, the list without the same picture cut tall.
+    expect(app).toMatch(/const photos = photosMontrees\(item\.assetRefs\);/);
+    expect(app).toMatch(/onPress=\{\(\) => onGalerie\(item\.productName, photos\)\}/);
     // each thumbnail opens the gallery ON that capture
-    expect(app).toMatch(/onPress=\{\(\) => onGalerie\(item\.productName, item\.assetRefs, i\)\}/);
+    expect(app).toMatch(/onPress=\{\(\) => onGalerie\(item\.productName, photos, i\)\}/);
     expect(app).toMatch(/setGallery\(startAt === undefined \? \{ name, refs \} : \{ name, refs, startAt \}\)/);
-    expect(app).toMatch(/item\.assetRefs\.length > 1 && \(\s*\n\s*<View style=\{styles\.thumbRow\}>/);
+    const page = app.slice(app.indexOf('const photos = photosMontrees(item.assetRefs);'), app.indexOf('const photos = photosMontrees(opp.assetRefs);'));
+    expect(page).toMatch(/photos\.length > 1 && \(\s*\n\s*<View style=\{styles\.thumbRow\}>/);
     // the card reasons in the fiche's vocabulary: base · marge · prix cliente
     // PIN EVOLVED (REDESIGN-R4 phase 3): the card is now her product's whole
     // page, rooted at `styles.monProduit` inside VitrineCard (the old
