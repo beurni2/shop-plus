@@ -442,6 +442,33 @@ describe('HISTOIRE-COMMANDE-1 — the founder reads one order from its first ins
     expect(etats(h)['boutik_perdue']).toBe('delivered');
   }, 120_000);
 
+  it('the seller’s own number on the order: her part is held back, then paid again once the founder rules for her; the supplier’s never moves', async () => {
+    const b = await W.boutique('0008');
+    const elle = { 'Content-Type': 'application/json', Authorization: `Bearer ${b.session}` };
+    const sonNumero = String((await W.exige('profile', W.poste('/reseller/profile', {}, elle)))['phone']);
+    const holderRef = 'holder-hc-0008';
+    const q = await W.devis(b, 'pv-hc-a', 'FULL_PREPAY', holderRef);
+    const cree = await W.exige('order', W.poste('/checkout/order', { quoteId: q.quoteId, holderRef, commandId: 'cmd-order-hc-0008', contact: { ...CONTACT, phone: sonNumero } }));
+    const o = { orderId: `ord-${q.quoteId}`, buyerRef: String(cree['buyerRef']) };
+    await W.confirmer(o.orderId, q.paye);
+    await W.livrer(o.orderId);
+
+    const du = (h: Histoire) => h.dus.map((d) => [d.pour.split(':')[0], d.montant, d.etat, d.retenues]);
+    const tenue = await W.histoire(o, (h) => noms(h).includes('lien_proche_decide'));
+    expect(du(tenue)).toEqual([['supplier', 9_000, 'Eligible', []], ['reseller', 2_500, 'Held', ['related_party:auto_void']]]);
+    expect(fait(tenue, 'lien_proche_decide').raison).toBe('auto_void');
+
+    const sesMots = 'Ma cliente a pris mon téléphone pour commander.';
+    await W.exige('contest', W.poste(`/reseller/ventes/${encodeURIComponent(o.orderId)}/contester`, { texte: sesMots }, elle));
+    await W.exige('ruling', W.poste(`/orders/${encodeURIComponent(o.orderId)}/related-party/resolve`, { outcome: 'clear' }, { 'Content-Type': 'application/json', ...cleC }));
+    const h = await W.histoire(o, (x) => noms(x).includes('lien_proche_tranche'));
+    expect(noms(h).slice(-4)).toEqual(['livraison_validee', 'lien_proche_decide', 'lien_proche_conteste', 'lien_proche_tranche']);
+    dansLOrdre(h);
+    expect(fait(h, 'lien_proche_tranche').raison).toBe('clear');
+    expect(du(h)).toEqual([['supplier', 9_000, 'Eligible', []], ['reseller', 2_500, 'Eligible', []]]);
+    servies.push({ texte: JSON.stringify(h), secrets: [sesMots, sonNumero, sonNumero.replace(/\D/g, '').slice(-8)] });
+  }, 120_000);
+
   /** Two articles of one supplier, paid for in one go. */
   async function deuxArticles(n: string, mode: string) {
     const b = await W.boutique(n);
@@ -599,6 +626,10 @@ describe('the door: the founder’s key alone, and nothing of hers behind it', (
     expect((await W.lireHistoire(o.orderId)).text).toBe(une);
     expect(await registre()).toBe(avant);
   }, 120_000);
+
+  it('every word a story served here says is one the closed list names', () => {
+    for (const { texte } of servies) expect(texte).not.toContain('"autre"');
+  });
 
   it('NOTHING OF HERS: no story served here holds her phone, area, landmark, map point, token, code, or a key or reference of the provider', () => {
     expect(servies.length, 'the walks above were read').toBeGreaterThan(10);

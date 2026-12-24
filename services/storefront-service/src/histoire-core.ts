@@ -214,7 +214,7 @@ function faitRefus(event: unknown): FaitHistoire {
   return {
     le,
     fait,
-    ...(refus !== undefined ? { raison: mot(RAISONS[fait], refus.nature) } : {}),
+    ...(refus !== undefined ? { raison: refus.nature } : {}),
     ...(refus !== undefined && 'faultClass' in refus ? { faute: mot(MOTS_HISTOIRE.faute, refus.faultClass) } : {}),
   };
 }
