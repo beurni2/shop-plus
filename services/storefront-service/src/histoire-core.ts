@@ -285,7 +285,6 @@ export function composerHistoire(s: SourcesHistoire): Histoire {
    * refund it opened. The instant shown stays the provider's.
    */
   const places = new Map<FaitHistoire, string>();
-  const place = (f: FaitHistoire): string | null => places.get(f) ?? f.le;
   const demandesPorte = [...s.tentativesPorte, ...(s.porteDuGroupe?.tentatives ?? [])];
   const demandeePorte = instant(demandesPorte.at(-1)?.requestedAt);
   const rembourseLe = instant(s.remboursement?.ouvertLe);
@@ -304,7 +303,7 @@ export function composerHistoire(s: SourcesHistoire): Histoire {
     const plusTot = [avant, ...(repond === null ? [] : [apres(repond)])];
     const plusTard = [
       lus.slice(i + 1).find((x) => x.aNous !== null)?.aNous ?? null,
-      e.kind === 'provider_apres_echec' && s.remboursement?.refus?.nature === 'paiement_apres_echec' ? rembourseLe : null,
+      e.kind === 'provider_apres_echec' ? rembourseLe : null,
     ];
     let la = fait.le;
     for (const t of plusTard) if (t !== null && t < la) la = t;
@@ -328,9 +327,8 @@ export function composerHistoire(s: SourcesHistoire): Histoire {
     const raison = mot(RAISONS.remboursement_ouvert, r.decision === 'ouvert' && r.refus !== null ? r.refus.nature : r.decision);
     const montant = (lignes: typeof r.lignes): number => lignes.reduce((somme, l) => somme + l.amount, 0);
     // A payment at her door confirmed once the refund was open joined it then, for its own sum.
-    const porte = faits.find((f) => f.fait === 'paiement_porte_confirme');
-    const porteLa = porte === undefined ? null : place(porte);
-    const apresCoup = porteLa !== null && rembourseLe !== null && porteLa > rembourseLe ? r.lignes.filter((l) => l.legType === 'door') : [];
+    const porteLe = faits.find((f) => f.fait === 'paiement_porte_confirme')?.le ?? null;
+    const apresCoup = porteLe !== null && rembourseLe !== null && porteLe > rembourseLe ? r.lignes.filter((l) => l.legType === 'door') : [];
     faits.push({
       le: rembourseLe,
       fait: 'remboursement_ouvert',
@@ -338,11 +336,7 @@ export function composerHistoire(s: SourcesHistoire): Histoire {
       ...(r.retenu > 0 ? { retenu: r.retenu } : {}),
       raison,
     });
-    if (porte !== undefined && porteLa !== null && apresCoup.length > 0) {
-      const rejoint: FaitHistoire = { le: porte.le, fait: 'remboursement_ouvert', montant: montant(apresCoup), raison };
-      places.set(rejoint, porteLa);
-      faits.push(rejoint);
-    }
+    if (apresCoup.length > 0) faits.push({ le: porteLe, fait: 'remboursement_ouvert', montant: montant(apresCoup), raison });
   }
   for (const v of s.aVerifier) {
     const fait: FaitHistoire = { le: v.le, fait: 'a_verifier', raison: mot(RAISONS.a_verifier, v.classe) };
@@ -352,6 +346,7 @@ export function composerHistoire(s: SourcesHistoire): Histoire {
     faits.push(fait);
   }
   if (s.effaceLe !== undefined) faits.push({ le: instant(s.effaceLe), fait: 'coordonnees_effacees' });
+  const place = (f: FaitHistoire): string | null => places.get(f) ?? f.le;
   // Facts of one place keep the order they were told in; one with no instant comes last.
   faits.sort((a, b) => {
     const [x, y] = [place(a), place(b)];

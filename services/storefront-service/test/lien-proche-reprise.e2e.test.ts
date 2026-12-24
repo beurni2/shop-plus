@@ -305,6 +305,9 @@ describe('§6.5 — the order makes its own related-party decision once the acco
     mf = monter(false);
     await payer(orderId, paye);
     await attendre(() => confirmees.has(orderId), 'the confirmed sale at Boutik+');
+    expect((await questionsAuCarnet(orderId)).questions, 'paid: the first question alone waits').toEqual([
+      { message: 'comptes_lien_au_paiement', etat: 'pending', essais: expect.any(Number) },
+    ]);
     const res = await livree(orderId);
     expect(`${res.status} ${await res.text()}`, 'Séra hears 200 and never sends it again').toBe('200 {"ok":true,"status":"recorded","obligations":2}');
     await attendre(() => livrees.has(orderId), 'the delivered fact at Boutik+');

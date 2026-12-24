@@ -140,7 +140,7 @@ describe('every fact the story can tell, from the record that holds it', () => {
   });
 
   it('paid with others, an order never hears « accepted »: its ask is told without an answer, never as still waiting; a failure it did hear is told', () => {
-    const groupe = { origin: { ...sources().origin, groupe: PARTS } };
+    const groupe = { etat: 'payment_pending', origin: { ...sources().origin, groupe: PARTS } };
     const demande = (outcome: string) => ({ tentatives: [{ requestedAt: t(1), amount: 1_000, outcome }] });
     expect(seul({ ...groupe, ...demande('pending') })).toEqual({ le: t(1), fait: 'paiement_demande', montant: 1_000 });
     expect(seul({ ...groupe, ...demande('timeout') })).toEqual({ le: t(1), fait: 'paiement_demande', montant: 1_000, issue: 'timeout' });
@@ -219,9 +219,12 @@ describe('told in the order it happened', () => {
   const demande = (minute: number, outcome = 'accepted') => ({ requestedAt: t(minute), amount: 12_500, outcome });
   const echec = (minute: number): OrderInput => ({ kind: 'fail', command_id: 'f', actor: 'a', serverTime: t(minute), reason: 'webhook_never_arrived' });
   const confirmee = (minute: number): OrderInput => ({ kind: 'confirm', command_id: 'c', actor: 'a', serverTime: t(minute) });
+  const PART = { ...PARTS, parts: [{ orderId: ORD, amount: 12_500 }] };
   const paye = (minute: number): OrderInput => ({ kind: 'provider', event: recu('payment.checkout_leg_confirmed.v1', minute, 12_500) });
+  const payeGroupe = (minute: number) => ({ ...paye(minute), kind: 'group_provider', expectedProviderKey: 'cle-secrete-1', groupe: PART }) as OrderInput;
   const payeApres = (minute: number): OrderInput => ({ kind: 'provider_apres_echec', event: recu('payment.checkout_leg_confirmed.v1', minute, 12_500), expectedProviderKey: 'cle-secrete-1' });
   const payePorte = (minute: number): OrderInput => ({ kind: 'door_provider', event: recu('payment.door_leg_confirmed.v1', minute, 11_500) });
+  const payePorteGroupe = (minute: number) => ({ ...payePorte(minute), kind: 'door_group_provider', expectedProviderKey: 'cle-secrete-1', collecte: PART }) as OrderInput;
   const validee = (minute: number): OrderInput => ({ kind: 'eligibility', event: evenement('delivery.validated.v1', minute, { order_id: ORD, task_id: 'task-1', validation_id: 'val-1' }) });
   const rendu = (minute: number): OrderInput => ({ kind: 'refund_provider', event: evenement('payment.refund_confirmed.v1', minute, { amount: 12_500, order_id: ORD }), attendus: [] });
   const rembourse = (minute: number, nature: string) =>
@@ -239,18 +242,22 @@ describe('told in the order it happened', () => {
   });
 
   it('she asks again while the provider’s word on her first ask is on its way: both asks are told before the payment', () => {
-    expect(suite({
-      tentatives: [demande(1, 'timeout'), demande(16)],
-      ...log(echec(15), { kind: 'retry', command_id: 'x', actor: 'a', serverTime: t(16), newPaymentAttemptId: 'pay-2' }, paye(14), confirmee(17)),
-    })).toEqual([
-      ['paiement_demande', t(1)], ['paiement_echoue', t(15)], ['paiement_demande', t(16)], ['paiement_confirme', t(14)], ['commande_confirmee', t(17)],
-    ]);
+    for (const recue of [paye, payeGroupe]) {
+      expect(suite({
+        tentatives: [demande(1, 'timeout'), demande(16)],
+        ...log(echec(15), { kind: 'retry', command_id: 'x', actor: 'a', serverTime: t(16), newPaymentAttemptId: 'pay-2' }, recue(14), confirmee(17)),
+      })).toEqual([
+        ['paiement_demande', t(1)], ['paiement_echoue', t(15)], ['paiement_demande', t(16)], ['paiement_confirme', t(14)], ['commande_confirmee', t(17)],
+      ]);
+    }
   });
 
   it('the provider’s clock runs ahead: only its own lines are filed back where the order heard them, never another’s', () => {
-    expect(suite({ tentatives: [demande(1)], ...log(paye(50), confirmee(3)), preparation: { acceptedAt: t(5) } }), 'her first payment').toEqual([
-      ['paiement_demande', t(1)], ['paiement_confirme', t(50)], ['commande_confirmee', t(3)], ['fournisseur_accepte', t(5)],
-    ]);
+    for (const recue of [paye, payeGroupe]) {
+      expect(suite({ tentatives: [demande(1)], ...log(recue(50), confirmee(3)), preparation: { acceptedAt: t(5) } }), 'her first payment').toEqual([
+        ['paiement_demande', t(1)], ['paiement_confirme', t(50)], ['commande_confirmee', t(3)], ['fournisseur_accepte', t(5)],
+      ]);
+    }
     expect(suite({ ...log(echec(16), payeApres(50)), ...rembourse(17, 'paiement_apres_echec') }), 'money after a failure, and the refund it opened').toEqual([
       ['paiement_echoue', t(16)], ['paiement_recu_apres_echec', t(50)], ['remboursement_ouvert', t(17)],
     ]);
@@ -263,8 +270,12 @@ describe('told in the order it happened', () => {
     const attendu = (dit: number) => [['commande_confirmee', t(3)], ['paiement_porte_demande', t(20)], ['paiement_porte_demande', t(22)], ['paiement_porte_confirme', t(dit)], ['livraison_validee', t(24)]];
     for (const dit of [10, 21, 22]) {
       expect(suite({ tentativesPorte: [demande(20, 'timeout'), demande(22)], ...log(confirmee(3), payePorte(dit), validee(24)) }), `at her door, said at ${dit}`).toEqual(attendu(dit));
-      expect(suite({ porteDuGroupe: { tentatives: [demande(20, 'timeout'), demande(22)], retours: [] }, ...log(confirmee(3), payePorte(dit), validee(24)) }), `a package’s, said at ${dit}`).toEqual(attendu(dit));
+      expect(suite({ porteDuGroupe: { tentatives: [demande(20, 'timeout'), demande(22)], retours: [] }, ...log(confirmee(3), payePorteGroupe(dit), validee(24)) }), `a package’s, said at ${dit}`).toEqual(attendu(dit));
     }
+    // Séra's own clock behind as well: the payment still stands after its ask.
+    expect(suite({ tentativesPorte: [demande(20)], ...log(payePorte(21), validee(19)) })).toEqual([
+      ['livraison_validee', t(19)], ['paiement_porte_demande', t(20)], ['paiement_porte_confirme', t(21)],
+    ]);
     for (const dit of [29, 30]) {
       expect(suite({ ...log(confirmee(3), rendu(dit)), ...rembourse(30, 'refus_justifie') }), `her refund, said at ${dit}`).toEqual([
         ['commande_confirmee', t(3)], ['remboursement_ouvert', t(30)], ['remboursement_confirme', t(dit)],
