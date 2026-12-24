@@ -1152,6 +1152,12 @@ export const CLIENTE_STYLES = `
     color: #F4EFE6; font-family: var(--clt); font-size: 12.5px; font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
+  /* The phone held sideways: the row is wide enough for the three, and height
+     is what is short, so the count goes back between the buttons and the photo
+     takes its line. In letters, not pixels: with big text it stays above. */
+  @container cl-ecran (min-width: 28em) {
+    .cl-galerie-compteur { order: 0; flex: 0 0 auto; padding: 0 6px; }
+  }
 
   /* ══ R4 SIZES — VERY BIG TEXT (pack R4-30: « 200 % text ») ══
 

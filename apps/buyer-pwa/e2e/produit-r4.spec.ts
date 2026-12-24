@@ -139,6 +139,8 @@ test.describe('B08 — the product page', () => {
   });
 });
 
+type Boite = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+
 /** The most a product carries: a clip, and six addresses, one of them the tall cut — six pages to turn. */
 function boutiquePleine() {
   const b = boutique({ inStock: true, clip: true });
@@ -245,6 +247,49 @@ test.describe('B09 — the photos', () => {
       }
       expect(Math.min(mots[0]!.hauteur, mots[2]!.hauteur), `a thumb finds both buttons @${w}`).toBeGreaterThanOrEqual(48);
       expect(mots[2]!.haut, `the two buttons stand side by side @${w}`).toBe(mots[0]!.haut);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test('the phone held sideways: the count stands between the two buttons, so the photo keeps the little height there is; letters doubled, it goes back above', async ({ page }) => {
+    await page.route('**/fonts/*.woff2', (r) => r.abort());
+    const errors = await service(page, boutiquePleine);
+    await page.route('https://media.example/media/p1-clip', (route) => route.fulfill({ status: 404, body: '' }));
+    for (const [w, h] of [[568, 320], [640, 360], [667, 375], [844, 390], [932, 430]] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.goto(`/?/s/${SLUG}&pid=p1`);
+      await expect(page.locator(C1)).toBeVisible();
+      await page.locator('[data-action="photo-galerie"]').click();
+      const galerie = page.locator('[data-role="galerie"]');
+      for (let i = 0; i < 2; i++) await galerie.locator('[data-action="galerie-suivante"]').click();
+      await expect(galerie.locator('[data-role="galerie-compteur"]')).toHaveText('3 sur 6');
+      const lire = async (): Promise<{ avant: Boite; compte: Boite; apres: Boite; photo: Boite }> => {
+        const boite = async (sel: string): Promise<Boite> => {
+          const b = await galerie.locator(sel).boundingBox();
+          if (b === null) throw new Error(`no ${sel} @${w}`);
+          return b;
+        };
+        return {
+          avant: await boite('[data-action="galerie-precedente"]'),
+          compte: await boite('[data-role="galerie-compteur"]'),
+          apres: await boite('[data-action="galerie-suivante"]'),
+          photo: await boite('.cl-galerie-scene'),
+        };
+      };
+      const milieu = (b: Boite): number => b.y + b.height / 2;
+      const b = await lire();
+      expect(b.compte.x, `the count after « Précédente » @${w}`).toBeGreaterThanOrEqual(b.avant.x + b.avant.width);
+      expect(b.apres.x, `and before « Suivante » @${w}`).toBeGreaterThanOrEqual(b.compte.x + b.compte.width);
+      expect(Math.abs(milieu(b.compte) - milieu(b.avant)), `on the buttons’ own row @${w}`).toBeLessThanOrEqual(2);
+      expect(b.photo.height, `the photo keeps the room @${w}×${h}`).toBeGreaterThan(h * 0.42);
+      expect(await defauts(page, [':not(.cl-galerie *)', '.cl-galerie-titre']), `@${w}`).toEqual([]);
+      await lettresDoublees(page);
+      const g = await lire();
+      expect(await defauts(page, [':not(.cl-galerie *)', '.cl-galerie-titre']), `letters doubled @${w}`).toEqual([]);
+      expect(g.avant.y, `the two buttons side by side, letters doubled @${w}`).toBe(g.apres.y);
+      expect(g.compte.y + g.compte.height, `the count above them, letters doubled @${w}`).toBeLessThanOrEqual(g.avant.y);
+      expect(g.apres.y + g.apres.height, `on the screen, letters doubled @${w}`).toBeLessThanOrEqual(h);
+      expect(g.photo.height, `the photo keeps its room, letters doubled @${w}`).toBeGreaterThan(h / 5);
     }
     expect(errors).toEqual([]);
   });
