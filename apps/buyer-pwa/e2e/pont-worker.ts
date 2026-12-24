@@ -108,6 +108,8 @@ export interface Pont {
   paiement(comportement: Record<string, unknown>): Promise<void>;
   /** The shop's reseller reads her sales through the Worker's own door, under her own session: the order ids it lists. */
   ventes(): Promise<string[]>;
+  /** The founder presses (or lifts) his stop button for new orders, through the Worker's own door. */
+  arreterLesCommandes(stopped: boolean): Promise<void>;
   fermer(): Promise<void>;
 }
 
@@ -325,6 +327,10 @@ export async function ouvrirPont(articles: readonly Article[]): Promise<Pont> {
       const corps = sur(await res.text());
       if (res.status !== 200 || !Array.isArray(corps['ventes'])) throw new Error(`pont: sales read ${res.status}`);
       return (corps['ventes'] as { orderId?: unknown }[]).map((v) => String(v.orderId));
+    },
+    async arreterLesCommandes(stopped) {
+      const r = await poste('/checkout/arret', { stopped }, { Authorization: `Bearer ${OPS}` });
+      if (r.status !== 200 || r.json['stopped'] !== stopped) throw new Error(`pont: stop button ${r.status} ${r.text}`);
     },
     async fermer() {
       for (const r of retenues.splice(0)) r();

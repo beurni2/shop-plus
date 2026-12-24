@@ -1,7 +1,7 @@
 import sfRouter, { StorefrontDO } from './storefront-do.js';
 import { decodeSur } from '../src/decode-sur.js';
 import lstRouter, { ListingDO } from './listing-do.js';
-import checkoutRouter, { CheckoutDO } from './checkout-do.js';
+import checkoutRouter, { ARRET_NAME, CheckoutDO } from './checkout-do.js';
 import orderRouter, { FORME_ID, ID_ALPHABET, OrderDO, bounded, idJournal, journalService, nomErreur, televerserNoteVocale } from './order-do.js';
 import { PaymentGroupDO, groupRouter } from './payment-group-do.js';
 import { isGroupId } from '../src/payment-group-core.js';
@@ -162,7 +162,8 @@ interface Env extends WriteAuthEnv {
    * `checkout_killed` (503). Reads, orders in flight, and her shop are
    * untouched. Arm/disarm in seconds, no code deploy:
    * `printf '1' | wrangler secret put CHECKOUT_KILL` · `wrangler secret delete
-   * CHECKOUT_KILL`. Declared here for documentation; the router never reads it. */
+   * CHECKOUT_KILL`. Declared here for documentation; the router never reads it.
+   * The same stop from his console, without a computer: `/checkout/arret`. */
   CHECKOUT_KILL?: string;
   /** EMPREINTE-CLE-1 — the key of the rewind door's fingerprints (`empreinteDe`).
    *  Set once by the founder and kept: changing it changes every fingerprint.
@@ -468,6 +469,7 @@ const ROUTES: readonly string[] = [
   '/checkout/webhook/group/:groupId',
   '/checkout/dlq',
   '/checkout/dlq/acknowledge',
+  '/checkout/arret',
   '/checkout/gains',
   '/checkout/dispatch',
   '/checkout/dispatch/:orderId/refusal',
@@ -2091,6 +2093,35 @@ async function repondre(request: Request, env: Env): Promise<Response> {
     }
 
     /**
+     * ARRET-COMMANDES-1 — THE STOP BUTTON FOR NEW ORDERS, on key C like the
+     * founder's other doors: GET says what buyers meet and which stop is on,
+     * POST `{ stopped: true | false }` presses it and answers the same. It
+     * stops NEW PRICES only, exactly as `CHECKOUT_KILL` does: a price already
+     * given keeps its fifteen minutes, and nothing after a price asks it.
+     */
+    if (pathname === '/checkout/arret') {
+      if (request.method === 'OPTIONS') return dispatchPreflight('GET, POST');
+      if (request.method !== 'GET' && request.method !== 'POST') return withDispatchCors(unauthorized());
+      const refused = await rejectUnauthorizedOpsRead(request, env);
+      if (refused) return withDispatchCors(refused);
+      let demande: Request;
+      if (request.method === 'POST') {
+        const corps = (await request.json().catch(() => null)) as { stopped?: unknown } | null;
+        if (typeof corps?.stopped !== 'boolean') {
+          return withDispatchCors(Response.json({ ok: false, reason: 'malformed' }, { status: 400 }));
+        }
+        demande = new Request('https://do/entry/arret', { method: 'POST', body: JSON.stringify({ stopped: corps.stopped }) });
+      } else {
+        demande = new Request('https://do/entry/arret');
+      }
+      const res = await env.CHECKOUT.get(env.CHECKOUT.idFromName(ARRET_NAME)).fetch(demande).catch(() => undefined);
+      const etat = (await res?.json().catch(() => null)) as { ok?: unknown } | null | undefined;
+      // « I do not know » by name: never « nothing is stopped », never a press he believes landed.
+      if (etat?.ok !== true) return withDispatchCors(Response.json({ ok: false, reason: 'arret_unavailable' }, { status: 503 }));
+      return withDispatchCors(Response.json(etat));
+    }
+
+    /**
      * RELATED-PARTY-1 — the FOUNDER'S read and ruling on one order's §6.5
      * decision, on key C (`CHECKOUT_OPS_SECRET`): `GET /orders/{id}/related-party`
      * carries the decision with its signals, her appeal with her words, his
@@ -3446,7 +3477,7 @@ function decodeOrderId(raw: string): string | undefined {
   }
 }
 
-function dispatchPreflight(methods: 'GET' | 'POST' = 'GET'): Response {
+function dispatchPreflight(methods: 'GET' | 'POST' | 'GET, POST' = 'GET'): Response {
   return new Response(null, {
     status: 204,
     headers: {

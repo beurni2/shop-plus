@@ -361,6 +361,13 @@ describe('the service writes ONE structured line per request', () => {
     }
   }, 60_000);
 
+  it('the founder’s stop button keeps its own name on the line, read or pressed', async () => {
+    for (const method of ['GET', 'POST']) {
+      const r = await appel('/checkout/arret', { method });
+      expect((await lignesDe(r.cid))[0], method).toMatchObject({ route: '/checkout/arret', method, status: 401 });
+    }
+  }, 60_000);
+
   it('an unknown path is « unmatched », and a method outside the known set is « OTHER »', async () => {
     const u = await appel('/zz/nowhere');
     expect(u.status).toBe(404);

@@ -40,6 +40,10 @@ import type { ProductDescription, SupplyPresence } from '../src/supply-source.js
  * that one object one after the other, and the second is TOLD the first's quote
  * id rather than being allowed to mint a second quote.
  *
+ * A THIRD ROLE, one instance for everybody (`idFromName(ARRET_NAME)`): the
+ * founder's stop button for new prices (ARRET-COMMANDES-1) — one record, read
+ * by every new price and written from his console alone.
+ *
  * ═══ WHAT LIVES HERE AND WHAT DOES NOT ═══
  *
  * The DECISIONS are all in `../src/checkout-core.ts` (pure) and, behind it, the
@@ -88,6 +92,14 @@ const QUOTE_COLIS_KEY = 'quote-colis';
 const QUOTE_LISTE_KEY = 'quote-liste';
 const RESERVATION_KEY = 'reservation-state';
 const KEY_POINTER_KEY = 'request-key-pointer';
+/** ARRET-COMMANDES-1 — the one object holding the stop button, and its one record. */
+export const ARRET_NAME = 'arret-commandes';
+const ARRET_KEY = 'arret';
+/** `since`: when the button last CHANGED side — a second tap on the same side keeps it. */
+interface Arret {
+  readonly stopped: boolean;
+  readonly since: string;
+}
 
 /**
  * G4 CHECKOUT-KILL — the kill-switch snapshot the vault reads, now a REAL
@@ -107,6 +119,13 @@ const KEY_POINTER_KEY = 'request-key-pointer';
  * delete CHECKOUT_KILL`. The shape stays the literal `flags-client` snapshot
  * (structural — that package is still not a dependency of this service); only
  * the 'checkout' kill has a call site (`issueQuote`), so only it is wired.
+ *
+ * ═══ ARRET-COMMANDES-1 — A SECOND STOP, THE FOUNDER'S OWN BUTTON ═══
+ * The value above needs a computer and a command line; the button is pressed
+ * from his console and kept in storage (`ARRET_NAME`). It IS fetched, so the
+ * caveat binds it: the router reads « could not be read » as STOPPED
+ * (`commandesArretees`). The two stand apart — either one stops new prices,
+ * and lifting one never lifts the other.
  */
 interface CheckoutKillEnv {
   readonly CHECKOUT_KILL?: string;
@@ -132,11 +151,12 @@ function refuseFirstNReleases(raw: string | undefined): number {
     return 0;
   }
 }
-function flagsFrom(env: CheckoutKillEnv) {
+const parLigneDeCommande = (env: CheckoutKillEnv): boolean => (env.CHECKOUT_KILL ?? '') !== '';
+function flagsFrom(env: CheckoutKillEnv, parBouton: boolean) {
   return {
     version: 'e1-sandbox',
     flags: {},
-    kills: (env.CHECKOUT_KILL ?? '') !== '' ? (['checkout'] as const) : ([] as const),
+    kills: parLigneDeCommande(env) || parBouton ? (['checkout'] as const) : ([] as const),
     killedCategories: [],
   } as const;
 }
@@ -168,6 +188,12 @@ interface IssueArgs {
    * its share of the package's one fee. Internal wire only, like `supply`.
    */
   colis?: { pids: string[]; packageFee: number; share: number } | null;
+  /**
+   * ARRET-COMMANDES-1 — the founder's button, as the router just read it.
+   * Internal wire only, like `supply`. Absent only from a router older than
+   * the button, alive a few seconds into a deploy: it issues as it always did.
+   */
+  arret?: boolean;
 }
 
 export class CheckoutDO {
@@ -204,7 +230,7 @@ export class CheckoutDO {
       const quoteId = args.quoteId;
       const outcome = decideIssueQuote(
         {
-          flags: flagsFrom(this.env),
+          flags: flagsFrom(this.env, args.arret === true),
           now: () => new Date(),
           // The id is the DO's own address, minted by the router before it could
           // address this object. One variable, so the quote's id and the object
@@ -445,6 +471,27 @@ export class CheckoutDO {
       }
       await this.state.storage.put(KEY_POINTER_KEY, { quoteId: body.candidateQuoteId });
       return Response.json({ quoteId: body.candidateQuoteId, claimed: true });
+    }
+
+    // ── the stop button (idFromName(ARRET_NAME)) ─────────────────────────────
+
+    /**
+     * ARRET-COMMANDES-1 — READ (GET) and PRESS (POST `{ stopped }`, already
+     * checked at the founder's door). Both answer what buyers meet now and
+     * which of the two stops is on. « Never pressed » is « not stopped ».
+     */
+    if (pathname === '/entry/arret') {
+      let arret = await this.state.storage.get<Arret>(ARRET_KEY);
+      if (request.method === 'POST') {
+        const { stopped } = (await request.json()) as { stopped: boolean };
+        if (stopped !== (arret?.stopped ?? false)) {
+          arret = { stopped, since: new Date().toISOString() };
+          await this.state.storage.put(ARRET_KEY, arret);
+        }
+      }
+      const byButton = arret?.stopped ?? false;
+      const byCommandLine = parLigneDeCommande(this.env);
+      return Response.json({ ok: true, stopped: byButton || byCommandLine, byButton, byCommandLine, since: arret?.since ?? null });
     }
 
     return Response.json({ error: 'not_found' }, { status: 404 });
@@ -746,6 +793,17 @@ async function readAuthority(
   };
 }
 
+/**
+ * ARRET-COMMANDES-1 — is the founder's stop button on? Anything but his
+ * record's own readable « no » is a yes: a stop that could not be read must
+ * never read as lifted (the G4 caveat on `flagsFrom`).
+ */
+async function commandesArretees(env: Env): Promise<boolean> {
+  const res = await env.CHECKOUT.get(env.CHECKOUT.idFromName(ARRET_NAME)).fetch(new Request('https://do/entry/arret')).catch(() => undefined);
+  const lu = (await res?.json().catch(() => null)) as { byButton?: unknown } | null | undefined;
+  return lu?.byButton !== false;
+}
+
 /** Read a stored quote through its DO and project it for the buyer. */
 async function readAndProject(env: Env, quoteId: string): Promise<Response> {
   const res = await quoteStub(env, quoteId).fetch(new Request('https://do/entry'));
@@ -830,8 +888,14 @@ export default {
         return refuse(existing.reason ?? 'not_found');
       }
 
-      // 3. THE AUTHORITY READS, then the delivery price — both server-side.
-      const { entry, zoneFrom, resellerId, curated, storefrontId, horsLigne } = await readAuthority(env, req.slug, req.pid);
+      // 3. THE AUTHORITY READS, then the delivery price — both server-side. The
+      //    stop button is read while her shop is, so no buyer waits for it; the
+      //    vault refuses on it (step 4), after an ask for nothing on sale has
+      //    had its own answer.
+      const [{ entry, zoneFrom, resellerId, curated, storefrontId, horsLigne }, arret] = await Promise.all([
+        readAuthority(env, req.slug, req.pid),
+        commandesArretees(env),
+      ]);
       /**
        * ═══ EN-LIGNE-1 (founder ruling 2026-10-02, canon 3.27.0 §4.1) — A
        * BOUTIQUE THAT IS NOT EN LIGNE SELLS NOTHING: no quote is minted. ═══
@@ -981,6 +1045,7 @@ export default {
             fingerprint,
             colis: colis ?? null,
             liste: env.LISTE ?? null,
+            arret,
           }),
         }),
       );
