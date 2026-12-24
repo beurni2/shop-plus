@@ -1,0 +1,328 @@
+import { PlatformEventSchema, type OrderPackage, type SettlementObligation } from '@platform/contracts';
+import { lireRefusCourse, type DoorLegState, type GroupPaymentShares, type RefusCourse } from '@shop-plus/commerce-core';
+import type { OrderInput, OrderOrigin } from './order-core.js';
+
+/**
+ * HISTOIRE-COMMANDE-1 — ONE ORDER'S WHOLE STORY, for the founder's console.
+ *
+ * Execution Contract §8, item 8: « A support agent can reconstruct any
+ * transaction from the correlation chain. » Everything here is already kept by
+ * the order; this file only names it, puts it in the order it happened, and
+ * says where each message to the other apps stands.
+ *
+ * BUILT FIELD BY FIELD, never a spread: her phone, area, landmark, map point,
+ * recording, order token and handover code, the provider's keys and
+ * references, and the words of a reseller's appeal never enter an answer. The
+ * sandbox provider's references are made of its keys, so a reference joins
+ * this answer only with a real provider's.
+ */
+
+/** Every fact the story can tell: the console has one sentence for each. */
+export const FAITS = [
+  'commande_creee',
+  'paiement_demande',
+  'paiement_echoue',
+  'paiement_recu_apres_echec',
+  'paiement_confirme',
+  'commande_confirmee',
+  'fournisseur_accepte',
+  'fournisseur_refuse',
+  'colis_pret',
+  'enlevement_refuse',
+  'livreur_parti',
+  'livreur_arrive',
+  'paiement_porte_demande',
+  'paiement_porte_confirme',
+  'paiement_porte_ferme_recu',
+  'paiement_porte_ferme_rendu',
+  'livraison_validee',
+  'livraison_refusee',
+  'colis_perdu',
+  'remboursement_ouvert',
+  'remboursement_confirme',
+  'lien_proche_decide',
+  'lien_proche_conteste',
+  'lien_proche_tranche',
+  'a_verifier',
+  'coordonnees_effacees',
+] as const;
+
+export interface FaitHistoire {
+  /** The instant given by whoever saw it happen, or null when the stored one does not read. */
+  readonly le: string | null;
+  readonly fait: (typeof FAITS)[number];
+  /** Francs, copied from the record: asked, confirmed, or going back to her. */
+  readonly montant?: number;
+  /** Francs kept from her refund: the delivery fee, on a refusal of hers. */
+  readonly retenu?: number;
+  /** How a payment the order asked for was answered, in the record's own word. */
+  readonly issue?: string;
+  /** Why, in the record's own word. */
+  readonly raison?: string;
+  /** On a refusal at the door or at the supplier's: whose fault Séra recorded. */
+  readonly faute?: string;
+}
+
+/** One message this order sends, as its own row says it stands. */
+export interface MessageHistoire {
+  readonly message: string;
+  readonly etat: string;
+  readonly essais: number;
+  readonly livreLe?: string;
+  readonly reponse?: string;
+  readonly raison?: string;
+}
+
+/** What every message row carries beside its cargo; the cargo is never read here. */
+export interface RangMessage {
+  readonly status?: string;
+  readonly attempts?: number;
+  readonly deliveredAt?: string;
+  readonly outcome?: string;
+  readonly reason?: string;
+}
+
+/** A payment ask, checkout or door, as it was recorded. */
+interface TentativeLue {
+  readonly requestedAt: string;
+  readonly amount: number;
+  readonly outcome: string;
+}
+
+/**
+ * What the payment made for several keeps of ONE of its orders at the door: a
+ * package has one door payment for the articles she keeps, asked by that
+ * object, never by the order.
+ */
+export interface PorteDuGroupe {
+  readonly tentatives: readonly TentativeLue[];
+  /** A door payment closed, then confirmed after all: it pays for no article, and all of it goes back to her. */
+  readonly retours: readonly { readonly recuLe: string; readonly montant: number; readonly renduLe?: string }[];
+}
+
+export interface SourcesHistoire {
+  readonly origin: OrderOrigin;
+  readonly etat: string;
+  readonly porte: DoorLegState;
+  readonly chaine: { readonly quote_id: string; readonly reservation_id?: string; readonly payment_attempt_id?: string };
+  readonly tentativesFinies: readonly string[];
+  readonly journal: readonly OrderInput[];
+  readonly dus: readonly SettlementObligation[];
+  readonly tentatives: readonly TentativeLue[];
+  readonly tentativesPorte: readonly TentativeLue[];
+  /** Absent when this order never entered a package's door payment; null when that payment did not answer. */
+  readonly porteDuGroupe?: PorteDuGroupe | null;
+  readonly preparation?: { readonly acceptedAt?: string; readonly readyAt?: string };
+  readonly trajet?: { readonly departedAt?: string; readonly arrivedAt?: string };
+  readonly refusFournisseurLe?: string;
+  readonly colisPerduLe?: string;
+  /** Séra's refused-course event, as it arrived. */
+  readonly refusSera?: unknown;
+  readonly remboursement?: {
+    readonly ouvertLe: string;
+    readonly decision: string;
+    readonly refus: RefusCourse | null;
+    readonly retenu: number;
+    readonly lignes: readonly { readonly amount: number }[];
+  };
+  readonly aVerifier: readonly { readonly classe: string; readonly le: string | null }[];
+  /** « À vérifier » lines the order's record had no room to keep. */
+  readonly aVerifierCoupees: number;
+  readonly effaceLe?: string;
+  readonly messages: readonly (readonly [string, RangMessage | undefined])[];
+}
+
+export interface Histoire {
+  readonly orderId: string;
+  readonly etat: string;
+  /** Where the payment at her door stands: nothing due, due, or paid. */
+  readonly porte: DoorLegState;
+  /** Execution Contract §6, name for name; null where the order holds none yet. */
+  readonly chaine: {
+    readonly correlation_id: string;
+    readonly quote_id: string;
+    readonly reservation_id: string | null;
+    readonly payment_attempt_id: string | null;
+    readonly prior_payment_attempt_ids: readonly string[];
+    readonly order_id: string;
+    readonly package_id: string | null;
+    readonly delivery_task_id: string | null;
+    readonly validation_id: string | null;
+    readonly settlement_obligation_ids: readonly string[];
+    /** No payout exists yet: always null until payouts are built. */
+    readonly provider_payout_id: null;
+  };
+  /** The orders she paid for in the same payment, this one among them, and that payment's one sum; null when paid alone. */
+  readonly payeeAvec: { readonly groupId: string; readonly orderIds: readonly string[]; readonly montant: number } | null;
+  readonly colis: OrderPackage | null;
+  readonly dus: readonly { readonly pour: string; readonly montant: number; readonly etat: string; readonly retenues: readonly string[] }[];
+  readonly faits: readonly FaitHistoire[];
+  /** How many « à vérifier » lines the record had no room to keep: the story says so rather than look whole. */
+  readonly aVerifierCoupees: number;
+  /** True when her package's door payment did not answer: the story says so rather than look whole. */
+  readonly porteNonLue: boolean;
+  readonly messages: readonly MessageHistoire[];
+}
+
+/** One time format, whichever clock wrote it; what does not read as a time is null. */
+function instant(t: unknown): string | null {
+  if (typeof t !== 'string') return null;
+  const ms = Date.parse(t);
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+}
+
+/** A stored event's instant and body. It was admitted when it was logged; one that no longer reads says nothing. */
+function lireEvenement(event: unknown): { le: string | null; corps: Record<string, unknown> } {
+  const lu = PlatformEventSchema.safeParse(event);
+  return lu.success ? { le: instant(lu.data.envelope.serverTime), corps: lu.data.payload as Record<string, unknown> } : { le: null, corps: {} };
+}
+
+const texte = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+
+/** What the provider confirmed for THIS order: its own sum, or its share of a payment made for several. */
+function montantRecu(orderId: string, corps: Record<string, unknown>, parts?: GroupPaymentShares): { montant?: number } {
+  const v = parts === undefined ? corps['amount'] : parts.parts.find((p) => p.orderId === orderId)?.amount;
+  return typeof v === 'number' ? { montant: v } : {};
+}
+
+/** One entry of the order's log, told; the entries a payment ask already tells are left to it. */
+function faitDuJournal(orderId: string, e: OrderInput): FaitHistoire | undefined {
+  switch (e.kind) {
+    case 'fail':
+      return { le: instant(e.serverTime), fait: 'paiement_echoue', raison: e.reason };
+    case 'confirm':
+      return { le: instant(e.serverTime), fait: 'commande_confirmee' };
+    case 'provider':
+    case 'group_provider': {
+      const { le, corps } = lireEvenement(e.event);
+      return { le, fait: 'paiement_confirme', ...montantRecu(orderId, corps, e.kind === 'group_provider' ? e.groupe : undefined) };
+    }
+    case 'provider_apres_echec': {
+      const { le, corps } = lireEvenement(e.event);
+      return { le, fait: 'paiement_recu_apres_echec', ...montantRecu(orderId, corps, e.groupe) };
+    }
+    case 'door_provider':
+    case 'door_group_provider': {
+      const { le, corps } = lireEvenement(e.event);
+      return { le, fait: 'paiement_porte_confirme', ...montantRecu(orderId, corps, e.kind === 'door_group_provider' ? e.collecte : undefined) };
+    }
+    case 'refund_provider': {
+      const { le, corps } = lireEvenement(e.event);
+      return { le, fait: 'remboursement_confirme', ...montantRecu(orderId, corps) };
+    }
+    case 'eligibility':
+      return { le: lireEvenement(e.event).le, fait: 'livraison_validee' };
+    case 'related_party':
+      return { le: instant(e.decision.decidedAt), fait: 'lien_proche_decide', raison: e.decision.outcome };
+    case 'related_party_appeal':
+      return { le: instant(e.appeal.at), fait: 'lien_proche_conteste' };
+    case 'related_party_resolution':
+      return { le: instant(e.resolution.at), fait: 'lien_proche_tranche', raison: e.resolution.outcome };
+    case 'advance':
+    case 'retry':
+      return undefined;
+  }
+}
+
+/** Séra's refused course, told: at the supplier's before the road, or at her door. */
+function faitRefus(event: unknown): FaitHistoire {
+  const { le, corps } = lireEvenement(event);
+  const refus = lireRefusCourse(corps);
+  return {
+    le,
+    fait: refus?.nature === 'refus_enlevement' ? 'enlevement_refuse' : 'livraison_refusee',
+    ...(refus !== undefined ? { raison: refus.nature } : {}),
+    ...(refus !== undefined && 'faultClass' in refus ? { faute: refus.faultClass } : {}),
+  };
+}
+
+function messageDe(message: string, r: RangMessage): MessageHistoire {
+  return {
+    message,
+    etat: r.status ?? 'inconnu',
+    essais: r.attempts ?? 0,
+    ...(r.deliveredAt !== undefined ? { livreLe: r.deliveredAt } : {}),
+    ...(r.outcome !== undefined ? { reponse: r.outcome } : {}),
+    ...(r.reason !== undefined ? { raison: r.reason } : {}),
+  };
+}
+
+export function composerHistoire(s: SourcesHistoire): Histoire {
+  const orderId = s.origin.orderId;
+  const faits: FaitHistoire[] = [{ le: instant(s.origin.createdAt), fait: 'commande_creee' }];
+  // Paid with others, an order hears only that the one payment failed, never that it was accepted: « pending » would say it still waits.
+  for (const t of s.tentatives) {
+    const issue = s.origin.groupe !== undefined && t.outcome === 'pending' ? {} : { issue: t.outcome };
+    faits.push({ le: instant(t.requestedAt), fait: 'paiement_demande', montant: t.amount, ...issue });
+  }
+  for (const e of s.journal) {
+    const fait = faitDuJournal(orderId, e);
+    if (fait !== undefined) faits.push(fait);
+  }
+  if (s.preparation?.acceptedAt !== undefined) faits.push({ le: instant(s.preparation.acceptedAt), fait: 'fournisseur_accepte' });
+  if (s.preparation?.readyAt !== undefined) faits.push({ le: instant(s.preparation.readyAt), fait: 'colis_pret' });
+  if (s.refusFournisseurLe !== undefined) faits.push({ le: instant(s.refusFournisseurLe), fait: 'fournisseur_refuse' });
+  if (s.trajet?.departedAt !== undefined) faits.push({ le: instant(s.trajet.departedAt), fait: 'livreur_parti' });
+  if (s.trajet?.arrivedAt !== undefined) faits.push({ le: instant(s.trajet.arrivedAt), fait: 'livreur_arrive' });
+  for (const t of [...s.tentativesPorte, ...(s.porteDuGroupe?.tentatives ?? [])]) {
+    faits.push({ le: instant(t.requestedAt), fait: 'paiement_porte_demande', montant: t.amount, issue: t.outcome });
+  }
+  for (const r of s.porteDuGroupe?.retours ?? []) {
+    faits.push({ le: instant(r.recuLe), fait: 'paiement_porte_ferme_recu', montant: r.montant });
+    if (r.renduLe !== undefined) faits.push({ le: instant(r.renduLe), fait: 'paiement_porte_ferme_rendu', montant: r.montant });
+  }
+  if (s.refusSera !== undefined) faits.push(faitRefus(s.refusSera));
+  if (s.colisPerduLe !== undefined) faits.push({ le: instant(s.colisPerduLe), fait: 'colis_perdu' });
+  if (s.remboursement !== undefined) {
+    const r = s.remboursement;
+    faits.push({
+      le: instant(r.ouvertLe),
+      fait: 'remboursement_ouvert',
+      montant: r.lignes.reduce((somme, l) => somme + l.amount, 0),
+      ...(r.retenu > 0 ? { retenu: r.retenu } : {}),
+      raison: r.decision === 'ouvert' && r.refus !== null ? r.refus.nature : r.decision,
+    });
+  }
+  for (const v of s.aVerifier) faits.push({ le: v.le, fait: 'a_verifier', raison: v.classe });
+  if (s.effaceLe !== undefined) faits.push({ le: instant(s.effaceLe), fait: 'coordonnees_effacees' });
+  // Facts of one instant keep the order they were told in; one with no instant comes last.
+  faits.sort((a, b) => (a.le === b.le ? 0 : a.le === null ? 1 : b.le === null ? -1 : a.le < b.le ? -1 : 1));
+
+  // Séra names its delivery in the message that ends it: delivered, or refused.
+  const fins = s.journal.flatMap((e) => (e.kind === 'eligibility' ? [lireEvenement(e.event).corps] : []));
+  if (s.refusSera !== undefined) fins.push(lireEvenement(s.refusSera).corps);
+  const premier = (cle: string): string | null => fins.map((c) => texte(c[cle])).find((v) => v !== null) ?? null;
+
+  return {
+    orderId,
+    etat: s.etat,
+    porte: s.porte,
+    chaine: {
+      correlation_id: s.origin.correlationId,
+      quote_id: s.chaine.quote_id,
+      reservation_id: s.chaine.reservation_id ?? null,
+      payment_attempt_id: s.chaine.payment_attempt_id ?? null,
+      prior_payment_attempt_ids: [...s.tentativesFinies],
+      order_id: orderId,
+      package_id: s.origin.colis?.packageId ?? null,
+      delivery_task_id: premier('task_id'),
+      validation_id: premier('validation_id'),
+      settlement_obligation_ids: s.dus.map((d) => `${orderId}:${d.party}`),
+      provider_payout_id: null,
+    },
+    payeeAvec:
+      s.origin.groupe === undefined
+        ? null
+        : {
+            groupId: s.origin.groupe.groupId,
+            orderIds: s.origin.groupe.parts.map((p) => p.orderId),
+            montant: s.origin.groupe.parts.reduce((somme, p) => somme + p.amount, 0),
+          },
+    colis: s.origin.colis ?? null,
+    dus: s.dus.map((d) => ({ pour: d.party, montant: d.amount, etat: d.state, retenues: [...d.holds] })),
+    faits,
+    aVerifierCoupees: s.aVerifierCoupees,
+    porteNonLue: s.porteDuGroupe === null,
+    messages: s.messages.flatMap(([message, rang]) => (rang === undefined ? [] : [messageDe(message, rang)])),
+  };
+}

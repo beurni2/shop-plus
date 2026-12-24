@@ -50,6 +50,7 @@ import {
   type OrderOrigin,
   type ReservationReceipt,
 } from '../src/order-core.js';
+import { composerHistoire, type PorteDuGroupe, type RangMessage } from '../src/histoire-core.js';
 import { isGroupId } from '../src/payment-group-core.js';
 import { readSandboxBehavior, sandboxPaymentProvider, type ChargeOutcome } from '../src/payment-port.js';
 import { resolveProducerHold } from '../src/producer-hold.js';
@@ -1924,6 +1925,74 @@ export class OrderDO {
         // fault standing on the bag is the router's to add (her ladder).
         refusParAcheteuse: await this.refuseeParAcheteuse(),
         colis: origin.colis ?? null,
+      });
+    }
+
+    /**
+     * HISTOIRE-COMMANDE-1 — THIS ORDER'S WHOLE STORY (Execution Contract §8,
+     * item 8). INTERNAL ONLY: reached from the founder-key door alone. It
+     * writes nothing; what may leave is decided field by field in
+     * `src/histoire-core.ts`.
+     */
+    if (request.method === 'GET' && pathname === '/entry/histoire') {
+      const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
+      if (origin === undefined) return Response.json({ ok: false, reason: 'not_found' }, { status: 404 });
+      const quote = parseStoredQuote(origin.quoteBytes);
+      if (quote === undefined) {
+        return Response.json({ ok: false, reason: 'stored_quote_unreadable' }, { status: 422 });
+      }
+      const log = (await this.state.storage.get<OrderInput[]>(LOG_KEY)) ?? [];
+      const spine = rebuildOrderSpine(quote, origin, log);
+      const preparation = await this.state.storage.get<PreparationRecord>(PREPARATION_KEY);
+      const trajet = await this.state.storage.get<TransitRecord>(TRANSIT_KEY);
+      const refusFournisseur = await this.state.storage.get<{ at: string }>(FOURNISSEUR_REFUS_KEY);
+      const refusSera = await this.state.storage.get<RangMessage & { event?: unknown }>(BOUTIK_REFUSED_KEY);
+      const colisPerdu = await this.state.storage.get<{ at: string }>(COLIS_PERDU_KEY);
+      const remboursement = await this.state.storage.get<RemboursementStocke>(REFUND_KEY);
+      const effaceLe = (await this.state.storage.get<AdresseFin>(ADRESSE_FIN_KEY))?.effaceLe;
+      const references = Object.values((await this.state.storage.get<Record<string, DoorReferenceRow>>(DOOR_REFERENCE_KEY)) ?? {});
+      const aVerifier = await this.aVerifierPourOperateur();
+      const porteDuGroupe = await this.porteDuGroupe(origin.orderId);
+      const rang = (cle: string): Promise<RangMessage | undefined> => this.state.storage.get<RangMessage>(cle);
+      return Response.json({
+        ok: true,
+        ...composerHistoire({
+          origin,
+          etat: spine.journey.state,
+          porte: spine.doorLegState,
+          chaine: spine.journey.chain,
+          tentativesFinies: spine.journey.priorPaymentAttemptIds,
+          journal: log,
+          dus: spine.ledger.obligationsFor(origin.orderId),
+          tentatives: (await this.state.storage.get<AttemptRecord[]>(ATTEMPTS_KEY)) ?? [],
+          tentativesPorte: (await this.state.storage.get<AttemptRecord[]>(DOOR_ATTEMPTS_KEY)) ?? [],
+          ...(porteDuGroupe !== undefined ? { porteDuGroupe } : {}),
+          ...(preparation !== undefined ? { preparation } : {}),
+          ...(trajet !== undefined ? { trajet } : {}),
+          ...(refusFournisseur !== undefined ? { refusFournisseurLe: refusFournisseur.at } : {}),
+          ...(refusSera !== undefined ? { refusSera: refusSera.event } : {}),
+          ...(colisPerdu !== undefined ? { colisPerduLe: colisPerdu.at } : {}),
+          ...(remboursement !== undefined ? { remboursement } : {}),
+          aVerifier: [...(aVerifier?.elements ?? []), ...(await this.messagesSeraNonPasses(log))],
+          aVerifierCoupees: aVerifier?.coupees ?? 0,
+          ...(effaceLe !== undefined ? { effaceLe } : {}),
+          messages: [
+            ['boutik_commande', await rang(OUTBOX_KEY)],
+            ['sera_commande', await rang(SERA_OUTBOX_KEY)],
+            ['revendeuse_vente', await rang(RESELLER_FEED_KEY)],
+            ['liste_offert', await rang(LISTE_OFFERT_KEY)],
+            ['sera_code', await rang(CUSTODY_ARM_KEY)],
+            ...references.map((r): readonly [string, RangMessage] => ['sera_porte_reference', r]),
+            ['sera_porte_paiement', await rang(DOOR_SIGNAL_KEY)],
+            ['boutik_livree', await rang(BOUTIK_DELIVERED_KEY)],
+            ['boutik_refusee', refusSera],
+            ['boutik_perdue', await rang(BOUTIK_LOST_KEY)],
+            ['sera_annulation', await rang(SERA_ANNULATION_KEY)],
+            ['liste_plus_offert', await rang(LISTE_PLUS_OFFERT_KEY)],
+            ['reservation_rendue', await rang(RELEASE_KEY)],
+            ['stock_rendu', await rang(HOLD_RELEASE_KEY)],
+          ],
+        }),
       });
     }
 
@@ -5261,6 +5330,22 @@ export class OrderDO {
       return { remboursement: { etat: 'bloque', raison: r.raison }, paiementPorteOuvert };
     }
     return { remboursement: propre, paiementPorteOuvert };
+  }
+
+  /**
+   * HISTOIRE-COMMANDE-1 — her door payments as her package's own payment keeps
+   * them: undefined when this order never entered one, null when it did not
+   * answer.
+   */
+  private async porteDuGroupe(orderId: string): Promise<PorteDuGroupe | null | undefined> {
+    const portes = (await this.state.storage.get<Record<string, PorteColis>>(PORTES_COLIS_KEY)) ?? {};
+    const groupId = Object.keys(portes).map((id) => PORTE_ID.exec(id)?.[1]).find((g) => g !== undefined);
+    if (groupId === undefined || this.env.PAYMENT_GROUP === undefined) return undefined;
+    const res = await this.env.PAYMENT_GROUP.get(this.env.PAYMENT_GROUP.idFromName(groupId))
+      .fetch(new Request(`https://do/entry/histoire?commande=${encodeURIComponent(orderId)}`))
+      .catch(() => null);
+    const lu = res === null ? null : ((await res.json().catch(() => null)) as ({ ok?: boolean } & PorteDuGroupe) | null);
+    return lu?.ok === true ? lu : null;
   }
 
   /**

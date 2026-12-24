@@ -409,6 +409,23 @@ describe('each order row says what there is to check, and nothing else', () => {
     expect(a.coupees).toBe(2);
   });
 
+  it('HISTOIRE-COMMANDE-1 — the founder’s story of each order carries the very lines of its row, and how many the record could not keep', async () => {
+    const rows = await lignes();
+    let dites = 0;
+    for (const [role, id] of Object.entries(roles)) {
+      const row = rows.get(id);
+      const res = await mf.dispatchFetch(`http://c/checkout/dispatch/${encodeURIComponent(id)}/histoire`, { headers: cleC });
+      expect(res.status, role).toBe(200);
+      const h = safeJson(await res.text());
+      const a = (row?.['aVerifier'] ?? { elements: [], coupees: 0 }) as { elements: { classe: string; le: string }[]; coupees: number };
+      const racontes = (h['faits'] as { le: string; fait: string; raison?: string }[]).filter((f) => f.fait === 'a_verifier');
+      expect(racontes.map((f) => `${f.le} ${f.raison}`).sort(), role).toEqual(a.elements.map((e) => `${e.le} ${e.classe}`).sort());
+      expect(h['aVerifierCoupees'], role).toBe(a.coupees);
+      dites += racontes.length;
+    }
+    expect(dites, 'the orders above hold many lines').toBeGreaterThan(50);
+  }, 60_000);
+
   it('every item is a class and one ISO time — no amount, phone, name, provider key or event body', async () => {
     const rows = await lignes();
     for (const [, row] of rows) {
