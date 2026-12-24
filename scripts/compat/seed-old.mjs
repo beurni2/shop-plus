@@ -3,7 +3,7 @@
 // same durable storage. ACCES-ARME-2: the shop is written AS A SEATED RESELLER
 // (her session, minted on the real doors) and her seat is saved beside the
 // storage so phase 2 can act as her.
-import { makeMf, seance, tinyPng, show, cleC } from './compat-lib.mjs';
+import { makeMf, seance, saBoutique, tinyPng, show, cleC } from './compat-lib.mjs';
 
 const persist = process.argv[2];
 if (!persist) throw new Error('usage: node seed-old.mjs <persist-dir>');
@@ -11,13 +11,14 @@ const mf = makeMf(persist);
 
 const S = await seance(mf, persist);
 console.log('seated:', S.accountId);
+const B = saBoutique(S.accountId);
 
 const T0 = new Date().toISOString();
 const SF = {
   commandId: 'cmd-repro-create',
-  id: 'sf-repro-0001',
+  id: B.id,
   resellerId: S.accountId,
-  shortCode: 'REPRO-0001',
+  shortCode: B.shortCode,
   name: 'Boutique du repro',
   zone: 'Ouagadougou',
   category: 'Général',
@@ -28,19 +29,19 @@ const SF = {
 const created = await mf.dispatchFetch('http://c/storefronts', { method: 'POST', headers: S.bearer, body: JSON.stringify(SF) });
 await show('POST /storefronts (create)', created);
 
-const pub = await mf.dispatchFetch('http://c/storefronts/sf-repro-0001/publish', {
+const pub = await mf.dispatchFetch(`http://c/storefronts/${B.id}/publish`, {
   method: 'POST', headers: S.bearer,
-  body: JSON.stringify({ id: 'sf-repro-0001', correlationId: 'corr-repro-pub', at: T0 }),
+  body: JSON.stringify({ id: B.id, correlationId: 'corr-repro-pub', at: T0 }),
 });
 await show('POST /storefronts/:id/publish', pub);
 
-const ident = await mf.dispatchFetch('http://c/storefronts/sf-repro-0001/identity', {
+const ident = await mf.dispatchFetch(`http://c/storefronts/${B.id}/identity`, {
   method: 'POST', headers: S.bearer,
   body: JSON.stringify({ patch: { headerStyle: 'heritage', tagline: 'La belle boutique' }, at: new Date().toISOString() }),
 });
 await show('POST /storefronts/:id/identity (headerStyle=heritage)', ident);
 
-const up = await mf.dispatchFetch('http://c/media/upload?kind=cover&storefrontId=sf-repro-0001', {
+const up = await mf.dispatchFetch(`http://c/media/upload?kind=cover&storefrontId=${B.id}`, {
   method: 'POST', headers: S.octets('image/png'), body: tinyPng(),
 });
 await show('POST /media/upload (cover)', up);
@@ -48,9 +49,9 @@ await show('POST /media/upload (cover)', up);
 const lst = await mf.dispatchFetch('http://c/listings', {
   method: 'POST', headers: S.bearer,
   body: JSON.stringify({
-    commandId: 'publish-lst-sf-repro-0001-pv-a2-1',
-    listingId: 'lst-repro-0001',
-    storefrontId: 'sf-repro-0001',
+    commandId: `publish-lst-${B.id}-pv-a2-1`,
+    listingId: `lst-${B.id}-pv-a2-1`,
+    storefrontId: B.id,
     resellerId: S.accountId,
     productVersionId: 'pv-a2-1',
     offerVersion: 'ov-a2-1',
@@ -62,8 +63,8 @@ const lst = await mf.dispatchFetch('http://c/listings', {
 await show('POST /listings (publish pv-a2-1)', lst);
 
 // ---- READS with the OLD build (baseline truth) ----
-await show('GET /s/repro-0001 [OLD build]', await mf.dispatchFetch('http://c/s/repro-0001'));
-await show('GET /storefronts/sf-repro-0001 (as her) [OLD build]', await mf.dispatchFetch('http://c/storefronts/sf-repro-0001', { headers: S.bearer }));
+await show(`GET /s/${B.slug} [OLD build]`, await mf.dispatchFetch(`http://c/s/${B.slug}`));
+await show(`GET /storefronts/${B.id} (as her) [OLD build]`, await mf.dispatchFetch(`http://c/storefronts/${B.id}`, { headers: S.bearer }));
 await show('GET /storefronts (directory, key C) [OLD build]', await mf.dispatchFetch('http://c/storefronts', { headers: cleC }));
 
 await mf.dispose();
