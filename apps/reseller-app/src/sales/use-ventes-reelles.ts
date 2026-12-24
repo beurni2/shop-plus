@@ -97,6 +97,13 @@ export function useVentesReelles(store: CodeStore, port: ResellerFeedPort | null
    * same law the founder's console needed after this bit us there.
    */
   const seq = useRef(0);
+  /**
+   * The screen stands on « chargement », and only the newest read may write:
+   * so whichever read that is must take it off, a quiet one too. A quiet read
+   * that overtook a loud one and failed left « Lecture… » up for good, with no
+   * button.
+   */
+  const enChargement = useRef(false);
 
   const lire = useCallback(
     async (theCode: string, calme = false): Promise<'ok' | 'echec' | 'refus' | 'depasse'> => {
@@ -110,15 +117,18 @@ export function useVentesReelles(store: CodeStore, port: ResellerFeedPort | null
       // A QUIET read never puts the screen into « chargement »: that shell has
       // no rungs, so the card she is typing in would unmount with her words.
       if (!calme) {
+        enChargement.current = true;
         setVue({ kind: 'loading' });
         setGains({ kind: 'chargement' });
       }
       const res = await port.mesVentes(theCode);
       if (mine !== seq.current) return 'depasse'; // a newer read already answered
+      const garde = calme && !enChargement.current;
+      enChargement.current = false;
       if (!res.ok) {
         // ...and a quiet read that failed changes nothing she sees. It still
         // says WHY, so her own refresh can send a refusal to the session road.
-        if (calme) return res.reason === 'unauthorized' ? 'refus' : 'echec';
+        if (garde) return res.reason === 'unauthorized' ? 'refus' : 'echec';
         setLues(null);
         setRefuse(res.reason === 'unauthorized');
         setVue(res.reason === 'unauthorized' ? { kind: 'refused' } : { kind: 'unreachable' });

@@ -560,6 +560,90 @@ describe('VENTES-RELUES-1 — a sale that came in while her app was open', () =>
     expect(lectures(fils)).toBe(2);
     screen.unmount();
   });
+
+  /**
+   * Saving her profile reads her sales again and puts « Lecture de vos
+   * ventes… » on screen until that answer. A quiet reading asked meanwhile is
+   * the newer one, so the first answer is set aside; when the quiet one then
+   * fails, it is the one that must take « Lecture… » off, with a way out.
+   */
+  async function nomEnregistre(monde: Monde): Promise<{ screen: Screen; fils: { calls: { path: string }[] }; repondre: () => void }> {
+    await seedAdmise();
+    await moinsDeMouvement();
+    let repondre: () => void = () => undefined;
+    const attente = new Promise<void>((r) => { repondre = r; });
+    let demandes = 0;
+    const fils = wire([
+      (path) => {
+        if (path !== '/reseller/ventes') return null;
+        demandes += 1;
+        const bonne = { status: 200, json: { ok: true, ventes: monde.ventes, incomplet: false } };
+        if (demandes === 2) return attente.then(() => bonne);
+        return monde.livreDebout ? bonne : { status: 503, json: { ok: false, reason: 'down' } };
+      },
+      ...routesCommunes,
+    ]);
+    const screen = await mountApp();
+    await attendre(screen, () => screen.canPress('Ventes') && net(3_000).test(lu(screen)), 'her home, her sale read');
+    await screen.press('Profil');
+    await attendre(screen, () => screen.canPress('Mes informations'), 'her profile');
+    await screen.press('Mes informations');
+    await screen.type('Awa Ouédraogo', 'Votre nom');
+    await screen.press('Enregistrer');
+    await attendre(screen, () => screen.shows('Mon profil') && lectures(fils) === 2, 'saved, and her sales asked again');
+    return { screen, fils, repondre };
+  }
+
+  it('she saved her name, opens « Ventes » at once, and the network drops: never « Lecture… » for good; « Actualiser » is there and brings her list', async () => {
+    const monde: Monde = { ventes: [LIVREE], incomplet: false, livreDebout: true };
+    const { screen, fils, repondre } = await nomEnregistre(monde);
+    monde.livreDebout = false;
+    await screen.press('Ventes');
+    await attendre(screen, () => lectures(fils) === 3, 'her arrival reads too');
+    repondre();
+    await attendre(screen, () => screen.canPress(ACTUALISER), 'a way out');
+    expect(screen.shows('Lecture de vos ventes')).toBe(false);
+    expect(screen.shows('pas pu être lues'), 'and it says why').toBe(true);
+    await screen.press('Mes gains');
+    await attendre(screen, () => screen.canPress(ACTUALISER), 'the same way out on « Mes gains »');
+    monde.livreDebout = true;
+    await screen.press(ACTUALISER);
+    await attendre(screen, () => screen.canPress('Mes ventes') && !screen.shows('pas pu être lues') && !screen.shows('Lecture de vos ventes'), 'her gains');
+    await screen.press('Mes ventes');
+    await attendre(screen, () => net(3_000).test(lu(screen)), 'her sale again');
+    screen.unmount();
+  });
+
+  it('the same from the home: « Actualiser mon activité » during that reading, no answer: the button comes back and her sale with it', async () => {
+    const monde: Monde = { ventes: [LIVREE], incomplet: false, livreDebout: true };
+    const { screen, fils, repondre } = await nomEnregistre(monde);
+    await screen.press('Accueil');
+    await attendre(screen, () => screen.canPress('Actualiser mon activité'), 'her home');
+    monde.livreDebout = false;
+    await screen.press('Actualiser mon activité');
+    await attendre(screen, () => lectures(fils) === 3, 'her refresh');
+    repondre();
+    await attendre(screen, () => screen.shows('pas pu être lues'), 'said, never a reading that goes on for ever');
+    expect(screen.shows('Lecture de vos ventes')).toBe(false);
+    monde.livreDebout = true;
+    await screen.press('Actualiser mon activité');
+    await attendre(screen, () => net(3_000).test(lu(screen)), 'her sale again');
+    screen.unmount();
+  });
+
+  it('the reading she asked for meanwhile answers: her list, whatever the first one says after it', async () => {
+    const monde: Monde = { ventes: [LIVREE], incomplet: false, livreDebout: true };
+    const { screen, fils, repondre } = await nomEnregistre(monde);
+    monde.ventes = [LIVREE, NOUVELLE];
+    await screen.press('Ventes');
+    await attendre(screen, () => net(4_100).test(lu(screen)), 'the newer answer');
+    monde.ventes = [];
+    repondre();
+    for (let i = 0; i < 5; i += 1) await screen.settle();
+    expect(lu(screen), 'an older answer never takes its place').toMatch(net(4_100));
+    expect(lectures(fils)).toBe(3);
+    screen.unmount();
+  });
 });
 
 describe('R4-SUITE — after the book ends her session, she comes back to the tab, not to a page that needs its item', () => {
