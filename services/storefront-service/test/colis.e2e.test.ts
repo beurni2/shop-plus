@@ -732,7 +732,7 @@ describe('COLIS-FOURNISSEUR-1 — one package and one delivery fee per supplier,
       // for any more, and send it back: the tool refuses it, and nothing moves.
       const surLesSandales = await outilALaPorte(w.ob);
       expect(surLesSandales.code, surLesSandales.sortie).toBe(1);
-      expect(surLesSandales.sortie).toContain('REFUSING: this door payment was closed');
+      expect(surLesSandales.sortie).toContain('REFUSING: nothing more is paid for this order at the door');
       expect((await registre(w.groupId)).portes[`${w.groupId}-porte-1`]?.confirmee).toBeUndefined();
       // Its reference reached the bazin's custody file.
       await waitFor(() => declared.get(w.oa)?.has(`${w.groupId}-porte-2`) === true);

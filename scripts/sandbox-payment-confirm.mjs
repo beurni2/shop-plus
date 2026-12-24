@@ -4,8 +4,9 @@
  * WHY THIS EXISTS. The deployed Worker charges every order against the certified
  * in-process sandbox provider (`payment-port.ts`) — but nothing has ever played
  * the provider's OTHER half: delivering the confirmation webhook. So every real
- * order a buyer creates on the deployed PWA sits in `payment_pending` forever,
- * and no console ever lights up. This script is that other half: the founder
+ * order a buyer creates on the deployed PWA sits in `payment_pending` until its
+ * 15 minutes end unpaid (founder choice 15), and no console ever lights up.
+ * This script is that other half: the founder
  * dispatches it (via `.github/workflows/sandbox-payment.yml`) with an order id,
  * and it does exactly what a real aggregator's callback would do — POST a
  * canon-shaped `payment.checkout_leg_confirmed.v1` to the ONE route that can
@@ -53,9 +54,10 @@
  * her code opens only once the provider confirms it (§6.3). This tool plays
  * that confirmation too, on the door's own route, for one article or for a
  * package's one payment. It confirms only a payment that was asked, for the
- * sum that was asked, and dates it now: should the rider have recorded that
- * she cannot pay, Séra counts it only if that time falls inside the one
- * 15-minute window it then opens (its spec, §6.4).
+ * sum that was asked, and only while the delivery is not over. It dates it
+ * now: should the rider have recorded that she cannot pay, Séra counts it only
+ * if that time falls inside the one 15-minute window it then opens (its spec,
+ * §6.4).
  */
 
 import { createHash } from 'node:crypto';
@@ -183,6 +185,8 @@ const codeErreur = (body) => {
 
 /** The header the webhook gate reads (`auth.ts` PAYMENT_WEBHOOK_KEY_HEADER). */
 export const WEBHOOK_KEY_HEADER = 'X-Payment-Webhook-Key';
+/** What the founder does next when her first payment ended unpaid. */
+const PAIEMENT_FINI = ' — her payment ended without a confirmation (it waits 15 minutes): she pays again from her page, then start this run with the number it shows';
 /** What the founder reads when the secret here is not the deployed one — every secret-gated read says the same. */
 const SECRET_REFUSE = 'KEY READ REFUSED 401 — SANDBOX_CONFIRM_SECRET here does not match the deployed Worker. Re-run the payment-webhook-secret workflow, then this one.';
 
@@ -261,7 +265,7 @@ async function main() {
     return;
   }
   if (state !== 'payment_pending') {
-    console.error(`REFUSING: the order is '${state}', not 'payment_pending' — a sandbox confirmation here would be refused by the vault (out_of_order). Nothing was sent.`);
+    console.error(`REFUSING: the order is '${state}', not 'payment_pending'${state === 'payment_failed' ? PAIEMENT_FINI : ' — a sandbox confirmation here would be refused by the vault (out_of_order)'}. Nothing was sent.`);
     process.exit(1);
   }
   if (!Number.isFinite(amount) || amount <= 0) {
@@ -383,16 +387,20 @@ async function payerALaPorte(base, orderId, secret) {
   const commande = await lire(`order/${encodeURIComponent(orderId)}`);
   if (commande.status === 404) arreter(`NO SUCH ORDER: ${empreinte(orderId)} — check the id (it starts with ord-).`);
   if (commande.status !== 200) arreter(`order read failed: HTTP ${commande.status} (${codeErreur(commande.body)})`);
-  const { state, doorLeg } = commande.body;
+  const { state, doorLeg, refusee } = commande.body;
   if (typeof doorLeg !== 'string') {
     arreter('REFUSING: the live order service is older than this tool and cannot say where the door payment stands — release the order service, then start this run again. Nothing was sent.');
   }
   console.log(`order ${empreinte(orderId)}: state=${state}, door payment=${doorLeg}`);
   if (state !== 'confirmed') {
-    arreter(`REFUSING: the order is '${state}', not 'confirmed'${state === 'payment_pending' ? ' — its first payment comes first: start this run without the door tick' : ''}. Nothing was sent.`);
+    const suite = state === 'payment_pending' ? ' — its first payment comes first: start this run without the door tick' : state === 'payment_failed' ? PAIEMENT_FINI : '';
+    arreter(`REFUSING: the order is '${state}', not 'confirmed'${suite}. Nothing was sent.`);
   }
   if (doorLeg === 'none') {
     arreter('REFUSING: nothing is due at the door — this order was paid in full at the start. Nothing was sent.');
+  }
+  if (refusee === true) {
+    arreter('REFUSING: nothing more is paid for this order at the door — its delivery is over: refused, or she gave this article back. If she keeps other articles of the parcel, paste the number of one of them. Nothing was sent.');
   }
 
   const cle = await lire(`leg-key/${encodeURIComponent(orderId)}?leg=door`);

@@ -31,7 +31,8 @@ import { runtimeDe, voisin } from './bundle-voisin';
  * moves by aging the stopped world (`vieillir`); the bucket lives in its own
  * folder, which aging never touches.
  *
- * World A: a single order (V1); a gift-list order (V4); three payments for two
+ * World A: a single order (V1); a gift-list order (V4); an order from a list
+ *   with no address, its buyer's own recording (V4); three payments for two
  *   articles each, one recording per payment (V2): one article ends first, both
  *   end together, and one whose other article cannot be read for one life.
  *   The order's door that answers « do you still hold this recording? » (V6).
@@ -401,8 +402,8 @@ let cleSeq = 0;
 const freshKey = (): string => `rk-nve-${String((cleSeq += 1)).padStart(4, '0')}-${'x'.repeat(10)}`;
 const hexDe = async (orderId: string): Promise<string> => (await mf.getDurableObjectNamespace('ORDER')).idFromName(orderId).toString();
 
-/** Her road to an order: quote → hold → create, her recording riding the create. */
-async function commande(nom: string, via: { contact: Record<string, unknown> } | { listeRef: string }): Promise<Cmd> {
+/** Her road to an order: quote → hold → create, her recording riding the create. A list with no address leaves both to her (`sansAdresse`). */
+async function commande(nom: string, via: { contact: Record<string, unknown>; sansAdresse?: string } | { listeRef: string }): Promise<Cmd> {
   const quote = await post('/checkout/quote', {
     slug: SLUG, pid: PV, paymentMode: 'FULL_PREPAY', attributionResellerId: S.accountId, requestKey: freshKey(),
     ...('listeRef' in via ? { listeRef: via.listeRef } : { zoneTo: 'Ouagadougou' }),
@@ -414,7 +415,7 @@ async function commande(nom: string, via: { contact: Record<string, unknown> } |
   if (held.status !== 200) throw new Error(`setup: reserve ${held.status} ${held.text}`);
   const creee = await post('/checkout/order', {
     quoteId, holderRef, commandId: `cmd-order-nve-${nom}`,
-    ...('listeRef' in via ? { listeRef: via.listeRef } : { contact: via.contact }),
+    ...('listeRef' in via ? { listeRef: via.listeRef } : { contact: via.contact, ...(via.sansAdresse !== undefined ? { listeRef: via.sansAdresse } : {}) }),
   });
   if (creee.status !== 200) throw new Error(`setup: order ${nom} ${creee.status} ${creee.text}`);
   const orderId = `ord-${quoteId}`;
@@ -523,6 +524,15 @@ describe.skipIf(saut !== null)(MEDIAS.titre('her recording leaves Boutik+ media 
     O['G'] = G;
     listeHex = (await mf.getDurableObjectNamespace('WISHLIST')).idFromName(`liste:${liste.json['token']}`).toString();
 
+    // A list with no address: the friend who orders gives her own, and records her own note.
+    const sans = await post('/listes', { slug: SLUG, nom: 'Bibata', pids: [PV] });
+    if (sans.status !== 200 || typeof sans.json['token'] !== 'string') throw new Error(`setup: liste ${sans.status} ${sans.text}`);
+    const H = await commande('h', { contact: { ...contactDe(11), audioB64: b64(webm(0x53)) }, sansAdresse: sans.json['token'] });
+    vu['noteH'] = H.creee.json['noteVocale'];
+    await payer(H);
+    await livrer(H);
+    O['H'] = H;
+
     // One article ends first, its sibling stays open.
     [O['a1'], O['b1']] = await groupe('g1', 21, 0x61);
     await livrer(O['a1']);
@@ -536,11 +546,11 @@ describe.skipIf(saut !== null)(MEDIAS.titre('her recording leaves Boutik+ media 
 
     const ids = Object.values(O).map((o) => o.orderId);
     await attendre(() => ids.every((id) => confirmes.has(id) && financees.has(id) && armees.has(id)), 'the confirmed wires');
-    await attendre(() => ['L', 'G', 'a1', 'a2', 'b2', 'a3'].every((k) => livrees.has(O[k]!.orderId)), 'the delivered facts');
+    await attendre(() => ['L', 'G', 'H', 'a1', 'a2', 'b2', 'a3'].every((k) => livrees.has(O[k]!.orderId)), 'the delivered facts');
     await pause(1500);
     await mf.dispose();
     for (const [k, o] of Object.entries(O)) S0[k] = lire(WA, o);
-    for (const k of ['L', 'a1', 'a2', 'a3']) ref[k] = refDe(S0[k]!);
+    for (const k of ['L', 'H', 'a1', 'a2', 'a3']) ref[k] = refDe(S0[k]!);
     ref['G'] = ((lireTout(fichierDe(WA, 'WishlistDO', listeHex))['liste-record'] as { livraison?: { audioRef?: string } }).livraison?.audioRef) ?? '';
 
     /* ── day 0, again: the bucket, and the order's « do you still hold it? » door, asked as a sibling asks it and from outside ── */
@@ -550,7 +560,7 @@ describe.skipIf(saut !== null)(MEDIAS.titre('her recording leaves Boutik+ media 
     vu['magasinAvantL'] = magasinL();
     vu['alarmeAvantL'] = alarmeMs(fichierDe(WA, 'OrderDO', O['L']!.hex));
     monter(WA, RA);
-    for (const k of ['L', 'G', 'a1', 'a2', 'a3']) {
+    for (const k of ['L', 'G', 'H', 'a1', 'a2', 'a3']) {
       octets0[k] = await octetsDe(ref[k]!);
       vu[`type0${k}`] = await typeDe(ref[k]!);
     }
@@ -583,15 +593,15 @@ describe.skipIf(saut !== null)(MEDIAS.titre('her recording leaves Boutik+ media 
     vu['b3Contact'] = lireOctets(fichierDe(WA, 'OrderDO', O['b3']!.hex)).get(CONTACT);
     brut(fichierDe(WA, 'OrderDO', O['b3']!.hex), CONTACT, Uint8Array.from([0xff, 0x0f, 0x6f]));
     monter(WA, RA);
-    for (const k of ['L', 'G', 'a1', 'a2', 'b2', 'a3']) {
+    for (const k of ['L', 'G', 'H', 'a1', 'a2', 'b2', 'a3']) {
       await attendre(async () => (await telephone(O[k]!.orderId)) === null, `the erase of ${k}`);
     }
     // What this slice makes happen is waited for, never required: its absence is what the tests below report.
-    await jusqua(async () => [await typeDe(ref['L']!), await typeDe(ref['a2']!)], (t) => t.every((x) => x === null));
+    await jusqua(async () => [await typeDe(ref['L']!), await typeDe(ref['H']!), await typeDe(ref['a2']!)], (t) => t.every((x) => x === null));
     await jusqua(async () => lignesNote(O['a3']!.orderId).length, (n) => n >= 1);
     await pause(1500);
     vu['tenueL1'] = await ordre(O['L']!.orderId, '/entry/note-tenue', { ref: ref['L'] });
-    for (const k of ['L', 'G', 'a1', 'a2', 'a3']) vu[`seau1${k}`] = await octetsDe(ref[k]!);
+    for (const k of ['L', 'G', 'H', 'a1', 'a2', 'a3']) vu[`seau1${k}`] = await octetsDe(ref[k]!);
     await mf.dispose();
     for (const [k, o] of Object.entries(O)) if (k !== 'b3') S1[k] = lire(WA, o);
     vu['alarme1L'] = alarmeMs(fichierDe(WA, 'OrderDO', O['L']!.hex));
@@ -698,6 +708,14 @@ describe.skipIf(saut !== null)(MEDIAS.titre('her recording leaves Boutik+ media 
     expect(vu['seau3G']).toEqual(webm(0x52));
     // In the same life her single order’s recording went: the erase ran there.
     expect(S1['L']![NOTE]).toMatchObject({ status: 'efface' });
+  });
+
+  it('V4 — on a list with no address the friend gives her own, and the note she records is hers: 31 days after her order ends the bucket no longer holds it', () => {
+    expect(vu['noteH']).toBe('gardee');
+    expect(octets0['H'], 'her own recording went up').toEqual(webm(0x53));
+    expect(S1['H']![CONTACT]).toEqual({ quartier: QUARTIER });
+    expect(S1['H']![NOTE]).toEqual({ status: 'efface', attempts: 1, ref: ref['H'], effaceLe: expect.any(String) });
+    expect(vu['seau1H'], 'ASK THE BUCKET: gone').toBeNull();
   });
 
   it('V6 — the « do you still hold it? » door answers another order: yes for the ref she holds, no for any other, no for an order with nothing, no once erased', () => {

@@ -864,10 +864,17 @@ type ContactStocke = BuyerContact | { readonly quartier: string };
 /**
  * The voice note's ref, written in the same write that erases her order's
  * copy, so the recording itself can be erased where it is kept; this row holds
- * that ref and nothing else of hers. A gift-list order writes none: its note
- * is the list's own, kept and erased with the list (LISTE-FERMEE-1).
+ * that ref and nothing else of hers. A gift order delivered to the list's own
+ * address writes none: its note is the list's, kept and erased with the list
+ * (LISTE-FERMEE-1).
  */
 const NOTE_A_EFFACER_KEY = 'note-vocale-a-effacer';
+/**
+ * LISTE-FERMEE-1 — on a gift order, the note is the buyer's own: the list has
+ * no address, so she gave hers and recorded it here. It goes with her details,
+ * like any order's.
+ */
+const NOTE_SIENNE_KEY = 'note-vocale-sienne';
 
 /**
  * NOTE-VOCALE-EFFACEE-1 — that row's life: waiting; erased (media's 200 and
@@ -1700,7 +1707,10 @@ export class OrderDO {
     if (request.method === 'GET' && pathname === '/entry') {
       const view = await this.projectForBuyer();
       if (view === undefined) return Response.json({ ok: false, reason: 'unknown_order' }, { status: 404 });
-      return Response.json({ ok: true, view });
+      // PORTE-D-ESSAI-1 — beside her view, never on it: the sandbox tool asks nothing more at the door of an order that is over.
+      const remboursement = await this.state.storage.get<RemboursementStocke>(REFUND_KEY);
+      const refusee = finieAvantAcceptation(remboursement, view.livree === true ? 1 : 0);
+      return Response.json({ ok: true, view, ...(refusee ? { refusee: true } : {}) });
     }
 
     /**
@@ -3395,6 +3405,7 @@ export class OrderDO {
      * (`noteVocale: 'perdue'`), never silent.
      */
     let noteVocale: 'gardee' | 'perdue' | undefined;
+    let noteSienne = false;
     if (contact !== null && noteGardee !== undefined) {
       // A retry of an order that already keeps her note: that note is hers (a
       // note she changed is a new price, so a new order — the app's rule).
@@ -3406,6 +3417,7 @@ export class OrderDO {
       if (ref !== null) {
         contact = { ...contact, audioRef: ref };
         noteVocale = 'gardee';
+        noteSienne = stored.listeRef !== undefined;
       } else {
         noteVocale = 'perdue';
       }
@@ -3492,6 +3504,7 @@ export class OrderDO {
       ...tenueDeLaTentative,
       [LEG_KEYS_KEY]: { ...legKeys, [leg.legType]: providerKey },
       ...(contact !== null ? { [CONTACT_KEY]: contact } : {}),
+      ...(noteSienne ? { [NOTE_SIENNE_KEY]: true } : {}),
       [BUYER_REF_KEY]: buyerRef,
     });
     const veille =
@@ -5554,11 +5567,12 @@ export class OrderDO {
   private async effacerAdresse(fin: string): Promise<boolean> {
     const contact = await this.state.storage.get<ContactStocke>(CONTACT_KEY);
     const origin = await this.state.storage.get<StoredOrigin>(ORIGIN_KEY);
+    const noteDeListe = origin?.listeRef !== undefined && (await this.state.storage.get(NOTE_SIENNE_KEY)) === undefined;
     const lot: Record<string, unknown> = {
       [ADRESSE_FIN_KEY]: { fin, effaceLe: new Date().toISOString() } satisfies AdresseFin,
     };
     if (contact !== undefined) lot[CONTACT_KEY] = { quartier: contact.quartier };
-    if (contact !== undefined && 'audioRef' in contact && contact.audioRef !== undefined && origin?.listeRef === undefined) {
+    if (contact !== undefined && 'audioRef' in contact && contact.audioRef !== undefined && !noteDeListe) {
       lot[NOTE_A_EFFACER_KEY] = { status: 'pending', attempts: 0, ref: contact.audioRef } satisfies NoteAEffacer;
     }
     await this.state.storage.transaction(async (txn) => {
@@ -7983,9 +7997,10 @@ export default {
     /**
      * VIE-PRIVEE-ACHETEUSE — the sandbox stand-in's read of the order it is
      * about to confirm, behind the webhook secret (checked at the composition
-     * root). An ALLOWLIST of the four facts the tool checks, like /suivi: a
-     * field added to the buyer view later stays out of it. `doorLeg`
-     * (PORTE-D-ESSAI-1) is what it checks before and after a door payment.
+     * root). An ALLOWLIST of the facts the tool checks, like /suivi: a field
+     * added to the buyer view later stays out of it. PORTE-D-ESSAI-1 —
+     * `doorLeg` is what it checks before and after a door payment; `refusee`
+     * says the order ended before she accepted the parcel.
      */
     {
       const commandeMatch = /^\/checkout\/webhook\/order\/([^/]+)$/.exec(pathname);
@@ -7993,12 +8008,13 @@ export default {
         const orderId = decodeId(commandeMatch[1]!);
         if (orderId === undefined || !ID_ALPHABET.test(orderId)) return badRequest('bad_field', 'orderId');
         const res = await orderStub(env, orderId).fetch(new Request('https://do/entry'));
-        const body = (await res.json().catch(() => null)) as { ok?: boolean; view?: Record<string, unknown> } | null;
+        const body = (await res.json().catch(() => null)) as { ok?: boolean; view?: Record<string, unknown>; refusee?: boolean } | null;
         if (body?.ok !== true || body.view === undefined) return Response.json({ ok: false }, { status: 404 });
         const faits: Record<string, unknown> = {};
         for (const cle of ['state', 'amountPaidAtCheckout', 'amountDueAtDelivery', 'doorLeg'] as const) {
           if (body.view[cle] !== undefined) faits[cle] = body.view[cle];
         }
+        if (body.refusee === true) faits['refusee'] = true;
         return Response.json(faits, { status: 200 });
       }
     }

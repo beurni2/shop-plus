@@ -462,6 +462,21 @@ describe('PORTE-D-ESSAI-1 — the founder plays the provider at her door', () =>
       alertes: a.reconAlerts.length,
     };
   };
+  /** Séra's word that this delivery is over: what the rider recorded at her door, or her 15 minutes ended unpaid. */
+  const refuser = async (orderId: string, pourquoi: Record<string, unknown>): Promise<void> => {
+    const res = await mf.dispatchFetch('http://c/fulfillment/progress', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${PROGRESS_SECRET}` },
+      body: JSON.stringify({
+        name: 'delivery.refused.v1',
+        envelope: { command_id: `refus-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 9, actor: 'custody-service:e1', serverTime: new Date().toISOString(), version: '1' },
+        payload: { order_id: orderId, task_id: `task-${orderId}`, ...pourquoi },
+      }),
+    });
+    if (res.status !== 200) throw new Error(`setup: refus ${res.status} ${await res.text()}`);
+  };
+  const SANS_PAYER = { family: 'return', reason_code: 'insufficient_balance', fault_class: 'buyer', fee_retained: true };
+  const RENDU = { rejection: 'valid_rejection', fault_class: 'seller' };
   const sonCode = async (orderId: string): Promise<number> =>
     (await mf.dispatchFetch(`http://c/checkout/order/${encodeURIComponent(orderId)}/remise`, saVue(orderId))).status;
 
@@ -528,11 +543,11 @@ describe('PORTE-D-ESSAI-1 — the founder plays the provider at her door', () =>
     expect(colis, 'the two articles must travel as ONE package').toHaveLength(1);
     const orderIds = devis.map((q) => `ord-${q.quoteId}`);
     const groupId = String(group['groupId']);
-    const payerLaPorte = async (): Promise<number> => {
+    const payerLaPorte = async (gardes: string[] = orderIds): Promise<number> => {
       const res = await mf.dispatchFetch(`http://c/checkout/group/${groupId}/porte`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ packageId: colis[0]!.packageId, orderIds, holderRef: `holder-${n}`, commandId: `cmd-porte-${n}` }),
+        body: JSON.stringify({ packageId: colis[0]!.packageId, orderIds: gardes, holderRef: `holder-${n}`, commandId: `cmd-porte-${n}` }),
       });
       const j = safeJson(await res.text());
       if (res.status !== 200) throw new Error(`setup: porte ${res.status} ${JSON.stringify(j)}`);
@@ -596,6 +611,43 @@ describe('PORTE-D-ESSAI-1 — the founder plays the provider at her door', () =>
       expect(run.stderr).toContain('NOT ASKED YET');
       expect(await registre(id)).toEqual({ porte: 'due', payesALaPorte: [], alertes: 0 });
     }
+  }, 60_000);
+
+  it('once the delivery is over nothing is sent, and the run says it is over: her 15 minutes ended unpaid, the parcel refused before she tapped, one article of a package given back', async () => {
+    // She asked to pay, then Séra's window ended unpaid: a confirmation now would take money for a delivery that is over.
+    const { orderId: tropTard } = await realOrder('0109', PORTE);
+    await confirmerLeDebut(tropTard);
+    await arriveeALaPorte(mf, tropTard);
+    await demander(tropTard, '0109');
+    await refuser(tropTard, SANS_PAYER);
+    // Refused before she tapped: waiting for her tap would wait for ever.
+    const { orderId: refusee } = await realOrder('0110', PORTE);
+    await confirmerLeDebut(refusee);
+    await arriveeALaPorte(mf, refusee);
+    await refuser(refusee, RENDU);
+    // One article of a package given back; she pays for the other.
+    const c = await colisALaPorte('0111');
+    await confirmerLeDebut(c.orderIds[0]!);
+    for (const id of c.orderIds) await arriveeALaPorte(mf, id);
+    await refuser(c.orderIds[0]!, RENDU);
+    expect(await c.payerLaPorte([c.orderIds[1]!])).toBe(c.parts[1]);
+
+    for (const id of [tropTard, refusee, c.orderIds[0]!]) {
+      const avant = (await publicState(id)).body;
+      expect(avant, 'her own page carries nothing of the tool’s').not.toHaveProperty('refusee');
+      const run = await runScript(id, SANDBOX_SECRET, A_LA_PORTE);
+      expect(run.code, run.stdout + run.stderr).toBe(1);
+      expect(run.stderr).toContain('nothing more is paid for this order at the door');
+      expect(await registre(id), id).toEqual({ porte: 'due', payesALaPorte: [], alertes: 0 });
+      // Her page, her refund's sum included, is what it was.
+      expect((await publicState(id)).body, id).toEqual(avant);
+    }
+    // The article she keeps is paid, alone, for its own share.
+    const garde = await runScript(c.orderIds[1]!, SANDBOX_SECRET, A_LA_PORTE);
+    expect(garde.code, garde.stdout + garde.stderr).toBe(0);
+    expect(garde.stdout).toContain('PAID AT THE DOOR');
+    expect(await registre(c.orderIds[1]!)).toEqual({ porte: 'paid', payesALaPorte: [c.parts[1]], alertes: 0 });
+    expect(await registre(c.orderIds[0]!)).toEqual({ porte: 'due', payesALaPorte: [], alertes: 0 });
   }, 60_000);
 
   it('refuses by name what it cannot be: a first payment still waiting, an order with nothing due at the door, a group’s number, both ticks at once', async () => {

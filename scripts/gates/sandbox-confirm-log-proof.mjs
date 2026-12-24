@@ -41,18 +41,20 @@ const CLOSED_PAYMENT = 'grp-PROOFSHUT7410-porte-1';
 const NOT_ASKED = 'ord-q-PROOFEARLY1177';
 const NOTHING_DUE = 'ord-q-PROOFPREPAID8038';
 const DOOR_REFUSED = 'ord-q-PROOFDOORNO5160';
+const OVER = 'ord-q-PROOFOVER2754';
+const ENDED_UNPAID = 'ord-q-PROOFENDED9316';
 const OLD_SERVICE = 'ord-q-PROOFOLD5583';
 const NEVER = [
   ORDER, GROUP, IN_GROUP, UNKNOWN, REFUSED, LEG, REFUND_KEY,
   AT_DOOR, IN_PARCEL, PARCEL_PAYMENT, GIVEN_BACK, CLOSED_PAYMENT, NOT_ASKED, NOTHING_DUE, DOOR_REFUSED, OLD_SERVICE,
-  'PROOF', ...AMOUNTS,
+  OVER, ENDED_UNPAID, 'PROOF', ...AMOUNTS,
 ];
 
-const state = new Map([[ORDER, 'payment_pending'], [GROUP, 'payment_pending'], [REFUSED, 'payment_pending']]);
-for (const k of [AT_DOOR, IN_PARCEL, GIVEN_BACK, NOT_ASKED, NOTHING_DUE, DOOR_REFUSED, OLD_SERVICE, PARCEL_PAYMENT, CLOSED_PAYMENT]) state.set(k, 'confirmed');
+const state = new Map([[ORDER, 'payment_pending'], [GROUP, 'payment_pending'], [REFUSED, 'payment_pending'], [ENDED_UNPAID, 'payment_failed']]);
+for (const k of [AT_DOOR, IN_PARCEL, GIVEN_BACK, NOT_ASKED, NOTHING_DUE, DOOR_REFUSED, OLD_SERVICE, OVER, PARCEL_PAYMENT, CLOSED_PAYMENT]) state.set(k, 'confirmed');
 const door = new Map([
   [AT_DOOR, 'due'], [IN_PARCEL, 'due'], [PARCEL_PAYMENT, 'due'], [GIVEN_BACK, 'due'], [CLOSED_PAYMENT, 'closed'],
-  [NOT_ASKED, 'due'], [NOTHING_DUE, 'none'], [DOOR_REFUSED, 'due'], [REFUSED, 'none'],
+  [NOT_ASKED, 'due'], [NOTHING_DUE, 'none'], [DOOR_REFUSED, 'due'], [REFUSED, 'none'], [OVER, 'due'], [ENDED_UNPAID, 'due'],
 ]);
 const PAID_BY = new Map([[IN_PARCEL, PARCEL_PAYMENT], [GIVEN_BACK, CLOSED_PAYMENT]]);
 const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
@@ -62,7 +64,7 @@ const server = createServer((req, res) => {
   req.on('end', () => {
     const url = new URL(req.url, 'http://x');
     const id = decodeURIComponent(url.pathname.split('/').pop() ?? '');
-    const view = (k) => ({ orderId: k, state: state.get(k), amountPaidAtCheckout: 13579, amountDueAtDelivery: 2468, ...(door.has(k) ? { doorLeg: door.get(k) } : {}) });
+    const view = (k) => ({ orderId: k, state: state.get(k), amountPaidAtCheckout: 13579, amountDueAtDelivery: 2468, ...(door.has(k) ? { doorLeg: door.get(k) } : {}), ...(k === OVER ? { refusee: true } : {}) });
     if (url.pathname.startsWith('/checkout/webhook/leg-key/') && url.searchParams.get('leg') === 'door') {
       if (id === NOT_ASKED) return json(res, 404, { ok: false, orderId: id });
       return json(res, 200, { ok: true, legKey: LEG, ...(PAID_BY.has(id) ? { groupId: PAID_BY.get(id) } : {}) });
@@ -132,6 +134,7 @@ await expect('the same order again', run(ORDER), 0, 'ALREADY CONFIRMED');
 await expect('an order paid in a group, confirmed as its group', run(IN_GROUP), 0, 'CONFIRMED');
 await expect('an unknown order', run(UNKNOWN), 1, 'NO SUCH ORDER');
 await expect('a webhook the Worker refuses', run(REFUSED), 1, 'WEBHOOK REFUSED');
+await expect('a payment that ended before the run', run(ENDED_UNPAID), 1, 'she pays again from her page');
 state.set(ORDER, 'refused');
 await expect('a refund confirmed', run(ORDER, REFUND), 0, 'REFUNDED');
 
@@ -141,6 +144,8 @@ await expect('a package paid at her door by one payment', run(IN_PARCEL, DOOR), 
 await expect('an article whose door payment was closed', run(GIVEN_BACK, DOOR), 1, 'this door payment was closed');
 await expect('a door payment she has not asked for yet', run(NOT_ASKED, DOOR), 1, 'NOT ASKED YET');
 await expect('an order with nothing due at the door', run(NOTHING_DUE, DOOR), 1, 'nothing is due at the door');
+await expect('an order whose delivery is over', run(OVER, DOOR), 1, 'nothing more is paid for this order at the door');
+await expect('a payment that ended before the run, the door ticked', run(ENDED_UNPAID, DOOR), 1, 'she pays again from her page');
 await expect('a first payment still waiting, the door ticked', run(REFUSED, DOOR), 1, "the order is 'payment_pending'");
 await expect('a door webhook the Worker refuses', run(DOOR_REFUSED, DOOR), 1, 'WEBHOOK REFUSED');
 await expect('an unknown order, the door ticked', run(UNKNOWN, DOOR), 1, 'NO SUCH ORDER');

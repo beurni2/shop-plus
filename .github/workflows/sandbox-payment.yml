@@ -5,7 +5,7 @@ name: sandbox-payment
 # WHAT THIS IS. Until the aggregator Decision (⏳ Build Spec §12) closes at the
 # Real-Money Gate, no one delivers the provider's confirmation webhook — so a
 # real order placed on the deployed buyer PWA sits honestly in « paiement en
-# attente » forever. Dispatching this workflow with an order id does what the
+# attente », then ends unpaid. Dispatching this workflow with an order id does what the
 # real provider's callback will one day do, against the SAME route
 # (`POST /checkout/webhook/payment`) and the SAME franc-exact vault checks —
 # holding ITS OWN key, SANDBOX_CONFIRM_SECRET, never the provider's
@@ -20,7 +20,9 @@ name: sandbox-payment
 #      together. In the Boutik+ console, « Commandes » → « Rechercher une
 #      commande » finds the order by them and shows its whole number (ord-…).
 #   2. Actions → sandbox-payment → Run workflow → paste that whole number (one
-#      article's is enough for articles paid together).
+#      article's is enough for articles paid together), and approve it within
+#      15 minutes of her « Payer ». After that her payment has ended: she pays
+#      again from her page, and the run takes the number it then shows.
 #   3. Green run = confirmed. The buyer's screen flips paid; the paid order
 #      reaches the Boutik+ board and the Séra funding fact by outbox
 #      (at-least-once, ~a minute).
@@ -31,7 +33,8 @@ name: sandbox-payment
 # est conforme »: start this run again with the tick. For a package, the number
 # of any article she keeps: the run confirms the package's one payment. Green =
 # paid, and her code opens on her page. If the rider has already recorded that
-# she cannot pay, approve it within the 15 minutes Séra then waits.
+# she cannot pay, approve it within the 15 minutes Séra then waits: once a
+# delivery is over, the run sends nothing and says so.
 #
 # REMBOURSEMENT-1 — tick « remboursement » to play the provider's REFUND
 # confirmation instead, for an order Séra refused home: the run confirms the
