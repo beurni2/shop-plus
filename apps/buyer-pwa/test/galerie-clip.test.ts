@@ -5,11 +5,13 @@ import { galerieSlides, renderGalerie } from '../src/cliente/screens';
 import { CLIENTE_STYLES } from '../src/cliente/styles';
 
 const HERO = 'https://media.example/media/h.jpg';
+/** The hero cut tall: always second on the wire, never a photo of its own. */
+const HAUTE = 'https://media.example/media/h-haute.jpg';
 const P2 = 'https://media.example/media/p2.jpg';
 const CLIP = 'https://media.example/media/clip.mp4';
 const base = {
   shopName: 'Chez Awa', prenom: 'Awa', slug: 'chez-awa', productName: 'bouteille',
-  zone: 'Gounghin', priceFcfa: 10_000, assetRefs: [HERO, P2], inStock: true,
+  zone: 'Gounghin', priceFcfa: 10_000, assetRefs: [HERO, HAUTE, P2], inStock: true,
 };
 
 /**

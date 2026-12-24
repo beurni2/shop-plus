@@ -369,6 +369,8 @@ describe('THE TWO BLOCKERS THE VERIFIER FOUND — each walked', () => {
  */
 describe('VIGNETTE — small render, small file; big render, big file', () => {
   const A = 'https://media.test/media/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  /** A cut tall: always second in the list Boutik+ sends, never a photo of its own. */
+  const A_HAUTE = 'https://media.test/media/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa48';
   const B = 'https://media.test/media/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   const C = 'https://media.test/media/cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
@@ -382,7 +384,7 @@ describe('VIGNETTE — small render, small file; big render, big file', () => {
           ? {
               status: 200,
               json: {
-                offers: [{ ...offer(PV_A, 'Bazin riche'), assetRefs: [A, B, C] }],
+                offers: [{ ...offer(PV_A, 'Bazin riche'), assetRefs: [A, A_HAUTE, B, C] }],
                 diagnostic: { status: 'ok', refusals: [] },
               },
             }
@@ -416,6 +418,10 @@ describe('VIGNETTE — small render, small file; big render, big file', () => {
     // capture 0, so `A?v=thumb` anywhere on this screen is the same photograph
     // being fetched a second time under a second uri.
     expect(images, 'the hero photograph must not be requested twice').not.toContain(`${A}?v=thumb`);
+    expect(images.filter((u) => u.startsWith(A_HAUTE)), 'the same picture cut tall is not another photo').toEqual([]);
+    // A thumbnail opens the photos ON that picture: the second one is the proof, and there are three.
+    await screen.press('Voir les photos', 2);
+    expect(screen.shows('2 sur 3'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   });
 
@@ -431,6 +437,7 @@ describe('VIGNETTE — small render, small file; big render, big file', () => {
     expect(avant, 'the fiche strip asks for the vignette').toContain(`${B}?v=thumb`);
     expect(avant).toContain(`${C}?v=thumb`);
     expect(avant, 'capture 0 is the hero — not fetched twice').not.toContain(`${A}?v=thumb`);
+    expect(avant.filter((u) => u.startsWith(A_HAUTE)), 'the same picture cut tall is not another photo').toEqual([]);
 
     // SHE TAPS THE THIRD CAPTURE. An image-only control: no text, reachable
     // only by its label — which is why the harness had to learn to press those.

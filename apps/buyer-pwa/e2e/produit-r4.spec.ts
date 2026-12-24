@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { defauts, lettresDoublees } from './grand-texte';
 import { commeInvitee } from './invitee';
 
 /**
@@ -21,7 +22,14 @@ test.use({ baseURL: BASE });
 
 const SLUG = 'aicha-4821';
 const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-const PHOTOS = ['https://media.example/media/p1-a', 'https://media.example/media/p1-b'];
+/**
+ * The list as Boutik+ sends it (`wireAssetRefs`): the square photo, THE SAME
+ * PICTURE CUT TALL, the proof, then the details. All four roles are required
+ * there, so the second place is never another photo.
+ */
+const PHOTOS = ['https://media.example/media/p1-a', 'https://media.example/media/p1-a-haute', 'https://media.example/media/p1-b'];
+const HAUTE = PHOTOS[1]!;
+const PREUVE = PHOTOS[2]!;
 const NOTE = 'https://media.example/media/p1-note';
 const CLIP = 'https://media.example/media/p1-clip';
 
@@ -63,7 +71,7 @@ async function service(page: Page, reponse: () => Record<string, unknown>, lus: 
   await page.route('https://media.example/media/p1-note', (route) =>
     route.fulfill({ status: 200, contentType: 'audio/wav', body: wav(2) }),
   );
-  await page.route(/^https:\/\/media\.example\/media\/p1-[ab]$/, (route) =>
+  await page.route(/^https:\/\/media\.example\/media\/p1-(a|a-haute|b)$/, (route) =>
     route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(PNG_1PX, 'base64') }),
   );
   // vite preview has no 404.html fallback: a tap's real `/v/…` navigation is
@@ -131,7 +139,33 @@ test.describe('B08 — the product page', () => {
   });
 });
 
+/** The most a product carries: a clip, and six addresses, one of them the tall cut — six pages to turn. */
+function boutiquePleine() {
+  const b = boutique({ inStock: true, clip: true });
+  return { ...b, products: b.products.map((p) => (p.pid === 'p1' ? { ...p, assetRefs: [...PHOTOS, PHOTOS[0]!, PREUVE, PHOTOS[0]!] } : p)) };
+}
+
 test.describe('B09 — the photos', () => {
+  test('two pictures are two photos: the same picture cut tall is never counted, shown or downloaded as another one', async ({ page }) => {
+    const errors = await service(page, () => boutique({ inStock: true }));
+    const demandees: string[] = [];
+    page.on('request', (r) => { if (r.url().startsWith('https://media.example/')) demandees.push(r.url()); });
+    await page.goto(`/?/s/${SLUG}&pid=p1`);
+    await expect(page.locator(C1)).toBeVisible();
+    await expect(page.locator('.cl-photo-count')).toHaveText('2 photos');
+    await page.locator('[data-action="photo-galerie"]').click();
+    const galerie = page.locator('[data-role="galerie"]');
+    const compteur = galerie.locator('[data-role="galerie-compteur"]');
+    await expect(compteur).toHaveText('1 sur 2');
+    await expect(galerie.locator('img')).toHaveAttribute('src', PHOTOS[0]!);
+    await galerie.locator('[data-action="galerie-suivante"]').click();
+    await expect(compteur).toHaveText('2 sur 2');
+    await expect(galerie.locator('img')).toHaveAttribute('src', PREUVE);
+    await expect(galerie.locator('[data-action="galerie-suivante"]')).toBeDisabled();
+    expect(demandees, 'the tall cut was never asked for').not.toContain(HAUTE);
+    expect(errors).toEqual([]);
+  });
+
   test('a tap opens them, « Fermer » holds the focus, arrows and Tab stay inside, Échap brings her back to the same place', async ({ page }) => {
     const errors = await service(page, () => boutique({ inStock: true }));
     await page.setViewportSize({ width: 360, height: 640 });
@@ -154,7 +188,7 @@ test.describe('B09 — the photos', () => {
 
     await page.keyboard.press('ArrowRight');
     await expect(compteur).toHaveText('2 sur 2');
-    await expect(galerie.locator('img')).toHaveAttribute('src', PHOTOS[1]!);
+    await expect(galerie.locator('img')).toHaveAttribute('src', PREUVE);
     // At the last photo « Suivant » is off, and the focus did not fall out.
     await expect(galerie.locator('[data-action="galerie-suivante"]')).toBeDisabled();
     expect(await page.evaluate(() => document.activeElement?.closest('[data-role="galerie"]') !== null)).toBe(true);
@@ -171,6 +205,77 @@ test.describe('B09 — the photos', () => {
     await expect(galerie).toHaveCount(0);
     await expect(page.locator('[data-action="photo-galerie"]')).toBeFocused();
     expect(await page.evaluate(() => window.scrollY)).toBe(avant);
+    expect(errors).toEqual([]);
+  });
+
+  test('at every phone size « Précédente », « 3 sur 6 » and « Suivante » each stay on one line, whole and on the screen, the two buttons side by side', async ({ page }) => {
+    // The phone's backup face, what a first visit on a slow network shows, is
+    // the wider one: what holds in it holds in the site's own.
+    await page.route('**/fonts/*.woff2', (r) => r.abort());
+    const errors = await service(page, boutiquePleine);
+    await page.route('https://media.example/media/p1-clip', (route) => route.fulfill({ status: 404, body: '' }));
+    for (const [w, h] of [[320, 568], [360, 640], [375, 667], [390, 844], [430, 932]] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.goto(`/?/s/${SLUG}&pid=p1`);
+      await expect(page.locator(C1)).toBeVisible();
+      await page.locator('[data-action="photo-galerie"]').click();
+      const galerie = page.locator('[data-role="galerie"]');
+      for (let i = 0; i < 2; i++) await galerie.locator('[data-action="galerie-suivante"]').click();
+      await expect(galerie.locator('[data-role="galerie-compteur"]')).toHaveText('3 sur 6');
+      const mots = await galerie.locator('.cl-galerie-bas').evaluate((bas) =>
+        Array.from(bas.children).map((e) => {
+          const r = document.createRange();
+          r.selectNodeContents(e);
+          const b = e.getBoundingClientRect();
+          return {
+            mot: (e.textContent ?? '').trim(),
+            lignes: new Set(Array.from(r.getClientRects()).map((c) => Math.round(c.top))).size,
+            surLEcran: b.left >= 0 && b.right <= innerWidth,
+            tientDansSaBoite: e.scrollWidth <= e.clientWidth + 1,
+            haut: Math.round(b.top),
+            hauteur: Math.round(b.height),
+          };
+        }),
+      );
+      expect(mots.map((m) => m.mot)).toEqual(['‹ Précédente', '3 sur 6', 'Suivante ›']);
+      for (const m of mots) {
+        expect(m.lignes, `« ${m.mot} » breaks in two @${w}`).toBe(1);
+        expect(m.surLEcran, `« ${m.mot} » leaves the screen @${w}`).toBe(true);
+        expect(m.tientDansSaBoite, `« ${m.mot} » is cut @${w}`).toBe(true);
+      }
+      expect(Math.min(mots[0]!.hauteur, mots[2]!.hauteur), `a thumb finds both buttons @${w}`).toBeGreaterThanOrEqual(48);
+      expect(mots[2]!.haut, `the two buttons stand side by side @${w}`).toBe(mots[0]!.haut);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test('at 200 % text (Chrome’s page zoom, or letters doubled in place) both buttons and the count are whole, and the photo keeps its room', async ({ page }) => {
+    await page.route('**/fonts/*.woff2', (r) => r.abort());
+    const errors = await service(page, boutiquePleine);
+    await page.route('https://media.example/media/p1-clip', (route) => route.fulfill({ status: 404, body: '' }));
+    for (const [w, h, lettres] of [[160, 284, false], [180, 320, false], [360, 640, true]] as const) {
+      const ou = lettres ? `letters doubled @${w}` : `@${w}`;
+      await page.setViewportSize({ width: w, height: h });
+      await page.goto(`/?/s/${SLUG}&pid=p1`);
+      await expect(page.locator(C1)).toBeVisible();
+      await page.locator('[data-action="photo-galerie"]').click();
+      const galerie = page.locator('[data-role="galerie"]');
+      await galerie.locator('[data-action="galerie-suivante"]').click();
+      await expect(galerie.locator('img')).toBeVisible();
+      if (lettres) await lettresDoublees(page);
+      // Read inside the photos only. The product's name ends in « … » in this
+      // bar at every size: its whole name is on the page under it.
+      expect(await defauts(page, [':not(.cl-galerie *)', '.cl-galerie-titre']), ou).toEqual([]);
+      for (const mot of ['galerie-fermer', 'galerie-precedente', 'galerie-suivante']) {
+        const b = await galerie.locator(`[data-action="${mot}"]`).boundingBox();
+        if (b === null) throw new Error(`no ${mot} ${ou}`);
+        expect(b.x >= 0 && b.x + b.width <= w && b.y >= 0 && b.y + b.height <= h, `${mot} is wholly on the screen ${ou}`).toBe(true);
+      }
+      const scene = await galerie.locator('.cl-galerie-scene').boundingBox();
+      expect(scene?.height ?? 0, `the photo keeps its room ${ou}`).toBeGreaterThan(h / 5);
+      await galerie.locator('[data-action="galerie-suivante"]').click();
+      await expect(galerie.locator('[data-role="galerie-compteur"]')).toHaveText('3 sur 6');
+    }
     expect(errors).toEqual([]);
   });
 

@@ -1102,7 +1102,7 @@ export const CLIENTE_STYLES = `
      sitting at the bottom (found by the swipe walk: a 1px-high scene). */
   .cl-root .cl-galerie {
     position: fixed; inset: 0; z-index: 60; background: #1C1710;
-    display: flex; flex-direction: column;
+    display: flex; flex-direction: column; gap: 0; container: cl-ecran / inline-size;
   }
   @media (prefers-reduced-motion: no-preference) { .cl-galerie { animation: clFade .18s ease; } }
   /* DIAPO-C1 (SP2.3) — the slideshow's whole motion: a short fade as each photo
@@ -1134,17 +1134,21 @@ export const CLIENTE_STYLES = `
     touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none;
   }
   .cl-galerie-img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  /* The count above, the two buttons under it sharing the row. With the count
+     between them, all three broke in two (« 3 sur / 4 ») on a 360 px phone,
+     the most common one. */
   .cl-galerie-bas {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 12px; padding: 10px 16px max(22px, env(safe-area-inset-bottom));
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+    gap: 8px; padding: 10px 12px max(22px, env(safe-area-inset-bottom));
   }
   .cl-galerie-nav {
-    min-height: 48px; padding: 0 14px; border-radius: 12px;
+    min-height: 48px; padding: 0 10px; flex: 1 1 auto; max-width: 240px; border-radius: 12px;
     background: none; border: 1.5px solid #F4EFE6; color: #F4EFE6;
-    font-family: var(--clt); font-size: 13px; font-weight: 700; cursor: pointer;
+    font-family: var(--clt); font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap;
   }
   .cl-galerie-nav:disabled { opacity: .35; cursor: default; }
   .cl-galerie-compteur {
+    order: -1; flex: 1 0 100%; text-align: center; white-space: nowrap;
     color: #F4EFE6; font-family: var(--clt); font-size: 12.5px; font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
@@ -1223,6 +1227,8 @@ export const CLIENTE_STYLES = `
     .cl-course .cl-opt-row { padding-right: 0; }
     .cl-course-col { flex: 1 1 7em; }
     .cl-course-preuves { grid-template-columns: minmax(0, 1fr); }
+    /* The photos: the two buttons go one under the other; the photo keeps the room. */
+    .cl-galerie-bas { gap: 4px 8px; padding-top: 6px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   }
 
   /* ══ MOTION (§5 — pixel keyframes; reduced-motion coupe tout) ══ */

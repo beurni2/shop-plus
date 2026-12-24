@@ -12,7 +12,7 @@ import { renderArticleAbsent } from '../src/vitrine/render';
  */
 
 const visible = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-const M = { ...clienteProduit({ name: 'Chez Aïcha Mode', slug: 'aicha-4821' }), assetRefs: ['https://svc.example/a', 'https://svc.example/b'] };
+const M = { ...clienteProduit({ name: 'Chez Aïcha Mode', slug: 'aicha-4821' }), assetRefs: ['https://svc.example/a', 'https://svc.example/a-haute', 'https://svc.example/b'] };
 
 describe('B08 — the product page', () => {
   const html = renderC1(M, { epuise: false, sansVoix: false });

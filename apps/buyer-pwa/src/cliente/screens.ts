@@ -585,6 +585,23 @@ export function renderSkeleton(porte = false): string {
 
 /* ----------------------------------------------------------------- C1 ---- */
 
+/**
+ * The place of the tall cut in the list Boutik+ sends (`wireAssetRefs`): the
+ * square photo, THE SAME PICTURE CUT TALL, the proof, then the details. All
+ * four roles are required there, so the second place is never another photo.
+ */
+const PLACE_COUPE_HAUTE = 1;
+
+/**
+ * THE PHOTOS SHE IS SHOWN: one picture listed twice told her « 4 photos » for
+ * three, and turned the page onto the same picture. The founder ordered the
+ * same rule for Boutik+'s own photos (2026-08-03: « there is 2 hero cards on
+ * photos […] remove one »).
+ */
+function photosMontrees(m: ClienteProduit): readonly string[] {
+  return m.assetRefs.filter((ref, i) => i !== PLACE_COUPE_HAUTE && ref !== '');
+}
+
 /** The hero image ref, or `undefined` when this product has none. */
 function hero(m: ClienteProduit): string | undefined {
   const first = m.assetRefs[0];
@@ -637,7 +654,7 @@ function photoFrame(m: ClienteProduit, out: boolean, diapo = 0): string {
     // carries EVERY capture (hero + the proof shot) and only [0] rendered here.
     // The photo count rides the corner when there is more than one, so a second
     // photo is discoverable rather than secret. Sans photo: no affordance.
-    const count = m.assetRefs.filter((r) => r !== '').length;
+    const count = photosMontrees(m).length;
     // VIDEO-PARTOUT — a product with a clip plays it IN the frame, with the
     // photograph as poster so a slow connection still sees the product at once.
     //
@@ -3603,7 +3620,7 @@ export function renderSheet(): string {
  * Exported for the pins: a viewer's slide list is worth asserting directly.
  */
 export function galerieSlides(m: ClienteProduit): readonly { readonly kind: 'clip' | 'photo'; readonly src: string }[] {
-  const refs = m.assetRefs.filter((r) => r !== '');
+  const refs = photosMontrees(m);
   const clip = m.videoRef !== undefined && m.videoRef !== '' ? m.videoRef : undefined;
   return [
     ...(clip !== undefined ? [{ kind: 'clip' as const, src: clip }] : []),
