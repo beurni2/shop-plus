@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@shop-plus/observability": "workspace:*",
-    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#be68d531541395770ad9d3aae867f32b97239ad2&path:packages/contracts"
+    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#cd4a10ab61a04e20b977912e4ae63429a0c7474d&path:packages/contracts"
   },
   "devDependencies": {
     "typescript": "^5.9.2",
