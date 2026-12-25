@@ -17,14 +17,14 @@
  *
  *   PW_EXECUTABLE=/opt/pw-browsers/chromium node scripts/gen-pwa-icons.mjs
  *
- * The PNGs are committed; test/manifest.test.ts pins their dimensions and the
- * manifest's declaration to them.
+ * The PNGs are committed; test/manifest.test.ts pins their dimensions, their
+ * colour and the manifest's declaration to them.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { shopPlusTheme } from '@platform/ui-tokens/legacy';
+import { shopR4Colour } from '@platform/ui-tokens/shop-r4';
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SORTIE = join(APP, 'public', 'icons');
@@ -39,9 +39,9 @@ const TAILLES = [
 function page(taille) {
   return `<!doctype html><html><head><meta charset="utf-8"><style>
     @font-face { font-family: 'Bricolage Grotesque'; font-weight: 800; src: url(data:font/woff2;base64,${FACE}) format('woff2'); }
-    html, body { margin: 0; background: ${shopPlusTheme.colours.primary}; }
-    #icone { width: ${taille}px; height: ${taille}px; display: grid; place-items: center; background: ${shopPlusTheme.colours.primary}; }
-    #mot { font-family: 'Bricolage Grotesque'; font-weight: 800; color: ${shopPlusTheme.colours.onPrimary}; letter-spacing: -0.03em; line-height: 1; white-space: nowrap; font-size: ${Math.round(taille * 0.34)}px; }
+    html, body { margin: 0; background: ${shopR4Colour.primary}; }
+    #icone { width: ${taille}px; height: ${taille}px; display: grid; place-items: center; background: ${shopR4Colour.primary}; }
+    #mot { font-family: 'Bricolage Grotesque'; font-weight: 800; color: ${shopR4Colour.surface}; letter-spacing: -0.03em; line-height: 1; white-space: nowrap; font-size: ${Math.round(taille * 0.34)}px; }
   </style></head><body><div id="icone"><span id="mot">Shop+</span></div></body></html>`;
 }
 
