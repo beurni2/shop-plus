@@ -7,7 +7,7 @@ import { Miniflare } from 'miniflare';
 import { MockPaymentProvider } from '@shop-plus/commerce-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OPS_SECRET, cleC, seance, boutiqueDe } from './seance';
-import { fichierDe } from './registre-stockage';
+import { ecrire, fichierDe } from './registre-stockage';
 import { alarmeMs, alarmeNamespaceNs } from './vieillir';
 
 /**
@@ -242,7 +242,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let keySeq = 0;
 const rk = (): string => `rk-ms-${String((keySeq += 1)).padStart(4, '0')}-${'x'.repeat(10)}`;
 
-async function boutique(n: string): Promise<{ slug: string; resellerId: string }> {
+async function boutique(n: string): Promise<{ slug: string; resellerId: string; bearer: Record<string, string> }> {
   const S = await seance(mf, `ms${n}`);
   const B = boutiqueDe(S, 'MS');
   const created = await post('/storefronts', {
@@ -259,7 +259,7 @@ async function boutique(n: string): Promise<{ slug: string; resellerId: string }
     }, S.bearer);
     if (pub.json['status'] !== 'published') throw new Error(`setup: listing ${pub.text}`);
   }
-  return { slug: B.slug, resellerId: S.accountId };
+  return { slug: B.slug, resellerId: S.accountId, bearer: S.bearer };
 }
 
 interface Commande { orderId: string; jeton: string; avantConfirme: number; apresConfirme: number }
@@ -268,11 +268,12 @@ interface Commande { orderId: string; jeton: string; avantConfirme: number; apre
  * One article, paid whole at checkout: the orderId, HER token, and the
  * instants around the provider's confirmation. Custody's file is opened
  * first when `dossierOuvert`; custody is down when `panne`; Séra's intake is
- * down for this order when `intakeHors`; a gift when `listeRef`.
+ * down for this order when `intakeHors`; a gift when `listeRef`; the buyer's
+ * number is `phone` when one is named.
  */
 async function commandePayee(
   n: string,
-  opts: { dossierOuvert?: boolean; panne?: boolean; intakeHors?: boolean; listeRef?: string; shop?: { slug: string; resellerId: string } } = {},
+  opts: { dossierOuvert?: boolean; panne?: boolean; intakeHors?: boolean; listeRef?: string; phone?: string; shop?: { slug: string; resellerId: string } } = {},
 ): Promise<Commande> {
   const shop = opts.shop ?? (await boutique(n));
   const q = await post('/checkout/quote', {
@@ -291,7 +292,7 @@ async function commandePayee(
     quoteId, holderRef, commandId: `cmd-order-ms-${n}`,
     ...(opts.listeRef !== undefined
       ? { listeRef: opts.listeRef }
-      : { contact: { phone: '70 12 34 56', quartier: 'Gounghin', repere: 'près du marché' } }),
+      : { contact: { phone: opts.phone ?? '70 12 34 56', quartier: 'Gounghin', repere: 'près du marché' } }),
   });
   if (ordered.status !== 200) throw new Error(`setup: order ${ordered.status} ${ordered.text}`);
   const jeton = ordered.json['buyerRef'];
@@ -310,6 +311,12 @@ async function commandePayee(
 
 const sera = (path: string, body: unknown) =>
   post(path, body, { 'Content-Type': 'application/json', Authorization: `Bearer ${SERA_SECRET}` });
+const livree = (orderId: string) =>
+  sera('/fulfillment/progress', {
+    name: 'delivery.validated.v1',
+    envelope: { command_id: `eligibility-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 9, actor: 'custody-service:e1', serverTime: '2026-12-02T12:00:00.000Z', version: '1' },
+    payload: { order_id: orderId, task_id: `task-${orderId}`, validation_id: `val-${orderId}`, result: 'validated', settlement_eligibility: true, supplier_ref: 'supplier-ms-001' },
+  });
 /** HER code door, read with the token her order answered (or another). */
 const porte = (orderId: string, jeton: string | null) =>
   call(`/checkout/order/${encodeURIComponent(orderId)}/remise`, { headers: jeton === null ? {} : { Authorization: `Bearer ${jeton}` } });
@@ -542,16 +549,47 @@ describe('the founder sees a message to Séra that did not get through', () => {
   it('control · a delivered order with a late message still hides the buyer\'s contact', async () => {
     const c = await commandePayee('63', { intakeHors: true });
     await essais(c.orderId, 1);
-    const v = await sera('/fulfillment/progress', {
-      name: 'delivery.validated.v1',
-      envelope: { command_id: `eligibility-${c.orderId}`, correlation_id: `corr-${c.orderId}`, aggregateVersion: 9, actor: 'custody-service:e1', serverTime: '2026-12-02T12:00:00.000Z', version: '1' },
-      payload: { order_id: c.orderId, task_id: `task-${c.orderId}`, validation_id: `val-${c.orderId}`, result: 'validated', settlement_eligibility: true, supplier_ref: 'supplier-ms-001' },
-    });
+    const v = await livree(c.orderId);
     expect(v.status, v.text).toBe(200);
     const tard = await jusqua(() => ligneDispatch(c.orderId), (l) => classes(l).includes('stuck_financement_sera'), FENETRE_MS + 8_000);
     expect(classes(tard), 'the funding message still did not get through').toContain('stuck_financement_sera');
     expect(tard!.contact, 'a finished order shows no contact').toBeNull();
     expect(tard!.contactMasque).toBe(true);
+  }, 60_000);
+
+  it('a late message, an alert of the order\'s own and a commission the seller contests share one row: each line is there once, what the record could not keep is still counted, and his ruling takes her line alone away', async () => {
+    const shop = await boutique('65');
+    // The buyer's number is the seller's own: §6.5 holds her commission once the order is delivered.
+    const sonNumero = String((await post('/reseller/profile', {}, shop.bearer)).json['phone']);
+    const c = await commandePayee('65', { intakeHors: true, shop, phone: sonNumero });
+    await essais(c.orderId, 1);
+    expect((await livree(c.orderId)).status).toBe(200);
+    await jusqua(() => ligneDispatch(c.orderId), (l) => classes(l).includes('stuck_financement_sera'), FENETRE_MS + 8_000);
+
+    // One alert kept, four the record could not keep: written in the stopped order, fifty would have to come first.
+    const ns = await mf.getDurableObjectNamespace('ORDER');
+    const fichier = fichierDe(persistCourant, 'OrderDO', ns.idFromName(c.orderId).toString());
+    const alerte = {
+      name: 'reconciliation.alert.v1',
+      envelope: { command_id: `alerte-${c.orderId}`, correlation_id: `corr-${c.orderId}`, aggregateVersion: 1, actor: 'shop-plus:order', serverTime: '2026-12-02T12:30:00.000Z', version: '1' },
+      payload: { alert: 'provider_amount_diverges_from_ledger' },
+    };
+    await mf.dispose();
+    ecrire(fichier, [['recon-alerts', { alerts: [alerte], dropped: 4 }]]);
+    mf = monde({ STUCK_SAGA_TTL_MS: String(FENETRE_MS) }, persistCourant);
+
+    const avant = await ligneDispatch(c.orderId);
+    expect(classes(avant)).toEqual(['provider_amount_diverges_from_ledger', 'stuck_financement_sera']);
+    expect(avant!.aVerifier!.coupees).toBe(4);
+
+    expect((await post(`/reseller/ventes/${encodeURIComponent(c.orderId)}/contester`, { texte: 'Ma cliente a pris mon téléphone.' }, shop.bearer)).status).toBe(200);
+    const contestee = await ligneDispatch(c.orderId);
+    expect(classes(contestee)).toEqual([...classes(avant), 'commission_contestee']);
+    expect(contestee!.aVerifier!.coupees).toBe(4);
+    expect({ ...contestee, aVerifier: null }, 'nothing else of the row moved').toEqual({ ...avant, aVerifier: null });
+
+    expect((await post(`/orders/${encodeURIComponent(c.orderId)}/related-party/resolve`, { outcome: 'clear' }, cleC)).status).toBe(200);
+    expect(await ligneDispatch(c.orderId)).toEqual(avant);
   }, 60_000);
 });
 

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ORDER_ID_PREFIX } from '../src/order-core';
-import { fichierDe, valeur } from './registre-stockage';
+import { ecrire, fichierDe, valeur } from './registre-stockage';
 import { cleC, seance, boutiqueDe } from './seance';
 
 /**
@@ -671,6 +671,23 @@ describe('CONTESTATION-VUE-1 — her contest waits on the founder\'s orders list
     expect(await finRelue()).toEqual({ fin: livreeLe });
   });
 
+  it('a contest stored without a time anyone can read: his list still answers whole, and her line says no time', async () => {
+    const sansHeure = await commissionRetenue('0026');
+    const unMot = await commissionRetenue('0027');
+    for (const c of [sansHeure, unMot]) expect((await contester(c.S, c.orderId, 'Je conteste.')).status).toBe(200);
+    const ns = await mf.getDurableObjectNamespace('ORDER');
+    const fichiers = [sansHeure, unMot].map((c) => fichierDe(persist, 'OrderDO', ns.idFromName(c.orderId).toString()));
+    await mf.dispose();
+    for (const [i, at] of [undefined, 'hier'].entries()) {
+      const log = valeur<{ kind: string; appeal?: { at: string; texte: string } }[]>(fichiers[i]!, 'order-input-log')!;
+      ecrire(fichiers[i]!, [['order-input-log', log.map((e) => (e.kind === 'related_party_appeal' ? { ...e, appeal: { ...e.appeal, at } } : e))]]);
+    }
+    mf = makeMf();
+    for (const c of [sansHeure, unMot]) {
+      expect((await saRangee(c.orderId)).aVerifier).toEqual({ elements: [{ classe: 'commission_contestee', le: null }], coupees: 0 });
+    }
+  });
+
   it('the two doors he rules from, answer by answer: nothing decided yet, held, contested, ruled; a second ruling, nothing to rule on, and each refusal by its name', async () => {
     const S = await seance(mf, 'rp0024');
     const orderId = await commandePayee(S, '0024', commeTape(await sonNumero(S)));
@@ -722,9 +739,9 @@ describe('CONTESTATION-VUE-1 — her contest waits on the founder\'s orders list
     expect(await lectureFondateur('ord-inconnue')).toEqual(refus(404, 'unknown_order'));
     expect(await dit(await trancher('ord-inconnue', 'clear'))).toEqual(refus(404, 'unknown_order'));
 
-    const sansCle = { 'Content-Type': 'application/json' };
-    const lueSansCle = await mf.dispatchFetch(`http://c/orders/${encodeURIComponent(orderId)}/related-party`);
-    expect([lueSansCle.status, (await trancher(orderId, 'clear', sansCle)).status]).toEqual([401, 401]);
+    const sansCle = { status: 401, body: { error: 'unauthorized' } };
+    expect(await dit(await mf.dispatchFetch(`http://c/orders/${encodeURIComponent(orderId)}/related-party`))).toEqual(sansCle);
+    expect(await dit(await trancher(orderId, 'clear', { 'Content-Type': 'application/json' }))).toEqual(sansCle);
     expect(await lectureFondateur(orderId), 'no refusal moved anything').toEqual(jugee);
   });
 });
