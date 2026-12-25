@@ -21,6 +21,13 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 **Open.** His list reads the newest 1 000 orders, as before: a contest on an older one would not reach him that way.
 
+**MISE-EN-SERVICE-1, PORTE-D-ESSAI-1, LISTE-FERMEE-1 and REFERENCE-PANIER-1, released.** PR #68 merged 2026-12-25 17:57 UTC on his « Go » of the same minute, which also keeps the rollback floor where it is (storefront-deploy 149): main `fbbca47`. Main ci 922 green 18:47 UTC; buyer site (626) and seller app (659) published 18:49 UTC. storefront-deploy 170, which still waited with PR #67 alone, was cancelled before the merge; 171 carried both: live 19:07 UTC after his tap, provenance `fbbca47` / canon 3.41.0, no rewind key; service-canon-drift 601 green on its second attempt, the first having run before the deploy.
+
+**What LISTE-FERMEE-1 also ended, said now that it runs.**
+- Closing a gift list used to empty its record and ask nothing of Boutik+ media: its voice recording stayed there. It is erased now, as that entry says.
+- From 2026-12-08 (`67c19ae`) to this release, on a list without an address, the recording the ordering friend made for her own directions was taken for the list's when her details were erased, and nobody asked media for it. The order now says at its birth that the recording is hers (`note-vocale-sienne`), and it goes with her details.
+- *What this does not repair:* an order made before this release carries no such mark, and a list closed before it is already empty: recordings of those two kinds stay at media. They come from tests only (fresh start of 2026-12-13; « i am just in the testing phase », 2026-12-24).
+
 ## 2026-12-24 · HISTOIRE-COMMANDE-1, PORTE-DEJA-PAYEE-1, VENTES-RELUES-1, CODE-LU-1, PHOTOS-UNE-FOIS-1 — the founder's console can read one order's whole story, and four small things a practice walk met in the two Shop+ apps · Shop+ production readiness thread · PR (opened after this entry), NOT merged, NOT deployed
 
 **Founder.** The same ask as the two entries below (2026-12-24 09:12 UTC). The first item is condition 8 of the Real-Money Gate (Contract §8): « A support agent can reconstruct any transaction from the correlation chain. » The others come from the Boutik+ thread, which walked his practice guide on private copies of the three apps the same day and wrote down what it met in Shop+.
