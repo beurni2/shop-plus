@@ -1,6 +1,38 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-25 · QUARTIER-SEUL-1 — a shop's area that names no city is read in Ouagadougou, on her page, in the delivery price and on her form · Shop+ production readiness thread · in the same PR as the two entries below, NOT merged, NOT deployed
+
+**Founder.** The same ask as the entries below (2026-12-24 09:12 UTC). Met by the Boutik+ thread while it wrote his practice guide, then measured here on the real service.
+
+**What was there.** Her field is called « QUARTIER », so « Dassasgo » is a complete answer. Since SP3.2b the buyer's page and the delivery price both read the city after the last comma: alone, or as « Dassasgo, Ouaga », it was another town to both. Her shop opened, and every buyer was told that nothing is delivered there.
+
+**One rule, two readers** (`packages/commerce-core/src/shop-zone.ts`, beside the shop's name rules, so the service and her app read the same one). The shop a buyer is shown and the price of her delivery both read the area through it; the price reads her record and not the page's view, so each has its own call. Her record keeps what she typed: a shop already saved reads right without being rewritten, nothing new is stored, the rollback floor does not move. The price table is untouched, one row, Ouagadougou to Ouagadougou.
+- « Dassasgo », « Dassasgo, Ouaga », « Dassasgo Ouagadougou », « Dassasgo à Ouaga » are read « Dassasgo, Ouagadougou ». So are an area followed by the country, and a name her field cut short: « Zone industrielle de Kossodo, Ouagadougou » is one letter longer than the forty it takes.
+- An area that already ends with the city is not touched, to the letter.
+- Another town stays what she wrote and has no price, wherever its name stands: « Bobo secteur 22 », « Secteur 3 Koudougou » (« Route de Kaya » is a road of this city). So does any place after a comma: « Secteur 22, Bobo-Dioulasso », « Ouagadougou, Ghana ».
+- « Ouagadougou » written at the end always opens it, with or without a comma. That is what her form asks her to do.
+
+**Seller app.** Under the field: « Vos clientes liront : Dassasgo, Ouagadougou » when the city is written for her, and « Séra livre seulement à Ouagadougou pour le moment. Si votre boutique est à Ouagadougou, ajoutez « Ouagadougou » à la fin. […] » when she names a place without deliveries. A complete area says nothing. Neither line holds her save back.
+
+**Buyer site.** On the product page the area stood on one line that could not break: with the longest one the page slid sideways, 426 px on a 320 px phone. It goes on two lines. The walk that measures every page at six sizes carries that area now.
+
+**Choices made while building (journalled for his eye).**
+- *The area stays a free text and nothing is refused.* Canon: « still no zone enum (founder decision) ». Who may open a shop, and where Séra delivers next, are his.
+- *What follows a comma is the place she names,* because « Ouagadougou, Ghana » must never sell (SP3.2b). So « Secteur 43, Dassasgo » and « Ouagadougou, Dassasgo » wait until she writes « Ouagadougou » at the end.
+- *The towns the rule knows* are the capitals of the other provinces (47 since July 2025), Pouytenga, and ten big cities next door. *Bound:* a smaller town written without a comma (« Garango ») reads as an area of Ouagadougou; her form shows her that reading before she saves. A parcel leaves from the supplier's address, never from hers.
+- *A gift list made earlier in such a shop* keeps the address it was made with and has no price; a new one has one. Tests only today.
+
+**Evidence.**
+- *Red first:* a whole purchase on the real Worker, refused for « Dassasgo » and for « Dassasgo, Ouaga » (`delivery_not_serviceable`); her form without its two lines; the product page wider than the phone; then fifteen of the review's texts.
+- *On the real service.* Her app's own form, create, publish and later save, then the buyer site's own page, price, reservation and order: 12 500 FCFA, that is 10 000 + 1 500 and Séra's 1 000. The founder's board says where the parcel goes, and her app reads back what she typed. Four shops of another town stay refused, and their area never says « Ouagadougou ».
+- *The rule, against the price table itself.* Each text is read, then asked of `quoteDeliveryFee`. Every quartier the buyer's page offers, alone, without its comma, and cut at the field's limit. Every town of the list, alone and beside a sector. Whatever is closed opens once « Ouagadougou » is added at the end. Reading twice changes nothing.
+- *The longest area a buyer can read, 53 letters:* the 43 shop headers at 360 and 320 px, with her badge and without, measured and looked at: it wraps, nothing is cut.
+- *Mutations, every anchor checked:* 24 before the review and 32 on the corrected rule, all caught; and each of the sixty town names, taken out one at a time, turns a test red.
+- *Board:* types; service 183 files / 2 119 tests. The whole run, with every recorded form of the fifteen doors given and a form nobody gives turning red, came before the review; after it the quick suites and this slice's two ran again, and no area used in any other test is read differently. Seller app 135 / 1 390, buyer site 99 / 1 925, commerce core 17 / 253, attribution 7 / 45, the small packages as below; the ten walk files that read an area or this style, 97 of 97; the gates all green.
+
+**Independent review** (one, fresh eyes, never re-run): 0 blocker, 2 major, 4 minor, 2 remarks, all handled here. *Major:* « Secteur 43, Dassasgo Ouagadougou », which is what her form asked for, was still refused; « Bobo secteur 22 », « Pouytenga » or « Abidjan » were read in Ouagadougou. *Minor:* « Dassasgo à, Ouagadougou » on her page; « Ouagadougou, Burkina Faso » refused; « écrivez-le », vague; four mistakes no test caught (most of the town list, her later save, the form's own line, the slash and long dashes). *Remarks:* the longest sample could not be read by a buyer, and one test's title said more than it checked. What it tried and held: some 390 000 random texts (the page, the price and the form never disagree, an area that sold is untouched, nothing throws), every other reader of the area, 320 to 1280 px.
+
 ## 2026-12-25 · CONTESTATION-VUE-1, ICONES-INDIGO-1 — a seller's contest of a held commission waits on the founder's orders list, and the site's pictures on a phone wear Shop+'s own colour · Shop+ production readiness thread · in the same PR as the entry below, NOT merged, NOT deployed
 
 **Founder.** The same ask as the entries below (2026-12-24 09:12 UTC). Both come from the Boutik+ thread, while it built the console's screens for one order.
