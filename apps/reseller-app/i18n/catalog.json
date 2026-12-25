@@ -1141,7 +1141,7 @@
  },
  {
   "key": "k.identite.zone_sans_livraison",
-  "fr": "Séra livre seulement à Ouagadougou pour le moment. Si votre boutique est à Ouagadougou, écrivez-le à la fin. Sinon, vos clientes ne peuvent pas encore commander.",
+  "fr": "Séra livre seulement à Ouagadougou pour le moment. Si votre boutique est à Ouagadougou, ajoutez « Ouagadougou » à la fin. Sinon, vos clientes ne peuvent pas encore commander.",
   "register": "neutral",
   "screenClass": "instruction"
  },

@@ -114,6 +114,20 @@ async function ouvrir(etiquette: string, tape: string): Promise<Ouverte> {
   return { S, id: B.id, slug: B.slug, garde: relue.value.zone };
 }
 
+/** Her « Identité » saved again from her app, and what her record then holds. */
+async function enregistrer(boutique: Ouverte, tape: string): Promise<string> {
+  const { HttpStorefrontService } = await import('../../../apps/reseller-app/src/vitrine/service.js');
+  const { DEFAULT_STOREFRONT, saveIdentity } = await import('../../../apps/reseller-app/src/vitrine/customize/storefront.js');
+  const forme = saveIdentity(DEFAULT_STOREFRONT, { name: 'Chez Awa', tagline: '', bio: '', zone: tape });
+  if (!forme.ok) throw new Error(`her form refused « ${tape} »: ${forme.toastKey}`);
+  const app = new HttpStorefrontService(BASE, async () => boutique.S.session);
+  const gardee = await app.saveIdentity(boutique.id, { name: forme.next.name, zone: forme.next.zone });
+  if (!gardee.ok) throw new Error(`save: ${gardee.reason}`);
+  const relue = await app.getById(boutique.id);
+  if (!relue.ok || relue.value === undefined) throw new Error('her app could not read her shop back');
+  return relue.value.zone;
+}
+
 /** The buyer's page: her shop as it is shown, and the price asked the way the product page asks it. */
 async function acheter(slug: string) {
   const { httpStorefrontPort } = await import('../../../apps/buyer-pwa/src/vitrine/profile.js');
@@ -160,8 +174,22 @@ describe('QUARTIER-SEUL-1 — her quartier alone is a complete area', () => {
     expect(lieu).toBe('Dassasgo, Ouagadougou');
   }, 120_000);
 
-  it('a shop that names ANOTHER town stays closed and its page never says « Ouagadougou »', async () => {
-    for (const [etiquette, tape] of [['qsc', 'Secteur 22, Bobo-Dioulasso'], ['qsd', 'Bobo-Dioulasso']] as const) {
+  it('changed later from her « Identité »: her record keeps the quartier alone, and it sells; so does what her form asks for', async () => {
+    const boutique = await ouvrir('qse', 'Gounghin, Ouagadougou');
+    for (const [tape, lu] of [
+      ['Zogona', 'Zogona, Ouagadougou'],
+      // Her form asks « Ouagadougou » at the end: without a comma too.
+      ['Secteur 43, Dassasgo Ouagadougou', 'Secteur 43, Dassasgo, Ouagadougou'],
+    ] as const) {
+      expect(await enregistrer(boutique, tape), 'what she typed stays what she typed').toBe(tape);
+      const { lieu, prix } = await acheter(boutique.slug);
+      expect(prix.status, JSON.stringify(prix)).toBe('ready');
+      expect(lieu).toBe(lu);
+    }
+  }, 120_000);
+
+  it('a shop that names ANOTHER town stays closed, and its area never says « Ouagadougou »', async () => {
+    for (const [etiquette, tape] of [['qsc', 'Secteur 22, Bobo-Dioulasso'], ['qsd', 'Bobo-Dioulasso'], ['qsf', 'Bobo secteur 22'], ['qsg', 'Abidjan']] as const) {
       const boutique = await ouvrir(etiquette, tape);
       const { lieu, prix } = await acheter(boutique.slug);
       expect(lieu).toBe(tape);

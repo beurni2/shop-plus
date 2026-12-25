@@ -22,6 +22,7 @@ const EXEMPLES: readonly (readonly [typed: string, read: string, sells: boolean]
   ['Université de Ouagadougou', 'Université de Ouagadougou, Ouagadougou', true],
   ['Route de Kaya', 'Route de Kaya, Ouagadougou', true],
   ['Route de Bobo', 'Route de Bobo, Ouagadougou', true],
+  ['Tout Ouaga', 'Tout Ouaga, Ouagadougou', true],
   // the city written another way
   ['Ouaga', 'Ouagadougou', true],
   ['Ouagadougou.', 'Ouagadougou', true],
@@ -34,11 +35,25 @@ const EXEMPLES: readonly (readonly [typed: string, read: string, sells: boolean]
   ['Dassasgo ouaga', 'Dassasgo, Ouagadougou', true],
   ['Patte d’Oie - Ouaga', 'Patte d’Oie, Ouagadougou', true],
   ['Dassasgo (Ouagadougou)', 'Dassasgo, Ouagadougou', true],
+  ['Dassasgo/Ouaga', 'Dassasgo, Ouagadougou', true],
+  ['Dassasgo – Ouaga', 'Dassasgo, Ouagadougou', true],
+  ['Dassasgo — Ouaga', 'Dassasgo, Ouagadougou', true],
+  ['Dassasgo. Ouaga', 'Dassasgo, Ouagadougou', true],
+  ['Dassasgo à Ouaga', 'Dassasgo, Ouagadougou', true],
+  ['Partout dans Ouagadougou', 'Partout, Ouagadougou', true],
+  ['Zone A Ouaga', 'Zone A, Ouagadougou', true],
+  // what her form asks for, after a text that already holds a comma
+  ['Secteur 43, Dassasgo Ouagadougou', 'Secteur 43, Dassasgo, Ouagadougou', true],
+  ['Rue 12, Zogona - Ouaga', 'Rue 12, Zogona, Ouagadougou', true],
   ['Route de Bobo-Dioulasso Ouagadougou', 'Route de Bobo-Dioulasso, Ouagadougou', true],
   // left unfinished, or cut by the field's own limit
   ['Dassasgo,', 'Dassasgo, Ouagadougou', true],
   ['Dassasgo, Ou', 'Dassasgo, Ouagadougou', true],
   ['Zone industrielle de Kossodo, Ouagadougo', 'Zone industrielle de Kossodo, Ouagadougou', true],
+  // the country after it names no town
+  ['Dassasgo, Ouagadougou, Burkina Faso', 'Dassasgo, Ouagadougou', true],
+  ['Ouagadougou, Burkina', 'Ouagadougou', true],
+  ['Dassasgo, BF', 'Dassasgo, Ouagadougou', true],
   // already complete: not one letter moves
   ['Ouagadougou', 'Ouagadougou', true],
   ['OUAGADOUGOU', 'OUAGADOUGOU', true],
@@ -52,14 +67,31 @@ const EXEMPLES: readonly (readonly [typed: string, read: string, sells: boolean]
   ['Fada N’Gourma', 'Fada N’Gourma', false],
   ['Koudougou', 'Koudougou', false],
   ['Ouahigouya', 'Ouahigouya', false],
-  ['Bobo-Dioulasso,', 'Bobo-Dioulasso', false],
+  ['Bobo-Dioulasso,', 'Bobo-Dioulasso,', false],
   ['Secteur 22, Bobo-Dioulasso', 'Secteur 22, Bobo-Dioulasso', false],
   ['Secteur 22 Bobo-Dioulasso', 'Secteur 22 Bobo-Dioulasso', false],
   ['Bobo-Dioulasso secteur 22', 'Bobo-Dioulasso secteur 22', false],
+  ['Bobo secteur 22', 'Bobo secteur 22', false],
+  ['Secteur 22 Bobo', 'Secteur 22 Bobo', false],
+  ['Bobo Dioulaso', 'Bobo Dioulaso', false],
+  ['Secteur 3 Koudougou', 'Secteur 3 Koudougou', false],
+  ['Marché de Kaya', 'Marché de Kaya', false],
+  ['Koudougou et Ouaga', 'Koudougou et Ouaga', false],
+  ['Koudougou, Burkina Faso', 'Koudougou, Burkina Faso', false],
+  ['Bobo-Dioulasso, Route de Ouagadougou', 'Bobo-Dioulasso, Route de Ouagadougou', false],
   ['Ouagadougou, Ghana', 'Ouagadougou, Ghana', false],
   ['Abidjan, Côte d’Ivoire', 'Abidjan, Côte d’Ivoire', false],
   // a comma, then a place that is not a city: her form asks for the city
   ['Secteur 43, Dassasgo', 'Secteur 43, Dassasgo', false],
+];
+
+/** The towns the rule knows, as she would write them: the other provincial capitals, Pouytenga, and the big cities next door. */
+const AUTRES_VILLES = [
+  'Arbinda', 'Banfora', 'Batié', 'Bobo', 'Bobo-Dioulasso', 'Bobodioulasso', 'Dioulasso', 'Bogandé', 'Boromo', 'Boulsa', 'Boussé', 'Dano',
+  'Dédougou', 'Diapaga', 'Diébougou', 'Djibo', 'Dori', 'Fada', 'Fada N’Gourma', 'Fadangourma', 'Gaoua', 'Gayéri', 'Gorom-Gorom', 'Gourcy',
+  'Houndé', 'Kantchari', 'Kaya', 'Kombissiri', 'Kongoussi', 'Koudougou', 'Koupéla', 'Léo', 'Manga', 'Nouna', 'Orodara', 'Ouahigouya',
+  'Ouargaye', 'Pama', 'Pô', 'Pouytenga', 'Réo', 'Sapouy', 'Sebba', 'Sindou', 'Solenzo', 'Tenkodogo', 'Titao', 'Toma', 'Tougan', 'Yako',
+  'Ziniaré', 'Zorgho', 'Abidjan', 'Accra', 'Bamako', 'Bouaké', 'Cotonou', 'Kumasi', 'Lomé', 'Niamey', 'Sikasso', 'Yamoussoukro',
 ];
 
 const BUYER = 'Gounghin, Ouagadougou';
@@ -89,6 +121,24 @@ describe('QUARTIER-SEUL-1 — what she types, what a buyer reads, whether a buye
       expect(zoneWithCity(`${quartier} Ouagadougou`.slice(0, ZONE_MAX))).toBe(complete);
       expect(zoneWithCity(complete.slice(0, ZONE_MAX))).toBe(complete);
       expect(quoteDeliveryFee(zoneWithCity(quartier), BUYER)?.serviceable, quartier).toBe(true);
+    }
+  });
+
+  it('another town never sells, alone or beside a sector, and stays what she wrote', () => {
+    for (const ville of AUTRES_VILLES) {
+      for (const typed of [ville, ville.toUpperCase(), `Secteur 3 ${ville}`, `${ville} secteur 3`]) {
+        expect(zoneWithCity(typed)).toBe(typed);
+        expect(quoteDeliveryFee(zoneWithCity(typed), BUYER)?.serviceable, typed).toBe(false);
+      }
+    }
+  });
+
+  it('what her form asks her to do always works: « Ouagadougou » at the end, with or without a comma', () => {
+    const fermees = EXEMPLES.filter(([, , sells]) => !sells).map(([typed]) => typed);
+    expect(fermees.length).toBeGreaterThan(15);
+    for (const typed of [...fermees, ...AUTRES_VILLES]) {
+      expect(zoneWithoutDelivery(`${typed} Ouagadougou`), typed).toBe(false);
+      expect(zoneWithoutDelivery(`${typed}, Ouagadougou`), typed).toBe(false);
     }
   });
 

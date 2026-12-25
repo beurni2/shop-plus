@@ -334,7 +334,7 @@ describe('R27 — Votre identité', () => {
 describe('QUARTIER-SEUL-1 — her quartier and its city', () => {
   const LUE = 'Vos clientes liront : Dassasgo, Ouagadougou';
   const SANS_LIVRAISON =
-    'Séra livre seulement à Ouagadougou pour le moment. Si votre boutique est à Ouagadougou, écrivez-le à la fin. Sinon, vos clientes ne peuvent pas encore commander.';
+    'Séra livre seulement à Ouagadougou pour le moment. Si votre boutique est à Ouagadougou, ajoutez « Ouagadougou » à la fin. Sinon, vos clientes ne peuvent pas encore commander.';
 
   it('« Dassasgo » alone: she reads what her buyers will read, and exactly what she typed is saved', async () => {
     const porte: Porte = { reponse: 'ok', envois: [] };
@@ -356,6 +356,9 @@ describe('QUARTIER-SEUL-1 — her quartier and its city', () => {
     await screen.press('Identité');
     expect(champ(screen, 'QUARTIER').props['value']).toBe('Dassasgo');
     expect(screen.shows(LUE)).toBe(true);
+    // The line is the service's own reading, not her text with a city glued on.
+    await screen.type('Dassasgo, Ouaga', 'QUARTIER');
+    expect(screen.shows(LUE)).toBe(true);
     screen.unmount();
   });
 
@@ -367,6 +370,13 @@ describe('QUARTIER-SEUL-1 — her quartier and its city', () => {
     expect(screen.shows(SANS_LIVRAISON)).toBe(true);
     expect(screen.texts().some((x) => x.startsWith('Vos clientes liront')), 'one line at a time').toBe(false);
     expect(screen.canPress('Enregistrer l’identité'), 'the line informs, it never holds her save back').toBe(true);
+
+    // She does what the line says, the way it is typed on a phone.
+    await screen.type('Secteur 43, Dassasgo', 'QUARTIER');
+    expect(screen.shows(SANS_LIVRAISON)).toBe(true);
+    await screen.type('Secteur 43, Dassasgo Ouagadougou', 'QUARTIER');
+    expect(screen.shows(SANS_LIVRAISON)).toBe(false);
+    expect(screen.shows('Vos clientes liront : Secteur 43, Dassasgo, Ouagadougou')).toBe(true);
 
     await screen.type('Secteur 22, Ouagadougou', 'QUARTIER');
     expect(screen.shows(SANS_LIVRAISON)).toBe(false);

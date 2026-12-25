@@ -28,7 +28,7 @@ const SLUG = 'aicha-4821';
 /** A 24-character name — the longest her boutique may carry — and a long product name with a seven-figure price. */
 const NOM_LONG = 'Chez Mariam Ouédraogo Ka';
 /** QUARTIER-SEUL-1 — the longest area a buyer can read: the 40 characters her field takes, and the city the service writes after them. */
-const LIEU_LONG = 'Zone industrielle de Kossodo, secteur 19, Ouagadougou';
+const LIEU_LONG = 'Zone industrielle de Kossodo secteur 19a, Ouagadougou';
 const PRODUITS = [
   { pid: 'p1', name: 'Robe brodée bogolan grande taille pour cérémonie', priceFcfa: 1_250_000, inStock: true, assetRefs: [] as string[] },
   { pid: 'p2', name: 'Pagne wax 6 yards', priceFcfa: 2_450_000, inStock: true, assetRefs: [] as string[] },
