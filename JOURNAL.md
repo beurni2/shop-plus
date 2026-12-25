@@ -1,6 +1,26 @@
 # JOURNAL — shop-plus
 Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
+## 2026-12-25 · CONTESTATION-VUE-1, ICONES-INDIGO-1 — a seller's contest of a held commission waits on the founder's orders list, and the site's pictures on a phone wear Shop+'s own colour · Shop+ production readiness thread · in the same PR as the entry below, NOT merged, NOT deployed
+
+**Founder.** The same ask as the entries below (2026-12-24 09:12 UTC). Both come from the Boutik+ thread, while it built the console's screens for one order.
+
+**Service — CONTESTATION-VUE-1.** Build Spec §6.5: « During investigation commission is **held**, not returned; appeal path ». The seller app tells her « Contestation notée. Nous revenons vers vous. », and his orders list did not say she had written. On `GET /checkout/dispatch`, that order's row now has one more « à vérifier » line, `commission_contestee`, with the time of her contest, until he rules, whichever way. It is read from the order's own record at each read: nothing new is stored, sent or woken. Her sentence is not on the list; he reads it on the order's own door. The line joins the row after the row is decided finished or not, like a message to Séra that did not get through: a delivered order keeps the buyer's contact held back, and her details still go 30 days after the end. The order's story does not change: it already tells her contest once, as a fact. The console of today does not know the word yet and shows its general sentence, « Une autre alerte à vérifier. »; the console that names it, with the two buttons of his ruling, is Boutik+'s.
+
+**Rule book — the pin moves from 3.45.0 to 3.46.0.** Contract §3 again: the console's walks may only answer a door with a recorded form, so the two doors he rules from (`GET /orders/{orderId}/related-party`, `POST …/resolve`) are recorded from this Worker's own suites, seven forms each. Neither door changed. *Bound:* an order whose price record cannot be read answers 422 `stored_quote_unreadable` on both, as on its other doors; no suite makes them say it, so it is not recorded, and the console says the order could not be read.
+
+**Buyer site — ICONES-INDIGO-1.** The bar of the installed site is Indigo since the redesign (his card « Yes, Modern Indigo », 2026-12-13); the picture on the home screen was still the orange of before. `scripts/gen-pwa-icons.mjs` now takes the same colour tokens as the pages, the three pictures are made again, and a test reads their colour from the files. The same picture stands on the WhatsApp card of a product or a shop without a photo. *Bound:* a phone keeps its own copy of the picture; one that already has the site on its home screen may stay orange until the site is added again.
+
+**Evidence.**
+- *Red first:* her contest on the real Worker (no line where it must stand), and the colour of the three files.
+- *On the real service.* Held, contested, ruled for her and against her: the line comes and goes, and the rest of the row is the same to the letter. Beside a late message and an alert of the order's own, each line is there once and what the record could not keep is still counted. A contest stored without a readable time costs his list nothing. The day the order ended does not move. The two doors are held answer by answer, word for word, each refusal by its name.
+- *Mutations, every anchor checked:* 16, all caught, five of them only once the review's tests were added.
+- *Board:* types; service 181 files / 2 047 tests (the whole run on the new pin, then the two suites the review's tests joined), every recorded form of the fifteen doors given; buyer site 99 / 1 925; seller app, attribution, commerce core and the small packages as below; the walks that load the pictures, online and offline, 5 of 5 (the others look at nothing that changed and were not run again); 275 gate runs, all green.
+
+**Independent review** (one, fresh eyes, never re-run): 0 blocker, 0 major, 2 minor. It ran the real service, the console's own reader on a real page (the row is read whole, the contact stays held back), a package paid at once, an order erased after 30 days, and 26 deliberate mistakes: 21 caught, five not. Those five have their tests now (a late message, an alert and a contest on one row; a contest without a readable time). The 422 above was not written down: it is.
+
+**Open.** His list reads the newest 1 000 orders, as before: a contest on an older one would not reach him that way.
+
 ## 2026-12-24 · HISTOIRE-COMMANDE-1, PORTE-DEJA-PAYEE-1, VENTES-RELUES-1, CODE-LU-1, PHOTOS-UNE-FOIS-1 — the founder's console can read one order's whole story, and four small things a practice walk met in the two Shop+ apps · Shop+ production readiness thread · PR (opened after this entry), NOT merged, NOT deployed
 
 **Founder.** The same ask as the two entries below (2026-12-24 09:12 UTC). The first item is condition 8 of the Real-Money Gate (Contract §8): « A support agent can reconstruct any transaction from the correlation chain. » The others come from the Boutik+ thread, which walked his practice guide on private copies of the three apps the same day and wrote down what it met in Shop+.
