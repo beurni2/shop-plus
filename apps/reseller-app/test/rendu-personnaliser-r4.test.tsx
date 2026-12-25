@@ -324,6 +324,71 @@ describe('R27 — Votre identité', () => {
   });
 });
 
+/**
+ * QUARTIER-SEUL-1 — a quartier alone is a complete answer: the service writes
+ * its city where a buyer reads it (services/storefront-service/test/
+ * quartier-seul.e2e.test.ts drives that side). Here, her half: the form shows
+ * her what buyers will read, and tells her when she names a place without
+ * deliveries. Neither line ever holds her save back.
+ */
+describe('QUARTIER-SEUL-1 — her quartier and its city', () => {
+  const LUE = 'Vos clientes liront : Dassasgo, Ouagadougou';
+  const SANS_LIVRAISON =
+    'Séra livre seulement à Ouagadougou pour le moment. Si votre boutique est à Ouagadougou, écrivez-le à la fin. Sinon, vos clientes ne peuvent pas encore commander.';
+
+  it('« Dassasgo » alone: she reads what her buyers will read, and exactly what she typed is saved', async () => {
+    const porte: Porte = { reponse: 'ok', envois: [] };
+    const { screen, m } = await surPersonnaliser(porte);
+    await screen.press('Identité');
+    expect(screen.texts().some((x) => x.startsWith('Vos clientes liront')), 'a complete area needs no line').toBe(false);
+    await screen.type('Dassasgo', 'QUARTIER');
+    const lu = screen.texts();
+    expect(lu.indexOf(LUE), `read right after the quartier: ${JSON.stringify(lu)}`).toBeGreaterThan(lu.indexOf('QUARTIER'));
+    expect(lu.indexOf(LUE)).toBeLessThan(lu.findIndex((x) => x.startsWith('Votre lien ')));
+    expect(screen.shows(SANS_LIVRAISON)).toBe(false);
+    await screen.press('Enregistrer l’identité');
+    await laisser(screen);
+    expect(identites(porte).map((p) => p['zone'])).toEqual(['Dassasgo']);
+    expect(m.stocke.sf['zone']).toBe('Dassasgo');
+    expect(screen.shows('Personnaliser'), 'back on the hub').toBe(true);
+
+    // A shop already saved this way says it as soon as she opens the form.
+    await screen.press('Identité');
+    expect(champ(screen, 'QUARTIER').props['value']).toBe('Dassasgo');
+    expect(screen.shows(LUE)).toBe(true);
+    screen.unmount();
+  });
+
+  it('another town: she reads that nobody can order there yet, writes « Ouagadougou » at the end, and the line goes', async () => {
+    const porte: Porte = { reponse: 'ok', envois: [] };
+    const { screen, m } = await surPersonnaliser(porte);
+    await screen.press('Identité');
+    await screen.type('Secteur 22, Bobo-Dioulasso', 'QUARTIER');
+    expect(screen.shows(SANS_LIVRAISON)).toBe(true);
+    expect(screen.texts().some((x) => x.startsWith('Vos clientes liront')), 'one line at a time').toBe(false);
+    expect(screen.canPress('Enregistrer l’identité'), 'the line informs, it never holds her save back').toBe(true);
+
+    await screen.type('Secteur 22, Ouagadougou', 'QUARTIER');
+    expect(screen.shows(SANS_LIVRAISON)).toBe(false);
+    expect(screen.texts().some((x) => x.startsWith('Vos clientes liront')), 'nothing left to tell her').toBe(false);
+    await screen.press('Enregistrer l’identité');
+    await laisser(screen);
+    expect(m.stocke.sf['zone']).toBe('Secteur 22, Ouagadougou');
+    screen.unmount();
+  });
+
+  it('an empty quartier keeps its own sentence, alone', async () => {
+    const { screen } = await surPersonnaliser({ reponse: 'ok', envois: [] });
+    await screen.press('Identité');
+    await screen.type('   ', 'QUARTIER');
+    expect(screen.shows('Votre boutique doit garder un quartier.')).toBe(true);
+    expect(screen.shows(SANS_LIVRAISON)).toBe(false);
+    expect(screen.texts().some((x) => x.startsWith('Vos clientes liront'))).toBe(false);
+    expect(screen.canPress('Enregistrer l’identité')).toBe(false);
+    screen.unmount();
+  });
+});
+
 describe('R28–R30 — Vos photos and the framing sheet', () => {
   it('each photo offers « Choisir une photo », and « Ajuster le cadrage » once it is live', async () => {
     const { screen } = await surPersonnaliser({ reponse: 'ok', envois: [] }, {

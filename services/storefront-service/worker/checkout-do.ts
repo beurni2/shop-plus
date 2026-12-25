@@ -2,6 +2,7 @@ import { estRestauration, restauration } from './restauration.js';
 import {
   RESERVATION_TTL_MS,
   decideReservation,
+  zoneWithCity,
   type ReleaseCommand,
   type ReservationState,
   type ReserveCommand,
@@ -742,6 +743,10 @@ async function readAuthority(
     | { id?: string; zone?: string; curatedItems?: unknown; resellerId?: unknown; discoverable?: unknown }
     | null;
   if (sf === null || typeof sf.id !== 'string' || typeof sf.zone !== 'string') return { entry: undefined, zoneFrom: '' };
+  // QUARTIER-SEUL-1 — this read is her record, as she typed it: the city comes
+  // from the rule her page is shown with, or the price would refuse the very
+  // address that page gave the buyer.
+  const zoneFrom = zoneWithCity(sf.zone);
   // PAUSE-VENTE-1 — the shop's OWNER, for the access gate below: the record's
   // own `resellerId`, never the caller's `attributionResellerId` (a body field).
   const resellerId = typeof sf.resellerId === 'string' ? sf.resellerId : undefined;
@@ -773,7 +778,7 @@ async function readAuthority(
    * field would take the whole shop down for a nicety.
    */
   if (Array.isArray(sf.curatedItems) && !sf.curatedItems.includes(pid)) {
-    return { entry: undefined, zoneFrom: sf.zone };
+    return { entry: undefined, zoneFrom };
   }
   // COLIS-FOURNISSEUR-1 (verifier m2) — what this boutique sells, so a
   // panier's grouping is only ever asked about her own boutique's products.
@@ -781,11 +786,11 @@ async function readAuthority(
   const lstRes = await env.LISTING_DO.fetch(
     new Request(`https://do/listings/by-pid/${encodeURIComponent(sf.id)}/${encodeURIComponent(pid)}/economics`),
   ).catch(() => undefined);
-  if (lstRes === undefined || lstRes.status !== 200) return { entry: undefined, zoneFrom: sf.zone };
+  if (lstRes === undefined || lstRes.status !== 200) return { entry: undefined, zoneFrom };
   const entry = (await lstRes.json().catch(() => null)) as ListingEntry | null;
   return {
     entry: entry ?? undefined,
-    zoneFrom: sf.zone,
+    zoneFrom,
     ...(resellerId !== undefined ? { resellerId } : {}),
     ...(curated !== undefined ? { curated } : {}),
     storefrontId: sf.id,

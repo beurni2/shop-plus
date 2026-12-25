@@ -31,6 +31,8 @@ export * from '../../../packages/commerce-core/dist/dlq.js';
 // The shop-name rules (SP5.2), one list for the service and the reseller app's
 // short code. Plain TypeScript, no clock and no network, like its siblings.
 export * from '../../../packages/commerce-core/dist/store-name-policy.js';
+// The city her shop's area is in: one rule for the service and her form.
+export * from '../../../packages/commerce-core/dist/shop-zone.js';
 
 /**
  * ═══ THE VAULT, NARROWED FOR THE WORKER BUNDLE — READ-ONLY, NOT REWRITTEN ═══

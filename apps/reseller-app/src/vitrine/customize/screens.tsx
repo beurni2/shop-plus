@@ -61,6 +61,9 @@ import { vignette } from '../vignette';
 // PERSONNALISER-REAL-1 — the WIRE shape, imported rather than re-declared: two
 // copies of a patch shape are two shapes that drift on the first field added.
 import type { SaveIssue, StorefrontIdentityPatch } from '../service';
+// The SAME rule the service applies to the shop it hands out, imported by path
+// like the name rules in `service.ts` (never through the package's entry).
+import { zoneWithCity, zoneWithoutDelivery } from '../../../../../packages/commerce-core/src/shop-zone';
 import { pickPhoto } from './photo-pick';
 import { cadreRatio } from '../../ui/cadre';
 import { EnteteApercu } from './screens-apercu';
@@ -1206,6 +1209,16 @@ function K2({ sf, onBack, onSave, refus }: { sf: Storefront; onBack: () => void;
       <CountedField label={t('k.identite.tagline_label')} value={tagline} max={40} onChange={setTagline} onFocusField={lever} placeholder={t('k.identite.tagline_ph')} />
       <CountedField label={t('k.identite.bio_label')} value={bio} max={160} onChange={setBio} onFocusField={lever} placeholder={t('k.identite.bio_ph')} multiline />
       <CountedField label={t('k.identite.zone_label')} value={zone} max={ZONE_MAX} onChange={setZone} onFocusField={lever} placeholder={t('k.identite.zone_ph')} invalid={zoneInvalid} invalidNote={t('k.identite.zone_requise')} />
+      {/* QUARTIER-SEUL-1 — buyers read her area with its city: when the city is
+          written for her she sees what they will read, and when she names a
+          place without deliveries she learns it here, not from a lost sale. */}
+      {zoneInvalid ? null : zoneWithoutDelivery(zone) ? (
+        <View style={S.noteWarn}>
+          <Text style={S.noteWarnText}>{t('k.identite.zone_sans_livraison')}</Text>
+        </View>
+      ) : zoneWithCity(zone.trim()) !== zone.trim() ? (
+        <Text style={S.fieldAide}>{tf('k.identite.zone_lue', { zone: zoneWithCity(zone.trim()) })}</Text>
+      ) : null}
       <View style={S.noteRose}>
         {/* SEED-NEUTRE — before her shop exists there IS no link; « /v/… » says
             « to come » instead of printing the demo's address. */}

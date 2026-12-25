@@ -235,7 +235,8 @@ export const CLIENTE_STYLES = `
   .cl-prodtitle { margin: 14px 0 0; font-family: var(--cld); font-weight: 800; font-size: 26px; line-height: 1.1; letter-spacing: -.02em; color: inherit; text-transform: none; }
   .cl-chiprow { margin-top: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .cl-variant { font-size: 11px; font-weight: 700; padding: 5px 11px; border-radius: 99px; white-space: nowrap; border: 1.5px solid #1C1710; }
-  .cl-prod-zone { font-size: 12.5px; color: #6F6355; white-space: nowrap; }
+  /* QUARTIER-SEUL-1 — a long area goes on two lines; on one it pushed the page sideways. */
+  .cl-prod-zone { font-size: 12.5px; color: #6F6355; }
 
   /* ══ C-VOIX — lecteur note vocale (§2) ══ */
   .cl-voix { margin-top: 14px; display: flex; align-items: center; gap: 12px; background: #FFFFFF; border: 1px solid #EDE4D3; border-radius: 18px; padding: 11px 14px; box-shadow: 0 1px 2px rgba(28,22,15,.04); }
@@ -1196,7 +1197,7 @@ export const CLIENTE_STYLES = `
     .cl-root .cl-bill-total b { font-size: min(22px, 15cqi); }
     .cl-nb::after { content: '\\200B'; }
     .cl-reconcile-promesse, .cl-redite-fin, .cl-titre-fin, .cl-envoi-fin, .cl-prov-cle,
-    .cl-prod-zone, .cl-variant, .cl-pb-pill, .cl-now-badge, .cl-code-figure { white-space: normal; }
+    .cl-variant, .cl-pb-pill, .cl-now-badge, .cl-code-figure { white-space: normal; }
     .cl-root .cl-ecouter { white-space: normal; text-align: left; }
     /* A neighbourhood's name (« Zone industrielle de Kossodo ») goes on two
        lines inside its chip, which grows; one word wider than the chip
