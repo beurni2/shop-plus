@@ -2726,7 +2726,10 @@ export function renderC6(
     typeof o.commande === 'string' &&
     o.commande !== '' &&
     (o.confirmState === 'attente' || o.confirmState === 'confirmed' || o.confirmState === 'echec')
-      ? `<div class="cl-conf-ref">${CONFIRMATION.reference}&nbsp;: <span class="cl-conf-ref-id">${esc(referenceCourte(o.commande))}</span></div>`
+      ? o.panier === undefined
+        ? `<div class="cl-conf-ref">${CONFIRMATION.reference}&nbsp;: <span class="cl-conf-ref-id">${esc(referenceCourte(o.commande))}</span></div>`
+        : // Confirmed, each article's line in the list above already says its own.
+          o.confirmState === 'confirmed' ? '' : renderReferencesPanier(o.panier.articles)
       : '',
     /**
      * ═══ « SUIVRE MA COMMANDE » EXISTS ONLY ONCE THE PAYMENT IS CONFIRMED ═══
@@ -2820,9 +2823,26 @@ function renderLignesPanier(lignes: readonly { readonly nom: string; readonly pr
 }
 
 /**
+ * REFERENCE-PANIER-1 — a panier's `commande` is its PAYMENT's id, and no order
+ * carries that number: whoever helps her finds an order by the order's own.
+ * So each article says its own.
+ */
+function renderReferencesPanier(articles: readonly { readonly orderId: string; readonly nom: string }[]): string {
+  return [
+    '<div class="cl-conf-ref">',
+    articles
+      .map((a) => `<div><v>${esc(a.nom)}</v> · ${tf('cl.c7.reference', { ref: `<span class="cl-conf-ref-id">${esc(referenceCourte(a.orderId))}</span>` })}</div>`)
+      .join(''),
+    '</div>',
+  ].join('');
+}
+
+/**
  * EACH ARTICLE'S OWN ORDER, EACH WITH ITS OWN « SUIVRE » — on the panier's
  * confirmation and on « Mes articles » after a reload: one list, two places.
  * Only the order id rides the button; her read token stays in memory.
+ * REFERENCE-PANIER-1 — each line also says its order's reference, the one its
+ * tracking says.
  */
 export function renderSuiviPanier(
   articles: readonly { readonly orderId: string; readonly nom: string }[],
@@ -2832,7 +2852,7 @@ export function renderSuiviPanier(
   const ligne = (a: { readonly orderId: string; readonly nom: string }): string =>
     [
       '<div class="cl-panier-ligne" data-role="panier-commande">',
-      `<div class="cl-panier-nom"><v>${esc(a.nom)}</v></div>`,
+      `<div class="cl-panier-nom"><div><v>${esc(a.nom)}</v></div><span class="cl-cmd">${esc(tf('cl.c7.reference', { ref: referenceCourte(a.orderId) }))}</span></div>`,
       `<button class="cl-panier-suivre" data-action="suivre-article" data-order="${esc(a.orderId)}">${t('cl.panier.suivre')}</button>`,
       '</div>',
     ].join('');

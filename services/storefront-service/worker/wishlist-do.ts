@@ -30,6 +30,8 @@
  * same order's outbox once its refund is decided, and only by that order.
  */
 
+import { outboxBackoffMs } from '../src/order-core.js';
+import { effacerNoteChezMedia, journalService, niveauPanne, noteTenue, type Panne } from './order-do.js';
 import { estRestauration, restauration } from './restauration.js';
 import {
   applyListeUpdate,
@@ -58,6 +60,40 @@ const LISTE_KEY = 'liste-record';
  *  state (DO input-gating serialises the object anyway; one key makes it
  *  structural). */
 
+/**
+ * ═══ LISTE-FERMEE-1 — A CLOSED LISTE KEEPS NOTHING ═══
+ *
+ * Her voice note is kept by Boutik+ media; the liste holds its ref, and so
+ * does every gift order that read her address, for the rider. The name of each
+ * such order is written down as it reads (`note-prise:<orderId>`).
+ *
+ * Closing wipes the liste at once. When it held a note, that ref and those
+ * names stay, nothing else of hers, and the object's own alarm asks the orders
+ * « do you still hold it? ». An order lets her details go 30 days after it
+ * ends (ADRESSE-30-JOURS); while one holds the note, media is not called and
+ * the orders are asked again the next day. Once none does, media erases it and
+ * the object is empty.
+ */
+const NOTE_KEY = 'note-vocale-a-effacer';
+const PRISE = 'note-prise:';
+/** The orders asked in one wake. */
+const PRISES_PAR_REVEIL = 50;
+const UN_JOUR_MS = 24 * 60 * 60 * 1000;
+
+interface NoteAEffacer {
+  readonly attempts: number;
+  readonly ref: string;
+  /** Media's own word for refusing: said once, never asked again. */
+  readonly refus?: string;
+}
+
+export interface WishlistDOEnv {
+  /** Each gift order, asked whether it still holds her note. */
+  readonly ORDER?: DurableObjectNamespace;
+  /** Boutik+ media's private erase door (NOTE-VOCALE-EFFACEE-1). */
+  readonly MEDIA_EFFACEMENT?: { fetch(request: Request): Promise<Response> };
+}
+
 async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -77,11 +113,57 @@ export function mintListeToken(): string {
 }
 
 export class WishlistDO {
-  constructor(private readonly state: DurableObjectState) {}
+  constructor(
+    private readonly state: DurableObjectState,
+    private readonly env: WishlistDOEnv,
+  ) {}
+
+  /** LISTE-FERMEE-1 — a closed liste's one task: her voice note, erased once no order holds it. */
+  async alarm(): Promise<void> {
+    const { storage } = this.state;
+    const note = await storage.get<NoteAEffacer>(NOTE_KEY);
+    if (note === undefined || note.refus !== undefined) return;
+    // The next day's wake is booked first: no fault below can be the last wake.
+    await storage.setAlarm(Date.now() + UN_JOUR_MS);
+    const attempts = note.attempts + 1;
+    const attend = async (panne: Panne): Promise<void> => {
+      await storage.put(NOTE_KEY, { ...note, attempts } satisfies NoteAEffacer);
+      this.nonLivre(attempts, panne);
+      await storage.setAlarm(Date.now() + outboxBackoffMs(attempts));
+    };
+    const media = this.env.MEDIA_EFFACEMENT;
+    const ordres = this.env.ORDER;
+    if (media === undefined || ordres === undefined) return attend({ reason: 'not_configured' });
+
+    const prises = await storage.list({ prefix: PRISE, limit: PRISES_PAR_REVEIL });
+    for (const cle of prises.keys()) {
+      const tient = await noteTenue(ordres, cle.slice(PRISE.length), note.ref);
+      if (typeof tient !== 'boolean') return attend(tient);
+      if (tient) return;
+      // An order that let it go never holds it again.
+      await storage.delete(cle);
+    }
+    if (prises.size === PRISES_PAR_REVEIL) return storage.setAlarm(Date.now() + outboxBackoffMs(0));
+
+    const issue = await effacerNoteChezMedia(media, note.ref);
+    if (issue === 'efface') {
+      await storage.deleteAlarm();
+      return storage.deleteAll();
+    }
+    if (!('refus' in issue)) return attend(issue);
+    await storage.put(NOTE_KEY, { attempts, ref: note.ref, refus: issue.refus } satisfies NoteAEffacer);
+    this.nonLivre(attempts, { reason: 'refused' });
+    await storage.deleteAlarm();
+  }
+
+  /** THE SERVICE'S LOG — one line per try that did not end it, naming neither her liste (its token is its link) nor the ref. */
+  private nonLivre(attempts: number, panne: Panne): void {
+    journalService()[niveauPanne(panne)]('outbox_undelivered', { outbox: NOTE_KEY, attempts, ...panne });
+  }
 
   async fetch(request: Request): Promise<Response> {
     if (estRestauration(request)) return restauration(request, this.state);
-    const { pathname } = new URL(request.url);
+    const { pathname, searchParams } = new URL(request.url);
 
     if (request.method === 'POST' && pathname === '/entry/create') {
       const body = (await request.json().catch(() => null)) as { liste?: unknown; editCle?: unknown } | null;
@@ -129,11 +211,15 @@ export class WishlistDO {
      * router reads the ZONE to price a gift's delivery, and the order door
      * reads the whole to attach her contact — in ONE read, so the order never
      * mixes a list read before a change with an address read after it. No
-     * liste answers 404; a liste without an address answers without one.
+     * liste answers 404; a liste without an address answers without one. The
+     * order says its name (`pour`): it is written down when her address holds
+     * a voice note (LISTE-FERMEE-1).
      */
     if (request.method === 'GET' && pathname === '/entry/livraison') {
       const record = await this.state.storage.get<ListeRecord>(LISTE_KEY);
       if (record === undefined) return Response.json({ ok: false }, { status: 404 });
+      const pour = searchParams.get('pour');
+      if (pour !== null && record.livraison?.audioRef !== undefined) await this.state.storage.put(`${PRISE}${pour}`, true);
       // VITRINE-VRAIE-1 — WHERE the wishes live rides with the address: the
       // two readers (the quote and the order) refuse a gift asked on another
       // boutique, or for an article she never wished for. And which wishes
@@ -208,8 +294,9 @@ export class WishlistDO {
      *
      * The update door's empty-pids refusal STANDS — a liste that exists keeps
      * at least one article. Termination is this SEPARATE act, same credential
-     * law (wrong key ≡ absent liste, one uniform 404), and it is TOTAL:
-     * `deleteAll`, so the shared link answers not_found, the update door
+     * law (wrong key ≡ absent liste, one uniform 404), and it is TOTAL: her
+     * record goes (LISTE-FERMEE-1 says what waits on her voice note), so the
+     * shared link answers not_found, the update door
      * answers not_found, and the money roads fail closed (a gift quote on a
      * closed liste meets `liste_sans_adresse`; a late offert wire meets the
      * `ignored` complete-outcome — nothing wedges). Deliberately NOT
@@ -226,7 +313,19 @@ export class WishlistDO {
       if (record === undefined || !(await timingSafeEqual(await sha256Hex(body.editCle), record.editCleHash))) {
         return Response.json({ ok: false, reason: 'not_found' }, { status: 404 });
       }
-      await this.state.storage.deleteAll();
+      const ref = record.livraison?.audioRef;
+      if (ref === undefined) {
+        await this.state.storage.deleteAll();
+        return Response.json({ ok: true });
+      }
+      // A gift given before the orders' names were written down is known by its mark.
+      const offerts = record.articles.flatMap((a) => (a.offert === undefined ? [] : [[`${PRISE}${a.offert.orderId}`, true] as const]));
+      await this.state.storage.transaction(async (txn) => {
+        await txn.delete(LISTE_KEY);
+        await txn.put({ ...Object.fromEntries(offerts), [NOTE_KEY]: { attempts: 0, ref } satisfies NoteAEffacer });
+        // A minute from now: an order reading her address at this very moment is born by then.
+        await txn.setAlarm(Date.now() + outboxBackoffMs(0));
+      });
       return Response.json({ ok: true });
     }
 

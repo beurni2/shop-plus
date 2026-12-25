@@ -2490,12 +2490,14 @@ async function repondre(request: Request, env: Env): Promise<Response> {
      * declare money received — reading one opaque key widens nothing), GET
      * only, and it RETIRES with the tool at the Real-Money Gate.
      */
-    // VIE-PRIVEE-ACHETEUSE — `order/{id}`: the same tool's read of the three
-    // facts it checks before and after it confirms (state and the two sums),
-    // now that the buyer's own view answers her token alone. Same gate, GET
-    // only; it retires with the tool at the Real-Money Gate.
+    // VIE-PRIVEE-ACHETEUSE — `order/{id}`: the same tool's read of the four
+    // facts it checks before and after it confirms (state, the two sums and,
+    // PORTE-D-ESSAI-1, whether the door payment is due or paid), now that the
+    // buyer's own view answers her token alone. Same gate, GET only; it
+    // retires with the tool at the Real-Money Gate.
     // PANIER-PRIVE-1 — `group/{id}`: its read of a grouped payment (state and
-    // the one amount), for the same reason and behind the same line.
+    // the one amount) or of a package's door payment (where it stands and its
+    // one sum), for the same reason and behind the same line.
     if (request.method === 'GET' && /^\/checkout\/webhook\/(leg-key|refund-key|order|group)\//.test(pathname)) {
       if (!(await paymentWebhookAuthorized(request, env))) return unauthorized();
       if (pathname.startsWith('/checkout/webhook/group/')) {

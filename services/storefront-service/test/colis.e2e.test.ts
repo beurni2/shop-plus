@@ -1,7 +1,8 @@
 import { OrderConfirmedEventSchema, PlatformEventSchema, splitPackageDeliveryFee } from '@platform/contracts';
+import { execFile } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -43,6 +44,9 @@ import { arriveeALaPorte } from './arrivee';
 const SCRIPT = 'dist/worker/worker.mjs';
 const persist = mkdtempSync(join(tmpdir(), 'colis-'));
 const WEBHOOK_SECRET = 'test-payment-webhook-secret-colis';
+/** PORTE-D-ESSAI-1 — the founder's tool, and the key of its own it holds. */
+const OUTIL = resolve(import.meta.dirname, '../../../scripts/sandbox-payment-confirm.mjs');
+const SANDBOX_SECRET = 'test-sandbox-confirm-secret-colis';
 const SUPPLY_SECRET = 'test-supply-read-secret-colis';
 const ARM_SECRET = 'test-shop-arm-secret-colis';
 const PROGRESS_SECRET = 'test-progress-write-secret-colis';
@@ -691,6 +695,14 @@ describe('COLIS-FOURNISSEUR-1 — one package and one delivery fee per supplier,
     return post('/checkout/webhook/door', event, signed);
   }
 
+  /** PORTE-D-ESSAI-1 — the founder's own script, run as its workflow runs it, the door ticked. */
+  async function outilALaPorte(orderId: string): Promise<{ code: number; sortie: string }> {
+    const env = { PATH: process.env['PATH'], STOREFRONT_BASE: String(await cible.ready), ORDER_ID: orderId, PAIEMENT_PORTE: 'true', SANDBOX_CONFIRM_SECRET: SANDBOX_SECRET };
+    return new Promise((fini) => {
+      execFile(process.execPath, [OUTIL], { env }, (err, stdout, stderr) => fini({ code: err === null ? 0 : Number(err.code ?? 1), sortie: `${stdout}${stderr}` }));
+    });
+  }
+
   async function lignesRendues(orderId: string) {
     const ns = await cible.getDurableObjectNamespace('ORDER');
     const res = await ns.get(ns.idFromName(orderId)).fetch('https://do/entry/audit');
@@ -699,7 +711,7 @@ describe('COLIS-FOURNISSEUR-1 — one package and one delivery fee per supplier,
   }
 
   it('COLIS-2 — the provider says the lost payment TOOK NOTHING: it is closed, and she pays for the bazin alone — the sandals are never charged, so nothing of theirs comes back', async () => {
-    const w = await porteSansReponse('06', {});
+    const w = await porteSansReponse('06', {}, { SANDBOX_CONFIRM_SECRET: SANDBOX_SECRET });
     try {
       expect(w.encore.status, w.encore.text).toBe(200);
       expect(w.encore.json['montant']).toBe(w.qa.amountDueAtDelivery);
@@ -708,12 +720,27 @@ describe('COLIS-FOURNISSEUR-1 — one package and one delivery fee per supplier,
       const [k1, k2] = [await w.cle(1), await w.cle(2)];
       expect(k2.status, k2.text).toBe(200);
       expect(k2.json['legKey']).not.toBe(k1.json['legKey']);
+      // PORTE-D-ESSAI-1 — the founder's tool, handed one article's number: the
+      // bazin names the new payment, the sandals still name the closed one, and
+      // each payment says where it stands.
+      const lu = (chemin: string) => call(`/checkout/webhook/${chemin}`, { headers: signed });
+      expect((await lu(`leg-key/${w.oa}?leg=door`)).json).toEqual({ ok: true, legKey: k2.json['legKey'], groupId: `${w.groupId}-porte-2` });
+      expect((await lu(`leg-key/${w.ob}?leg=door`)).json).toEqual({ ok: true, legKey: k1.json['legKey'], groupId: `${w.groupId}-porte-1` });
+      expect((await lu(`group/${w.groupId}-porte-1`)).json).toEqual({ doorLeg: 'closed', amountDueAtDelivery: w.qa.amountDueAtDelivery + w.qb.amountDueAtDelivery });
+      expect((await lu(`group/${w.groupId}-porte-2`)).json).toEqual({ doorLeg: 'due', amountDueAtDelivery: w.qa.amountDueAtDelivery });
+      // Confirming the closed one would say money was taken that nobody asked
+      // for any more, and send it back: the tool refuses it, and nothing moves.
+      const surLesSandales = await outilALaPorte(w.ob);
+      expect(surLesSandales.code, surLesSandales.sortie).toBe(1);
+      expect(surLesSandales.sortie).toContain('REFUSING: nothing more is paid for this order at the door');
+      expect((await registre(w.groupId)).portes[`${w.groupId}-porte-1`]?.confirmee).toBeUndefined();
       // Its reference reached the bazin's custody file.
       await waitFor(() => declared.get(w.oa)?.has(`${w.groupId}-porte-2`) === true);
       expect(declared.get(w.oa)?.has(`${w.groupId}-porte-2`)).toBe(true);
       // The provider confirms it: the bazin's door leg is paid, to the franc.
       const ok = await confirmerPorte(`${w.groupId}-porte-2`, w.qa.amountDueAtDelivery);
       expect(ok.status, ok.text).toBe(200);
+      expect((await lu(`group/${w.groupId}-porte-2`)).json).toEqual({ doorLeg: 'paid', amountDueAtDelivery: w.qa.amountDueAtDelivery });
       const [aa, ab] = [await audit(w.oa), await audit(w.ob)];
       expect(aa.doorLeg).toBe('paid');
       expect(aa.escrow!.paymentLegs.filter((l) => l.legType === 'door').map((l) => l.amount)).toEqual([w.qa.amountDueAtDelivery]);
@@ -1091,6 +1118,72 @@ describe('COLIS-FOURNISSEUR-1 — one package and one delivery fee per supplier,
     await new Promise((r) => setTimeout(r, 300));
     expect(custodyActs.filter((a) => a.orderId === ob).length, 'the sibling article was sent again').toBe(avantB);
   }, 60_000);
+
+  /**
+   * PORTE-D-ESSAI-1 — the pass that shares one door payment between its
+   * articles can stop after the first: the collection holds the provider's
+   * word, the bazin is paid, the sac still owes. The founder's tool goes red
+   * then; started again, on the article that IS paid, it must not answer
+   * « already paid » — it finishes the payment, each article once.
+   */
+  it('PORTE-D-ESSAI-1 · the founder’s tool, its confirmation stopped after one article: red, then a second run finishes it — never « already paid », and each article is paid once', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'colis-outil-'));
+    const reglages = { SANDBOX_CONFIRM_SECRET: SANDBOX_SECRET };
+    let monde = makeMf(dir, reglages);
+    cible = monde;
+    try {
+      const shop = await seedShop('22');
+      const DOOR: Mode = 'DELIVERY_FEE_PREPAID_PRODUCT_AT_DOOR';
+      const [qa, qb] = [await quote(shop, 'pv-colis-a', DOOR, PANIER.slice(0, 2)), await quote(shop, 'pv-colis-b', DOOR, PANIER.slice(0, 2))];
+      const holderRef = 'holder-colis-22';
+      for (const q of [qa, qb]) await reserve(q.quoteId, holderRef);
+      const paid = await post('/checkout/group', { quoteIds: [qa.quoteId, qb.quoteId], holderRef, commandId: 'cmd-colis-22', contact: CONTACT });
+      expect(paid.status, paid.text).toBe(200);
+      const groupId = String(paid.json['groupId']);
+      const packageId = (paid.json['colis'] as { packageId: string }[])[0]!.packageId;
+      await confirmer(groupId, D);
+      const [oa, ob] = [`ord-${qa.quoteId}`, `ord-${qb.quoteId}`];
+      for (const id of [oa, ob]) await arriveeALaPorte(cible, id);
+      const porte = await post(`/checkout/group/${groupId}/porte`, { packageId, orderIds: [oa, ob], holderRef, commandId: 'cmd-porte-22' });
+      expect(porte.status, porte.text).toBe(200);
+
+      // The sac's own record cannot be read for one life (the storage fault of the walk below).
+      const hexB = (await monde.getDurableObjectNamespace('ORDER')).idFromName(ob).toString();
+      await monde.dispose();
+      const fichierB = fichierDe(dir, 'OrderDO', hexB);
+      const origineB = lireOctets(fichierB).get('order-origin');
+      expect(origineB, 'the sac’s record is on disk').toBeDefined();
+      ligneBrute(fichierB, 'order-origin', Uint8Array.from([0xff, 0x0f, 0x6f]));
+      monde = makeMf(dir, reglages);
+      cible = monde;
+      const coupe = await outilALaPorte(oa);
+      expect(coupe.code, coupe.sortie).toBe(1);
+      expect(coupe.sortie).toContain('WEBHOOK REFUSED');
+
+      // It reads again. The books: the payment is confirmed, one article heard it.
+      await monde.dispose();
+      ligneBrute(fichierB, 'order-origin', origineB!);
+      monde = makeMf(dir, reglages);
+      cible = monde;
+      expect((await registre(groupId)).portes[`${groupId}-porte-1`]?.confirmee, 'the collection holds the provider’s word').toBeDefined();
+      expect([(await audit(oa)).doorLeg, (await audit(ob)).doorLeg]).toEqual(['paid', 'due']);
+
+      const reprise = await outilALaPorte(oa);
+      expect(reprise.code, reprise.sortie).toBe(0);
+      expect(reprise.sortie).toContain('PAID AT THE DOOR');
+      expect(reprise.sortie).not.toContain('ALREADY PAID');
+      for (const [id, part] of [[oa, qa.amountDueAtDelivery], [ob, qb.amountDueAtDelivery]] as const) {
+        const a = await audit(id);
+        expect(a.doorLeg, id).toBe('paid');
+        expect(a.escrow!.paymentLegs.filter((l) => l.legType === 'door').map((l) => l.amount), id).toEqual([part]);
+        expect(a.reconAlerts, id).toEqual([]);
+      }
+    } finally {
+      cible = mf;
+      await monde.dispose().catch(() => undefined);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 90_000);
 });
 
 describe('COLIS — one door payment pays every article she keeps', () => {

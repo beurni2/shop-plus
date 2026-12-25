@@ -4,8 +4,9 @@
  * WHY THIS EXISTS. The deployed Worker charges every order against the certified
  * in-process sandbox provider (`payment-port.ts`) — but nothing has ever played
  * the provider's OTHER half: delivering the confirmation webhook. So every real
- * order a buyer creates on the deployed PWA sits in `payment_pending` forever,
- * and no console ever lights up. This script is that other half: the founder
+ * order a buyer creates on the deployed PWA sits in `payment_pending` until its
+ * 15 minutes end unpaid (founder choice 15), and no console ever lights up.
+ * This script is that other half: the founder
  * dispatches it (via `.github/workflows/sandbox-payment.yml`) with an order id,
  * and it does exactly what a real aggregator's callback would do — POST a
  * canon-shaped `payment.checkout_leg_confirmed.v1` to the ONE route that can
@@ -46,6 +47,17 @@
  * confirms the group — the one amount the provider was asked for, read
  * behind the same key (`GET /checkout/webhook/group/{groupId}`) — never one
  * order's share, which the vault would refuse.
+ *
+ * PORTE-D-ESSAI-1 — AT HER DOOR (`PAIEMENT_PORTE=true`). An order whose
+ * product is paid at the door (§5.5) has a second payment: it is asked of the
+ * provider when she taps « Le produit est conforme » with the rider there, and
+ * her code opens only once the provider confirms it (§6.3). This tool plays
+ * that confirmation too, on the door's own route, for one article or for a
+ * package's one payment. It confirms only a payment that was asked, for the
+ * sum that was asked, and only while the delivery is not over. It dates it
+ * now: should the rider have recorded that she cannot pay, Séra counts it only
+ * if that time falls inside the one 15-minute window it then opens (its spec,
+ * §6.4).
  */
 
 import { createHash } from 'node:crypto';
@@ -88,6 +100,38 @@ export function composeSandboxConfirmation(orderId, amount, nowIso, legKey) {
       fee: 0,
       status: 'held',
       order_id: orderId,
+      redelivery: false,
+    },
+  };
+}
+
+/**
+ * PORTE-D-ESSAI-1 — the confirmation a sandbox provider would deliver for the
+ * payment at her door: `ref` is the order, or the package's door collection,
+ * whichever the charge was opened for. Field for field the certified mock's
+ * door event (the seam test compares the two). Its command id is its own: the
+ * order has already heard the first payment's, and would absorb this one as a
+ * redelivery of it.
+ */
+export function composeSandboxDoorConfirmation(ref, amount, nowIso, legKey) {
+  return {
+    name: 'payment.door_leg_confirmed.v1',
+    envelope: {
+      command_id: `whk-sandbox-door-${ref}`,
+      correlation_id: `corr-${ref}`,
+      aggregateVersion: 1,
+      actor: SANDBOX_ACTOR,
+      serverTime: nowIso,
+      version: '1',
+    },
+    payload: {
+      provider: 'sandbox-provider',
+      payment_attempt_id: legKey,
+      collectRef: `collect-${legKey}`,
+      amount,
+      fee: 0,
+      status: 'held',
+      order_id: ref,
       redelivery: false,
     },
   };
@@ -141,6 +185,8 @@ const codeErreur = (body) => {
 
 /** The header the webhook gate reads (`auth.ts` PAYMENT_WEBHOOK_KEY_HEADER). */
 export const WEBHOOK_KEY_HEADER = 'X-Payment-Webhook-Key';
+/** What the founder does next when her first payment ended unpaid. */
+const PAIEMENT_FINI = ' — her payment ended without a confirmation (it waits 15 minutes): she pays again from her page, then start this run with the number it shows';
 /** What the founder reads when the secret here is not the deployed one — every secret-gated read says the same. */
 const SECRET_REFUSE = 'KEY READ REFUSED 401 — SANDBOX_CONFIRM_SECRET here does not match the deployed Worker. Re-run the payment-webhook-secret workflow, then this one.';
 
@@ -153,9 +199,23 @@ async function main() {
     process.exit(2);
   }
 
+  // Two different payments: a run that could mean either sends neither.
+  const remboursement = (process.env.REMBOURSEMENT ?? '').trim() === 'true';
+  const aLaPorte = (process.env.PAIEMENT_PORTE ?? '').trim() === 'true';
+  if (remboursement && aLaPorte) {
+    console.error('REFUSING: tick one box only — the payment at the door, or the refund. Nothing was sent.');
+    process.exit(1);
+  }
+
   // REMBOURSEMENT-1 — the refund mode: confirm the refunds this ORDER asked for.
-  if ((process.env.REMBOURSEMENT ?? '').trim() === 'true') {
+  if (remboursement) {
     await rembourser(base, pasted, secret);
+    return;
+  }
+
+  // PORTE-D-ESSAI-1 — the door mode: confirm what she pays with the rider there.
+  if (aLaPorte) {
+    await payerALaPorte(base, pasted, secret);
     return;
   }
 
@@ -205,7 +265,7 @@ async function main() {
     return;
   }
   if (state !== 'payment_pending') {
-    console.error(`REFUSING: the order is '${state}', not 'payment_pending' — a sandbox confirmation here would be refused by the vault (out_of_order). Nothing was sent.`);
+    console.error(`REFUSING: the order is '${state}', not 'payment_pending'${state === 'payment_failed' ? PAIEMENT_FINI : ' — a sandbox confirmation here would be refused by the vault (out_of_order)'}. Nothing was sent.`);
     process.exit(1);
   }
   if (!Number.isFinite(amount) || amount <= 0) {
@@ -301,6 +361,91 @@ async function rembourser(base, orderId, secret) {
     process.exit(1);
   }
   console.log('REFUNDED. The buyer sees her money on its way back.');
+}
+
+/**
+ * PORTE-D-ESSAI-1 — the provider's half at her door. Everything it needs is
+ * read behind the tool's key: the order (its first payment confirmed, and
+ * something due at the door), the charge she opened, then where that payment
+ * stands and its sum. An article of a package is paid with its package, so the
+ * payment confirmed is the package's, and « paid » is every article's word.
+ */
+async function payerALaPorte(base, orderId, secret) {
+  const arreter = (phrase) => {
+    console.error(phrase);
+    process.exit(1);
+  };
+  const lire = async (chemin) => {
+    const res = await fetch(`${base}/checkout/webhook/${chemin}`, { headers: { [WEBHOOK_KEY_HEADER]: secret } });
+    if (res.status === 401) arreter(SECRET_REFUSE);
+    return { status: res.status, body: await res.json().catch(() => ({})) };
+  };
+  if (orderId.startsWith('grp-')) {
+    arreter("REFUSING: a door payment is found by an article — paste the number of one order she is paying for (ord-…), not the group's. Nothing was sent.");
+  }
+
+  const commande = await lire(`order/${encodeURIComponent(orderId)}`);
+  if (commande.status === 404) arreter(`NO SUCH ORDER: ${empreinte(orderId)} — check the id (it starts with ord-).`);
+  if (commande.status !== 200) arreter(`order read failed: HTTP ${commande.status} (${codeErreur(commande.body)})`);
+  const { state, doorLeg, refusee } = commande.body;
+  if (typeof doorLeg !== 'string') {
+    arreter('REFUSING: the live order service is older than this tool and cannot say where the door payment stands — release the order service, then start this run again. Nothing was sent.');
+  }
+  console.log(`order ${empreinte(orderId)}: state=${state}, door payment=${doorLeg}`);
+  if (state !== 'confirmed') {
+    const suite = state === 'payment_pending' ? ' — its first payment comes first: start this run without the door tick' : state === 'payment_failed' ? PAIEMENT_FINI : '';
+    arreter(`REFUSING: the order is '${state}', not 'confirmed'${suite}. Nothing was sent.`);
+  }
+  if (doorLeg === 'none') {
+    arreter('REFUSING: nothing is due at the door — this order was paid in full at the start. Nothing was sent.');
+  }
+  if (refusee === true) {
+    arreter('REFUSING: nothing more is paid for this order at the door — its delivery is over: refused, or she gave this article back. If she keeps other articles of the parcel, paste the number of one of them. Nothing was sent.');
+  }
+
+  const cle = await lire(`leg-key/${encodeURIComponent(orderId)}?leg=door`);
+  if (cle.status === 404) {
+    arreter('NOT ASKED YET: she has not tapped « Le produit est conforme » on her page (the rider must be at her door first) — start this run again once she has. Nothing was sent.');
+  }
+  if (cle.status !== 200 || typeof cle.body.legKey !== 'string') {
+    arreter(`KEY READ FAILED: HTTP ${cle.status} (${codeErreur(cle.body)}). Nothing was sent.`);
+  }
+  const colis = typeof cle.body.groupId === 'string';
+  const ref = colis ? cle.body.groupId : orderId;
+  if (colis) console.log(`order ${empreinte(orderId)} is paid at the door with its package ${empreinte(ref)} — confirming the package's one payment.`);
+  const faits = () => lire(`${colis ? 'group' : 'order'}/${encodeURIComponent(ref)}`);
+
+  const avant = await faits();
+  if (avant.status !== 200) arreter(`door payment read failed: HTTP ${avant.status} (${codeErreur(avant.body)}). Nothing was sent.`);
+  if (avant.body.doorLeg === 'closed') {
+    arreter('REFUSING: this door payment was closed, its provider had taken nothing — paste the number of an article she keeps, once she has tapped « Le produit est conforme » again. Nothing was sent.');
+  }
+  if (avant.body.doorLeg === 'paid') {
+    console.log('ALREADY PAID AT THE DOOR — nothing to do. (A redelivery would be absorbed; not sending one.)');
+    return;
+  }
+  const amount = Number(avant.body.amountDueAtDelivery);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    arreter('REFUSING: the read names no positive amount due at the door. Nothing was sent.');
+  }
+
+  const res = await fetch(`${base}/checkout/webhook/door`, {
+    method: 'POST',
+    headers: { [WEBHOOK_KEY_HEADER]: secret, 'Content-Type': 'application/json' },
+    body: JSON.stringify(composeSandboxDoorConfirmation(ref, amount, new Date().toISOString(), cle.body.legKey)),
+  });
+  const answer = await res.json().catch(() => ({}));
+  if (res.status !== 200) {
+    arreter(`WEBHOOK REFUSED: HTTP ${res.status} (${codeErreur(answer)}) — a run started again counts nothing twice.`);
+  }
+  console.log('webhook accepted.');
+
+  const apres = await faits();
+  console.log(`door payment=${apres.body.doorLeg}`);
+  if (apres.body.doorLeg !== 'paid') {
+    arreter('the webhook answered 200 but the door payment does not read paid — investigate before retrying.');
+  }
+  console.log('PAID AT THE DOOR. Her code opens on her page, and Séra hears it within about a minute.');
 }
 
 // Import-safe: the seam test imports the composition without running this.

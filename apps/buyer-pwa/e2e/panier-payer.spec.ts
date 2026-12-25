@@ -322,6 +322,62 @@ test('REAL · one payment: every article held under ONE holder, ONE group asked,
 });
 
 /**
+ * REFERENCE-PANIER-1 — the number she reads out finds HER order. Paying
+ * several articles at once gives the payment a number of its own, and the
+ * page showed that one: six characters no order carries, so whoever helps
+ * her found nothing with them. Each article says its own order's number —
+ * while she waits, once it is confirmed, in its tracking and after she comes
+ * back — and the payment's own number is shown nowhere.
+ */
+const REFERENCES = ['RDQP1A', 'RDQP2A'];
+const REFERENCE_DU_PAIEMENT = 'RPE2E1';
+
+test('REFERENCE-PANIER-1 · every article paid together says its own order’s number, the same from the wait to its tracking and after she comes back', async ({ page }) => {
+  const etats = ['payment_pending'];
+  await service(page, { groupStates: etats });
+  await jusquauPaiement(page);
+  await page.locator('[data-action="payer"]').click();
+
+  // SHE WAITS — each article by name, with its own order's number.
+  await expect(page.locator('[data-etat="attente-operateur"]')).toBeVisible();
+  await expect(page.locator('.cl-conf-ref')).toHaveCount(1);
+  await expect(page.locator('.cl-conf-ref > div')).toHaveText(['Robe brodée bogolan · Réf. RDQP1A', 'Pagne wax 6 yards · Réf. RDQP2A']);
+  await expect(page.locator('.cl-conf-ref-id')).toHaveText(REFERENCES);
+  await expect(page.locator('[data-action="suivre-article"]'), 'tracking waits for the operator').toHaveCount(0);
+  expect(await page.content()).not.toContain(REFERENCE_DU_PAIEMENT);
+
+  // CONFIRMED — the same numbers, each on its article's line, and said once.
+  etats[0] = 'confirmed';
+  await expect(page.locator('[data-role="panier-suivi"]')).toBeVisible({ timeout: 20_000 });
+  const lignes = page.locator('[data-role="panier-commande"]');
+  await expect(lignes.locator('.cl-panier-nom v')).toHaveText(['Robe brodée bogolan', 'Pagne wax 6 yards']);
+  await expect(lignes.locator('.cl-cmd')).toHaveText(REFERENCES.map((r) => `Réf. ${r}`));
+  await expect(page.locator('.cl-conf-ref')).toHaveCount(0);
+  expect(await page.content()).not.toContain(REFERENCE_DU_PAIEMENT);
+
+  // ITS TRACKING — opened from the line that says it, the same number.
+  await lignes.nth(1).locator('[data-action="suivre-article"]').click();
+  await expect(page.locator('[data-screen="C7"]')).toBeVisible();
+  await expect(page.locator('.cl-cmd')).toHaveText('Réf. RDQP2A');
+
+  // SHE COMES BACK LATER — « Mes articles commandés ensemble » says them again.
+  await page.goto(`${BASE}/?demo-signed=aicha-4821`);
+  await page.locator('[data-role="mes-articles"]').click();
+  await expect(page.locator('[data-screen="MES-ARTICLES"]')).toBeVisible();
+  await expect(lignes.locator('.cl-cmd')).toHaveText(REFERENCES.map((r) => `Réf. ${r}`));
+  expect(await page.content()).not.toContain(REFERENCE_DU_PAIEMENT);
+});
+
+test('REFERENCE-PANIER-1 · a payment that did not go through keeps each article’s own number', async ({ page }) => {
+  await service(page, { groupCreateState: 'payment_failed', groupStates: ['payment_failed'] });
+  await jusquauPaiement(page);
+  await page.locator('[data-action="payer"]').click();
+  await page.locator('[data-etat="echec"]').waitFor({ timeout: 15_000 });
+  await expect(page.locator('.cl-conf-ref-id')).toHaveText(REFERENCES);
+  expect(await page.content()).not.toContain(REFERENCE_DU_PAIEMENT);
+});
+
+/**
  * PORTE-NON-VERIFIEE-1 — one article's door answer is lost: the whole panier
  * reads « could not be checked », and « Réessayer » asks every article again
  * on the same keys, so she pays the panier at her door on the prices she saw.
@@ -621,7 +677,8 @@ test('R4 sizes · the panier road at 200 % text: every screen of it fits', async
   for (const [largeur, lettres] of [[180, false], [160, false], [360, true]] as const) {
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await page.setViewportSize({ width: largeur, height: 800 });
-    await service(page);
+    const etats = ['payment_pending'];
+    await service(page, { groupStates: etats });
     const voir = async (ecran: string): Promise<void> => {
       if (lettres) await lettresDoublees(page);
       // The product page's price figure under doubled letters is the one place left open (texte-200-r4).
@@ -647,6 +704,9 @@ test('R4 sizes · the panier road at 200 % text: every screen of it fits', async
     await page.locator('[data-action="choix-paiement"][data-mode="A"]').click();
     await voir('the group bill');
     await page.locator('[data-action="payer"]').click();
+    await page.locator('[data-etat="attente-operateur"]').waitFor({ timeout: 15_000 });
+    await voir('the wait, with each article’s number');
+    etats[0] = 'confirmed';
     await page.locator('[data-role="panier-suivi"]').waitFor({ timeout: 20_000 });
     await voir('each article’s tracking');
   }

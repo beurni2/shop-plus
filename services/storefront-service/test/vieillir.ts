@@ -125,15 +125,17 @@ export function vieillir(persist: string, ms: number): void {
 
 /* ───────────────────────── what a stopped world holds ───────────────────────── */
 
-/** Every stored key and its value, as the runtime would read it back. */
+/** Every stored key and its value, as the runtime would read it back (an object wiped whole keeps no table: empty). */
 export function lireTout(fichier: string): Record<string, unknown> {
   return avec(fichier, true, (db) =>
-    Object.fromEntries(
-      (db.prepare('SELECT key, value FROM _cf_KV ORDER BY key').all() as { key: string; value: Uint8Array }[]).map((r) => [
-        r.key,
-        deserialize(Buffer.from(r.value)),
-      ]),
-    ),
+    tablesDe(db).has('_cf_KV')
+      ? Object.fromEntries(
+          (db.prepare('SELECT key, value FROM _cf_KV ORDER BY key').all() as { key: string; value: Uint8Array }[]).map((r) => [
+            r.key,
+            deserialize(Buffer.from(r.value)),
+          ]),
+        )
+      : {},
   );
 }
 
