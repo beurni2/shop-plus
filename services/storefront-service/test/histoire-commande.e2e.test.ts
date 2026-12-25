@@ -529,6 +529,8 @@ describe('HISTOIRE-COMMANDE-1 — the founder reads one order from its first ins
     const { o, elle, sonNumero } = await partTenue('0009');
     const sesMots = 'Ma cliente a pris mon téléphone pour commander.';
     await W.exige('contest', W.poste(`/reseller/ventes/${encodeURIComponent(o.orderId)}/contester`, { texte: sesMots }, elle));
+    // The orders list says it waits for him; the story tells it once, as her contest.
+    expect(noms(await W.histoire(o, (x) => noms(x).includes('lien_proche_conteste'))).slice(-3)).toEqual(['livraison_validee', 'lien_proche_decide', 'lien_proche_conteste']);
     await trancher(o.orderId, 'clear');
     const h = await W.histoire(o, (x) => noms(x).includes('lien_proche_tranche'));
     expect(noms(h).slice(-4)).toEqual(['livraison_validee', 'lien_proche_decide', 'lien_proche_conteste', 'lien_proche_tranche']);

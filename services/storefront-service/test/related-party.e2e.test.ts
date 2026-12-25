@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ORDER_ID_PREFIX } from '../src/order-core';
+import { fichierDe, valeur } from './registre-stockage';
 import { cleC, seance, boutiqueDe } from './seance';
 
 /**
@@ -38,6 +39,8 @@ import { cleC, seance, boutiqueDe } from './seance';
  *     held and names the violation — and MOVES NO MONEY (« returned to
  *     seller » waits for the founder's §7 ruling on how it is represented);
  *   · Séra's redelivery of the delivery signal decides nothing twice.
+ *   · her contest waits on the founder's orders list until he rules, and
+ *     moves nothing else of the order.
  * The money-movement on violation is the one open ⏳ of this slice.
  */
 
@@ -587,5 +590,141 @@ describe('LE DEVIS RANGÉ — no door reads a stored quote by its id', () => {
     const champs = Object.keys(safeJson(emis.body));
     expect(champs.filter((k) => /total|amount|subtotal|fee|quote|price|prix|montant/i.test(k)), 'no price field and no quote object').toEqual([]);
     expect(emis, 'indistinguishable from a quote never issued').toEqual(jamais);
+  });
+});
+
+/**
+ * CONTESTATION-VUE-1 — §6.5 « appeal path »: her app tells her « Nous revenons
+ * vers vous », so her contest has to reach the founder. His orders list says it,
+ * as one more line « à vérifier », until he has ruled.
+ */
+describe('CONTESTATION-VUE-1 — her contest waits on the founder\'s orders list until he rules', () => {
+  type Rangee = Record<string, unknown> & { aVerifier: { elements: { classe: string; le: string | null }[]; coupees: number } | null };
+
+  /** The order's row on his list, read page after page as his console reads it. */
+  async function saRangee(orderId: string): Promise<Rangee> {
+    let cursor: string | undefined;
+    for (let page = 0; page < 20; page += 1) {
+      const res = await mf.dispatchFetch(`http://c/checkout/dispatch${cursor === undefined ? '' : `?cursor=${encodeURIComponent(cursor)}`}`, { headers: cleC });
+      expect(res.status).toBe(200);
+      const body = safeJson(await res.text()) as { orders?: Rangee[]; next?: string };
+      const r = (body.orders ?? []).find((o) => o['orderId'] === orderId);
+      if (r !== undefined) return r;
+      if (body.next === undefined) break;
+      cursor = body.next;
+    }
+    throw new Error(`${orderId} is not on his list`);
+  }
+
+  /** A delivered order whose commission is held: the buyer's number is the seller's own. */
+  async function commissionRetenue(n: string): Promise<{ S: Seance; orderId: string; livreeLe: string }> {
+    const S = await seance(mf, `rp${n}`);
+    const orderId = await commandePayee(S, n, commeTape(await sonNumero(S)));
+    const livreeLe = new Date().toISOString();
+    expect((await livree(orderId, livreeLe)).status).toBe(200);
+    expect(ligne(await obligations(orderId), 'reseller:')?.state).toBe('Held');
+    return { S, orderId, livreeLe };
+  }
+
+  for (const [n, ruling] of [['0021', 'clear'], ['0022', 'violation']] as const) {
+    it(`held and not contested: nothing to check; contested: one line with its time, and none of her words; ruled « ${ruling} »: the line is gone`, async () => {
+      const { S, orderId } = await commissionRetenue(n);
+      const avant = await saRangee(orderId);
+      expect(avant.aVerifier, 'a held commission is not a question to him until she contests it').toBeNull();
+
+      const SES_MOTS = 'Ma cliente a pris mon téléphone pour commander.';
+      expect((await contester(S, orderId, SES_MOTS)).status).toBe(200);
+      const saContestation = (await lectureFondateur(orderId)).body['appeal'] as { at: string; texte: string };
+      expect(saContestation.texte).toBe(SES_MOTS);
+
+      const contestee = await saRangee(orderId);
+      expect(contestee, 'one line more, and every other field as it was').toEqual({
+        ...avant,
+        aVerifier: { elements: [{ classe: 'commission_contestee', le: saContestation.at }], coupees: 0 },
+      });
+      expect(JSON.stringify(contestee), 'her sentence is read on the order itself, never on the list').not.toContain(SES_MOTS);
+
+      expect((await contester(S, orderId, 'Encore.')).status, 'a second sentence is refused').toBe(409);
+      expect((await saRangee(orderId)).aVerifier, 'and adds no second line').toEqual(contestee.aVerifier);
+
+      expect((await trancher(orderId, ruling)).status).toBe(200);
+      expect(await saRangee(orderId), 'ruled: the row is what it was before she wrote').toEqual(avant);
+    });
+  }
+
+  it('the order stays finished while she contests: the buyer\'s contact stays held back, and the day it ended, from which her details are erased 30 days on, does not move', async () => {
+    const { S, orderId, livreeLe } = await commissionRetenue('0023');
+    const id = (await mf.getDurableObjectNamespace('ORDER')).idFromName(orderId);
+    /** The order reads its end again, as the walk of his list makes it do; then its own store is asked. */
+    const finRelue = async (): Promise<unknown> => {
+      const reveil = await (await mf.getDurableObjectNamespace('ORDER')).get(id).fetch('https://do/entry/adresse-reveil', { method: 'POST' });
+      expect(reveil.status).toBe(200);
+      return valeur(fichierDe(persist, 'OrderDO', id.toString()), 'adresse-fin');
+    };
+    expect(await finRelue(), 'ended the day it was delivered').toEqual({ fin: livreeLe });
+
+    expect((await contester(S, orderId, 'C’est mon numéro, elle a commandé chez moi.')).status).toBe(200);
+    const r = await saRangee(orderId);
+    expect(r.aVerifier?.elements.map((e) => e.classe)).toEqual(['commission_contestee']);
+    expect(r['contact']).toBeNull();
+    expect(r['contactMasque']).toBe(true);
+    expect(await finRelue()).toEqual({ fin: livreeLe });
+  });
+
+  it('the two doors he rules from, answer by answer: nothing decided yet, held, contested, ruled; a second ruling, nothing to rule on, and each refusal by its name', async () => {
+    const S = await seance(mf, 'rp0024');
+    const orderId = await commandePayee(S, '0024', commeTape(await sonNumero(S)));
+    const dit = async (r: Awaited<ReturnType<typeof trancher>>) => ({ status: r.status, body: safeJson(await r.text()) });
+    const refus = (status: number, reason: string) => ({ status, body: { ok: false, reason } });
+    const vue = (v: Record<string, unknown>) => ({ status: 200, body: { ok: true, orderId, decision: null, appeal: null, resolution: null, obligations: [], ...v } });
+
+    // Paid, not delivered: no commission is owed yet, so nothing is decided and there is nothing to rule on.
+    expect(await lectureFondateur(orderId)).toEqual(vue({}));
+    expect(await dit(await trancher(orderId, 'clear'))).toEqual(refus(409, 'nothing_to_resolve'));
+
+    expect((await livree(orderId)).status).toBe(200);
+    const decision = {
+      orderId, outcome: 'auto_void', signals: { identity: ['phone'], circumstantial: [] },
+      policyVersion: 'related-party.v1', decidedAt: expect.stringMatching(/Z$/),
+    };
+    const lignes = (state: string, holds: string[]) => [
+      { party: expect.stringMatching(/^supplier:/), amount: 9_000, state: 'Eligible', holds: [] },
+      { party: `reseller:${S.accountId}`, amount: 2_500, state, holds },
+    ];
+    expect(await lectureFondateur(orderId)).toEqual(vue({ decision, obligations: lignes('Held', ['related_party:auto_void']) }));
+
+    const texte = 'Ma sœur a commandé avec mon téléphone.';
+    expect((await contester(S, orderId, texte)).status).toBe(200);
+    const appeal = { at: expect.stringMatching(/Z$/), texte };
+    expect(await lectureFondateur(orderId)).toEqual(vue({ decision, appeal, obligations: lignes('Held', ['related_party:auto_void']) }));
+
+    const jugee = vue({
+      decision, appeal, resolution: { at: expect.stringMatching(/Z$/), outcome: 'violation' },
+      obligations: lignes('Held', ['related_party:auto_void', 'related_party:violation']),
+    });
+    expect(await dit(await trancher(orderId, 'violation')), 'the ruling answers the order as it now stands').toEqual(jugee);
+    expect(await lectureFondateur(orderId)).toEqual(jugee);
+    expect(await dit(await trancher(orderId, 'violation')), 'the same ruling sent again is once').toEqual(jugee);
+    expect(await dit(await trancher(orderId, 'clear'))).toEqual(refus(409, 'already_resolved'));
+
+    // Another buyer's own number: the check was clear, so there is nothing to rule on either.
+    const claire = await commandePayee(S, '0025', '70 99 88 25');
+    expect((await livree(claire)).status).toBe(200);
+    expect(await dit(await trancher(claire, 'violation'))).toEqual(refus(409, 'nothing_to_resolve'));
+
+    for (const outcome of ['maybe', null, undefined]) {
+      expect(await dit(await trancher(orderId, outcome)), String(outcome)).toEqual(refus(400, 'malformed'));
+    }
+    const deTrop = await mf.dispatchFetch(`http://c/orders/${encodeURIComponent(orderId)}/related-party/resolve`, {
+      method: 'POST', headers: cleC, body: JSON.stringify({ outcome: 'clear', note: 'en plus' }),
+    });
+    expect(await dit(deTrop), 'his ruling and nothing beside it').toEqual(refus(400, 'malformed'));
+    expect(await lectureFondateur('ord-inconnue')).toEqual(refus(404, 'unknown_order'));
+    expect(await dit(await trancher('ord-inconnue', 'clear'))).toEqual(refus(404, 'unknown_order'));
+
+    const sansCle = { 'Content-Type': 'application/json' };
+    const lueSansCle = await mf.dispatchFetch(`http://c/orders/${encodeURIComponent(orderId)}/related-party`);
+    expect([lueSansCle.status, (await trancher(orderId, 'clear', sansCle)).status]).toEqual([401, 401]);
+    expect(await lectureFondateur(orderId), 'no refusal moved anything').toEqual(jugee);
   });
 });

@@ -109,7 +109,8 @@ describe('the lists the order closes are the order’s', () => {
       ...trouves(PASSE, /mint\(\s*'([a-z_]+)'/g),
       ...trouves(COMMANDE, /(?:alerteEligibilite|alerteRemboursement)\(\s*'([a-z_]+)'/g),
       ...trouves(COMMANDE, /return '(stuck_[a-z_]+)'/g),
-      ...trouves(COMMANDE, /classe: '([a-z_]+)'/g),
+      // Her contest is said by his orders list alone: the story tells it as the fact it is (`lien_proche_conteste`).
+      ...trouves(COMMANDE, /classe: '([a-z_]+)'/g).filter((c) => c !== 'commission_contestee'),
     ]);
   });
 

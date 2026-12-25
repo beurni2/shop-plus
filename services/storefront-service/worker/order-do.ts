@@ -1219,6 +1219,17 @@ export function lienProcheSurLeFil(
   };
 }
 
+/**
+ * §6.5 « appeal path » — her contest of a held commission, as one « À vérifier »
+ * line of the founder's list while it waits for his ruling: that she wrote, and
+ * when. Her words stay on his own read of the order, below.
+ */
+function contestationATrancher(spine: OrderSpine): { classe: string; le: string | null }[] {
+  const rp = spine.relatedPartyView();
+  if (rp?.appeal === undefined || rp.resolution !== undefined) return [];
+  return [{ classe: 'commission_contestee', le: isoOuNull(rp.appeal.at) }];
+}
+
 /** The founder's whole view of §6.5 on one order: decision · appeal · ruling · the lines as stored. */
 export function vueLienProche(spine: OrderSpine, orderId: string): Record<string, unknown> {
   const rp = spine.relatedPartyView();
@@ -1901,12 +1912,13 @@ export class OrderDO {
           (remboursement !== null && (remboursement.etat === 'fait' || remboursement.etat === 'rien')) ||
           (etat === 'payment_failed' && new Date().toISOString() > quote.expiry));
       const masque = termine || (await this.state.storage.get<AdresseFin>(ADRESSE_FIN_KEY))?.effaceLe !== undefined;
-      // A message to Séra that did not get through joins his « À vérifier »
-      // AFTER `termine` is decided: it tells him about a wire, never brings
-      // back a finished order's contact.
-      const lignesSera = await this.messagesSeraNonPasses(log);
+      // A message to Séra that did not get through, and a commission she
+      // contests, join his « À vérifier » AFTER `termine` is decided: they tell
+      // him about a wire and about a ruling he owes her, never bring back a
+      // finished order's contact.
+      const lignesEnPlus = [...(await this.messagesSeraNonPasses(log)), ...contestationATrancher(spine)];
       const aVerifierAffiche =
-        lignesSera.length === 0 ? aVerifier : { elements: [...(aVerifier?.elements ?? []), ...lignesSera], coupees: aVerifier?.coupees ?? 0 };
+        lignesEnPlus.length === 0 ? aVerifier : { elements: [...(aVerifier?.elements ?? []), ...lignesEnPlus], coupees: aVerifier?.coupees ?? 0 };
       return Response.json({
         ok: true,
         exists: true,
