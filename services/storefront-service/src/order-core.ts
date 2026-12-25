@@ -318,7 +318,8 @@ export function acceptChargeForLeg(leg: RequiredLeg, echoedAmount: number): Char
  * one that ends it ON its webhook: a gift whose wish another friend's payment
  * won first (`liste_deja_offert`) — that money is then refunded in full.
  */
-export type ChargeFault = 'leg_key_not_durable' | 'provider_amount_divergence' | 'out_of_stock' | 'liste_deja_offert';
+const CHARGE_FAULTS = ['leg_key_not_durable', 'provider_amount_divergence', 'out_of_stock', 'liste_deja_offert'] as const;
+export type ChargeFault = (typeof CHARGE_FAULTS)[number];
 
 /**
  * ═══ A REFUSAL THAT LEAVES NO EXIT IS NOT A REFUSAL, IT IS A TRAP ═══
@@ -376,6 +377,15 @@ export function chargeFaultInput(args: {
     serverTime: args.serverTime,
     reason: 'charge_rejected',
   };
+}
+
+/**
+ * The cause a `fail` input names in its command id: this file's own, or the
+ * notice of a payment made for several. Undefined when the provider's answer,
+ * or its silence, ended the attempt.
+ */
+export function chargeFaultOf(commandId: string): ChargeFault | undefined {
+  return CHARGE_FAULTS.find((f) => commandId.startsWith(`ord-fault-${f}-`) || commandId.startsWith(`ord-grp-fail-${f}-`));
 }
 
 /* ────────────────────────────── the decision ─────────────────────────────── */

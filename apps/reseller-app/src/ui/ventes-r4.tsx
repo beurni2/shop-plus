@@ -49,6 +49,45 @@ export function SwitchVentesGains({ vue, onChoisir }: { readonly vue: VueVentes;
   );
 }
 
+/**
+ * VENTES-RELUES-1 — when these sales were read, and her own way to read them
+ * again. The home's words (R10): a refresh that did not answer keeps what she
+ * sees and says so, with the time of it. The line keeps its place while a read
+ * is on its way, so no row moves under her finger.
+ */
+export function LectureVentes({
+  lu,
+  etat,
+  onActualiser,
+}: {
+  readonly lu: { readonly heure: string; readonly jour: string | null };
+  readonly etat: 'repos' | 'en_cours' | 'echec';
+  readonly onActualiser: () => void;
+}) {
+  const quand = (cle: 'accueil.lu_a' | 'accueil.manque_texte', cleLe: 'accueil.lu_le' | 'accueil.manque_texte_le'): string =>
+    lu.jour === null ? tf(cle, { heure: lu.heure }) : tf(cleLe, { jour: lu.jour, heure: lu.heure });
+  return (
+    <View>
+      {etat === 'echec' ? (
+        <View style={S.lectureNote}>
+          <Text style={S.lectureNoteTitre}>{t('accueil.manque_titre')}</Text>
+          <Text style={S.lectureTexte}>{quand('accueil.manque_texte', 'accueil.manque_texte_le')}</Text>
+        </View>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ disabled: etat === 'en_cours', busy: etat === 'en_cours' }}
+        disabled={etat === 'en_cours'}
+        onPress={onActualiser}
+        style={({ pressed }) => [S.lecture, pressed && S.presse]}
+      >
+        {etat === 'echec' ? null : <Text style={S.lectureTexte}>{quand('accueil.lu_a', 'accueil.lu_le')}</Text>}
+        <Text style={S.lectureAction}>{t(etat === 'en_cours' ? 'accueil.actualisation' : 'ventes.actualiser')}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 const FILTRE_CLE: Record<FiltreVentes, string> = {
   toutes: 'ventes.filtre_toutes',
   en_cours: 'ventes.filtre_en_cours',
@@ -160,6 +199,11 @@ const S = StyleSheet.create({
   switchCaseOn: { backgroundColor: shopColour.soft },
   switchTexte: { color: sharedColour.sub, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.body.size), fontWeight: w(t2.scale.row.wght) },
   switchTexteOn: { color: shopColour.deep },
+  lecture: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: spacing.sm, minHeight: touch.minTargetPx },
+  lectureTexte: { color: sharedColour.sub, fontFamily: TEXT_FAMILY, fontSize: t2.scale.pill.size },
+  lectureAction: { color: shopColour.primary, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.body.size), fontWeight: w(t2.scale.row.wght) },
+  lectureNote: { backgroundColor: shopColour.soft, borderRadius: rmax(radius.buttonSecondary), padding: spacing.md },
+  lectureNoteTitre: { color: shopColour.deep, fontFamily: TEXT_FAMILY_BOLD, fontSize: rmax(t2.scale.body.size) },
   ligne: {
     flexDirection: 'row',
     alignItems: 'center',

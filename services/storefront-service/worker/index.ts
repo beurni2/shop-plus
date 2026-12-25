@@ -472,6 +472,7 @@ const ROUTES: readonly string[] = [
   '/checkout/arret',
   '/checkout/gains',
   '/checkout/dispatch',
+  '/checkout/dispatch/:orderId/histoire',
   '/checkout/dispatch/:orderId/refusal',
   '/checkout/dispatch/:orderId/resend-sera',
   '/orders/:orderId/related-party',
@@ -2222,6 +2223,28 @@ async function repondre(request: Request, env: Env): Promise<Response> {
         }),
       );
       return withDispatchCors(Response.json({ ok: true, orders: lus.flat(), ...suite }));
+    }
+
+    /**
+     * ═══ HISTOIRE-COMMANDE-1 — ONE ORDER'S WHOLE STORY ═══
+     *
+     * `GET /checkout/dispatch/{orderId}/histoire`, key C, beside the list his
+     * console already reads: every fact this order kept, in the order it
+     * happened, and where each message to the other apps stands (Execution
+     * Contract §8, item 8). The order answers (worker/order-do.ts,
+     * `/entry/histoire`); nothing of the buyer's own details is in it.
+     */
+    {
+      const histoireRoute = /^\/checkout\/dispatch\/([^/]+)\/histoire$/.exec(pathname);
+      if (histoireRoute !== null) {
+        if (request.method === 'OPTIONS') return dispatchPreflight();
+        if (request.method !== 'GET') return withDispatchCors(unauthorized());
+        const refused = await rejectUnauthorizedOpsRead(request, env);
+        if (refused) return withDispatchCors(refused);
+        const orderId = decodeOrderId(histoireRoute[1]!);
+        if (orderId === undefined) return withDispatchCors(Response.json({ ok: false, reason: 'not_found' }, { status: 404 }));
+        return withDispatchCors(await env.ORDER.get(env.ORDER.idFromName(orderId)).fetch(new Request('https://do/entry/histoire')));
+      }
     }
 
     /**

@@ -884,6 +884,25 @@ describe('COLIS-FOURNISSEUR-1 — one package and one delivery fee per supplier,
       // Nothing is left for the founder: neither article's row says a refund is blocked.
       const vus = await rangs();
       for (const id of [w.oa, w.ob]) expect(vus.get(id)?.remboursement?.etat, id).not.toBe('bloque');
+      // HISTOIRE-COMMANDE-1 — and the founder's story of each article tells the closed payment, received after all and given back whole.
+      const porteDe = async (id: string) => {
+        const h = await call(`/checkout/dispatch/${encodeURIComponent(id)}/histoire`, { headers: { Authorization: `Bearer ${OPS_SECRET}` } });
+        expect(h.status, h.text).toBe(200);
+        expect(h.json['porteNonLue']).toBe(false);
+        for (const cache of [r.refundKey, r.collectRef, String(k1.json['legKey'])]) expect(h.text).not.toContain(cache);
+        return (h.json['faits'] as { fait: string; montant?: number; issue?: string }[])
+          .filter((f) => f.fait.startsWith('paiement_porte'))
+          .map((f) => `${f.fait} ${f.montant ?? ''} ${f.issue ?? ''}`.trim())
+          .sort();
+      };
+      const ferme1 = [`paiement_porte_ferme_recu ${total}`, `paiement_porte_ferme_rendu ${total}`];
+      expect(await porteDe(w.oa)).toEqual([
+        `paiement_porte_confirme ${w.qa.amountDueAtDelivery}`,
+        `paiement_porte_demande ${w.qa.amountDueAtDelivery} accepted`,
+        `paiement_porte_demande ${w.qa.amountDueAtDelivery} timeout`,
+        ...ferme1,
+      ]);
+      expect(await porteDe(w.ob)).toEqual([`paiement_porte_demande ${w.qb.amountDueAtDelivery} timeout`, ...ferme1]);
     } finally {
       await w.fin();
     }

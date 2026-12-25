@@ -304,14 +304,16 @@ describe('one phone, two resellers — an account change is a fresh phone', () =
     await passer(s);
     expect(s.texts().some(sept), 'Awa\'s own figure on Awa\'s home').toBe(true);
     m.etat.logoutMort = true;
-    m.etat.ventesBEnPanne = 1;
+    // PIN EVOLVED (VENTES-RELUES-1): opening « Ventes » reads too, so both of
+    // the reads that fire by themselves are lost here.
+    m.etat.ventesBEnPanne = 2;
     await seDeconnecter(s);
     await seConnecter(s, 'bintou@example.bf');
     await s.press('Ventes'); await s.press('Mes gains');
     await passer(s);
-    // Q3: the read that fired by itself failed, and the way out is there.
-    expect(s.canPress('Lecture de vos ventes'), JSON.stringify(s.texts().slice(0, 12))).toBe(true);
-    await s.press('Lecture de vos ventes');
+    // Q3: the reads that fired by themselves failed, and the way out is there.
+    expect(s.canPress('Actualiser mes ventes'), JSON.stringify(s.texts().slice(0, 12))).toBe(true);
+    await s.press('Actualiser mes ventes');
     await passer(s);
     const lectures = m.appels.filter((c) => c.path === '/reseller/ventes').map((c) => c.auth);
     const apres = lectures.slice(lectures.lastIndexOf(`Bearer ${SA}`) + 1);

@@ -23,6 +23,7 @@ import {
   type GroupPart,
   type RetourPorte,
 } from '../src/payment-group-core.js';
+import type { PorteDuGroupe } from '../src/histoire-core.js';
 import { lireEligibilite } from './buyer-ladder-do.js';
 import {
   DOOR_MODE,
@@ -447,6 +448,29 @@ export class PaymentGroupDO {
       const vues = await Promise.all(c.orderIds.map((id) => this.lire(id)));
       const payee = vues.every((v) => (v.json?.['view'] as { doorLeg?: unknown } | undefined)?.doorLeg === 'paid');
       return Response.json({ ok: true, doorLeg: c.abandonnee === true ? 'closed' : payee ? 'paid' : 'due', amountDueAtDelivery: c.total });
+    }
+    /**
+     * HISTOIRE-COMMANDE-1 — INTERNAL, asked by one of its orders for the
+     * founder's story of it: each door payment that order was in, its own share
+     * and how it was answered, and a closed payment's money going back.
+     * Instants, sums and outcomes only: never a key, a reference or a holder.
+     */
+    if (request.method === 'GET' && pathname === '/entry/histoire') {
+      const orderId = new URL(request.url).searchParams.get('commande') ?? '';
+      const portes = (await this.state.storage.get<Record<string, PorteCollecte>>(PORTES_KEY)) ?? {};
+      const retours = (await this.state.storage.get<Record<string, RetourPorte>>(RETOURS_KEY)) ?? {};
+      const siennes = Object.values(portes).flatMap((c) => {
+        const part = c.parts.find((p) => p.orderId === orderId);
+        return part === undefined ? [] : [{ c, amount: part.amount }];
+      });
+      return Response.json({
+        ok: true,
+        tentatives: siennes.flatMap(({ c, amount }) => c.attempts.map((a) => ({ requestedAt: a.requestedAt, amount, outcome: a.outcome }))),
+        retours: siennes.flatMap(({ c }) => {
+          const r = retours[c.collectId];
+          return r === undefined ? [] : [{ recuLe: r.recueLe, montant: r.total, ...(r.rembourse !== undefined ? { renduLe: r.rembourse.recuLe } : {}) }];
+        }),
+      } satisfies { ok: true } & PorteDuGroupe);
     }
     /** The sandbox stand-in's key read — reached only behind the webhook secret. */
     if (request.method === 'GET' && pathname === '/entry/leg-key') {

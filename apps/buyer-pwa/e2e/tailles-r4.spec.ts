@@ -27,13 +27,15 @@ const PUBLIE = 'http://127.0.0.1:4175';
 const SLUG = 'aicha-4821';
 /** A 24-character name — the longest her boutique may carry — and a long product name with a seven-figure price. */
 const NOM_LONG = 'Chez Mariam Ouédraogo Ka';
+/** QUARTIER-SEUL-1 — the longest area a buyer can read: the 40 characters her field takes, and the city the service writes after them. */
+const LIEU_LONG = 'Zone industrielle de Kossodo secteur 19a, Ouagadougou';
 const PRODUITS = [
   { pid: 'p1', name: 'Robe brodée bogolan grande taille pour cérémonie', priceFcfa: 1_250_000, inStock: true, assetRefs: [] as string[] },
   { pid: 'p2', name: 'Pagne wax 6 yards', priceFcfa: 2_450_000, inStock: true, assetRefs: [] as string[] },
   { pid: 'p3', name: 'Sandales tressées', priceFcfa: 6_000, inStock: false, assetRefs: [] as string[] },
 ];
 const BOUTIQUE = {
-  id: 'sf-e2e-r4-10', slug: SLUG, resellerId: 'rs-e2e-r4-10', name: NOM_LONG, zone: 'Rood Woko',
+  id: 'sf-e2e-r4-10', slug: SLUG, resellerId: 'rs-e2e-r4-10', name: NOM_LONG, zone: LIEU_LONG,
   curatedItems: PRODUITS.map((p) => p.pid), featuredItems: [],
   cover: { status: 'none' }, avatar: { mode: 'monogram' }, theme: 'laterite', sections: [], productNotes: {},
   headerStyle: 'classique', discoverable: true, createdAt: '2026-09-01T00:00:00.000Z', updatedAt: '2026-09-01T00:00:00.000Z',
@@ -137,7 +139,7 @@ async function servir(page: Page): Promise<string[]> {
 }
 
 test.describe('R4-30 — sizes: every page fits every phone and screen, and no word is cut', () => {
-  test('her boutique (default header, longest name), her panier and the product page, on the published build', async ({ page }) => {
+  test('her boutique (default header, longest name and area), her panier and the product page, on the published build', async ({ page }) => {
     test.setTimeout(120_000);
     const erreurs = await servir(page);
     for (const [w, h] of LARGEURS) {

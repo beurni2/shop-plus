@@ -456,7 +456,9 @@ describe('R13 — each empty says which empty it is, with its one act', () => {
 describe('R14/R15 — the product page: her gain first, the lines under it, the photos', () => {
   it('her gain, then « Votre offre » with base, commission, what she adds and the cliente price; « Voir les photos » and « Photo suivante »', async () => {
     const offres = offresDeBase();
-    offres[0]!.assetRefs = ['https://media.test/a1.jpg', 'https://media.test/a2.jpg'];
+    // As Boutik+ sends it: the photo, the SAME picture cut tall, the proof.
+    const HAUTE = 'https://media.test/a1-haute.jpg';
+    offres[0]!.assetRefs = ['https://media.test/a1.jpg', HAUTE, 'https://media.test/a2.jpg'];
     const svc = service({ offres });
     const { screen } = await surOpportunites(svc.routes);
     await screen.press('Bazin riche');
@@ -480,6 +482,7 @@ describe('R14/R15 — the product page: her gain first, the lines under it, the 
     await screen.press('Photo suivante');
     expect(screen.shows('2 sur 2')).toBe(true);
     expect(screen.canPress('Photo suivante'), 'nothing after the last photo').toBe(false);
+    expect(screen.images().filter((u) => u.startsWith(HAUTE)), 'one picture is never shown twice').toEqual([]);
     await screen.press('Fermer les photos');
     expect(screen.shows('2 sur 2')).toBe(false);
     expect(screen.canPress('Ajouter à ma boutique'), 'back on the page with her next step').toBe(true);

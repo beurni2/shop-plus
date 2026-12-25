@@ -45,17 +45,17 @@ onlyBuiltDependencies:
 # FRAIS-ZERO) → b384da9; ui-tokens 1c98ad1 (v0.9.9, WO-7.0 unification) →
 # be2199c — lives in JOURNAL.md under the slice that made it.
 #
-# INSTALLED (verified 2026-12-20): canon 3.41.0, every package from the one
-# commit be68d531 — contracts, kernel-types and ui-tokens through the three
+# INSTALLED (verified 2026-12-25): canon 3.46.0, every package from the one
+# commit 25124d59 — contracts, kernel-types and ui-tokens through the three
 # overrides below, and i18n, certification, taxonomy and recorded-answers
 # pinned to that same commit in each manifest that names them. A repin moves
 # this line, the overrides and every manifest together, in one commit; then
 # ask the installed package (`node -p "require('@platform/contracts/package.json').version"`
 # from a package that depends on it), never the manifest.
 overrides:
-  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#be68d531541395770ad9d3aae867f32b97239ad2&path:packages/kernel-types"
-  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#be68d531541395770ad9d3aae867f32b97239ad2&path:packages/contracts"
-  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#be68d531541395770ad9d3aae867f32b97239ad2&path:packages/ui-tokens"
+  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#25124d592c60475891b3c17e676d7819b28cec78&path:packages/kernel-types"
+  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#25124d592c60475891b3c17e676d7819b28cec78&path:packages/contracts"
+  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#25124d592c60475891b3c17e676d7819b28cec78&path:packages/ui-tokens"
   # BIBLIOTHEQUE-SVG-1: react-native-svg 15.16.0 asks for css-select 5, which asks
   # for domutils 3, and the public warnings on domutils are fixed only from
   # 4.1.0. Only its CSS entry (`react-native-svg/css`) loads it and the seller app

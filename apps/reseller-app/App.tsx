@@ -29,7 +29,7 @@ import { PhotoGallery } from './src/ui/photo-gallery';
 import { FeuilleMarge } from './src/ui/feuille-marge';
 import { FeuilleFiltres } from './src/ui/feuille-filtres';
 import { FiltresVitrine, LigneProduit } from './src/ui/ligne-produit';
-import { FiltresVentes, LigneVente, SwitchVentesGains } from './src/ui/ventes-r4';
+import { FiltresVentes, LectureVentes, LigneVente, SwitchVentesGains } from './src/ui/ventes-r4';
 import { comptesVentes, detailVente, filtrerVentes, ventesR4, type FiltreVentes } from './src/sales/ventes-r4';
 import { CarteIndisponible, ConfirmRetrait } from './src/ui/produit-indisponible';
 import { ConfirmAbandon, ConfirmDeconnexion, EcranEnvois, texteAction } from './src/ui/profil-r4';
@@ -46,7 +46,7 @@ import { CustomizeStack } from './src/vitrine/customize/screens';
 import { resolveStorefrontService, deriveShortCode, saveRefusalToastKey, publierRefusalToastKey, estSessionRefusee, raisonReseau, verdictReplay, type SaveIssue, type SignedListing, type StorefrontIdentityPatch } from './src/vitrine/service';
 import { withFocus, type Storefront } from './src/vitrine/customize/storefront';
 import { loadOrMintIdentity, remintIdentity } from './src/identity/store';
-import { resolveOfferSource, type Offer, type OfferFeed } from './src/vitrine/offers';
+import { photosMontrees, resolveOfferSource, type Offer, type OfferFeed } from './src/vitrine/offers';
 import { categoriesPresentes, filtrerOffres, filtrerParSelection, labelCategorie, rayonsDuLivre, RAYONS, autresRayons } from './src/vitrine/rayons';
 import type { ResellerIdentity } from './src/identity/mint';
 import { expoIdentityStore, expoRandomBytes } from './src/identity/expoStore';
@@ -492,28 +492,29 @@ export const VitrineCard = memo(function VitrineCard({
   // the phone; before that the page says « Pas encore lu » (SP-I04: no figure
   // recomputed here). Her opening the page asks for the signed price.
   const connu = signe || attente === 'ajout';
+  const photos = photosMontrees(item.assetRefs);
   return (
     <View style={styles.monProduit}>
       {/* RESELLER-UX-3 — a SQUARE cover photograph and the thumbnail strip
           under it — each capture a tap into the gallery ON that photo. Sans
           photo, the duotone tile and no affordance. */}
-      {item.assetRefs.length > 0 ? (
+      {photos.length > 0 ? (
         <>
           <Pressable
             style={({ pressed }) => [styles.vitrineCardArt, pressed && styles.pressed]}
-            onPress={() => onGalerie(item.productName, item.assetRefs)}
+            onPress={() => onGalerie(item.productName, photos)}
             accessibilityRole="button"
             accessibilityLabel={t('galerie.ouvrir')}
           >
-            <ProductClip videoRef={item.videoRef} photoUri={item.assetRefs[0]} style={styles.artPhoto} />
+            <ProductClip videoRef={item.videoRef} photoUri={photos[0]} style={styles.artPhoto} />
           </Pressable>
-          {item.assetRefs.length > 1 && (
+          {photos.length > 1 && (
             <View style={styles.thumbRow}>
-              {item.assetRefs.map((ref, i) => (
+              {photos.map((ref, i) => (
                 <Pressable
                   key={`${i}-${ref}`}
                   style={styles.thumb}
-                  onPress={() => onGalerie(item.productName, item.assetRefs, i)}
+                  onPress={() => onGalerie(item.productName, photos, i)}
                   accessibilityRole="button"
                   accessibilityLabel={t('galerie.ouvrir')}
                 >
@@ -885,6 +886,8 @@ function pileSansObjet(pile: readonly Screen[]): Screen[] {
   const i = pile.findIndex((e) => ECRANS_A_OBJET.has(e));
   return i < 0 ? [...pile] : pile.slice(0, Math.max(1, i));
 }
+/** VENTES-RELUES-1 — the screens drawn from ONE reading of her sales. */
+const ECRANS_VENTES: ReadonlySet<Screen> = new Set<Screen>(['ventes', 'gains', 'vente', 'gain-retenu']);
 
 export default function App() {
   const [session, setSession] = useState<{ n: number; fin: FinDeSession | null; pile: Screen[] | null }>({ n: 0, fin: null, pile: null });
@@ -2715,6 +2718,23 @@ function AppSession({ fin, pile, onFin }: {
     onCompte: (c) => { void adopterCompte(c); },
     onToast: setToast,
   });
+  /**
+   * VENTES-RELUES-1 — she comes to her sales from elsewhere: they are read
+   * again, quietly (R10's own refresh: what she sees stays until the answer
+   * lands). Between « Mes ventes », « Mes gains » and one sale's page nothing
+   * is asked: they show one reading. Nor while the launch read has not
+   * answered yet: its answer is the fresh one.
+   */
+  const ecranPrecedent = useRef<Screen>(screen);
+  useEffect(() => {
+    const avant = ecranPrecedent.current;
+    ecranPrecedent.current = screen;
+    if (!ECRANS_VENTES.has(screen) || ECRANS_VENTES.has(avant)) return;
+    if (ventesReelles.luA === null && ventesReelles.gains.kind !== 'hors_ligne') return;
+    void ventesReelles.actualiser();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen]);
+
   const refusVu = useRef(false);
   useEffect(() => {
     if (!ventesReelles.refuse) {
@@ -3937,6 +3957,7 @@ function AppSession({ fin, pile, onFin }: {
             const ajouteIci =
               issueAjout !== null && issueAjout.pid === opp.productVersionId && !ajoutsEnAttente.has(opp.productVersionId);
             const dansVitrine = ajouteIci || dejaDansVitrine(opp.productVersionId);
+            const photos = photosMontrees(opp.assetRefs);
             return (
               <ScrollView
               style={styles.screenScroll}
@@ -3964,7 +3985,7 @@ function AppSession({ fin, pile, onFin }: {
                     thumbnail 3 is an explicit request to look at THAT photograph, and a
                     video covering it (ProductClip fills over the photo) would make her
                     own tap look broken. Back on the first thumbnail, the clip returns. */}
-                {opp.assetRefs.length > 0 || (opp.videoRef !== undefined && opp.videoRef !== '') ? (
+                {photos.length > 0 || (opp.videoRef !== undefined && opp.videoRef !== '') ? (
                   <>
                     <Pressable
                       style={({ pressed }) => [styles.ficheHero, pressed && styles.pressed]}
@@ -3972,27 +3993,27 @@ function AppSession({ fin, pile, onFin }: {
                         // NEVER A DEAD TAP: a clip-only product has no gallery to open,
                         // so the press does nothing and says so by doing nothing —
                         // rather than opening an empty viewer.
-                        if (opp.assetRefs.length === 0) return;
-                        setGallery({ name: opp.productName, refs: opp.assetRefs, startAt: ficheHeroIdx });
+                        if (photos.length === 0) return;
+                        setGallery({ name: opp.productName, refs: photos, startAt: ficheHeroIdx });
                       }}
                       accessibilityRole="button"
                       accessibilityLabel={t('galerie.ouvrir')}
                     >
                       <ProductClip
                         videoRef={ficheHeroIdx === 0 ? opp.videoRef : undefined}
-                        photoUri={opp.assetRefs[Math.min(ficheHeroIdx, opp.assetRefs.length - 1)]}
+                        photoUri={photos[Math.min(ficheHeroIdx, photos.length - 1)]}
                         style={styles.artPhoto}
                       />
                     </Pressable>
-                    {opp.assetRefs.length > 1 && (
+                    {photos.length > 1 && (
                       <View style={styles.thumbRow}>
-                        {opp.assetRefs.map((ref, i) => (
+                        {photos.map((ref, i) => (
                           <Pressable
                             key={`${i}-${ref}`}
-                            style={[styles.thumb, i === Math.min(ficheHeroIdx, opp.assetRefs.length - 1) && styles.thumbOn]}
+                            style={[styles.thumb, i === Math.min(ficheHeroIdx, photos.length - 1) && styles.thumbOn]}
                             onPress={() => setFicheHeroIdx(i)}
                             accessibilityRole="button"
-                            accessibilityState={{ selected: i === Math.min(ficheHeroIdx, opp.assetRefs.length - 1) }}
+                            accessibilityState={{ selected: i === Math.min(ficheHeroIdx, photos.length - 1) }}
                             accessibilityLabel={t('galerie.ouvrir')}
                           >
                             {/* VIGNETTE — the 52 px strip asks for the SMALL copy.
@@ -4002,7 +4023,7 @@ function AppSession({ fin, pile, onFin }: {
                                 photograph the hero is already showing, and a second
                                 uri for it would fetch that file twice. */}
                             <Image
-                              source={{ uri: vignetteSaufHero(ref, i, Math.min(ficheHeroIdx, opp.assetRefs.length - 1)) }}
+                              source={{ uri: vignetteSaufHero(ref, i, Math.min(ficheHeroIdx, photos.length - 1)) }}
                               style={styles.artPhoto}
                               resizeMode="cover"
                             />
@@ -4022,10 +4043,10 @@ function AppSession({ fin, pile, onFin }: {
                 <Text style={styles.ficheIdentity}>{t('fiche.identity_note')}</Text>
                 {/* REDESIGN-R4 R15 — the photographs, named as an action beside
                     the cover tap (a tap on a picture is not a door everyone sees). */}
-                {opp.assetRefs.length > 0 && (
+                {photos.length > 0 && (
                   <GhostButton
                     label={t('galerie.ouvrir')}
-                    onPress={() => setGallery({ name: opp.productName, refs: opp.assetRefs, startAt: ficheHeroIdx })}
+                    onPress={() => setGallery({ name: opp.productName, refs: photos, startAt: ficheHeroIdx })}
                   />
                 )}
                 {/* RESELLER-UX-1 item 2 — THE MONEY, STRUCTURED (founder walk: base
@@ -4793,7 +4814,7 @@ function AppSession({ fin, pile, onFin }: {
             )}
 
             {ventesReelles.gains.kind === 'hors_ligne' && (
-              <SecondaryButton label={t('ventes.reel_chargement')} onPress={() => { void ventesReelles.recharger(); }} />
+              <SecondaryButton label={t('ventes.actualiser')} onPress={() => { void ventesReelles.recharger(); }} />
             )}
           </ScrollView>
         )}
@@ -4823,6 +4844,9 @@ function AppSession({ fin, pile, onFin }: {
                 <View>
                   <Text style={styles.screenTitle}>{t('ventes.titre')}</Text>
                   <SwitchVentesGains vue="ventes" onChoisir={() => toHub('gains')} />
+                  {lu && ventesReelles.luA !== null ? (
+                    <LectureVentes lu={quandLu(ventesReelles.luA)} etat={ventesReelles.actualisation} onActualiser={() => { void ventesReelles.actualiser(); }} />
+                  ) : null}
                   {!lu ? (
                     <>
                       <EmptyState
@@ -4831,7 +4855,7 @@ function AppSession({ fin, pile, onFin }: {
                         {...(e.hintKey === undefined ? {} : { hint: t(e.hintKey) })}
                       />
                       {e.kind === 'hors_ligne' && (
-                        <SecondaryButton label={t('ventes.reel_chargement')} onPress={() => { void ventesReelles.recharger(); }} />
+                        <SecondaryButton label={t('ventes.actualiser')} onPress={() => { void ventesReelles.recharger(); }} />
                       )}
                     </>
                   ) : null}
@@ -4887,7 +4911,7 @@ function AppSession({ fin, pile, onFin }: {
                   {ventesReelles.ecran.kind === 'liste' || ventesReelles.ecran.kind === 'vide' ? t('ventes.detail_absente') : t(ventesReelles.ecran.titreKey)}
                 </Text>
                 {ventesReelles.ecran.kind === 'hors_ligne' && (
-                  <SecondaryButton label={t('ventes.reel_chargement')} onPress={() => { void ventesReelles.recharger(); }} />
+                  <SecondaryButton label={t('ventes.actualiser')} onPress={() => { void ventesReelles.recharger(); }} />
                 )}
               </Card>
             ) : (() => {
@@ -4974,7 +4998,7 @@ function AppSession({ fin, pile, onFin }: {
                   {ventesReelles.gains.kind === 'echelle' ? t('gains.retenu_absent') : t(ventesReelles.gains.titreKey)}
                 </Text>
                 {ventesReelles.gains.kind === 'hors_ligne' && (
-                  <SecondaryButton label={t('ventes.reel_chargement')} onPress={() => { void ventesReelles.recharger(); }} />
+                  <SecondaryButton label={t('ventes.actualiser')} onPress={() => { void ventesReelles.recharger(); }} />
                 )}
               </Card>
             ) : (() => {

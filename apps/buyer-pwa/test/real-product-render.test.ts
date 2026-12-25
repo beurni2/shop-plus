@@ -24,7 +24,8 @@ const REAL_WITH_PHOTO: VitrineProduct = {
   name: 'Sac tressé de Bobo',
   priceFcfa: 14_750,
   inStock: true,
-  assetRefs: ['https://svc.example/media/pv_real_1-hero', 'https://svc.example/media/pv_real_1-2'],
+  // As Boutik+ sends it: the photo, the SAME picture cut tall, the proof.
+  assetRefs: ['https://svc.example/media/pv_real_1-hero', 'https://svc.example/media/pv_real_1-haute', 'https://svc.example/media/pv_real_1-2'],
 };
 const REAL_NO_PHOTO: VitrineProduct = { ...REAL_WITH_PHOTO, pid: 'pv_real_2', assetRefs: [] };
 
@@ -162,7 +163,7 @@ describe('RESELLER-UX-2 — C1 photo gallery', () => {
     expect(c1).not.toContain('photos</div>');
   });
 
-  it('EVERY ref is reachable and the ends are honest (disabled, no wrap)', async () => {
+  it('EVERY photo is reachable, the same picture cut tall is not one of them, and the ends are honest (disabled, no wrap)', async () => {
     const { renderGalerie } = await import('../src/cliente/screens');
     const first = renderGalerie(produit, 0);
     expect(first).toContain(REAL_WITH_PHOTO.assetRefs[0]!);
@@ -170,7 +171,7 @@ describe('RESELLER-UX-2 — C1 photo gallery', () => {
     expect(first).toMatch(/data-action="galerie-precedente" disabled/);
     expect(first).not.toMatch(/data-action="galerie-suivante" disabled/);
     const second = renderGalerie(produit, 1);
-    expect(second).toContain(REAL_WITH_PHOTO.assetRefs[1]!);
+    expect(second).toContain(REAL_WITH_PHOTO.assetRefs[2]!);
     expect(second).toContain('2 sur 2');
     expect(second).toMatch(/data-action="galerie-suivante" disabled/);
     // an out-of-range index CLAMPS to the last photo — never a blank scene

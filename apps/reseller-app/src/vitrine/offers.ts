@@ -57,6 +57,23 @@ export interface Offer {
 }
 
 /**
+ * The place of the tall cut in the list Boutik+ sends (`wireAssetRefs`): the
+ * square photo, THE SAME PICTURE CUT TALL, the proof, then the details. All
+ * four roles are required there, so the second place is never another photo.
+ */
+const PLACE_COUPE_HAUTE = 1;
+
+/**
+ * THE PHOTOS SHE IS SHOWN. One picture listed twice reads as a duplicate,
+ * because it is one: the founder ordered the same rule for Boutik+'s own
+ * photos (2026-08-03: « there is 2 hero cards on photos […] remove one »).
+ * A listing rule only: the list itself keeps every address, main photo first.
+ */
+export function photosMontrees(assetRefs: readonly string[]): readonly string[] {
+  return assetRefs.filter((_, i) => i !== PLACE_COUPE_HAUTE);
+}
+
+/**
  * What the screen renders. `offers` empty with `ok` is the honest « nothing
  * published yet »; every failure is `unavailable`, never an empty list. The WHY
  * of a failure stays operator-facing, on the service's `diagnostic`: she reads

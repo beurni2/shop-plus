@@ -235,7 +235,8 @@ export const CLIENTE_STYLES = `
   .cl-prodtitle { margin: 14px 0 0; font-family: var(--cld); font-weight: 800; font-size: 26px; line-height: 1.1; letter-spacing: -.02em; color: inherit; text-transform: none; }
   .cl-chiprow { margin-top: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .cl-variant { font-size: 11px; font-weight: 700; padding: 5px 11px; border-radius: 99px; white-space: nowrap; border: 1.5px solid #1C1710; }
-  .cl-prod-zone { font-size: 12.5px; color: #6F6355; white-space: nowrap; }
+  /* QUARTIER-SEUL-1 — a long area goes on two lines; on one it pushed the page sideways. */
+  .cl-prod-zone { font-size: 12.5px; color: #6F6355; }
 
   /* ══ C-VOIX — lecteur note vocale (§2) ══ */
   .cl-voix { margin-top: 14px; display: flex; align-items: center; gap: 12px; background: #FFFFFF; border: 1px solid #EDE4D3; border-radius: 18px; padding: 11px 14px; box-shadow: 0 1px 2px rgba(28,22,15,.04); }
@@ -1102,7 +1103,7 @@ export const CLIENTE_STYLES = `
      sitting at the bottom (found by the swipe walk: a 1px-high scene). */
   .cl-root .cl-galerie {
     position: fixed; inset: 0; z-index: 60; background: #1C1710;
-    display: flex; flex-direction: column;
+    display: flex; flex-direction: column; gap: 0; container: cl-ecran / inline-size;
   }
   @media (prefers-reduced-motion: no-preference) { .cl-galerie { animation: clFade .18s ease; } }
   /* DIAPO-C1 (SP2.3) — the slideshow's whole motion: a short fade as each photo
@@ -1134,19 +1135,29 @@ export const CLIENTE_STYLES = `
     touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none;
   }
   .cl-galerie-img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  /* The count above, the two buttons under it sharing the row. With the count
+     between them, all three broke in two (« 3 sur / 4 ») on a 360 px phone,
+     the most common one. */
   .cl-galerie-bas {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 12px; padding: 10px 16px max(22px, env(safe-area-inset-bottom));
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+    gap: 8px; padding: 10px 12px max(22px, env(safe-area-inset-bottom));
   }
   .cl-galerie-nav {
-    min-height: 48px; padding: 0 14px; border-radius: 12px;
+    min-height: 48px; padding: 0 10px; flex: 1 1 auto; max-width: 240px; border-radius: 12px;
     background: none; border: 1.5px solid #F4EFE6; color: #F4EFE6;
-    font-family: var(--clt); font-size: 13px; font-weight: 700; cursor: pointer;
+    font-family: var(--clt); font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap;
   }
   .cl-galerie-nav:disabled { opacity: .35; cursor: default; }
   .cl-galerie-compteur {
+    order: -1; flex: 1 0 100%; text-align: center; white-space: nowrap;
     color: #F4EFE6; font-family: var(--clt); font-size: 12.5px; font-weight: 700;
     font-variant-numeric: tabular-nums;
+  }
+  /* The phone held sideways: the row is wide enough for the three, and height
+     is what is short, so the count goes back between the buttons and the photo
+     takes its line. In letters, not pixels: with big text it stays above. */
+  @container cl-ecran (min-width: 28em) {
+    .cl-galerie-compteur { order: 0; flex: 0 0 auto; padding: 0 6px; }
   }
 
   /* ══ R4 SIZES — VERY BIG TEXT (pack R4-30: « 200 % text ») ══
@@ -1186,7 +1197,7 @@ export const CLIENTE_STYLES = `
     .cl-root .cl-bill-total b { font-size: min(22px, 15cqi); }
     .cl-nb::after { content: '\\200B'; }
     .cl-reconcile-promesse, .cl-redite-fin, .cl-titre-fin, .cl-envoi-fin, .cl-prov-cle,
-    .cl-prod-zone, .cl-variant, .cl-pb-pill, .cl-now-badge, .cl-code-figure { white-space: normal; }
+    .cl-variant, .cl-pb-pill, .cl-now-badge, .cl-code-figure { white-space: normal; }
     .cl-root .cl-ecouter { white-space: normal; text-align: left; }
     /* A neighbourhood's name (« Zone industrielle de Kossodo ») goes on two
        lines inside its chip, which grows; one word wider than the chip
@@ -1223,6 +1234,8 @@ export const CLIENTE_STYLES = `
     .cl-course .cl-opt-row { padding-right: 0; }
     .cl-course-col { flex: 1 1 7em; }
     .cl-course-preuves { grid-template-columns: minmax(0, 1fr); }
+    /* The photos: the two buttons go one under the other; the photo keeps the room. */
+    .cl-galerie-bas { gap: 4px 8px; padding-top: 6px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   }
 
   /* ══ MOTION (§5 — pixel keyframes; reduced-motion coupe tout) ══ */

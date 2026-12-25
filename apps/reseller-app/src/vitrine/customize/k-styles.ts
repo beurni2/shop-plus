@@ -136,6 +136,8 @@ export const K_RAW_STYLES = {
   fieldInputFocus: { borderColor: shopColour.primary },
   fieldInputError: { borderColor: sharedColour.dangerBorder },
   fieldError: { fontFamily: TEXT_FAMILY_SEMIBOLD, fontSize: 12, fontWeight: '600', color: sharedColour.dangerFg, marginTop: 6 },
+  // QUARTIER-SEUL-1 — a quiet line under a field: it informs, nothing is wrong.
+  fieldAide: { fontFamily: TEXT_FAMILY, fontSize: 12, lineHeight: 18, color: sharedColour.sub, marginTop: 6 },
   noteRose: { borderRadius: radius.art.max, backgroundColor: shopColour.soft, padding: spacing.md, marginTop: spacing.lg },
   // RECOMMENCER — the confirm card's title (its buttons are the kit's).
   recommencerTitre: { fontFamily: TEXT_FAMILY_BOLD, fontSize: t2.scale.row.size, fontWeight: '700', color: shopColour.deep, marginBottom: spacing.xs },

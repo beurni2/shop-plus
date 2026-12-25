@@ -340,6 +340,8 @@ class FauxAudio {
 /* ─────────────────────────────── the product ────────────────────────────── */
 
 const P0 = 'https://media.test/pagne-0.jpg';
+/** The same picture as P0 cut tall: Boutik+ always sends it in the second place, and it is never shown as another photo. */
+const P0_HAUTE = 'https://media.test/pagne-0-haute.jpg';
 const P1 = 'https://media.test/pagne-1.jpg';
 const P2 = 'https://media.test/pagne-2.jpg';
 
@@ -350,13 +352,13 @@ const PRODUIT: ClienteProduit = {
   productName: 'Pagne tissé main',
   zone: 'Gounghin',
   priceFcfa: 11_500,
-  assetRefs: [P0, P1, P2],
+  assetRefs: [P0, P0_HAUTE, P1, P2],
   inStock: true,
 };
 
 const CLIP = 'https://media.test/pagne-clip.mp4';
 /** A product with a clip and two photographs: the gallery's order is clip · P0 · P1 (« n sur 3 »). */
-const PRODUIT_CLIP: ClienteProduit = { ...PRODUIT, assetRefs: [P0, P1], videoRef: CLIP };
+const PRODUIT_CLIP: ClienteProduit = { ...PRODUIT, assetRefs: [P0, P0_HAUTE, P1], videoRef: CLIP };
 
 /** The photo the frame SHOWS: the live node's patch when there is one, else the markup. */
 const srcDuCadre = (c: FauxConteneur): string | undefined =>

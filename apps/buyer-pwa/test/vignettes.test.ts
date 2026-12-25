@@ -35,7 +35,7 @@ const SF = {
 const TRUST = { deliveredCount: 3, rating: '', reviewCount: 0, demo: false };
 const produit = (i: number, over: Record<string, unknown> = {}) => ({
   pid: `p${i}`, name: `Article ${i}`, priceFcfa: 1_000 * i, inStock: true,
-  assetRefs: [`${HERO}-${i}`, `${HERO}-${i}-b`], ...over,
+  assetRefs: [`${HERO}-${i}`, `${HERO}-${i}-haute`, `${HERO}-${i}-b`], ...over,
 });
 
 describe('vignette() — the URL rule', () => {

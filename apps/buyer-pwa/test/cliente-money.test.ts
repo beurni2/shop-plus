@@ -213,6 +213,48 @@ describe('every rendered amount carries the money bytes; no bare F, no breakable
     expect(renderC8(ROBE, Q, { door: 'inspecting', pay: 'A', reason: null, duAlaPorte: 0 })).not.toContain('Reste à payer');
   });
 
+  it('the check page asks her to pay only while something is owed', () => {
+    const titre = (duAlaPorte: number | undefined): string =>
+      stripTags(/<div class="cl-door-title">.*?<\/div>/.exec(renderC8(ROBE, Q, { door: 'inspecting', pay: 'B', reason: null, duAlaPorte }))?.[0] ?? '');
+    expect(titre(11_500)).toContain('Ensuite seulement, payez.');
+    // Not read yet: the sentence that protects her stays.
+    expect(titre(undefined)).toContain('Ensuite seulement, payez.');
+    expect(titre(0)).toContain('Tout est déjà payé.');
+    expect(titre(0)).not.toContain('payez');
+  });
+
+  it('a package already paid: only the article she keeps reads « Payé », never one she gave back or never had', () => {
+    const colis = {
+      articles: [{ orderId: 'o-garde', nom: 'Robe' }, { orderId: 'o-rendu', nom: 'Sac' }, { orderId: 'o-absent', nom: 'Foulard' }],
+      rendus: ['o-rendu'],
+      indisponibles: ['o-absent'],
+    };
+    const lignes = (duAlaPorte: number | undefined): string[] =>
+      [...renderC8(ROBE, Q, { door: 'inspecting', pay: 'B', reason: null, duAlaPorte, colis })
+        .matchAll(/data-role="colis-article"[^>]*>(.*?)<\/span>/g)].map((l) => stripTags(l[1]!));
+    expect(lignes(0)).toEqual(['RobePayé', 'SacRendu au livreur', 'FoulardPlus disponible, pas dans le colis']);
+    expect(lignes(11_500)).toEqual(['RobeÀ payer', 'SacRendu au livreur', 'FoulardPlus disponible, pas dans le colis']);
+    // Not read yet: nothing reads « Payé » before the service has said so.
+    expect(lignes(undefined)).toEqual(lignes(11_500));
+  });
+
+  it('a package: what she gives back is not paid for, or its price comes back, by what the service says is paid', () => {
+    const notes = (duAlaPorte: number | undefined, rendus: string[], indisponibles: string[] = []): string[] => {
+      const colis = { articles: [{ orderId: 'o-1', nom: 'Robe' }, { orderId: 'o-2', nom: 'Sac' }], rendus, indisponibles };
+      return [...renderC8(ROBE, Q, { door: 'inspecting', pay: 'B', reason: null, duAlaPorte, colis })
+        .matchAll(/<div class="cl-panier-suivi-note"[^>]*>(.*?)<\/div>/g)].map((l) => stripTags(l[1]!));
+    };
+    const [GARDE, REVIENT] = ['Dites au livreur ce que vous rendez. Vous payez seulement ce que vous gardez.', 'Vous rendez un article ? Dites-le au livreur. Son prix vous revient.'];
+    expect(notes(0, ['o-1'])).toEqual([REVIENT]);
+    expect(notes(0, ['o-1', 'o-2'])).toEqual([REVIENT, 'Ce que vous avez payé pour les articles vous revient.']);
+    expect(notes(0, ['o-1', 'o-2'], ['o-2']), 'one of them never came').toEqual([REVIENT, 'Ce que vous avez payé pour les articles vous revient.']);
+    for (const du of [11_500, undefined]) {
+      expect(notes(du, ['o-1'])).toEqual([GARDE]);
+      expect(notes(du, ['o-1', 'o-2'])).toEqual([GARDE, 'Vous avez tout rendu. Il n’y a rien à payer.']);
+      expect(notes(du, ['o-1', 'o-2'], ['o-2']), 'one of them never came').toEqual([GARDE, 'Il n’y a rien à payer.']);
+    }
+  });
+
   it('NO SPLIT ⇒ NO FIGURE — the door band vanishes rather than guess', () => {
     // The same rule C5 and C6 obey: `undefined` is a state with no amount,
     // never a state with a fallback one.

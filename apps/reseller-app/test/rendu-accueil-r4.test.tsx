@@ -452,7 +452,7 @@ describe('R10 — her refresh keeps what she knows', () => {
       expect(livre.appels).toHaveLength(1);
       // PIN EVOLVED (redesign R4 phase 5a, R54): the failed re-read leaves the held sale's page with the sentence and a reload, never an old figure.
       expect(screen.shows("Vos ventes n'ont pas pu être lues."), 'the page says the read failed').toBe(true);
-      expect(screen.canPress('Lecture de vos ventes'), 'and offers the reload').toBe(true);
+      expect(screen.canPress('Actualiser mes ventes'), 'and offers the reload').toBe(true);
       expect(screen.shows(formatFcfa(2_500)), 'no held figure stands over a failed read').toBe(false);
 
       await screen.press('Retour');

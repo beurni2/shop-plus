@@ -1,5 +1,5 @@
 import type { Storefront, WaterfallResult } from '@platform/contracts';
-import { rangeeInspection } from '@shop-plus/commerce-core';
+import { rangeeInspection, zoneWithCity } from '@shop-plus/commerce-core';
 import { isOwnMediaUrl } from './storefront-core.js';
 
 /**
@@ -270,7 +270,9 @@ export function toStorefrontView(sf: Storefront, mediaBase?: string): Storefront
     resellerId: sf.resellerId,
     slug: sf.slug,
     name: sf.name,
-    zone: sf.zone,
+    // QUARTIER-SEUL-1 — with its city written: the buyer's page builds her
+    // delivery address on it, and the price reads the shop by the same rule.
+    zone: zoneWithCity(sf.zone),
     category: sf.category,
     tagline: sf.tagline,
     bio: sf.bio,

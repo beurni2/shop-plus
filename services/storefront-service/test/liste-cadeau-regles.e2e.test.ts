@@ -149,6 +149,13 @@ async function vue(orderId: string, buyerRef: string): Promise<Record<string, un
   return (await appel(`/checkout/order/${encodeURIComponent(orderId)}`, { headers: { Authorization: `Bearer ${buyerRef}` } })).json;
 }
 
+/** The order's story, as the founder's own door tells it. */
+async function histoire(orderId: string): Promise<Record<string, unknown>[]> {
+  const lu = await appel(`/checkout/dispatch/${encodeURIComponent(orderId)}/histoire`, { headers: { Authorization: `Bearer ${OPS_SECRET}` } });
+  expect(lu.status, lu.text).toBe(200);
+  return lu.json['faits'] as Record<string, unknown>[];
+}
+
 /** The provider confirms the checkout leg, under the key the order actually holds. */
 async function payer(orderId: string, montant: number) {
   const legKey = ((await registre(orderId))['legKeys'] as Record<string, string> | undefined)?.['checkout'];
@@ -330,6 +337,19 @@ describe('a wish already given is not priced, ordered or paid again', () => {
       expect((await poste('/checkout/webhook/refund', composeSandboxRefund(deux.orderId, l, new Date().toISOString()), signe)).status).toBe(200);
     }
     expect((await vue(deux.orderId, deux.buyerRef))['remboursement']).toEqual({ etat: 'fait', montant: deux.montant, motif: 'paiement' });
+    // The founder reads why: the gift was won first, THEN her money came in, and all of it went back. The provider
+    // dated her payment before the order ended the attempt, and the story still tells the end first.
+    const sienne = await histoire(deux.orderId);
+    expect(sienne.map(({ le: _, ...f }) => f)).toEqual([
+      { fait: 'commande_creee' },
+      { fait: 'paiement_demande', montant: deux.montant, issue: 'accepted' },
+      { fait: 'paiement_echoue', raison: 'liste_deja_offert' },
+      { fait: 'paiement_recu_apres_echec', montant: deux.montant },
+      { fait: 'remboursement_ouvert', montant: deux.montant, raison: 'paiement_apres_echec' },
+      { fait: 'remboursement_confirme', montant: deux.montant },
+    ]);
+    const le = (nom: string) => String(sienne.find((f) => f['fait'] === nom)?.['le']);
+    expect(le('paiement_recu_apres_echec') < le('paiement_echoue'), 'the provider’s own instant is shown as it gave it').toBe(true);
     await new Promise((r) => setTimeout(r, 500));
     expect(confirmees.filter((id) => id === une.orderId || id === deux.orderId), 'Boutik+ is told of the first sale only').toEqual([une.orderId]);
   });

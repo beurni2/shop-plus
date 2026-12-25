@@ -1,6 +1,7 @@
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { shopR4Colour } from '@platform/ui-tokens/shop-r4';
 import { precacheEtVersion } from '../vite.config';
@@ -25,6 +26,17 @@ function dimensionsPng(chemin: string): { largeur: number; hauteur: number } {
   expect(octets.subarray(0, 8).toString('hex'), `${chemin} is not a PNG`).toBe('89504e470d0a1a0a');
   expect(octets.subarray(12, 16).toString('ascii')).toBe('IHDR');
   return { largeur: octets.readUInt32BE(16), hauteur: octets.readUInt32BE(20) };
+}
+
+/** The colour of the top-left pixel: the first of the first row, which every PNG filter stores as it is. */
+function couleurDuCoin(chemin: string): string {
+  const octets = readFileSync(chemin);
+  expect([octets[24], [2, 6].includes(octets[25]!)], `${chemin}: 8 bits a channel, red, green and blue`).toEqual([8, true]);
+  const donnees: Buffer[] = [];
+  for (let i = 8; i < octets.length; i += 12 + octets.readUInt32BE(i)) {
+    if (octets.toString('latin1', i + 4, i + 8) === 'IDAT') donnees.push(octets.subarray(i + 8, i + 8 + octets.readUInt32BE(i)));
+  }
+  return `#${inflateSync(Buffer.concat(donnees)).subarray(1, 4).toString('hex').toUpperCase()}`;
 }
 
 describe('the manifest declares real icons', () => {
@@ -53,6 +65,13 @@ describe('the manifest declares real icons', () => {
     for (const [nom, html, base] of [['index.html', index, '/'], ['404.html', fallback, '/']] as const) {
       expect(html, `${nom}: theme-color`).toContain(`<meta name="theme-color" content="${shopR4Colour.primary}" />`);
       expect(html, `${nom}: apple-touch-icon`).toContain(`<link rel="apple-touch-icon" href="${base}icons/apple-touch-icon.png" />`);
+    }
+  });
+
+  // ICONES-INDIGO-1 — the bar had changed colour with the redesign, the picture on her home screen had not.
+  it('the three pictures stand on that same Indigo', () => {
+    for (const src of [...manifest.icons.map((i) => i.src), 'icons/apple-touch-icon.png']) {
+      expect(couleurDuCoin(join(appDir, 'public', src)), src).toBe(shopR4Colour.primary);
     }
   });
 

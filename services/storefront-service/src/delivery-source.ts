@@ -69,6 +69,9 @@ import { DeliveryFeeQuoteSchema, type DeliveryFeeQuote } from '@platform/contrac
  * so a string that merely CONTAINS the word Ouagadougou earlier on does not
  * become serviceable. The default remains UNSERVICEABLE for everything the
  * table does not name.
+ *
+ * A shop that wrote its quartier and no city arrives here with its city already
+ * written (`zoneWithCity`, QUARTIER-SEUL-1): this lookup adds nothing.
  */
 
 /** Every answer names the tariff it came from — a quote is replayable or it is nothing. */

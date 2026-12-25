@@ -1134,6 +1134,18 @@
   "screenClass": "status"
  },
  {
+  "key": "k.identite.zone_lue",
+  "fr": "Vos clientes liront : {zone}",
+  "register": "neutral",
+  "screenClass": "status"
+ },
+ {
+  "key": "k.identite.zone_sans_livraison",
+  "fr": "Séra livre seulement à Ouagadougou pour le moment. Si votre boutique est à Ouagadougou, ajoutez « Ouagadougou » à la fin. Sinon, vos clientes ne peuvent pas encore commander.",
+  "register": "neutral",
+  "screenClass": "instruction"
+ },
+ {
   "key": "k.identite.tagline_label",
   "fr": "PHRASE D’ACCUEIL (FACULTATIVE)",
   "register": "neutral",
@@ -5396,6 +5408,12 @@
  {
   "key": "ventes.attention_voir_pourquoi",
   "fr": "Voir pourquoi",
+  "register": "neutral",
+  "screenClass": "label"
+ },
+ {
+  "key": "ventes.actualiser",
+  "fr": "Actualiser mes ventes",
   "register": "neutral",
   "screenClass": "label"
  },

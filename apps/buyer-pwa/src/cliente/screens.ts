@@ -585,6 +585,23 @@ export function renderSkeleton(porte = false): string {
 
 /* ----------------------------------------------------------------- C1 ---- */
 
+/**
+ * The place of the tall cut in the list Boutik+ sends (`wireAssetRefs`): the
+ * square photo, THE SAME PICTURE CUT TALL, the proof, then the details. All
+ * four roles are required there, so the second place is never another photo.
+ */
+const PLACE_COUPE_HAUTE = 1;
+
+/**
+ * THE PHOTOS SHE IS SHOWN: one picture listed twice told her « 4 photos » for
+ * three, and turned the page onto the same picture. The founder ordered the
+ * same rule for Boutik+'s own photos (2026-08-03: « there is 2 hero cards on
+ * photos […] remove one »).
+ */
+function photosMontrees(m: ClienteProduit): readonly string[] {
+  return m.assetRefs.filter((ref, i) => i !== PLACE_COUPE_HAUTE && ref !== '');
+}
+
 /** The hero image ref, or `undefined` when this product has none. */
 function hero(m: ClienteProduit): string | undefined {
   const first = m.assetRefs[0];
@@ -637,7 +654,7 @@ function photoFrame(m: ClienteProduit, out: boolean, diapo = 0): string {
     // carries EVERY capture (hero + the proof shot) and only [0] rendered here.
     // The photo count rides the corner when there is more than one, so a second
     // photo is discoverable rather than secret. Sans photo: no affordance.
-    const count = m.assetRefs.filter((r) => r !== '').length;
+    const count = photosMontrees(m).length;
     // VIDEO-PARTOUT — a product with a clip plays it IN the frame, with the
     // photograph as poster so a slow connection still sees the product at once.
     //
@@ -3255,6 +3272,7 @@ export interface C8State {
    * SP4.2b — what she still owes at the door, as the SERVER split it for her
    * mode. `undefined` ⇒ no split to speak for, and the screen shows no figure
    * rather than a guessed one (SP3.3b1's rule, third screen to obey it).
+   * `0` ⇒ everything is paid, and nothing on this page asks her to pay.
    */
   readonly duAlaPorte?: number | undefined;
   /**
@@ -3368,7 +3386,7 @@ export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State)
         );
     body = [
       '<div data-etat="inspection">',
-      `<div class="cl-door-title">${t('cl.c8.porte_titre_1')}<br>${t('cl.c8.porte_titre_2')}</div>`,
+      `<div class="cl-door-title">${t('cl.c8.porte_titre_1')}<br>${s.duAlaPorte === 0 ? t('cl.c8.porte_titre_paye') : t('cl.c8.porte_titre_2')}</div>`,
       `<div class="cl-door-sub">${t('cl.c8.porte_sous')}</div>`,
       // REDESIGN-R4 B47 — what she checks, named; and what a look at the door
       // can never prove, said before she chooses (no authenticity or
@@ -3379,7 +3397,7 @@ export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State)
       '</div>',
       `<div class="cl-door-garantie" data-role="sans-garantie">${t('cl.c8.sans_garantie')}</div>`,
       s.colis !== undefined
-        ? renderColisPorte(s.colis)
+        ? renderColisPorte(s.colis, s.duAlaPorte === 0)
         : s.pay !== 'A' && s.duAlaPorte !== undefined && s.duAlaPorte > 0
           ? `<div class="cl-owing" data-role="owing"><span>${PORTE.resteAPayer}</span><b>${uniteSecable(produitStr)}</b></div>`
           : '',
@@ -3407,35 +3425,36 @@ export function renderC8(m: ClienteProduit, _q: ClienteQuote | null, s: C8State)
  * COLIS-FOURNISSEUR-1 — « Dans ce colis »: each article, and what the RIDER
  * recorded for it — she tells him what she gives back, and his record is the
  * only one (verifier M3/M4: a second choice on her phone could only disagree
- * with his). She pays once, for what she keeps (decision d). No franc is added
- * here: the one amount is the service's, said on the operator screen.
+ * with his). She pays once, for what she keeps (decision d); once it is paid,
+ * what she gives back comes back to her instead. No franc is added here: the
+ * one amount is the service's, said on the operator screen.
  */
 function renderColisPorte(c: {
   readonly articles: readonly { readonly orderId: string; readonly nom: string }[];
   readonly rendus: readonly string[];
   readonly indisponibles: readonly string[];
-}): string {
+}, paye: boolean): string {
   const tousRendus = c.articles.every((a) => c.rendus.includes(a.orderId));
   // An article the supplier did not have was never in her hands: « tout rendu » would not be true.
   const aucunIndisponible = c.articles.every((a) => !c.indisponibles.includes(a.orderId));
   return [
     '<div class="cl-panier-colis" data-role="colis-porte">',
     `<div class="cl-door-sub">${t('cl.c8.colis_titre')}</div>`,
-    `<div class="cl-panier-suivi-note">${t('cl.c8.colis_sous')}</div>`,
+    `<div class="cl-panier-suivi-note">${paye ? t('cl.c8.colis_sous_paye') : t('cl.c8.colis_sous')}</div>`,
     c.articles
       .map((a) => {
         const rendu = c.rendus.includes(a.orderId);
         const indisponible = c.indisponibles.includes(a.orderId);
         return [
-          `<div class="cl-panier-ligne" data-role="colis-article" data-etat="${indisponible ? 'indisponible' : rendu ? 'rendu' : 'a-payer'}">`,
+          `<div class="cl-panier-ligne" data-role="colis-article" data-etat="${indisponible ? 'indisponible' : rendu ? 'rendu' : paye ? 'paye' : 'a-payer'}">`,
           `<div class="cl-panier-nom"><v>${esc(a.nom)}</v></div>`,
-          `<span class="cl-panier-suivi-note">${indisponible ? t('cl.c8.colis_indisponible') : rendu ? t('cl.c8.colis_rendu') : t('cl.c8.colis_a_payer')}</span>`,
+          `<span class="cl-panier-suivi-note">${indisponible ? t('cl.c8.colis_indisponible') : rendu ? t('cl.c8.colis_rendu') : paye ? t('cl.c8.colis_paye') : t('cl.c8.colis_a_payer')}</span>`,
           '</div>',
         ].join('');
       })
       .join(''),
     tousRendus
-      ? `<div class="cl-panier-suivi-note" data-role="colis-aucun">${aucunIndisponible ? t('cl.c8.colis_aucun') : t('cl.c8.colis_rien_a_payer')}</div>`
+      ? `<div class="cl-panier-suivi-note" data-role="colis-aucun">${paye ? t('cl.c8.colis_aucun_paye') : aucunIndisponible ? t('cl.c8.colis_aucun') : t('cl.c8.colis_rien_a_payer')}</div>`
       : '',
     '</div>',
   ].join('');
@@ -3602,7 +3621,7 @@ export function renderSheet(): string {
  * Exported for the pins: a viewer's slide list is worth asserting directly.
  */
 export function galerieSlides(m: ClienteProduit): readonly { readonly kind: 'clip' | 'photo'; readonly src: string }[] {
-  const refs = m.assetRefs.filter((r) => r !== '');
+  const refs = photosMontrees(m);
   const clip = m.videoRef !== undefined && m.videoRef !== '' ? m.videoRef : undefined;
   return [
     ...(clip !== undefined ? [{ kind: 'clip' as const, src: clip }] : []),

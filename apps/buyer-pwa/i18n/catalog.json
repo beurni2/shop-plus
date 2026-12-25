@@ -3672,6 +3672,12 @@
   "screenClass": "label"
  },
  {
+  "key": "cl.c8.porte_titre_paye",
+  "fr": "Tout est déjà payé.",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
   "key": "cl.c8.porte_sous",
   "fr": "Prenez votre temps — 2 à 4 minutes, c’est votre droit. Le livreur attend.",
   "register": "money",
@@ -3966,8 +3972,20 @@
   "screenClass": "status"
  },
  {
+  "key": "cl.c8.colis_sous_paye",
+  "fr": "Vous rendez un article ? Dites-le au livreur. Son prix vous revient.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
   "key": "cl.c8.colis_a_payer",
   "fr": "À payer",
+  "register": "money",
+  "screenClass": "label"
+ },
+ {
+  "key": "cl.c8.colis_paye",
+  "fr": "Payé",
   "register": "money",
   "screenClass": "label"
  },
@@ -3980,6 +3998,12 @@
  {
   "key": "cl.c8.colis_aucun",
   "fr": "Vous avez tout rendu. Il n’y a rien à payer.",
+  "register": "money",
+  "screenClass": "status"
+ },
+ {
+  "key": "cl.c8.colis_aucun_paye",
+  "fr": "Ce que vous avez payé pour les articles vous revient.",
   "register": "money",
   "screenClass": "status"
  },
